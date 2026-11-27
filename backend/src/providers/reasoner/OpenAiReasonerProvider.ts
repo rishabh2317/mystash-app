@@ -1,3 +1,4 @@
+import {groundObservation} from '../../product-observation/contract';
 import { activeChatParameters, recordOpenAiCompletion } from '../../pipeline/openaiCompletion';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getPipelineConfig } from '../../config/pipelineConfig';
@@ -48,8 +49,11 @@ This is ONE PRIVATE STILL IMAGE. There is no video, transcript or temporal evide
 
     const raw = completion.choices[0]?.message?.content?.trim() ?? '';
     const split = splitReasonerPayload(raw);
+    const sourceText = [input.context.metadata.title,input.context.metadata.description,input.context.transcript.text,...(input.context.media?.ocr.map(x=>x.text)??[])].filter(Boolean).join(' ');
     const products = split.products.map((p) => ({
       ...p,
+      evidence: { ...(typeof p.evidence==='object'?p.evidence:{summary:p.evidence,frames:[],frameCount:0,logoHits:[],transcriptMentions:false,ocrMentions:false}),
+        observation: groundObservation(typeof p.evidence==='object'?p.evidence.observation:null,sourceText,input.context.frames,input.context.media?.objects??[]) ?? undefined },
       sources: (Array.isArray(p.sources) ? p.sources : []) as EvidenceSource[],
     }));
     const places: ExtractedPlaceMention[] | undefined = input.includePlaces ? split.places : undefined;

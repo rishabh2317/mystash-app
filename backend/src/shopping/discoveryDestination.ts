@@ -30,6 +30,12 @@ export function meaningfulDiscoveryDescription(name: unknown, brand?: unknown): 
  return meaningful(description) && description.toLowerCase()!==label.toLowerCase();
 }
 
+/** Stored merchant verification is the authority for catalog/storefront brand claims. */
+export function storedBrandEvidence(product: {brand?:string|null;verificationStatus?:unknown;metadata:Record<string,unknown>}):Record<string,unknown>|null {
+  const verified=product.verificationStatus==='VERIFIED'||(Array.isArray(product.metadata.merchant_evidence)&&product.metadata.merchant_evidence.some((e:unknown)=>!!e&&typeof e==='object'&&(e as Record<string,unknown>).state==='PAGE_VERIFIED'));
+  return product.brand&&verified?{attributes:[{attribute:'brand',value:product.brand,origin:'observed'}]}:null;
+}
+
 /** Pure projection of persisted extraction evidence. Never fetches or discovers merchants. */
 export function discoveryDestination(input: { name: unknown; brand?: unknown; evidence?: Record<string, unknown> | null; country: string }): DiscoveryDestination | null {
   const rawName = clean(input.name), rawBrand = clean(input.brand);

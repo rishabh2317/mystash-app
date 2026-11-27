@@ -1,3 +1,4 @@
+import {productBudget} from '../budget';
 import type {CountryOfferService} from '../../shopping/CountryOfferService';
 import {catalogShoppingSource} from '../../shopping/storedDestinations';
 import {countrySuitability} from '../../shopping/countrySuitability';
@@ -67,6 +68,7 @@ function aiFieldProvenance(provider = 'ai'): Record<string, { source: string; pr
 
 function identityExpectation(norm: NormalizedProduct) {
   return {
+    attributes: getPdpSearchHints().attributes,
     variantContext: getPdpSearchHints().variantContext,
     gtin: getPdpSearchHints().gtin,
     mpn: getPdpSearchHints().mpn,
@@ -85,6 +87,7 @@ function candidateMatchesIdentity(
   if (
     !isProductIdentityCompatible(identityExpectation(norm), {
       title: candidate.title,
+      attributes:candidate.attributes,
       brand: candidate.brand,
       model: candidate.model,
       variantContext: candidate.variantContext,
@@ -177,7 +180,7 @@ export class ProductResolver {
     const promoteOnMiss = opts.promoteOnMiss !== false;
     const out: ResolveDraftResult[] = [];
     for (const d of drafts) {
-      out.push(await pdpSearchHintsAls.run(userIdentityExpectation(d), () => this.resolveOne(d, promoteOnMiss, opts.onSearchCandidates)));
+      out.push(await pdpSearchHintsAls.run(userIdentityExpectation(d), () => productBudget.run({searches:0,pages:0,started:Date.now(),consumer:!promoteOnMiss},()=>this.resolveOne(d, promoteOnMiss, opts.onSearchCandidates))));
     }
     return out;
   }
@@ -799,7 +802,7 @@ export class ProductResolver {
     const selectedEvidence = acceptedEvidence.find(e => merchantUrlsMatch(e.url, identityUrl));
     const selectedMatch = identityCandidate ? this.scorer.score(norm, identityCandidate) : bestMatch;
     const verificationStatus: VerificationStatus = selectedEvidence ? 'VERIFIED' : 'UNVERIFIED';
-    const resolutionDecision = selectedEvidence ? 'created_verified' : 'created_unverified_low_score';
+    const resolutionDecision = selectedEvidence ? 'created_verified' : metadataCandidates.length ? 'created_metadata_only' : 'created_unverified_low_score';
     const fieldProvenance: Record<
       string,
       {

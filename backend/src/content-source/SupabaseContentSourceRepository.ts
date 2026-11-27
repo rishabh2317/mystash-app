@@ -331,6 +331,9 @@ export class SupabaseContentSourceRepository implements ContentSourceRepository 
     return ((data ?? []) as ContentSourceProductRow[]).map(mapProductRow);
   }
 
+  async storeShoppingActions(productId:string,evidence:Record<string,unknown>):Promise<void>{
+    const {error}=await this.admin.from('content_source_products').update({evidence}).eq('id',productId);if(error)throw error;
+  }
   async bindProductResolution(
     productId: string,
     bind: {

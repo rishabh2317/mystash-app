@@ -86,6 +86,8 @@ export function ContentRail({
         style={{ marginHorizontal: -gutter }}
         contentContainerStyle={{
           paddingHorizontal: gutter,
+          // The native scroll viewport clips elevation outside its content bounds.
+          paddingBottom: tokens.space.xs,
           gap,
           alignItems: 'flex-start',
         }}

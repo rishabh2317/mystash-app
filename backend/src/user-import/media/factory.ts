@@ -1,3 +1,5 @@
+import {registerMedia} from '../../media-lifecycle/registry';
+import {normalizeImage} from './imageCodec';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ShareError } from '../share/contracts';
 import { PRIVATE_FIND_BUCKET, IMAGE_MAX_BYTES, imageDigest } from './contracts';
@@ -31,7 +33,15 @@ export function createPrivateImageService(db: SupabaseClient) {
         if(imageDigest(existing)!==imageDigest(bytes)) throw new ShareError('image_object_conflict',409);
       }
     },
-    async remove(paths) { const {error}=await bucket.remove(paths); if(error) throw new ShareError('image_deletion_deferred',503); },
+    async remove(paths) {
+      const removable:string[]=[];
+      for(const path of paths){if(path.endsWith('/thumbnail.jpg')){const {data,error}=await db.rpc('private_product_preview_keep',{p_path:path});if(error)throw new Error('preview_retention_unavailable');if(data===true)continue;}removable.push(path);}
+      if(!removable.length)return;
+      const {error}=await bucket.remove(removable); if(error) throw new ShareError('image_deletion_deferred',503); },
   };
-  return new PrivateImageService(store,storage);
+  return new PrivateImageService(store,storage,normalizeImage,async(asset,image)=>{
+      if(!asset.source_id)return;
+      await registerMedia(db,{sourceId:asset.source_id,role:'master',bucket:PRIVATE_FIND_BUCKET,path:asset.original_path,bytes:image.original});
+      await registerMedia(db,{sourceId:asset.source_id,role:'preview',bucket:PRIVATE_FIND_BUCKET,path:asset.thumbnail_path,bytes:image.thumbnail});
+    });
 }

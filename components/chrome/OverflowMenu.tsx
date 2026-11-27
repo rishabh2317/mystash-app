@@ -25,6 +25,7 @@ type Props = {
    * Defaults to bare so TopBar trailing matches public-profile language.
    */
   bare?: boolean;
+  size?: number;
 };
 
 const CONTROL_SIZE = 40;
@@ -38,6 +39,7 @@ export function OverflowMenu({
   accessibilityLabel = 'More actions',
   orientation = 'horizontal',
   bare = true,
+  size = CONTROL_SIZE,
 }: Props) {
   const { tokens } = useThemeMode();
   const insets = useSafeAreaInsets();
@@ -47,13 +49,14 @@ export function OverflowMenu({
   return (
     <>
       <Pressable
-        onPress={() => setOpen(true)}
+        onPress={event => {event.stopPropagation();setOpen(true);}}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{ expanded: open }}
-        hitSlop={hitSlopToMinTarget(CONTROL_SIZE)}
+        hitSlop={hitSlopToMinTarget(size)}
         style={({ pressed }) => [
           styles.control,
+          {width:size,height:size},
           bare
             ? null
             : {
@@ -67,7 +70,7 @@ export function OverflowMenu({
       >
         <Ionicons
           name={orientation === 'vertical' ? 'ellipsis-vertical' : 'ellipsis-horizontal'}
-          size={22}
+          size={size < CONTROL_SIZE ? 18 : 22}
           color={tokens.color.icon}
         />
       </Pressable>
@@ -98,7 +101,8 @@ export function OverflowMenu({
             {items.map((item, index) => (
               <Pressable
                 key={item.id}
-                onPress={() => {
+                onPress={event => {
+                  event.stopPropagation();
                   setOpen(false);
                   item.onPress();
                 }}

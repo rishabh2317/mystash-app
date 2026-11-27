@@ -1,6 +1,9 @@
+import {merchantCapability} from './merchantCapabilities';
+import {compareAttributes, type ProductAttribute, quantity} from '../../product-observation/contract';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 
 export type ProductIdentityExpectation = {
+  attributes?: ProductAttribute[];
   brand?: string | null;
   name?: string | null;
   model?: string | null;
@@ -11,6 +14,7 @@ export type ProductIdentityExpectation = {
 };
 
 export type ProductIdentityCandidate = {
+  attributes?: ProductAttribute[];
   title?: string | null;
   brand?: string | null;
   model?: string | null;
@@ -180,6 +184,11 @@ function textHasAll(text: string | null | undefined, needed: string[]): boolean 
 function slugTokens(url: string | null | undefined): string[] {
   if (!url) return [];
   try {
+    const capability = merchantCapability(url);
+    if (capability) {
+      if (capability.slug < 0) return [];
+      return tokensOf(new URL(url).pathname.split('/').filter(Boolean)[capability.slug] ?? '');
+    }
     const parts = new URL(url).pathname.split('/').filter(Boolean);
     while (parts.length && /^(site|shop|buy|en|us|uk|in|gb|eu|global|www)$/i.test(parts[0] ?? '')) {
       parts.shift();
@@ -428,6 +437,18 @@ export function assessProductIdentityCompatibility(
       if (!available?.size) { if (options?.requireVariantSupport === false) continue; return fail('variant_missing'); }
       if ([...values].some(value => !available.has(value)) || [...available].some(value => !values.has(value))) return fail('variant_conflict');
     }
+  }
+  if (expected.attributes?.length && options?.requireVariantSupport !== false) {
+    const body = [candidate.title,candidate.variantContext].filter(Boolean).join(' ').toLowerCase();
+    const facts = candidate.attributes ?? expected.attributes.flatMap(a => {
+      if (quantity(a.value)) {
+        const matches = body.match(/\b\d+(?:\.\d+)?\s*(?:kg|mg|ml|g|l)\b/gi) ?? [];
+        return matches.map(value=>({...a,value}));
+      }
+      return body.includes(a.value.toLowerCase()) ? [a] : [];
+    });
+    const comparison = compareAttributes(expected.attributes,facts);
+    if (comparison !== 'supported') return fail(comparison === 'conflict' ? 'variant_conflict' : 'variant_missing');
   }
   return pass();
 }

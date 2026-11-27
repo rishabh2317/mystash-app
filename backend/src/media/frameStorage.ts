@@ -1,3 +1,4 @@
+import {registerMedia} from '../media-lifecycle/registry';
 import { assertImportWorkActive, importWorkContext } from '../user-import/workContext';
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
@@ -48,7 +49,7 @@ export async function uploadFramesToStorage(
     assertImportWorkActive();
     const attempt = importWorkContext.getStore()?.attemptId;
     const prefix = attempt ? `${params.ingestId}/${attempt}` : params.ingestId;
-    const objectPath = `${prefix}/${params.stage}/frame_${String(frame.index).padStart(3, '0')}_${frame.timestampMs}.jpg`;
+    const objectPath = `${prefix}/${params.stage}/frame_${String(frame.index).padStart(3, '0')}_${frame.timestampMs}_${sha256}.jpg`;
 
     const { error: upErr } = await admin.storage.from(INGEST_FRAMES_BUCKET).upload(objectPath, buf, {
       contentType: 'image/jpeg',
@@ -68,6 +69,12 @@ export async function uploadFramesToStorage(
       continue;
     }
 
+    const context=importWorkContext.getStore();
+    if(context){
+      const assetId=await registerMedia(admin,{sourceId:context.sourceId,role:'frame',bucket:INGEST_FRAMES_BUCKET,path:objectPath,bytes:buf});
+      objectPaths.push(objectPath);sha256s.push(sha256);
+      frames.push({...frame,storagePath:`asset:${assetId}`});continue;
+    }
     const { data: signed } = await admin.storage
       .from(INGEST_FRAMES_BUCKET)
       .createSignedUrl(objectPath, SIGNED_URL_TTL_SEC);

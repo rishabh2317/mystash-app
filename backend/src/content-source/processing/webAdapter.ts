@@ -6,6 +6,8 @@ import { SafeHttpError } from '../../pipeline/safeHttp';
 import type { ContentSourceRecord, WebEnrichmentPortResult } from '../domain/types';
 import type { WebEnrichmentPort } from '../ports';
 import { ContentSourceTerminalError } from './errors';
+import {readObservation} from '../../product-observation/contract';
+import {productBudget} from '../../product-intelligence/budget';
 
 export type MerchantEnrichFn = MerchantEnrichmentService['enrich'];
 
@@ -33,12 +35,12 @@ function webPort(enrich: MerchantEnrichFn): WebEnrichmentPort {
       }
 
       try {
-        const result = await enrich({
+        const result = await productBudget.run({consumer:true,searches:0,pages:0,started:Date.now()},()=>enrich({
           merchantUrl: canonical,
           ingestId: params.contentSource.id,
           traceId: params.traceId,
           acceptPartialCache: false,
-        });
+        }));
 
         if (result.kind !== 'ok') {
           return { candidate: null, empty: true };
@@ -60,6 +62,10 @@ function webPort(enrich: MerchantEnrichFn): WebEnrichmentPort {
             image: metadata.image,
             merchantUrl: metadata.merchantUrl,
             evidence: {
+              observation: readObservation({version:1,visibleName:metadata.pageEvidence?.name??name,
+                productType:metadata.category,attributes:metadata.pageEvidence?.attributes??[],
+                identifiers:[['gtin',metadata.pageEvidence?.gtin],['mpn',metadata.pageEvidence?.mpn],['sku',metadata.pageEvidence?.sku]]
+                  .filter(([,value])=>!!value).map(([scheme,value])=>({scheme,value}))}),
               merchant: metadata.merchant,
               provider: metadata.provider,
               identitySource: metadata.identitySource ?? null,

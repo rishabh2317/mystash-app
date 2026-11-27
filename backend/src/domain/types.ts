@@ -17,6 +17,8 @@ export type DetectedObject = {
   frameIndex: number;
   timestampMs: number;
   attributes?: {
+    [attribute:string]:string|string[]|undefined;
+    productType?:string; subcategory?:string; flavour?:string; net_quantity?:string; pack_count?:string; product_form?:string; capacity?:string; concentration?:string; voltage?:string; dimensions?:string;
     colour?: string; material?: string; fit?: string; style?: string;
     brandText?: string; visibleIdentifier?: string;
     uncertainty?: string[];
@@ -95,6 +97,7 @@ export type MultimodalContext = {
 };
 
 export type ProductEvidence = {
+  observation?: import("./../product-observation/contract").ProductObservation;
   uncertainty?: string[];
   attributes?: { attribute: string; value: string; origin: 'observed' | 'source_text'; frameIndex?: number; timestampMs?: number }[];
   stages?: string[];

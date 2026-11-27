@@ -83,7 +83,7 @@ export async function openaiCompletionWithRateLimit<T>(
   ctx: OpenAiFetchCtx,
   operation: () => Promise<T>,
 ): Promise<T> {
-  const MAX = 6;
+  const MAX = 3;
   const t0 = performance.now();
 
   for (let attempt = 0; attempt < MAX; attempt++) {

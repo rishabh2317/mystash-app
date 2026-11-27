@@ -87,16 +87,20 @@ export function AiReviewSheet({
     let cancelled = false;
     setLoading(true);
     setResult(null);
-    void fetchProductAiReview(catalogProductId)
-      .then((next) => {
-        if (!cancelled) setResult(next);
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const check = async (remaining: number) => {
+      const next = await fetchProductAiReview(catalogProductId);
+      if (cancelled) return;
+      setResult(next);
+      setLoading(false);
+      if (next.status === 'generating' && remaining > 0) {
+        timer = setTimeout(() => void check(remaining - 1), 5000);
+      }
+    };
+    void check(12);
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
   }, [visible, catalogProductId, preloadedMatches, preloaded]);
 

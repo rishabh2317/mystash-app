@@ -129,9 +129,8 @@ export function StashPlacesContent({ renderPublication, items, status, error, re
             placeholder="place" metaLabel={shelf.count === 1 ? '1 place' : `${shelf.count} places`}
             onPress={next => setSelectedCategory(next.key)} />)
             : row.items.map(item => <View key={placeStashItemKey(item)} style={styles.cell}>
-              <PlaceCard item={item} onSearch={onSearch} onOpenSource={openSource}
+              <PlaceCard item={item} stashPresentation mediaOverlay={renderPublication?.(item)} onSearch={onSearch} onOpenSource={openSource}
                 onRemove={onRemove && (item.saveId || item.groupedSaveIds?.length) ? () => onRemove(item) : undefined} />
-              {renderPublication?.(item)}
             </View>)}
           {row.items.length < columns ? <View style={styles.cell} /> : null}
         </View>}

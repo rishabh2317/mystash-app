@@ -1,3 +1,4 @@
+import {merchantSearchQueries} from './merchantCapabilities';
 import {countrySuitability} from '../../shopping/countrySuitability';
 import type { MerchantEvidenceInput } from '../verification/merchantEvidence';
 import { candidateEvidence, qualifyMerchantEvidenceSet } from '../verification/merchantEvidence';
@@ -82,6 +83,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     }
 
     const discovery = await this.discovery.search(query);
+    if (userImportExpansion) return this.searchConsumerProduct(query,hints!,discovery,seed,merchantEvidence);
     if (discovery.kind === 'Failed') {
       if (userImportExpansion) {
         ingestLog('info', 'merchant_discovery.completed', {
@@ -329,6 +331,25 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     };
   }
 
+  private async searchConsumerProduct(query:string,hints:SearchStrategyHints,primary:SearchResult,seed:SearchCandidate|null,evidence:MerchantEvidenceInput[]):Promise<SearchResult> {
+    const identity=identityExpectationForSearch(getPdpSearchHints(),query);
+    let raw=primary.kind==='Succeeded'?toDiscoveryCandidates(primary.candidates):[];
+    const country=hints.commerceCountry??'IN';
+    if (raw.length < 3) {
+      const relevant=merchantSearchQueries(query,country,identity.category);
+      const queries=relevant.length? (identity.category==='food'?relevant:[amazonPreferredSearchQuery(query,country),relevant[0]!]):[officialPreferredSearchQuery(query,identity.brand),amazonPreferredSearchQuery(query,country)];
+      const extra=await Promise.all([...new Set(queries)].slice(0,2).map(q=>this.discovery.search(q)));
+      raw=mergeSearchCandidates(raw,...extra.flatMap(r=>r.kind==='Succeeded'?[toDiscoveryCandidates(r.candidates)]:[]));
+    }
+    // All selected merchants receive the same independent page treatment. No lightweight/page-policy contradiction.
+    const selected=shortlistPdpCandidates(raw.filter(c=>!seed||!merchantUrlsMatch(c.merchantUrl,seed.merchantUrl)),identity,Math.min(hints.maxAdditionalMerchantOffers??3,seed?2:3));
+    const enriched=await Promise.all(selected.map(c=>this.enrichShortlisted(c,identity,evidence)));
+    const candidates=[...(seed?[seed]:[]),...enriched.filter((c):c is SearchCandidate=>!!c)];
+    return {kind:'Succeeded',provider:this.discovery.name,candidates,merchantEvidence:[...evidence,
+      ...raw.filter(c=>!evidence.some(e=>merchantUrlsMatch(e.url,c.merchantUrl))).map(c=>({url:c.merchantUrl,
+        discovery:{title:c.title,snippet:c.snippet,provider:this.discovery.name},pageRead:'NOT_ATTEMPTED' as const}))]};
+  }
+
   /**
    * URL-only commerce candidate for user-import additional merchants.
    * Qualifies via existing shortlist + page/PDP classifiers; does not call Tavily.
@@ -517,7 +538,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
       }
 
       const identity = assessProductIdentityCompatibility(pdpHints, {
-        title: m.title, brand: m.brand, model: m.pageEvidence?.model,
+        title: m.title, brand: m.brand, attributes:m.pageEvidence?.attributes, model: m.pageEvidence?.model,
         variantContext: m.identitySource === 'merchant_html' ? m.description : null,
         gtin: m.pageEvidence?.gtin, mpn: m.pageEvidence?.mpn,
         merchantUrl: m.merchantUrl, category: m.category,
@@ -533,6 +554,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
       }
 
       const candidate: SearchCandidate = {
+        attributes:m.pageEvidence?.attributes,
         merchant: m.merchant,
         merchantUrl: m.merchantUrl,
         title: m.title,
@@ -604,7 +626,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     return { url: m.merchantUrl, discovery, countryAvailability:m.pageEvidence?.countryAvailability,
       pageRead: m.pageRead ?? (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd ? 'READ' : m.identitySource === 'canonical_cache' ? 'NOT_ATTEMPTED' : 'UNAVAILABLE'),
       page: (m.pageRead === undefined || m.pageRead === 'READ') && (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd) ? {
-        title: m.pageEvidence?.name ?? m.title, brand: m.pageEvidence?.brand ?? m.brand,
+        attributes:m.pageEvidence?.attributes, title: m.pageEvidence?.name ?? m.title, brand: m.pageEvidence?.brand ?? m.brand,
         model: m.pageEvidence?.model, variantContext: m.description,
         gtin: m.pageEvidence?.gtin, mpn: m.pageEvidence?.mpn,
       } : undefined };
@@ -667,7 +689,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
         merchantProductMetadata: m.metadataCompleteness >= 35,
       },
     });
-    if (!isProductIdentityCompatible(pdpHints, { title: m.title, brand: m.brand, model: m.pageEvidence?.model,
+    if (!isProductIdentityCompatible(pdpHints, { title: m.title, brand: m.brand, attributes:m.pageEvidence?.attributes, model: m.pageEvidence?.model,
         variantContext: m.identitySource === 'merchant_html' ? m.description : null, gtin: m.pageEvidence?.gtin, mpn: m.pageEvidence?.mpn, merchantUrl: identityUrl, category: m.category })) return null;
     const page = classifyCandidatePage({
       url: identityUrl,

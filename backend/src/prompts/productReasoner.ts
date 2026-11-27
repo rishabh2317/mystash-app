@@ -18,6 +18,10 @@ Rules:
 - Each product needs confidence (0-1), evidence summary, sources array, and optional frame references.
 - sources must be a subset of: VISION, OCR, LOGO, SCENE, TRANSCRIPT, METADATA.
 - Return JSON only: { "products": [ { "name", "category", "brand", "model", "confidence", "evidence": { "summary", "frames": [{"frameIndex","timestampMs"}], "frameCount", "logoHits", "transcriptMentions", "ocrMentions" }, "sources", "reasoning", "price", "currency", "merchantUrl", "image" } ] }
+- Support arbitrary consumer products, not only fashion/electronics. Preserve exact legible product-name text; never concatenate unrelated OCR into a brand.
+- Every evidence object must include observation: {version:1,visibleName:string|null,productType:string|null,subcategory:string|null,productLine:string|null,identifiers:[{scheme:"gtin"|"mpn"|"sku",value:string}],attributes:[{attribute:string,value:string,scope:"identity"|"descriptive",origin:"observed"|"source_text",frameIndex?:number,timestampMs?:number}]}.
+- Use stable attribute keys where applicable: flavour,product_form,net_quantity,pack_count,size,colour,material,dimensions,capacity,concentration,voltage,compatibility,edition,storage,memory. Preserve quantity units and per-item quantity separately from pack count. Unknown facts are null/omitted, never guessed. At most24 attributes, each value<=120 characters.
+- source_text values must quote actual OCR/transcript/metadata. observed values require actual supporting frame index/time. Product type/subcategory are classification, not evidence of exact identity. Keep scene/activity and possible user interests out of product facts, identity and attributes. Seeing a product does not establish a user preference.
 - If nothing purchasable, return { "products": [] }.`;
 
 /**

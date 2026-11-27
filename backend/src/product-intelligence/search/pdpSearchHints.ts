@@ -1,3 +1,4 @@
+import {identityAttributes,observationFromEvidence} from '../../product-observation/contract';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AiDraftInput } from '../domain/types';
 import { ProductNormalizer } from '../normalizer/ProductNormalizer';
@@ -30,6 +31,8 @@ export function identityExpectationForSearch(
   const category = filled(expectation?.category);
   const populated = Boolean(brand || name || model || category);
   return {
+    ...(expectation?.commerceCountry?{commerceCountry:expectation.commerceCountry}:{}),
+    ...(expectation?.attributes?.length?{attributes:expectation.attributes}:{}),
     ...(filled(expectation?.variantContext) ? { variantContext: filled(expectation?.variantContext) } : {}),
     ...(filled(expectation?.gtin) ? { gtin: filled(expectation?.gtin) } : {}),
     ...(filled(expectation?.mpn) ? { mpn: filled(expectation?.mpn) } : {}),
@@ -50,12 +53,14 @@ const userIdentityNormalizer = new ProductNormalizer();
 export function userIdentityExpectation(draft: AiDraftInput): PdpRankHints {
   const norm = userIdentityNormalizer.normalize(draft);
   return {
+    commerceCountry:draft.commerceCountry,
+    attributes: identityAttributes(draft.evidence),
     variantContext: draft.videoTitle ?? null,
-    gtin: typeof draft.evidence?.gtin === 'string' ? draft.evidence.gtin : null,
-    mpn: typeof draft.evidence?.mpn === 'string' ? draft.evidence.mpn : null,
+    gtin: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='gtin')?.value ?? (typeof draft.evidence?.gtin === 'string' ? draft.evidence.gtin : null),
+    mpn: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='mpn')?.value ?? (typeof draft.evidence?.mpn === 'string' ? draft.evidence.mpn : null),
     brand: norm.brand,
     name: norm.name,
     model: norm.model,
-    category: norm.category === 'unknown' ? null : norm.category,
+    category: norm.category === 'unknown' ? observationFromEvidence(draft.evidence)?.productType??null : norm.category,
   };
 }

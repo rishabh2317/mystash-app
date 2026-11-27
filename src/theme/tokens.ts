@@ -667,3 +667,20 @@ export function stashFilterChipChrome(tokens: ThemeTokens, selected: boolean) {
     elevation: selected ? 0 : 2,
   };
 }
+
+/** Editorial surfaces for the owner’s Public Stash management flow. */
+export function publicStashManagementColors(tokens: ThemeTokens) {
+  if (tokens.mode === 'nebula') return {
+    canvas: tokens.color.canvas, card: tokens.color.surfaceSubtle, ink: tokens.color.text,
+    muted: tokens.color.textMuted, cream: tokens.color.canvasSoft, inset: tokens.color.surfaceSubtle,
+    locked: tokens.color.canvasSoft, sage: '#477A52', sageText: '#BDE2C3',
+    sageTint: '#233A2A', neutralSwitch: '#646468', border: tokens.color.border,
+    action: tokens.color.primary, onAction: tokens.color.onPrimary, thumb: '#FFFFFF',
+  };
+  return {
+    canvas: '#FFFFFF', card: '#FFFFFF', ink: '#1D1D1B', muted: '#55545A',
+    cream: '#FAF7F2', inset: '#F1E9DF', locked: '#F3F1F8', sage: '#477A52',
+    sageText: '#315C3A', sageTint: '#E3F1E4', neutralSwitch: '#C7C6C9',
+    border: '#E8E4E0', action: '#1D1D1B', onAction: '#FFFFFF', thumb: '#FFFFFF',
+  };
+}

@@ -1,3 +1,4 @@
+import {registerProductImageRoute} from '../../media-lifecycle/routes';
 import {resolveShoppingRequestCountry} from '../../shopping/requestCountry';
 import type { Express, Request, Response } from 'express';
 import { sendAuthError } from '../../auth/requireAuth';
@@ -15,7 +16,7 @@ import {recordFindResultAction} from '../../analytics/serverEvents';
 export type FindRouteDependencies = {
   authenticate: UserImportAuthenticator;
   shoppingCountry?:(req:Request)=>Promise<string>;
-  queries: Pick<FindQueryService, 'list' | 'counts' | 'batch' | 'detail' | 'resultAction' | 'sourceSummaries' | 'sourceResults'>;
+  queries: Pick<FindQueryService, 'list' | 'counts' | 'batch' | 'detail' | 'resultAction' | 'sourceSummaries' | 'sourceResults'> & Partial<Pick<FindQueryService,'privateFindings'|'saveFinding'|'resolveListing'|'removeFinding'|'findingShopping'>>;
   imports: Pick<UserImportService, 'retry' | 'delete'>;
   intents: Pick<ShareAcceptanceStore, 'updateIntent'>;
   suggestions: ReturnType<typeof createShareReviewService>;
@@ -48,6 +49,11 @@ export function registerFindHandlers(app: Pick<Express, 'get' | 'post' | 'patch'
     try{await deps.measureAction?.(user,req,id,kind,restore);}catch{/* Measurement must not change saving or removal. */}return result;
   };
   app.get('/finds', route((user, req) => deps.queries.list(user, req.query)));
+  app.post('/finds/:findId/products/:resultId/listing',route((user,req)=>{const input=body(req,['index']);if(!deps.queries.resolveListing)throw new ShareError('listing_not_found',404);return deps.queries.resolveListing(user,findId(req.params.findId),findId(req.params.resultId),Number(input.index));}));
+  app.post('/finds/private-products/:resultId/shopping',route((user,req)=>{body(req,[]);if(!deps.queries.findingShopping)throw new ShareError('shopping_unavailable',404);return deps.queries.findingShopping(user,findId(req.params.resultId));}));
+  app.delete('/finds/private-products/:resultId',route((user,req)=>{body(req,[]);if(!deps.queries.removeFinding)throw new ShareError('find_unavailable',503);return deps.queries.removeFinding(user,findId(req.params.resultId));}));
+  app.get('/finds/private-products',route(user=>{if(!deps.queries.privateFindings)throw new ShareError('find_unavailable',503);return deps.queries.privateFindings(user);}));
+  app.post('/finds/:findId/private-products/:resultId',route((user,req)=>{const input=body(req,['saved']);if(typeof input.saved!=='boolean'||!deps.queries.saveFinding)throw new ShareError('invalid_find_action');return deps.queries.saveFinding(user,findId(req.params.findId),findId(req.params.resultId),input.saved);}));
   app.get('/finds/counts', route(user => deps.queries.counts(user)));
   app.get('/finds/sources', route((user, req) => deps.queries.sourceSummaries(user, req.query)));
   app.get('/finds/:findId/source-results', route((user, req) => deps.queries.sourceResults(user, findId(req.params.findId), req.query)));
@@ -98,6 +104,7 @@ export function registerFindHandlers(app: Pick<Express, 'get' | 'post' | 'patch'
 }
 export function registerFindRoutes(app: Express): void {
   const db = createSupabaseAdmin();
+  registerProductImageRoute(app,db);
   registerFindHandlers(app, { shoppingCountry:req=>resolveShoppingRequestCountry(db,req), authenticate: supabaseUserImportAuthenticator(), queries: new FindQueryService(db),
     imports: createUserImportService(db), intents: shareAcceptanceStore(db), suggestions: createShareReviewService(db),
     suggestionsEnabled: () => getEnv('SHARE_SUGGESTIONS_ENABLED') === 'true',

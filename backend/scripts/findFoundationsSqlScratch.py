@@ -10,7 +10,7 @@ import tempfile
 import time
 
 
-def main(verify_queries=False, verify_images=False, verify_delivery=False, verify_readiness=False):
+def main(verify_queries=False, verify_images=False, verify_delivery=False, verify_readiness=False, verify_observations=False):
     root = Path(__file__).resolve().parents[2]
     binaries = Path('/opt/homebrew/opt/postgresql@17/bin')
     for name in ('initdb', 'pg_ctl', 'psql'):
@@ -235,6 +235,25 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             sql((root / 'supabase/migrations/20261111170000_find_useful_completion.sql').read_text())
             assert sql('SELECT find_schema_version();') == '5'
             print(sql((root / 'backend/scripts/sql/find_useful_completion_checks.sql').read_text()))
+
+        if verify_observations:
+            assert verify_queries and verify_images
+            sql('CREATE TABLE canonical_products(id uuid PRIMARY KEY);')
+            sql((root / 'supabase/migrations/20261127120000_product_observations_media.sql').read_text())
+            owner='11111111-1111-4111-8111-111111111111'
+            imported='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
+            source='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
+            sql(f"UPDATE user_imports SET hidden_at=NULL WHERE id='{imported}';")
+            candidate=sql(f"INSERT INTO content_source_products(content_source_id,external_id,name,extraction_method,processor_version,evidence) VALUES('{source}','universal-fixture','Chocolate Ice Cream','ai_extract','test','{{\"discoveryEligible\":true}}') RETURNING id;")
+            before=int(json.loads(sql(f"SELECT find_detail('{owner}','{imported}');"))['outcome']['savedProducts'])
+            sql(f"SELECT private_product_finding_save('{owner}','{imported}','{candidate}',true);")
+            detail=json.loads(sql(f"SELECT find_detail('{owner}','{imported}');"))
+            row=next(p for p in detail['products'] if p['id']==candidate)
+            assert row['privateSaved'] and row['privateFinding']
+            assert detail['outcome']['savedProducts']==before+1
+            sql(f"SELECT private_product_finding_remove('{owner}','{candidate}');")
+            assert json.loads(sql(f"SELECT find_detail('{owner}','{imported}');"))['outcome']['savedProducts']==before
+            print('PASS integrated Find projection, private save state and saved-history counters')
 
         if verify_readiness:
             assert verify_queries and verify_images and verify_delivery

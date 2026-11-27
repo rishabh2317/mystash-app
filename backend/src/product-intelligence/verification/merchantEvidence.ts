@@ -1,3 +1,4 @@
+import {merchantCapability} from '../search/merchantCapabilities';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { normalizeMerchantUrl, isQualifyingMerchantSeedUrl } from '../search/directUrlIdentity';
 import type { SearchCandidate } from '../domain/types';
@@ -115,7 +116,7 @@ export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, in
   const family = identityWords.filter(t => !/\d/.test(t) && !['s', 'fit'].includes(t));
   const skuTitle = comparison.officialSku && family.length >= 2 && family.every(t => titleWords.has(t));
   const exactTitle = skuTitle || (identityWords.length > 0 && identityWords.every(t => titleWords.has(t)));
-  const recognized = pageType.sourceType === 'MARKETPLACE' || (() => {
+  const recognized = !!merchantCapability(input.url) || pageType.sourceType === 'MARKETPLACE' || (() => {
     const b = words(comparison.expected.brand).join('');
     const host = url.hostname.replace(/^www\./i, '').toLowerCase();
     return b.length >= 2 && ['com', 'in', 'co.in', 'co.uk', 'de', 'fr', 'ca', 'com.au', 'co.jp'].some(suffix => host === `${b}.${suffix}` || host.endsWith(`.${b}.${suffix}`));

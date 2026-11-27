@@ -7,7 +7,7 @@ export function createOpenAIClient(): OpenAI {
   if (!key) {
     throw new Error('OPENAI_API_KEY is not set');
   }
-  return new OpenAI({ apiKey: key, fetch: importProviderFetch });
+  return new OpenAI({ apiKey: key, maxRetries:0, fetch: importProviderFetch });
 }
 
 export function defaultOpenAiModel(): string {

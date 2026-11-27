@@ -1,5 +1,5 @@
 import { publicImageUrl } from '../public-stash/publicMedia';
-import { discoveryDestination } from '../shopping/discoveryDestination';
+import { discoveryDestination, storedBrandEvidence } from '../shopping/discoveryDestination';
 import {countryOfferRefreshPending,type CountryOfferService} from '../shopping/CountryOfferService';
 import {resolveCountryCode} from '../merchant-pricing/country';
 import type { CatalogProduct } from '../product-intelligence/domain/types';
@@ -113,7 +113,7 @@ export class ProductPageService {
       description: product.description,
       specifications: extractSpecifications(product.metadata),
       offers,
-      ...(query.publicRead ? {discovery:discoveryDestination({name:product.name,brand:product.brand,country, evidence:product.brand && (('verificationStatus' in product && product.verificationStatus==='VERIFIED') || (Array.isArray(product.metadata.merchant_evidence) && product.metadata.merchant_evidence.some((e:Record<string,unknown>)=>e.state==='PAGE_VERIFIED'))) ? {attributes:[{attribute:'brand',value:product.brand,origin:'observed'}]} : null})} : {}),
+      discovery:discoveryDestination({name:product.name,brand:product.brand,country, evidence:storedBrandEvidence(product)}),
       canShop,
       source,
       relatedMedia,
@@ -159,7 +159,7 @@ export class ProductPageService {
       description: null,
       specifications: extractSpecifications(product.metadata),
       offers,
-      ...(query.publicRead ? {discovery:discoveryDestination({name:product.name,brand:product.brand,country, evidence:product.brand && (('verificationStatus' in product && product.verificationStatus==='VERIFIED') || (Array.isArray(product.metadata.merchant_evidence) && product.metadata.merchant_evidence.some((e:Record<string,unknown>)=>e.state==='PAGE_VERIFIED'))) ? {attributes:[{attribute:'brand',value:product.brand,origin:'observed'}]} : null})} : {}),
+      discovery:discoveryDestination({name:product.name,brand:product.brand,country, evidence:storedBrandEvidence(product)}),
       canShop: offers.some((offer) => offer.action !== 'none'),
       source,
       relatedMedia,

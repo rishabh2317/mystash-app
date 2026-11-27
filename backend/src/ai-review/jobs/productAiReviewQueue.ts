@@ -1,3 +1,4 @@
+import { getEnv } from '../../env';
 import { Queue, Worker } from 'bullmq';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { createCatalogService } from '../../catalog/factory';
@@ -31,9 +32,9 @@ export function getProductAiReviewQueue(): Queue<ProductAiReviewJobData> {
   reviewQueue = new Queue<ProductAiReviewJobData>(PRODUCT_AI_REVIEW_QUEUE, {
     connection: getBullmqConnection(),
     defaultJobOptions: {
-      attempts: 3,
+      attempts: getEnv('AI_REVIEW_RESEARCH_DEPTH') === 'expanded' ? 3 : 1,
       backoff: { type: 'exponential', delay: 10_000 },
-      removeOnComplete: 100,
+      removeOnComplete: true,
       removeOnFail: 200,
     },
   });

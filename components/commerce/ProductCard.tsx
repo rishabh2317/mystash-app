@@ -26,6 +26,7 @@ import { ProductHeroImage } from './ProductHeroImage';
 import { VerificationBadge } from './VerificationBadge';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { CardMediaActions } from './CardMediaActions';
+import { StashCardAction } from './StashCardAction';
 
 /**
  * One semantic product card, several intentional visual contracts.
@@ -39,6 +40,8 @@ import { CardMediaActions } from './CardMediaActions';
 export type ProductCardVariant = 'compact' | 'standard' | 'collection' | 'related' | 'mini' | 'publicProfile';
 
 type Props = {
+  stashPresentation?: boolean;
+  mediaOverlay?: React.ReactNode;
   publicRead?: boolean;
   product: CatalogProductViewModel;
   measurementCollectionId?: string | null;
@@ -86,6 +89,8 @@ const RELATED_MEDIA_ASPECT = PRODUCT_CARD_LAYOUT.relatedMediaAspect;
 const MINI_MEDIA_ASPECT = PRODUCT_CARD_LAYOUT.miniMediaAspect;
 
 export function ProductCard({
+  stashPresentation=false,
+  mediaOverlay,
   publicRead=false,
   product,
   onPress,
@@ -505,6 +510,7 @@ export function ProductCard({
               </View>
             ) : null}
             <CardMediaActions title={product.title} onPlay={onOpenSource} onRemove={onRemove} />
+            {mediaOverlay}
           </View>
           <View
             style={[
@@ -531,8 +537,9 @@ export function ProductCard({
           </View>
         </Pressable>
         {onBuy ? <View style={{ marginTop: tokens.space.xs }}>
-          <ActionButton label="Buy now" accessibilityLabel={`Buy now, ${product.title}`} variant="secondary"
+          {stashPresentation?<StashCardAction label="Buy now" icon="bag-handle-outline" accessibilityLabel={`Buy now, ${product.title}`} onPress={()=>onBuy(product)}/>:<ActionButton label="Buy now" accessibilityLabel={`Buy now, ${product.title}`} variant="secondary"
             size="compact" minTouchHeight={44} radius="md" onPress={() => onBuy(product)} />
+          }
         </View> : null}
       </View>
     );

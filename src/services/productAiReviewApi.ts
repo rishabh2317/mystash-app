@@ -3,11 +3,6 @@ import type {
   ProductAiReviewSource,
   ProductAiReviewSummary,
 } from '@/src/types/productAiReview';
-import {
-  AI_REVIEW_PREVIEW_FIXTURE_ENABLED,
-  productAiReviewPreviewFixture,
-} from '@/src/services/productAiReviewPreview';
-
 type UnavailableReason = Extract<ProductAiReviewResult, { status: 'unavailable' }>['reason'];
 
 function apiBase(): string | null {
@@ -38,7 +33,7 @@ function parseAvailableSummary(raw: Record<string, unknown>, catalogProductId: s
     ? raw.cons.filter((p): p is string => typeof p === 'string' && p.trim().length > 0).map((p) => p.trim())
     : [];
   const sources = parseSources(raw.sources);
-  if (!overview && pros.length === 0 && cons.length === 0) return null;
+  if (!sources.length || (!overview && pros.length === 0 && cons.length === 0)) return null;
   return {
     catalogProductId,
     overview,
@@ -91,12 +86,6 @@ function isUnavailableReason(value: string): value is UnavailableReason {
 export async function fetchProductAiReview(catalogProductId: string): Promise<ProductAiReviewResult> {
   const id = catalogProductId.trim();
   if (!id) return unavailable('', 'missing_product_id');
-
-  // Temporary Collection preview: serve a full available summary so the card
-  // and sheet can be reviewed while the live endpoint is failing.
-  if (AI_REVIEW_PREVIEW_FIXTURE_ENABLED) {
-    return productAiReviewPreviewFixture(id);
-  }
 
   const base = apiBase();
   if (!base) return unavailable(id, 'network_error');

@@ -1,3 +1,5 @@
+import {qualifiedListings} from '../../product-observation/listings';
+import type {MerchantEvidenceInput} from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
 import { getPipelineConfig } from '../../config/pipelineConfig';
 import { getProductIntelligenceConfig } from '../../product-intelligence/config';
@@ -205,6 +207,11 @@ export class ContentSourceResolutionService {
       }
 
       const result = await this.resolveDraft(draft);
+      if(result?.discovered){
+        const evidence=result.discovered.metadata.merchant_evidence;
+        const actions=qualifiedListings(expectation,Array.isArray(evidence)?evidence as MerchantEvidenceInput[]:[]);
+        await this.sources.storeShoppingActions(product.id,{...product.evidence,shoppingActions:actions});
+      }
       await this.assessReview(product, result);
       if (!result || !isAttachableUserDecision(result.decision)) continue;
 
@@ -272,7 +279,7 @@ export class ContentSourceResolutionService {
   ): Promise<AiDraftInput> {
     const draft = toDraft(product);
     if (privateImageContext.getStore()) {
-      draft.evidence={}; draft.image=null; draft.merchantUrl=null; draft.price=null; draft.currency=null;
+      draft.evidence=product.evidence.observation?{observation: product.evidence.observation}:{}; draft.image=null; draft.merchantUrl=null; draft.price=null; draft.currency=null;
     }
     draft.commerceCountry = await this.resolveCommerceCountry({
       userImportId,

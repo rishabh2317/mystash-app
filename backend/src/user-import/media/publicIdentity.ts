@@ -19,5 +19,11 @@ export function publicMerchantIdentity(input: DiscoveredProductDraft): Discovere
   const normalized=new ProductNormalizer().normalize({draftId:'merchant',externalId:'merchant',name,brand,model,category,confidence:1,merchantUrl:url});
   return {name,brand,model,category,imageUrl,merchantUrl:url,merchant:typeof offer?.merchant==='string'?offer.merchant:null,
     price:typeof offer?.price==='string'?offer.price:null,currency:typeof offer?.currency==='string'?offer.currency:null,
-    identityKey:discoveredProductIdentityKey(normalized,url),metadata:{source:'validated_merchant_identity'},matchConfidence:input.matchConfidence,completeness:null};
+    identityKey:discoveredProductIdentityKey(normalized,url),metadata:{source:'validated_merchant_identity',
+      merchant_evidence_version: input.metadata.merchant_evidence_version,
+      merchant_requires_page_evidence:true,
+      merchant_evidence:Array.isArray(input.metadata.merchant_evidence)?input.metadata.merchant_evidence.filter((e:any)=>e?.state==='PAGE_VERIFIED'&&e?.pageRead==='READ'&&e?.usable===true):[],
+      shopping_candidates:Array.isArray(input.metadata.shopping_candidates)?input.metadata.shopping_candidates.filter((c:any)=>c?.merchantEvidence?.state==='PAGE_VERIFIED'&&c?.merchantEvidence?.pageRead==='READ'):[],
+      specifications:input.metadata.specifications,
+    },matchConfidence:input.matchConfidence,completeness:null};
 }

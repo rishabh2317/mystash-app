@@ -29,6 +29,7 @@ type Props = {
   onResult?: (catalogProductId: string, result: ProductAiReviewResult) => void;
   /** Optional preloaded summary (e.g. from Product Page reviews). */
   preloaded?: ProductAiReviewResult | null;
+  loadOnMount?: boolean;
 };
 
 /** Scannable highlights shown inline; the sheet holds the full summary. */
@@ -46,6 +47,7 @@ export function ProductAiReviewCard({
   onOpen,
   onResult,
   preloaded = null,
+  loadOnMount = true,
 }: Props) {
   const { tokens } = useThemeMode();
   const [result, setResult] = useState<ProductAiReviewResult | null>(preloaded);
@@ -58,7 +60,7 @@ export function ProductAiReviewCard({
       setLoading(false);
       return;
     }
-    if (!catalogProductId) {
+    if (!catalogProductId || !loadOnMount) {
       setResult(null);
       setLoading(false);
       return;
@@ -78,7 +80,7 @@ export function ProductAiReviewCard({
     return () => {
       cancelled = true;
     };
-  }, [catalogProductId, onResult, preloaded]);
+  }, [catalogProductId, loadOnMount, onResult, preloaded]);
 
   if (!catalogProductId) return null;
 
@@ -244,6 +246,10 @@ export function ProductAiReviewCard({
             <Ionicons name="chevron-forward-outline" size={16} color={tokens.color.primary} />
           </Pressable>
         </>
+      ) : !loadOnMount ? (
+        <Pressable accessibilityRole="button" onPress={() => onOpen(product)} style={{ minHeight: 44, justifyContent: 'center' }}>
+          <Text style={typeStyle(tokens, 'link')}>Find public reviews →</Text>
+        </Pressable>
       ) : (
         <Text style={typeStyle(tokens, 'bodyMuted')}>{COLLECTION_SECTION_COPY.aiReviewUnavailable}</Text>
       )}

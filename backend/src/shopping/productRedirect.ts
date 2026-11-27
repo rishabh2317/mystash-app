@@ -1,3 +1,4 @@
+import {discoveryDestination,storedBrandEvidence} from './discoveryDestination';
 import {resolveShoppingRequestCountry} from './requestCountry';
 import { UUID } from '../analytics/contracts';
 import { requestMeasurement } from '../analytics/context';
@@ -160,6 +161,10 @@ export function createProductRedirectHandler(admin: SupabaseClient) {
     const product = await catalog.resolveActiveProduct(productId);
     if (product && product.status !== 'HIDDEN') {
       const destination = resolver.resolve(product, { offerId, country });
+      if (!destination && !offerId) {
+        const fallback=discoveryDestination({name:product.name,brand:product.brand,country,evidence:storedBrandEvidence(product)});
+        if(fallback){await recordOutboundObservation(admin,req,await authenticatedUserId(req),{productId:product.id,namespace:'catalog',destinationKind:fallback.kind,affiliate:false});if(wantsJson(req))res.json({url:fallback.url,merchantName:fallback.label,country});else res.redirect(302,fallback.url);return;}
+      }
       if (!destination) {
         res.status(404).json({ error: 'No shopping destination is available for this product' });
         return;
@@ -177,7 +182,12 @@ export function createProductRedirectHandler(admin: SupabaseClient) {
     const dest = offerId
       ? findStoredShoppingDestination(source, offerId)
       : listStoredShoppingDestinations(source,country)[0] ?? null;
-    const baseUrl = dest?.url ?? imported.merchantUrl;
+    if(!dest){
+      const fallback=!offerId?discoveryDestination({name:imported.name,brand:imported.brand,country,evidence:storedBrandEvidence(imported)}):null;
+      if(fallback){await recordOutboundObservation(admin,req,await authenticatedUserId(req),{productId:imported.id,namespace:'discovered',destinationKind:fallback.kind,affiliate:false});if(wantsJson(req))res.json({url:fallback.url,merchantName:fallback.label,country});else res.redirect(302,fallback.url);return;}
+      res.status(404).json({error:'No shopping destination is available for this product'});return;
+    }
+    const baseUrl = dest.url;
     const regional = dest
       ? resolveMerchantRegion({ url: dest.url, regionalUrls: dest.regionalUrls }, country)
       : { url: validHttpUrl(baseUrl) ?? '', usedRegional: false };

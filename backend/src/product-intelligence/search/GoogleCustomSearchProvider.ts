@@ -1,3 +1,6 @@
+import {getPdpSearchHints} from './pdpSearchHints';
+import {normalizeCountryCode} from '../../merchant-pricing/country';
+import {admitProductRequest,productRequestTimeout} from '../budget';
 import type { SearchCandidate, SearchResult } from '../domain/types';
 import type { ProductSearchProvider } from '../interfaces/ProductSearchProvider';
 import type { SearchCandidateCache } from '../interfaces/CatalogRepository';
@@ -26,8 +29,9 @@ export class GoogleCustomSearchProvider implements ProductSearchProvider {
   ) {}
 
   async search(query: string): Promise<SearchResult> {
-    const q = query.trim().toLowerCase();
-    if (!q) {
+    const country=normalizeCountryCode(getPdpSearchHints().commerceCountry);
+    const q = query.trim().toLowerCase()+(country?` [country:${country}]`:'');
+    if (!query.trim()) {
       return { kind: 'Succeeded', candidates: [], provider: this.name };
     }
 
@@ -49,11 +53,12 @@ export class GoogleCustomSearchProvider implements ProductSearchProvider {
 
     const url =
       `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(this.apiKey)}` +
-      `&cx=${encodeURIComponent(this.cseId)}&num=8&q=${encodeURIComponent(query)}`;
+      `&cx=${encodeURIComponent(this.cseId)}&num=8&q=${encodeURIComponent(query)}` + (country ? `&gl=${country.toLowerCase()}` : '');
 
+    if (!admitProductRequest('searches')) return {kind:'Failed',errorKind:'quota',message:'product_budget_exhausted',provider:this.name};
     let res: Response;
     try {
-      res = await this.fetchImpl(url, { signal: AbortSignal.timeout(12_000) });
+      res = await this.fetchImpl(url, { signal: AbortSignal.timeout(productRequestTimeout(12_000)) });
     } catch (e) {
       const msg = (e as Error).message || 'network';
       return {

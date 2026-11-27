@@ -23,7 +23,7 @@ import { ContentRail } from '@/components/ui/ContentRail';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { hydrateSearchProducts } from '@/src/mappers/searchProductHydration';
-import { useProductAddToCartHandler, useProductBuyHandler } from '@/src/services/productActionOrchestration';
+import { useProductBuyHandler } from '@/src/services/productActionOrchestration';
 import { fetchLivePrices } from '@/src/services/livePricesApi';
 import { searchBlended } from '@/src/services/searchApi';
 import { openProductShopping } from '@/src/services/shoppingClick';
@@ -113,7 +113,6 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
   const router = useRouter();
   const { tokens } = useThemeMode();
   const { width: screenWidth } = useWindowDimensions();
-  const onAddToCart = useProductAddToCartHandler();
   const onBuy = useProductBuyHandler();
   const product = useMemo(() => catalogViewFromProductPage(page), [page]);
   const sections = productPageSections(page);
@@ -324,9 +323,9 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
           {priceLabel && !sections.offers ? (
             <Text style={typeStyle(tokens, 'tilePrice')}>{priceLabel}</Text>
           ) : null}
-          {(page.shoppingProductId || publicActions) && publicActions?.canSave!==false ? (
+          {publicActions && publicActions.canSave !== false ? (
             <Pressable
-              onPress={() => publicActions ? publicActions.onSave() : void onAddToCart(product)}
+              onPress={publicActions.onSave}
               accessibilityRole="button"
               accessibilityLabel={publicActions?.saved ? 'Saved' : BAG_COPY.add}
               style={{ marginTop: tokens.space.xs }}
@@ -407,13 +406,14 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
         </View>
       ) : null}
 
-      {publicActions && page.discovery ? <Pressable accessibilityRole="link" onPress={() => void publicActions.onShop()}><Text style={typeStyle(tokens,'link')}>{page.discovery.label} →</Text></Pressable> : null}
+      {page.discovery && (publicActions || !page.offers.length) ? <Pressable accessibilityRole="link" onPress={() => {void (publicActions ? publicActions.onShop() : openProductShopping({catalogProductId:page.productId})).catch(()=>Alert.alert('Shopping options unavailable','Please try again.'));}}><Text style={typeStyle(tokens,'link')}>{page.discovery.label} →</Text></Pressable> : null}
       {/* 3. AI review — catalogue or discovered (on-demand) */}
       {showAiBanner ? (
         <ProductAiReviewCard
           product={product}
           variant="standalone"
           preloaded={reviewResult}
+          loadOnMount={false}
           onOpen={() => setReviewOpen(true)}
         />
       ) : null}

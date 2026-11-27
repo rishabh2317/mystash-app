@@ -1,3 +1,4 @@
+import {merchantCapability} from '../product-intelligence/search/merchantCapabilities';
 import { normalizeCountryCode } from '../merchant-pricing/country';
 
 export type CountryAvailability = {
@@ -20,6 +21,7 @@ export function countryAvailability(value: unknown): CountryAvailability {
     merchantCountry:normalizeCountryCode(row.merchantCountry),shipsWorldwide:row.shipsWorldwide===true};
 }
 export function merchantMarket(url:string):string|null {
+  const capability=merchantCapability(url);if(capability)return capability.country;
   try{const host=new URL(url).hostname.toLowerCase();return Object.entries(MARKETS).find(([known])=>host===known||host.endsWith(`.${known}`))?.[1]??null;}catch{return null;}
 }
 /** Lower is better: local, explicitly serves country, unconfirmed fallback, limited shipping, excluded. */

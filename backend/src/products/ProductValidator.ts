@@ -1,3 +1,4 @@
+import {observationFromEvidence} from '../product-observation/contract';
 import { createHash } from 'node:crypto';
 import { getPipelineConfig } from '../config/pipelineConfig';
 import type { EvidenceSource, ProductCandidate, ProductEvidence } from '../domain/types';
@@ -19,6 +20,7 @@ function asEvidence(e: ProductCandidate['evidence'], preserveFind = false): Prod
     };
   }
   return {
+    ...(observationFromEvidence(e) ? {observation:observationFromEvidence(e)!} : {}),
     ...(preserveFind && e?.uncertainty ? { uncertainty: e.uncertainty } : {}),
     ...(preserveFind && e?.attributes ? { attributes: e.attributes } : {}),
     ...(preserveFind && e?.stages ? { stages: e.stages } : {}),
@@ -65,7 +67,7 @@ export class ProductValidator {
         if (confidence < cfg.autoApproveConfidence) brand = null;
       }
 
-      const key = `${normalizeName(name)}|${(brand ?? '').toLowerCase()}${options?.distinguishModels ? `|${p.model ?? ''}` : ''}`;
+      const key = `${normalizeName(name)}|${(brand ?? '').toLowerCase()}|${p.model ?? ''}|${JSON.stringify(observationFromEvidence(evidence)?.attributes ?? [])}`;
       if (seen.has(key)) continue;
       seen.add(key);
 

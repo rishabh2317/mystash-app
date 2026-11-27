@@ -959,7 +959,7 @@ describe('TavilyEnrichedPdpSearchStrategy integration', () => {
       const lightweight = result.candidates.filter(
         (c) => c.enrichmentMeta?.enrichmentProvider === 'discovery_url_only',
       );
-      assert.ok(lightweight.length >= 1);
+      assert.equal(lightweight.length, 0, 'consumer offers receive independent page enrichment');
     }
   });
 

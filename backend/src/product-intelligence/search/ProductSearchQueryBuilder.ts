@@ -1,3 +1,4 @@
+import {observationTerms} from '../../product-observation/contract';
 import type { AiDraftInput, NormalizedProduct } from '../domain/types';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 import { normalizeQueryTokens } from './QueryNormalizer';
@@ -73,9 +74,11 @@ export function buildProductSearchQuery(
     addIdentityTokens(reserved, product.brand);
     addIdentityTokens(reserved, product.model);
   }
-  const bounded = options?.merchantOnly
+  const attributes = observationTerms(draft.evidence);
+  for (const value of attributes) addIdentityTokens(reserved, value);
+  const bounded = attributes.length || options?.merchantOnly
     ? [...reserved, ...terms.filter(t => !reserved.some(r => r.toLowerCase() === t.toLowerCase()))]
-      .slice(0, Math.max(6, reserved.length))
+      .slice(0, Math.min(24, Math.max(10, reserved.length)))
     : terms.slice(0, 6);
   return { query: bounded.join(' '), terms: bounded, reasons };
 }

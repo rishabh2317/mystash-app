@@ -49,8 +49,8 @@ export default function FindDetailScreen() {
       onRetry={kind => { void detail.run(`retry:${kind}`, () => findApi.retry(id,kind)); }}
       onRemove={() => Alert.alert('Remove this capture from history?', 'Products and places in My Stash will stay saved.', [{ text: 'Cancel',style: 'cancel' }, { text: 'Remove',style: 'destructive',onPress: () => { void detail.run('remove', () => findApi.remove(id)).then(ok => { if (ok) router.replace(FIND_ROUTES.home as Href); }); } }])}
       onMembership={(row, restore) => {
-        const key = row.kind === 'suggestion' ? `selected:${row.id}:${row.candidate}` : `${row.kind === 'places' ? 'place' : 'product'}:${row.id}`;
-        void detail.run(key, () => row.kind === 'suggestion'
+        const key = row.kind === 'finding' ? `finding:${row.id}` : row.kind === 'suggestion' ? `selected:${row.id}:${row.candidate}` : `${row.kind === 'places' ? 'place' : 'product'}:${row.id}`;
+        void detail.run(key, () => row.kind === 'finding' ? findApi.saveFinding(id,row.id,restore) : row.kind === 'suggestion'
           ? restore ? findApi.restoreSavedSuggestion(id,row.id,row.candidate!,row.identity!) : findApi.removeSavedSuggestion(id,row.id,row.candidate!,row.identity!)
           : restore ? findApi.restoreResult(id,row.kind,row.id,row.identity) : findApi.removeResult(id,row.kind,row.id,row.identity));
       }}

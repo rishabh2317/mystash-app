@@ -1,3 +1,4 @@
+import {PrivateProductFindings} from '@/components/commerce/PrivateProductFindings';
 import {usePublicStashOwner} from '@/src/public-stash/usePublicStashOwner';
 import {PublicStashControls,PublicationMenu} from '@/components/public-stash/PublicStashControls';
 import { FailureState } from '@/components/status/FailureState';
@@ -63,6 +64,7 @@ const GRID_GAP = 12;
 
 export default function StashScreen() {
   const publicOwner=usePublicStashOwner();
+  const { settings: publicationSettings, refresh: refreshPublication } = publicOwner;
   const router = useRouter();
   const { segment } = useLocalSearchParams<{ segment?: string }>();
   const { tokens } = useThemeMode();
@@ -191,7 +193,7 @@ export default function StashScreen() {
     (item: BagItemView) => {
       const owner = user?.id;
       if (!owner) return;
-      Alert.alert(BAG_COPY.removeFromBag, `Remove ${item.title} from your Stash?${publicOwner.settings?.products.some(p=>p.membershipId===item.cartItemId&&p.published)?" This also removes it from Public Stash.":""}`, [
+      Alert.alert(BAG_COPY.removeFromBag, `Remove ${item.title} from your Stash?${publicationSettings?.products.some(p=>p.membershipId===item.cartItemId&&p.published)?" This also removes it from Public Stash.":""}`, [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Remove',
@@ -199,14 +201,14 @@ export default function StashScreen() {
           onPress: () => {
             if (accountRef.current !== owner) return;
             setActionError(null);
-            void removeItem(item.productId, 'user_remove').then(()=>publicOwner.refresh()).catch(() => {
+            void removeItem(item.productId, 'user_remove').then(refreshPublication).catch(() => {
               if (accountRef.current === owner) setActionError(BAG_COPY.removeError);
             });
           },
         },
       ]);
     },
-    [removeItem, user?.id, publicOwner.settings, publicOwner.refresh],
+    [removeItem, user?.id, publicationSettings, refreshPublication],
   );
 
   const onRemovePlace = (item: PlaceStashItem) => {
@@ -288,10 +290,10 @@ export default function StashScreen() {
           const source = url && placeSourcePreview({ url, thumbnailUrl: item.imageUrl })
             ? { url, thumbnailUrl: item.imageUrl } : null;
           return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
-            <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item)}
+            <ProductCard product={item.product} variant="related" stashPresentation showIndexPrice onPress={() => onOpenProduct(item)}
+              mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicOwner.settings?.products.find(p=>p.membershipId===item.cartItemId)} />}
               onRemove={() => onRemove(item)} onOpenSource={source ? () => setSelectedSources([source]) : undefined}
               onBuy={() => setShopping({ id: item.productId, name: item.title, image: item.imageUrl ?? '', price: item.product.price ?? '' })} />
-            <PublicationMenu owner={publicOwner} kind="product" publication={publicOwner.settings?.products.find(p=>p.membershipId===item.cartItemId)} />
             {item.source?.matchKind === 'similar' ? <Text style={typeStyle(tokens, 'caption')}>Similar product</Text> : null}
           </View>;
         })}
@@ -437,7 +439,7 @@ export default function StashScreen() {
       <TopBar
         mode="page"
         title={topTitle}
-        trailing={publicOwner.enabled?<PublicStashControls owner={publicOwner}/>:undefined}
+        trailing={publicOwner.enabled?<PublicStashControls owner={publicOwner} products={bagItems}/>:undefined}
         showBack={Boolean(selectedCategoryKey)}
         showBag={false}
         onBack={onBack}
@@ -452,6 +454,7 @@ export default function StashScreen() {
         >
           <StashSourceRail key={user.id} owner={user.id} revision={`${items.map(item => item.cartItemId).join('|')}:${sourceRevision}`}
             onOpen={id => router.push(`/stash/source/${id}` as Href)} />
+          {stashTab!==STASH_SEGMENT.places?<PrivateProductFindings owner={user.id}/>:null}
           <ProfileContentTabs tabs={STASH_SEGMENT_TABS} active={stashTab} onChange={onStashTabChange} />
         </View>
       ) : null}

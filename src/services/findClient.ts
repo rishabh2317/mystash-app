@@ -66,6 +66,11 @@ export function createFindClient(deps: {
       const result = await request<FindPage>(`?${query}`, 'GET', undefined, session.userId);
       return { ...result, ownerId: session.userId, items: result.items.map(readItem), counts: readFindCounts(result.counts) };
     },
+    resolveListing:(id:string,productId:string,index:number)=>request<{url:string}>(`/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/listing`,'POST',{index}),
+    findingShopping:(productId:string)=>request<{url:string}>(`/private-products/${encodeURIComponent(productId)}/shopping`,'POST',{}),
+    removeFinding:(productId:string)=>request(`/private-products/${encodeURIComponent(productId)}`,'DELETE'),
+    privateFindings:()=>request<import('../../backend/src/user-import/find/contract').PrivateFinding[]>('/private-products'),
+    saveFinding:(id:string,productId:string,saved:boolean)=>request(`/${encodeURIComponent(id)}/private-products/${encodeURIComponent(productId)}`,'POST',{saved}),
     counts: async () => readFindCounts(await request<FindCounts>('/counts')),
     async sourceSummaries(kind: 'product' | 'place', options: { cursor?: string; limit?: number } = {}, expectedOwner?: string): Promise<FindSourceSummaryPage> {
       const query = new URLSearchParams({ kind, limit: String(options.limit ?? 20) });

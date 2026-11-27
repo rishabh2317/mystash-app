@@ -1,3 +1,4 @@
+import {productBudget} from '../budget';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { previewProductLink } from '../../pipeline/productLinkPreview';
 import type { MerchantExtractor } from './MerchantExtractor';
@@ -18,6 +19,7 @@ export class TavilyMerchantExtractor implements MerchantExtractor {
       ingestId: input.ingestId,
       traceId: input.traceId,
       acceptPartialCache: input.acceptPartialCache,
+      allowAiFallback: !productBudget.getStore()?.consumer,
     });
 
     const merchant = preview.merchant ?? detectMerchantLabel(preview.merchantUrl);

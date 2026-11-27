@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {Modal,View,StyleSheet,type StyleProp,type ViewStyle} from 'react-native';
+import {Modal,View,StyleSheet,Pressable,type StyleProp,type ViewStyle} from 'react-native';
 import {Image} from 'expo-image';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAuth} from '@/contexts/AuthContext';
@@ -8,13 +8,13 @@ import {Text} from '@/components/ui/Text';
 import {ActionButton} from '@/components/ui/ActionButton';
 import {typeStyle} from '@/src/theme/typography';
 import {privateFindImageUrl} from '@/src/services/captureTransport';
-export function PrivateFindImage({id,variant='thumbnail',style}:{id:string;variant?:'original'|'thumbnail';style:StyleProp<ViewStyle>}){
+export function PrivateFindImage({id,variant='thumbnail',productId,savedFinding=false,style}:{id:string;productId?:string;savedFinding?:boolean;variant?:'original'|'thumbnail';style:StyleProp<ViewStyle>}){
   const {session}=useAuth(),{tokens}=useThemeMode();const [failed,setFailed]=useState<string|null>(null);
-  const identity=`${session?.user.id}:${id}:${variant}`,base=process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL;
-  const uri=privateFindImageUrl(base,id,variant);
+  const identity=`${session?.user.id}:${id}:${productId??variant}`,base=process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL;
+  const uri=savedFinding?`${base}/finds/private-products/${encodeURIComponent(productId??id)}/image`:productId?`${base}/finds/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/image`:privateFindImageUrl(base,id,variant);
   return <View style={[{backgroundColor:tokens.color.surfaceSubtle,justifyContent:'center',alignItems:'center'},style]}>
     {session&&uri&&failed!==identity?<Image key={identity} source={{uri,headers:{Authorization:`Bearer ${session.access_token}`}}} cachePolicy="none" recyclingKey={identity} transition={0} contentFit="contain" style={StyleSheet.absoluteFill} accessible accessibilityLabel={variant==='original'?'Your private captured image':'Private capture preview'} onError={()=>setFailed(identity)}/>
-      :<Text style={typeStyle(tokens,'caption')}>Private image unavailable</Text>}
+      :<Pressable accessibilityRole="button" accessibilityLabel="Retry private image" onPress={()=>setFailed(null)} style={{padding:8}}><Text style={typeStyle(tokens,'caption')}>Private image unavailable · Retry</Text></Pressable>}
   </View>;
 }
 export function PrivateFindPreview({id,compact=false,children}:{id:string;compact?:boolean;children?:React.ReactNode}){

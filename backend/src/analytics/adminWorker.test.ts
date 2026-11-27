@@ -11,6 +11,6 @@ describe('admin rollup gates and retention ordering',()=>{
  });
  it('runs privacy retention independently despite a rollup error',async t=>{flags(t);process.env.ANALYTICS_ADMIN_ROLLUPS_ENABLED='true';process.env.ANALYTICS_MAINTENANCE_ENABLED='true';const calls:string[]=[];
   const db={async rpc(name:string){calls.push(name);return {error:name==='analytics_rollup_admin'?{code:'failure'}:null};}} as unknown as SupabaseClient;
-  const worker=startAnalyticsMaintenance(db);t.after(()=>worker.close());await new Promise<void>(resolve=>setImmediate(resolve));assert.deepEqual(calls.slice().sort(),['analytics_maintenance','analytics_rollup_admin']);
+  const worker=startAnalyticsMaintenance(db);t.after(()=>worker.close());await new Promise<void>(resolve=>setImmediate(resolve));assert.deepEqual(calls.slice().sort(),['analytics_maintenance','analytics_rollup_admin','public_stash_measurement_maintenance']);
  });
 });

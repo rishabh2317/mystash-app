@@ -25,3 +25,13 @@ test('RPC adapter binds the verified owner and safely classifies storage/ownersh
     });
   }
 });
+
+test('retains a separately saved private preview while deleting staging and original bytes',async()=>{
+  let keep=true;const deleted:string[][]=[];
+  const db={rpc:async()=>({data:keep,error:null}),storage:{from:()=>({remove:async(paths:string[])=>{deleted.push(paths);return {error:null};}})}} as unknown as import('@supabase/supabase-js').SupabaseClient;
+  const service=createPrivateImageService(db);
+  await service.storage.remove(['owner/asset/input','owner/asset/original.jpg','owner/asset/thumbnail.jpg']);
+  assert.deepEqual(deleted,[['owner/asset/input','owner/asset/original.jpg']]);
+  keep=false;await service.storage.remove(['owner/asset/thumbnail.jpg']);
+  assert.deepEqual(deleted[1],['owner/asset/thumbnail.jpg']);
+});

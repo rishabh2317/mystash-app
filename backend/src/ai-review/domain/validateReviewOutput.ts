@@ -41,7 +41,7 @@ function parsePoint(raw: unknown, allowedSourceIds: Set<string>): ProductAiRevie
       evidence.push({ sourceId, claim });
     }
   }
-  return { text, evidence };
+  return evidence.length ? { text, evidence } : null;
 }
 
 function domainFromUrl(url: string): string {

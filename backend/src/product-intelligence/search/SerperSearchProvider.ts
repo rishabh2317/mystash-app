@@ -1,3 +1,6 @@
+import {getPdpSearchHints} from './pdpSearchHints';
+import {normalizeCountryCode} from '../../merchant-pricing/country';
+import {admitProductRequest,productRequestTimeout} from '../budget';
 import { ingestLog } from '../../pipeline/ingestLog';
 import type { SearchCandidate, SearchResult } from '../domain/types';
 import type { SearchCandidateCache } from '../interfaces/CatalogRepository';
@@ -36,8 +39,9 @@ export class SerperSearchProvider implements ProductSearchProvider {
   ) {}
 
   async search(query: string): Promise<SearchResult> {
-    const q = query.trim().toLowerCase();
-    if (!q) {
+    const country=normalizeCountryCode(getPdpSearchHints().commerceCountry);
+    const q = query.trim().toLowerCase()+(country?` [country:${country}]`:'');
+    if (!query.trim()) {
       return { kind: 'Succeeded', candidates: [], provider: this.name };
     }
 
@@ -76,6 +80,7 @@ export class SerperSearchProvider implements ProductSearchProvider {
       num: this.num,
     });
 
+    if (!admitProductRequest('searches')) return {kind:'Failed',errorKind:'quota',message:'product_budget_exhausted',provider:this.name};
     let res: Response;
     try {
       res = await this.fetchImpl(SERPER_SEARCH_URL, {
@@ -84,8 +89,8 @@ export class SerperSearchProvider implements ProductSearchProvider {
           'X-API-KEY': this.apiKey,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ q: query.trim(), num: this.num }),
-        signal: AbortSignal.timeout(12_000),
+        body: JSON.stringify({ q: query.trim(), num: this.num, ...(country?{gl:country.toLowerCase()}: {}) }),
+        signal: AbortSignal.timeout(productRequestTimeout(12_000)),
       });
     } catch (e) {
       const msg = (e as Error).message || 'network';

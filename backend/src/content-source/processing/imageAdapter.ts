@@ -21,7 +21,7 @@ import { assertImportWorkActive,abortImportOperation } from '../../user-import/w
 import { ShareError } from '../../user-import/share/contracts';
 
 export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{images?:PrivateImageService;media?:MediaUnderstandingProvider;reasoner?:ReasonerProvider}={}):VideoExtractionPort {
-  const images=runtime.images??createPrivateImageService(admin),media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
+  const images=runtime.images??createPrivateImageService(admin),media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin,true),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
   const reasoner=runtime.reasoner??new OpenAiReasonerProvider(admin);
   return { async extract({contentSource:source,traceId}) {
     if(source.mediaKind!=='IMAGE'||!source.ownerId||!source.privateMediaId)throw new ShareError('private_image_unavailable',404);

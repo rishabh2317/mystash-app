@@ -1,3 +1,4 @@
+import {merchantCapability} from './merchantCapabilities';
 import type {
   CandidatePageType,
   PageCapabilities,
@@ -207,6 +208,7 @@ export function classifyCandidatePage(input: {
     openGraphType: input.openGraphType ?? '',
     sourceType,
   });
+  if (merchantCapability(input.url)) {sourceType='RETAILER';classifiedPage.pageType='PRODUCT';}
   if (sourceType === 'UNKNOWN' && classifiedPage.pageType === 'PRODUCT') {
     sourceType = 'RETAILER';
   }

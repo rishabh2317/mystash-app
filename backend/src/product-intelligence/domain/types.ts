@@ -83,6 +83,7 @@ export type NormalizedProduct = {
 
 /** Normalized search hit — never Google/Serper-specific fields. */
 export type SearchCandidate = {
+  attributes?:import('../../product-observation/contract').ProductAttribute[];
   merchant: string | null;
   merchantUrl: string;
   title: string;

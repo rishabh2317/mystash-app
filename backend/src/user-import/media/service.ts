@@ -5,7 +5,7 @@ import { normalizeImage, type NormalizedImage } from './imageCodec';
 export type MediaStore = { command<T>(user: string | null, action: string, id?: string | null, input?: Record<string,unknown>): Promise<T> };
 export type PrivateImageStorage = { signUpload(path: string): Promise<{ signedUrl: string; token: string }>; read(path: string): Promise<Buffer>; put(path: string, bytes: Buffer): Promise<void>; remove(paths: string[]): Promise<void> };
 export class PrivateImageService {
-  constructor(readonly store: MediaStore, readonly storage: PrivateImageStorage, private readonly normalize: (bytes: Buffer,mime: string)=>Promise<NormalizedImage> = normalizeImage) {}
+  constructor(readonly store: MediaStore, readonly storage: PrivateImageStorage, private readonly normalize: (bytes: Buffer,mime: string)=>Promise<NormalizedImage> = normalizeImage, private readonly register?: (asset:ImageAsset,image:NormalizedImage)=>Promise<void>) {}
   async initialize(owner: string, body: unknown) {
     const input=imageUploadInput(body);
     let asset=await this.store.command<ImageAsset>(owner,'initialize',null,{...input,requestDigest:imageRequestDigest(input)});
@@ -29,6 +29,7 @@ export class PrivateImageService {
       await this.store.command(owner,'verifyLease',id,{lease});
       await this.storage.put(asset.thumbnail_path,image.thumbnail);
       const accepted=await this.store.command<ImageAsset>(owner,'accept',id,{lease,digest:image.digest,width:image.width,height:image.height,size:image.original.length});
+      if(this.register)await this.register(accepted,image);
       return {...assetStatus(accepted),delivery:'accepted'};
     } catch(error) {
       // No exception/provider text, object path or token is persisted or returned.

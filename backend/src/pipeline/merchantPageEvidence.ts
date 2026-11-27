@@ -1,7 +1,9 @@
+import type {ProductAttribute} from '../product-observation/contract';
 import {countryCodeForEvidence} from '../merchant-pricing/country';
 /** Facts read from the fetched merchant page, never from extraction/search hints. */
 export type MerchantPageEvidence = {
   hasProductJsonLd: boolean;
+  attributes?:ProductAttribute[];
   countryAvailability?:import('../shopping/countrySuitability').CountryAvailability;
   sku?: string;
   model?: string;
@@ -17,7 +19,7 @@ export type MerchantPageEvidence = {
 export function readMerchantPageEvidence(html: string, pageUrl: string): MerchantPageEvidence {
   const empty: MerchantPageEvidence = { hasProductJsonLd: false, hasAddToCart: false };
   if (/captcha|robot check|verify (?:that )?you(?:'re| are) human|access denied/i.test(html.slice(0, 20000))) return empty;
-  const text = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value.trim().slice(0, 240) : undefined;
+  const text = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value.trim().replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").slice(0, 240) : undefined;
   const nodes: Record<string, unknown>[] = [];
   const visit = (value: unknown, depth = 0): void => {
     if (depth > 12 || !value || typeof value !== 'object') return;
@@ -36,6 +38,13 @@ export function readMerchantPageEvidence(html: string, pageUrl: string): Merchan
   };
   const matching = nodes.filter(row => row.url && sameUrl(row.url));
   const product = matching.length === 1 ? matching[0] : nodes.length === 1 && (!nodes[0]!.url || sameUrl(nodes[0]!.url)) ? nodes[0] : undefined;
+  const attributes:ProductAttribute[]=[];
+  const keys:Record<string,string>={flavour:'flavour',flavor:'flavour',color:'colour',colour:'colour',material:'material',size:'size',weight:'net_quantity',netweight:'net_quantity',volume:'net_quantity',packcount:'pack_count',numberofitems:'pack_count',capacity:'capacity'};
+  const claim=(label:string,value:unknown)=>{const key=keys[label.toLowerCase().replace(/[^a-z]/g,'')];const raw=text(value);if(key&&raw)attributes.push({attribute:key,value:raw,origin:'source_text'});};
+  for(const key of Object.keys(keys))if(product?.[key]!==undefined)claim(key,product[key]);
+  for(const prop of [product?.additionalProperty].flat())if(prop&&typeof prop==='object'){
+    const row=prop as Record<string,unknown>;if(typeof row.name==='string')claim(row.name,row.value);
+  }
   const brand = product?.brand;
   const countries=new Set<string>();
   const readCountries=(value:unknown,depth=0):void=>{
@@ -56,6 +65,7 @@ export function readMerchantPageEvidence(html: string, pageUrl: string): Merchan
 
   return {
     hasProductJsonLd: Boolean(product),
+    attributes,
     ...(countries.size?{countryAvailability:{availableCountries:[...countries]}}:{}),
     name: text(product?.name), model: text(product?.model), sku: text(product?.sku),
     mpn: text(product?.mpn), gtin: text(product?.gtin ?? product?.gtin14 ?? product?.gtin13 ?? product?.gtin12 ?? product?.gtin8),

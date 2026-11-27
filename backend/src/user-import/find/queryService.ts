@@ -1,3 +1,6 @@
+import {qualifiedListings} from '../../product-observation/listings';
+import {identityAttributes} from '../../product-observation/contract';
+import type {PrivateFinding} from './contract';
 import {discoveryDestination} from '../../shopping/discoveryDestination';
 import {resolveCountryCode} from '../../merchant-pricing/country';
 import {SupabaseUserRepository} from '../../user/SupabaseUserRepository';
@@ -79,6 +82,26 @@ export class FindQueryService {
       p_user:userId,p_import:findId(id),p_limit:limit,p_after:after });
     const kept=new Set((await this.visiblePlaces(result.items.filter(r=>r.kind==='place').map(r=>r.result as FindPlace))).map(p=>p.id));
     return { items: result.items.filter(row=>row.kind!=='place'||kept.has(row.result.id)),nextCursor:result.cursor ? Buffer.from(JSON.stringify({key:result.cursor})).toString('base64url') : null };
+  }
+  async resolveListing(userId:string,importId:string,productId:string,index:number):Promise<{url:string}>{
+    if(!Number.isInteger(index)||index<0||index>2)throw new ShareError('listing_not_found',404);
+    const row=await this.rpc<{name:string;brand:string|null;model:string|null;observation:unknown;action:{evidence:import('../../product-intelligence/verification/merchantEvidence').MerchantEvidenceInput}|null}>('find_product_shopping_action',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_index:index});
+    const actions=row.action?qualifiedListings({...row,attributes:identityAttributes({observation:row.observation})},[row.action.evidence]):[];
+    if(!actions.length)throw new ShareError('listing_not_found',404);return {url:actions[0].url};
+  }
+  async findingShopping(userId:string,productId:string):Promise<{url:string}>{
+    const rows=await this.privateFindings(userId),row=rows.find(r=>r.id===findId(productId));
+    if(!row)throw new ShareError('finding_not_found',404);
+    const user=await new SupabaseUserRepository(this.db).getById(userId);
+    const destination=discoveryDestination({name:row.title,brand:row.brand,country:resolveCountryCode({profile:user?.country})});
+    if(!destination)throw new ShareError('shopping_unavailable',404);return {url:destination.url};
+  }
+  async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
+  async privateFindings(userId:string):Promise<PrivateFinding[]> {
+    return this.rpc('private_product_findings_read',{p_user:userId});
+  }
+  async saveFinding(userId:string,importId:string,productId:string,saved:boolean) {
+    return this.rpc('private_product_finding_save',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_saved:saved});
   }
   async counts(userId: string): Promise<FindCounts> {
     return readFindCounts((await this.rpc<{ counts: FindCounts }>('find_query', { p_user: userId, p_mode: 'counts' })).counts);

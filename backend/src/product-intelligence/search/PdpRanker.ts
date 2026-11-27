@@ -4,6 +4,8 @@ import { classifyPdp } from './PdpClassifier';
 import { isProductIdentityCompatible } from './productIdentityCompatibility';
 
 export type PdpRankHints = {
+  commerceCountry?:string|null;
+  attributes?: import("../../product-observation/contract").ProductAttribute[];
   variantContext?: string | null;
   gtin?: string | null;
   mpn?: string | null;

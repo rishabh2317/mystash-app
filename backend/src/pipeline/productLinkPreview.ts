@@ -1,3 +1,4 @@
+import {productRequestTimeout} from '../product-intelligence/budget';
 import { getPipelineConfig } from '../config/pipelineConfig';
 import { activeChatParameters, recordOpenAiCompletion } from './openaiCompletion';
 import { readMerchantPageEvidence, type MerchantPageEvidence } from './merchantPageEvidence';
@@ -248,9 +249,10 @@ export type ProductLinkPreviewContext = {
    * treated as complete evidence (manual / direct-URL path).
    */
   acceptPartialCache?: boolean;
+  allowAiFallback?: boolean;
 };
 
-const livePreviewMemo = new Map<string, ProductLinkPreview>();
+const livePreviewMemo = new Map<string, {at:number;value:ProductLinkPreview}>();
 
 export function isRichProductPreview(preview: {
   brand?: string | null;
@@ -279,12 +281,14 @@ export function rememberLiveProductPreview(
   preview: ProductLinkPreview,
 ): void {
   if (isRichProductPreview(preview)) {
-    livePreviewMemo.set(canonicalUrl, preview);
+    if(livePreviewMemo.size>=256)livePreviewMemo.delete(livePreviewMemo.keys().next().value!);
+    livePreviewMemo.set(canonicalUrl,{at:Date.now(),value:preview});
   }
 }
 
 export function getLiveProductPreview(canonicalUrl: string): ProductLinkPreview | undefined {
-  return livePreviewMemo.get(canonicalUrl);
+  const row=livePreviewMemo.get(canonicalUrl);if(!row)return undefined;
+  if(Date.now()-row.at>24*3600000){livePreviewMemo.delete(canonicalUrl);return undefined;}return row.value;
 }
 
 export function clearLiveProductPreviewMemoForTests(): void {
@@ -332,6 +336,8 @@ type CanonicalRow = {
   image: string | null;
   extraction_source: string | null;
   last_extracted_at: string;
+  page_evidence: MerchantPageEvidence|null;
+  page_description: string|null;
 };
 
 async function loadFreshCanonical(
@@ -341,12 +347,13 @@ async function loadFreshCanonical(
 ): Promise<ProductLinkPreview | null> {
   const { data, error } = await admin
     .from('canonical_products')
-    .select('canonical_url, name, price, currency, image, extraction_source, last_extracted_at')
+    .select('canonical_url, name, price, currency, image, extraction_source, last_extracted_at, page_evidence, page_description')
     .eq('canonical_url', canonicalUrl)
     .maybeSingle();
 
   if (error || !data) return null;
   const row = data as CanonicalRow;
+  if (!row.page_evidence?.name) return null;
   if (!isFreshCache(row.last_extracted_at)) return null;
   if (!CURRENT_EXTRACTION_SOURCES.has(row.extraction_source ?? '')) return null;
 
@@ -377,7 +384,10 @@ async function loadFreshCanonical(
     merchantUrl: canonicalUrl,
     merchant: merchantFromUrl(canonicalUrl),
     identitySource: row.extraction_source === 'ai_currency_v2' ? 'tavily_gpt' : 'merchant_html',
-    pageRead: 'NOT_ATTEMPTED',
+    pageRead: 'READ',
+    pageEvidence: row.page_evidence,
+    description: row.page_description??undefined,
+    brand: row.page_evidence.brand,
   };
 }
 
@@ -390,6 +400,8 @@ async function upsertCanonicalProduct(
     currency: string | null;
     image: string | null;
     extractionSource: 'scrape_currency_v2' | 'ai_currency_v2';
+    pageEvidence?: MerchantPageEvidence;
+    pageDescription?: string;
   },
 ): Promise<void> {
   const { error } = await admin.from('canonical_products').upsert(
@@ -401,6 +413,8 @@ async function upsertCanonicalProduct(
       image: params.image,
       last_extracted_at: new Date().toISOString(),
       extraction_source: params.extractionSource,
+      page_evidence: params.pageEvidence??null,
+      page_description: params.pageDescription??null,
     },
     { onConflict: 'canonical_url' },
   );
@@ -440,7 +454,7 @@ async function manualScrapeProductPage(merchantUrl: string): Promise<{
   let res: Response;
   try {
     res = await safeFetch(merchantUrl, {
-      timeoutMs: FETCH_TIMEOUT_MS,
+      timeoutMs: productRequestTimeout(FETCH_TIMEOUT_MS),
       maxBytes: MAX_HTML_BYTES,
       headers: { 'User-Agent': UA },
     });
@@ -774,7 +788,7 @@ export async function previewProductLink(
       ...ctx,
       message: (e as Error).message?.slice(0, 160),
     });
-    const tavilyAfterThrow = await runTavilyCommerceFallback(admin, ctx, canonicalUrl, hostShort);
+    const tavilyAfterThrow = ctx.allowAiFallback===false ? null : await runTavilyCommerceFallback(admin, ctx, canonicalUrl, hostShort);
     if (tavilyAfterThrow) return rememberAndReturn(canonicalUrl, tavilyAfterThrow);
     return rememberAndReturn(
       canonicalUrl,
@@ -797,7 +811,7 @@ export async function previewProductLink(
     priceBackedBySource: scrape.price !== '—',
   });
 
-  if (scrapeSuccess(scrape.price, scrape.currency, scrape.image)) {
+  if (scrape.fetchOk && (scrape.pageEvidence?.name || scrapeSuccess(scrape.price, scrape.currency, scrape.image))) {
     await upsertCanonicalProduct(admin, {
       canonicalUrl,
       name: scrape.name,
@@ -805,6 +819,8 @@ export async function previewProductLink(
       currency: scrape.currency ?? null,
       image: scrape.image ?? null,
       extractionSource: 'scrape_currency_v2',
+      pageEvidence: scrape.pageEvidence,
+      pageDescription: metaDescription(scrape.html)??undefined,
     });
     return rememberAndReturn(
       canonicalUrl,
@@ -819,7 +835,7 @@ export async function previewProductLink(
     );
   }
 
-  const tavilyOut = await runTavilyCommerceFallback(admin, ctx, canonicalUrl, scrape.name);
+  const tavilyOut = ctx.allowAiFallback===false ? null : await runTavilyCommerceFallback(admin, ctx, canonicalUrl, scrape.name);
   if (tavilyOut) {
     return rememberAndReturn(canonicalUrl, tavilyOut);
   }

@@ -1,3 +1,4 @@
+import {merchantCapability} from '../product-intelligence/search/merchantCapabilities';
 /**
  * Shared product-URL identity helpers used by page classification,
  * PDP scoring, and shopping exact-buying checks.
@@ -26,6 +27,7 @@ export const EXACT_PRODUCT_HTML = /\/[a-z0-9][a-z0-9-]{4,}\.html$/i;
 
 export function isExactProductBuyingUrl(url: string): boolean {
   try {
+    if (merchantCapability(url)) return true;
     const parsed = new URL(url);
     const path = parsed.pathname || '/';
     if (path === '/' || path === '') return false;

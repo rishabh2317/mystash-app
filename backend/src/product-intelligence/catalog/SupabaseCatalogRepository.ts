@@ -254,48 +254,13 @@ export class SupabaseCatalogRepository implements CatalogRepository {
 }
 
 export class SupabaseSearchCandidateCache implements SearchCandidateCache {
-  constructor(private readonly admin: SupabaseClient) {}
-
-  async get(query: string, provider: string): Promise<SearchCandidate[] | null> {
-    const now = new Date().toISOString();
-    const { data } = await this.admin
-      .from('catalog_search_candidates')
-      .select('merchant, merchant_url, title, image, score')
-      .eq('query', query)
-      .eq('provider', provider)
-      .gt('expires_at', now);
-    if (!data?.length) return null;
-    return data.map((r) => ({
-      merchant: (r.merchant as string) ?? null,
-      merchantUrl: String(r.merchant_url),
-      title: String(r.title ?? ''),
-      image: (r.image as string) ?? null,
-      score: Number(r.score) || 0,
-    }));
+  constructor(private readonly admin:SupabaseClient){}
+  async get(query:string,provider:string):Promise<SearchCandidate[]|null>{
+    const {data,error}=await this.admin.from('product_search_responses').select('candidates').eq('query',query).eq('provider',provider).gt('expires_at',new Date().toISOString()).maybeSingle();
+    return !error && Array.isArray(data?.candidates) ? data.candidates as SearchCandidate[] : null;
   }
-
-  async set(
-    query: string,
-    provider: string,
-    candidates: SearchCandidate[],
-    ttlMs: number,
-  ): Promise<void> {
-    const expires = new Date(Date.now() + ttlMs).toISOString();
-    // Replace prior cache rows for this query+provider
-    await this.admin.from('catalog_search_candidates').delete().eq('query', query).eq('provider', provider);
-    if (!candidates.length) return;
-    await this.admin.from('catalog_search_candidates').insert(
-      candidates.map((c) => ({
-        query,
-        provider,
-        merchant: c.merchant,
-        merchant_url: c.merchantUrl,
-        title: c.title,
-        image: c.image,
-        score: c.score,
-        expires_at: expires,
-      })),
-    );
+  async set(query:string,provider:string,candidates:SearchCandidate[],ttlMs:number):Promise<void>{
+    await this.admin.from('product_search_responses').upsert({query,provider,candidates,expires_at:new Date(Date.now()+(candidates.length?ttlMs:Math.min(ttlMs,3600000))).toISOString()},{onConflict:'query,provider'});
   }
 }
 

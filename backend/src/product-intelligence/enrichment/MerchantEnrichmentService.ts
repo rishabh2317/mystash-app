@@ -1,3 +1,4 @@
+import {admitProductRequest} from '../budget';
 import { ingestLog } from '../../pipeline/ingestLog';
 import { privateImageContext } from '../../user-import/media/privacy';
 import type { MerchantExtractor } from './MerchantExtractor';
@@ -20,6 +21,7 @@ export class MerchantEnrichmentService {
   constructor(private readonly extractor: MerchantExtractor) {}
 
   async enrich(input: MerchantEnrichmentInput): Promise<MerchantEnrichmentResult> {
+    if (!admitProductRequest('pages')) return {kind:'failed',message:'product_budget_exhausted',provider:this.extractor.name};
     const t0 = performance.now();
     const provider = this.extractor.name;
 

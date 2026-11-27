@@ -65,7 +65,9 @@ describe('authenticated write-path email verification inventory', () => {
   });
 
   it('does not treat public catalog reads as verification gates', () => {
-    assert.doesNotMatch(read('backend/src/product-page/routes.ts'), VERIFIED_GUARD);
+    const page=read('backend/src/product-page/routes.ts');
+    assert.doesNotMatch(page,/requireAuthUser\(|requireAuthUserId\(|assertEmailVerified\(/);
+    assert.match(page,/publicRead: !actor/); // Optional identity scopes private source media; anonymous reads remain available.
     assert.doesNotMatch(read('backend/src/ai-review/routes.ts'), VERIFIED_GUARD);
     assert.doesNotMatch(read('backend/src/merchant-pricing/routes.ts'), VERIFIED_GUARD);
   });
