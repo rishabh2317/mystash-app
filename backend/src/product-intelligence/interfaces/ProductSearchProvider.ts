@@ -30,6 +30,8 @@ export type SearchStrategyHints = {
    * (e.g. site:amazon.in). Never invents regional URL rewrites.
    */
   commerceCountry?: string | null;
+  variantQuery?: string;
+  draftId?: string;
 };
 
 export type SearchStrategy = {

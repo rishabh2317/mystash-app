@@ -97,6 +97,7 @@ export type MultimodalContext = {
 };
 
 export type ProductEvidence = {
+  imageIdentityEvidence?: 'ocr_label' | 'visible_identifier';
   observation?: import("./../product-observation/contract").ProductObservation;
   uncertainty?: string[];
   attributes?: { attribute: string; value: string; origin: 'observed' | 'source_text'; frameIndex?: number; timestampMs?: number }[];

@@ -19,6 +19,7 @@ import { imageDigest,type ImageAsset } from '../../user-import/media/contracts';
 import type { VideoExtractionPort } from '../ports';
 import { assertImportWorkActive,abortImportOperation } from '../../user-import/workContext';
 import { ShareError } from '../../user-import/share/contracts';
+import { groundImageIdentity } from './imageIdentityEvidence';
 
 export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{images?:PrivateImageService;media?:MediaUnderstandingProvider;reasoner?:ReasonerProvider}={}):VideoExtractionPort {
   const images=runtime.images??createPrivateImageService(admin),media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin,true),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
@@ -37,15 +38,17 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
       const context=new ContextBuilder().build({platform:'image',externalVideoId:source.id,sourceUrl:'',metadata:{title:'Private still image'},transcriptText:'',media:{...facts,frames:[{index:0,timestampMs:0,storagePath:''}]}});
       const reasoned=await abortImportOperation(reasoner.reason({context,ingestId:source.id,traceId,includePlaces:true,inputKind:'image'}));
       assertImportWorkActive();
-      const text=(value:string)=>value.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
-      const ocr=` ${text(facts.ocr.map(line=>line.text).join(' '))} `;
-      const names=(value:string)=>ocr.includes(` ${text(value)} `);
-      const products=new ProductRanker().rank(new ProductValidator().validate(reasoned.products),context).map(product=>{
-        // A reasoner claiming OCR is not proof that those words occurred in the image.
-        const identityNamed=(product.brand&&product.model&&names(`${product.brand} ${product.model}`))
-          || (text(product.name).length>=4&&names(product.name));
-        const sources: import('../../domain/types').EvidenceSource[]=product.sources.filter(source=>source==='VISION'||source==='SCENE');if(identityNamed)sources.push('OCR');
-        return {...product,sources,image:null,merchantUrl:null,price:null,currency:null};
+      const products = new ProductRanker().rank(new ProductValidator().validate(reasoned.products), context).map(product => {
+        const imageIdentityEvidence = groundImageIdentity(product, facts);
+        const sources = product.sources.filter(source => source === 'VISION' || source === 'SCENE');
+        const evidence = typeof product.evidence === 'object'
+          ? { ...product.evidence, imageIdentityEvidence }
+          : product.evidence;
+        return {
+          ...product, evidence,
+          sources: imageIdentityEvidence === 'ocr_label' ? [...sources, 'OCR' as const] : sources,
+          image: null, merchantUrl: null, price: null, currency: null,
+        };
       });
       return {products,places:reasoned.places??[],cacheHit:false,empty:!products.length,finalStage:'private_image',extractionMethod:'ai_extract'};
     }catch(error){assertImportWorkActive();if(error instanceof ShareError)throw error;throw new ShareError('image_extraction_unavailable',503);}

@@ -20,6 +20,16 @@ import type { PdpRankHints } from '../../product-intelligence/search/PdpRanker';
 import { readMerchantPageEvidence } from '../../pipeline/merchantPageEvidence';
 import { projectPageOffers } from '../../product-page/domain/offers';
 import { discoveredShoppingSource, listStoredShoppingDestinations } from '../../shopping/storedDestinations';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { DetectedObject, ProductCandidate } from '../../domain/types';
+import type { SearchStrategy } from '../../product-intelligence/interfaces/ProductSearchProvider';
+import { TavilyEnrichedPdpSearchStrategy } from '../../product-intelligence/search/TavilyEnrichedPdpSearchStrategy';
+import { MerchantEnrichmentService } from '../../product-intelligence/enrichment/MerchantEnrichmentService';
+import { SerperSearchProvider } from '../../product-intelligence/search/SerperSearchProvider';
+import { createImageExtractionAdapter } from './imageAdapter';
+import { mapExtractedProducts } from './mapCandidates';
+import { imageDigest } from '../../user-import/media/contracts';
+import type { PrivateImageService } from '../../user-import/media/service';
 import { ContentSourceResolutionService } from './ContentSourceResolutionService';
 
 const CATALOG_XM5 = '550e8400-e29b-41d4-a716-446655440201';
@@ -120,6 +130,8 @@ function assertNoStashRows(harness: {
 
 function createHarness(opts?: {
   search?: () => Promise<SearchResult>;
+  strategy?: SearchStrategy;
+  commerceCountry?: string;
   onHints?: (hints: PdpRankHints) => void;
 }) {
   const catalogRepo = new InMemoryCatalogRepository();
@@ -152,7 +164,7 @@ function createHarness(opts?: {
   let searched = 0;
   const resolver = new ProductResolver(
     catalog,
-    {
+    opts?.strategy ?? {
       async search(): Promise<SearchResult> {
         searched += 1;
         if (opts?.search) return opts.search();
@@ -179,10 +191,12 @@ function createHarness(opts?: {
       getCatalogProduct: (id) => catalog.getById(id),
     },
     {
+      ...(opts?.commerceCountry ? { findById: (id: string) => imports.findById(id) } : {}),
       listByContentSourceId: async (id) =>
         (await imports.listByContentSourceId(id)).map((row) => ({ id: row.id, userId: row.userId })),
     },
     cart,
+    opts?.commerceCountry ? { getCommerceCountry: async () => opts.commerceCountry ?? null } : null,
   );
 
   return {
@@ -1142,5 +1156,174 @@ for (const fixture of categoryFixtures) {
   it(`${fixture.name} does not auto-save when the only merchant variant contradicts identity`, async () => {
     assertNoStashRows(await resolveImage([wrong]));
     if (wrongIdentifier) assertNoStashRows(await resolveImage([wrongIdentifier]));
+  });
+}
+
+type ReplayPage = { url: string; title: string; page?: string };
+type FindReplay = {
+  id: string; brand: string | null; name: string; model?: string; type: string;
+  ocr: string[]; visual?: DetectedObject['attributes']; size?: string; storage?: string;
+  primary: ReplayPage[]; targeted?: ReplayPage[];
+  saved: number; offers: string[]; listingCount?: number; country?: string;
+};
+const replayPage = (merchant: string, title: string, page = title): ReplayPage =>
+  ({ url: `https://${merchant}`, title, page });
+const nonOffers = ['reviews.net', 'buyingguides.net', 'news.net'].map(host =>
+  replayPage(`${host}/collections/reviews`, 'Buying guide'));
+
+const findHoldout: FindReplay[] = [
+  { id: 'split-ocr', brand: 'Juniper Forge', name: 'Juniper Forge Alpine Pour Over Kettle',
+    type: 'Kettle', ocr: ['Alpine Pour', 'Juniper Forge', 'Over Kettle'],
+    primary: [replayPage('juniperforge.com/products/alpine-kettle', 'Juniper Forge Alpine Pour Over Kettle')],
+    saved: 1, offers: ['https://juniperforge.com/products/alpine-kettle'] },
+  { id: 'literal-model', brand: 'Kepler Sound', name: 'Kepler Sound AX705 Amplifier', model: 'AX705',
+    type: 'Amplifier', ocr: [], visual: { brandText: 'Kepler Sound', visibleIdentifier: 'AX705' },
+    primary: [replayPage('audiocorner.example/products/ax705', 'Kepler Sound AX705 Amplifier')],
+    saved: 1, offers: ['https://audiocorner.example/products/ax705'] },
+  { id: 'weak-initial-results', brand: 'Palm Current', name: 'Palm Current Drift Hair Serum', type: 'Hair Serum',
+    ocr: ['Palm Current Drift Hair Serum'], primary: nonOffers,
+    targeted: [replayPage('palmcurrent.com/products/drift-hair-serum', 'Palm Current Drift Hair Serum')],
+    saved: 1, offers: ['https://palmcurrent.com/products/drift-hair-serum'] },
+  { id: 'unavailable-initial-pages', brand: 'Cinder Loom', name: 'Cinder Loom Caraway Table Runner', type: 'Table Runner',
+    ocr: ['Cinder Loom Caraway Table Runner'], primary: ['clothshop.example', 'familyshop.example', 'marketnest.example']
+      .map(host => ({ url: `https://${host}/products/caraway-table-runner`, title: 'Cinder Loom Caraway Table Runner' })),
+    targeted: [replayPage('cinderloom.com/products/caraway-table-runner', 'Cinder Loom Caraway Table Runner')],
+    saved: 1, offers: ['https://cinderloom.com/products/caraway-table-runner'] },
+  { id: 'listing-without-anchor', brand: 'Morrow Orchard', name: 'Morrow Orchard Amber Fig Jam', type: 'Jam',
+    ocr: ['Morrow Orchard Amber Fig Jam'], primary: [{ url: 'https://www.amazon.in/dp/B091234567', title: 'Morrow Orchard Amber Fig Jam' }],
+    saved: 0, offers: [], listingCount: 1 },
+  { id: 'wrong-storage', brand: 'Peregrine Devices', name: 'Peregrine Devices Strata Tablet', model: 'ST582',
+    type: 'Tablet', ocr: ['Peregrine Devices Strata Tablet ST582'], storage: '128 GB',
+    primary: [replayPage('officesupply.example/products/st582', 'Peregrine Devices Strata Tablet ST582 64 GB Storage')],
+    saved: 0, offers: [] },
+  { id: 'alternate-size', brand: 'Bridge Meadow', name: 'Bridge Meadow Linden Face Wash', type: 'Face Wash',
+    ocr: ['Bridge Meadow Linden Face Wash'], size: '200 ml',
+    primary: [
+      replayPage('bridgemeadow.com/products/linden-face-wash', 'Bridge Meadow Linden Face Wash 200 ml'),
+      replayPage('carestore.example/products/linden-face-wash', 'Bridge Meadow Linden Face Wash 100 ml'),
+      replayPage('marketgrove.example/products/linden-face-wash', 'Bridge Meadow Linden Face Wash'),
+    ],
+    saved: 1, offers: ['https://bridgemeadow.com/products/linden-face-wash','https://carestore.example/products/linden-face-wash','https://marketgrove.example/products/linden-face-wash'] },
+  { id: 'unbranded-lookalike', brand: null, name: 'Patterned Ceramic Vase', type: 'Vase',
+    ocr: [], visual: { productType: 'Vase', colour: 'blue' },
+    primary: [replayPage('homesupply.example/products/patterned-ceramic-vase', 'Patterned Ceramic Vase')],
+    saved: 0, offers: [] },
+];
+
+// Public retailer URLs and product names; search responses and page markup are replay fixtures.
+const retailerReplay: FindReplay[] = [
+  { id: 'retailer-rei', brand: 'NEMO', name: 'NEMO Switchback Sleeping Pad', type: 'Outdoors',
+    country: 'US', ocr: ['Switchback', 'NEMO', 'Sleeping Pad'],
+    primary: [replayPage('www.rei.com/product/141846/nemo-switchback-sleeping-pad', 'NEMO Switchback Sleeping Pad')],
+    saved: 1, offers: ['https://www.rei.com/product/141846/nemo-switchback-sleeping-pad'] },
+  { id: 'retailer-bh', brand: 'Zoom', name: 'Zoom H1essential Portable Audio Recorder', model: 'H1essential',
+    type: 'Electronics', country: 'US', ocr: [], visual: { brandText: 'Zoom', visibleIdentifier: 'H1essential' },
+    primary: [replayPage('www.bhphotovideo.com/c/product/1805574-REG/zoom_h1essential_32_bit_float.html',
+      'Zoom H1essential 2-Track 32-Bit Float Portable Audio Recorder (Black)')],
+    saved: 1, offers: ['https://www.bhphotovideo.com/c/product/1805574-REG/zoom_h1essential_32_bit_float.html'] },
+  { id: 'retailer-ulta', brand: 'Naturium', name: 'Naturium Niacinamide Serum 12% Plus Zinc 2%', type: 'Beauty',
+    country: 'US', ocr: ['Naturium', 'Niacinamide Serum 12% Plus Zinc 2%'],
+    primary: [replayPage('www.ulta.com/p/niacinamide-serum-12-plus-zinc-2-pimprod2045637', 'Naturium Niacinamide Serum 12% Plus Zinc 2%')],
+    saved: 1, offers: ['https://www.ulta.com/p/niacinamide-serum-12-plus-zinc-2-pimprod2045637'] },
+  { id: 'retailer-target', brand: 'Bonne Maman', name: 'Bonne Maman Wild Blueberry Preserves', type: 'Food',
+    country: 'US', ocr: ['Bonne Maman', 'Wild Blueberry Preserves'],
+    primary: [replayPage('www.target.com/p/-/A-13022487', 'Bonne Maman Wild Blueberry Preserves')],
+    saved: 1, offers: ['https://www.target.com/p/-/A-13022487'] },
+  { id: 'retailer-everlane', brand: 'Everlane', name: 'Everlane The Way-High Jean 2.0', type: 'Fashion',
+    country: 'US', ocr: ['Everlane', 'The Way-High Jean 2.0'],
+    primary: [replayPage('www.everlane.com/products/womens-way-high-jean-2-dark-indigo', 'Everlane The Way-High Jean 2.0 Dark Indigo')],
+    saved: 1, offers: ['https://www.everlane.com/products/womens-way-high-jean-2-dark-indigo'] },
+];
+
+for (const fixture of [...findHoldout, ...retailerReplay]) {
+  it(`Find replay ${fixture.id}`, async () => {
+    const calls = { search: 0, pages: 0, vision: 0, reasoner: 0 };
+    const search = new SerperSearchProvider('fixture-key', undefined, undefined, undefined, async (_url, request) => {
+      calls.search++;
+      const { q: query, gl } = JSON.parse(String(request?.body)) as { q: string; gl?: string };
+      if (fixture.country) assert.equal(gl, fixture.country.toLowerCase());
+      const entries = /\b(?:site:|official\b)/i.test(query) ? fixture.targeted ?? [] : fixture.primary;
+      return Response.json({ organic: entries.map((entry, index) => ({
+        title: entry.title, link: entry.url, position: index + 1,
+      })) });
+    });
+    const strategy = new TavilyEnrichedPdpSearchStrategy(search, new MerchantEnrichmentService({
+      name: 'replay',
+      async extract({ merchantUrl }) {
+        calls.pages++;
+        const entry = [...fixture.primary, ...fixture.targeted ?? []].find(page => page.url === merchantUrl);
+        if (!entry?.page) return null;
+        const facts = readMerchantPageEvidence(`<script type="application/ld+json">${JSON.stringify({
+          '@type': 'Product', name: entry.page,
+        })}</script>`, merchantUrl);
+        return { title: entry.page, merchantUrl, identitySource: 'merchant_html', pageRead: 'READ', pageEvidence: facts };
+      },
+    }), fixture.id, fixture.id);
+    const harness = createHarness({ strategy, commerceCountry: fixture.country });
+    const source = await harness.sources.insert({
+      platform: 'image', externalId: fixture.id, canonicalUrl: null, mediaKind: 'IMAGE',
+      processingStatus: 'PROCESSING', pipelineVersion: 'replay',
+    });
+    const mediaId = '550e8400-e29b-41d4-a716-446655440001';
+    const owned = { ...source, ownerId: USER_A, privateMediaId: mediaId };
+    harness.sources.sources.set(source.id, owned);
+    const record = await addImport(harness.imports, USER_A, source.id, 'https://source.example/replay');
+    const bytes = Buffer.from('replay-still');
+    const images = { store: { command: async () => ({
+      state: 'accepted', source_id: source.id, import_id: record.id, normalized_digest: imageDigest(bytes),
+    }) }, media: async () => bytes } as unknown as PrivateImageService;
+    const product = {
+      name: fixture.name, brand: fixture.brand, model: fixture.model ?? null, category: fixture.type,
+      confidence: .97, sources: ['VISION'], evidence: { observation: {
+        version: 1, productType: fixture.type, attributes: [
+          ...(fixture.size ? [{ attribute: 'net_quantity', value: fixture.size, origin: 'source_text' }] : []),
+          ...(fixture.storage ? [{ attribute: 'storage', value: fixture.storage, origin: 'source_text' }] : []),
+        ],
+      } },
+    } as ProductCandidate;
+    const adapter = createImageExtractionAdapter(null as unknown as SupabaseClient, {
+      images,
+      media: { name: 'replay', async analyze() {
+        calls.vision++;
+        return {
+          ocr: fixture.ocr.length ? [{ text: fixture.ocr.join('\n'), confidence: .99, frameIndex: 0, timestampMs: 0 }] : [],
+          objects: fixture.visual ? [{ label: fixture.type, attributes: fixture.visual, confidence: .98, frameIndex: 0, timestampMs: 0 }] : [],
+          logos: [], scene: { label: '', confidence: 0 }, activities: [], frames: [], providerMeta: {},
+        };
+      } },
+      reasoner: { name: 'replay', async reason() {
+        calls.reasoner++;
+        return { products: [product], meta: { provider: 'replay', durationMs: 0 } };
+      } },
+    });
+    const start = performance.now();
+    const extracted = await adapter.extract({ contentSource: owned, traceId: fixture.id });
+    await harness.sources.replaceProducts(source.id, mapExtractedProducts({
+      contentSourceId: source.id, products: extracted.products, extractionMethod: 'ai_extract', processorVersion: 'replay',
+    }));
+    await harness.service.resolveAndFanOut(source.id, record.id);
+    const [savedProduct] = harness.discoveredRepo.products.values();
+    const [hypothesis] = await harness.sources.listProducts(source.id);
+    const saved = (await harness.cart.getCart(USER_A)).itemCount;
+    const offers = savedProduct ? listStoredShoppingDestinations(discoveredShoppingSource(savedProduct), fixture.country ?? 'IN') : [];
+    const listings = Array.isArray(hypothesis?.evidence.shoppingActions) ? hypothesis.evidence.shoppingActions.length : 0;
+    console.log('FIND_REPLAY', JSON.stringify({ id: fixture.id, saved, offers: offers.map(offer => offer.url), listings,
+      calls, elapsedMs: Math.round(performance.now() - start) }));
+    assert.equal(saved, fixture.saved);
+    assert.deepEqual(offers.map(offer => offer.url).sort(), [...fixture.offers].sort());
+    if (fixture.listingCount !== undefined) assert.equal(listings, fixture.listingCount);
+    assert.ok(calls.search <= 3 && calls.pages <= 3);
+    assert.equal(calls.vision, 1);
+    assert.equal(calls.reasoner, 1);
+    if (fixture.id === 'unbranded-lookalike') assert.equal(calls.search, 0);
+    if (fixture.id === 'alternate-size') {
+      assert.deepEqual(offers.map(offer => offer.variant?.label), ['200 ml', 'Check size at store', 'Another size · 100 ml']);
+    }
+    if (fixture.saved) {
+      const beforeRetry = { ...calls };
+      await harness.service.resolveAndFanOut(source.id, record.id);
+      assert.equal((await harness.cart.getCart(USER_A)).itemCount, 1);
+      assert.deepEqual(calls, beforeRetry);
+    }
   });
 }

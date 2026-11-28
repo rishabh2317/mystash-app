@@ -376,7 +376,7 @@ export class ProductResolver {
     }
 
     emitPiEvent('catalog.miss', { draftId: draft.draftId });
-    const builtQuery = buildProductSearchQuery(draft, norm);
+    const builtQuery = buildProductSearchQuery(draft, norm, { identityFirst: !promoteOnMiss });
     const merchantQuery = buildProductSearchQuery(draft, norm, { merchantOnly: true });
     emitPiEvent('search.query_built', {
       draftId: draft.draftId,
@@ -403,6 +403,8 @@ export class ProductResolver {
           maxAdditionalMerchantOffers: this.cfg.userImportMaxAdditionalMerchantOffers,
           lightweightAdditionalMerchants: true,
           commerceCountry: userImportCountry,
+          variantQuery: merchantQuery.query,
+          draftId: draft.draftId,
         };
     const searchResult = await this.search.search(
       builtQuery.query,
@@ -420,9 +422,9 @@ export class ProductResolver {
 
     const merchantCountry = resolveDiscoveryCountry(draft.commerceCountry);
     const missingIdentityTokens = merchantQuery.terms.some(term => !builtQuery.terms.some(old => old.toLowerCase() === term.toLowerCase()));
-    const regionalEvidence = searchResult.kind === 'Succeeded' && this.search.discoverMerchantEvidence
-      && (missingIdentityTokens || (promoteOnMiss && !qualifyMerchantEvidenceSet(identityExpectation(norm),
-        searchResult.merchantEvidence??searchResult.candidates.map(candidateEvidence)).some(e=>e.usable&&countrySuitability(e.url,merchantCountry,e.countryAvailability)===0)))
+    const regionalEvidence = promoteOnMiss && searchResult.kind === 'Succeeded' && this.search.discoverMerchantEvidence
+      && (missingIdentityTokens || !qualifyMerchantEvidenceSet(identityExpectation(norm),
+        searchResult.merchantEvidence??searchResult.candidates.map(candidateEvidence)).some(e=>e.usable&&countrySuitability(e.url,merchantCountry,e.countryAvailability)===0))
       ? await this.search.discoverMerchantEvidence(merchantQuery.query, merchantCountry, { includeBase: missingIdentityTokens }).catch(() => [])
       : [];
     const structuredFind = !promoteOnMiss && getPdpSearchHints().offerAttributes !== undefined;
@@ -440,10 +442,10 @@ export class ProductResolver {
       firstUsableBuyUrlMs: acceptedEvidence.length ? Math.round(performance.now() - t0) : null,
       pageVerifiedCount: merchantEvidence.filter(e => e.state === 'PAGE_VERIFIED').length,
       discoveryVerifiedCount: merchantEvidence.filter(e => e.state === 'DISCOVERY_VERIFIED').length,
-      // No URLs, snippets, source text or account data in rejection diagnostics.
-      rejectionReasons: JSON.stringify(merchantEvidence.filter(e => !e.usable).reduce<Record<string, number>>((counts, e) => {
-        counts[e.reason] = (counts[e.reason] ?? 0) + 1; return counts;
-      }, {})) });
+      identityConflictCount: merchantEvidence.filter(e => /conflict|identifier_mismatch/.test(e.reason)).length,
+      nonProductDestinationCount: merchantEvidence.filter(e => e.reason === 'not_product_destination').length,
+      unresolvedCandidateCount: merchantEvidence.filter(e => e.state === 'UNRESOLVED').length,
+    });
     if (!promoteOnMiss && searchResult.kind === 'Succeeded') onSearchCandidates?.(draft.draftId, searchResult.candidates);
     if (searchResult.kind === 'Failed') {
       emitPiEvent('search.failed', {

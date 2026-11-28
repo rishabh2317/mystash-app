@@ -90,3 +90,27 @@ describe('ProductSearchQueryBuilder', () => {
     assert.doesNotMatch(result.query, /\b(asmr|unboxing|first look)\b/i);
   });
 });
+
+it('searches for a grounded family before optional offer details', () => {
+  const draft: AiDraftInput = {
+    draftId: 'family-query',
+    externalId: 'family-query',
+    name: 'Fjord Leaf Cedar Hand Wash 200 ml',
+    brand: 'Fjord Leaf',
+    category: 'beauty',
+    confidence: .94,
+    evidence: { observation: {
+      version: 1, productType: 'Hand Wash', productLine: 'Cedar',
+      attributes: [
+        { attribute: 'net_quantity', value: '200 ml', origin: 'source_text' },
+        { attribute: 'concentration', value: '5%', origin: 'source_text' },
+      ],
+    } },
+  };
+  const normalized = new ProductNormalizer().normalize(draft);
+  const primary = buildProductSearchQuery(draft, normalized, { identityFirst: true });
+  assert.match(primary.query, /Fjord Leaf Cedar Hand Wash/i);
+  assert.match(primary.query, /\b5\b/);
+  assert.doesNotMatch(primary.query, /\b200 ml\b/i);
+  assert.match(buildProductSearchQuery(draft, normalized, { merchantOnly: true }).query, /\b200 ml\b/i);
+});

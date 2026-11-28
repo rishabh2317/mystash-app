@@ -1,5 +1,5 @@
 import {qualifiedListings} from '../../product-observation/listings';
-import type {MerchantEvidence, MerchantEvidenceInput} from '../../product-intelligence/verification/merchantEvidence';
+import { qualifyMerchantEvidence, type MerchantEvidence, type MerchantEvidenceInput } from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
 import { getPipelineConfig } from '../../config/pipelineConfig';
 import { getProductIntelligenceConfig } from '../../product-intelligence/config';
@@ -162,7 +162,10 @@ export class ContentSourceResolutionService {
       const draft = await this.draftForResolve(product, countryImportId, null);
       const expectation = userIdentityExpectation(draft);
       const lineTokens = lineTokensForDraft(draft);
-      if (!hypothesisMayResolve(product)) {
+      if (!hypothesisMayResolve(product, source.mediaKind === 'IMAGE')) {
+        if (source.mediaKind === 'IMAGE') {
+          logger.info({ contentSourceId, draftId: product.id, event: 'find.image.identity_evidence_insufficient' });
+        }
         await this.assessReview(product);
         if (product.catalogProductId || product.discoveredProductId) {
           await this.sources.bindProductResolution(product.id, {
@@ -392,7 +395,7 @@ export class ContentSourceResolutionService {
     const products = await this.sources.listProducts(row.contentSourceId);
     let failed = false;
     for (const product of products) {
-      try { await this.attachValidatedBagLine(row, product); }
+      try { await this.attachValidatedBagLine(row, product, source?.mediaKind === 'IMAGE'); }
       catch {
         assertImportWorkActive();
         failed = true;
@@ -408,8 +411,9 @@ export class ContentSourceResolutionService {
   private async attachValidatedBagLine(
     row: { id: string; userId: string; contentSourceId: string | null },
     product: ContentSourceProductRecord,
+    privateImage: boolean,
   ): Promise<void> {
-    if (!hypothesisMayResolve(product)) return;
+    if (!hypothesisMayResolve(product, privateImage)) return;
     const item = product.catalogProductId
       ? { catalogProductId: product.catalogProductId }
       : product.discoveredProductId
@@ -500,19 +504,18 @@ function discoveredDraftMatchesExpectation(
   const rows: MerchantEvidence[] = Array.isArray(draft.metadata?.merchant_evidence) ? draft.metadata.merchant_evidence : [];
   const anchor = rows.find(e => e?.state === 'PAGE_VERIFIED' && e.usable && e.pageRead === 'READ'
     && merchantUrlsMatch(e.url, draft.merchantUrl));
-  const identityOk = assessProductIdentityCompatibility(expectation, {
-    ...anchor?.page,
-    title: anchor?.page?.title ?? draft.name,
-    brand: anchor?.page?.brand ?? draft.brand,
-    model: anchor?.page?.model ?? draft.model,
-    merchantUrl: draft.merchantUrl,
-    category: draft.category,
-  }).ok;
-  return (
-    identityOk &&
-    textSupportsProductLine(lineTokens, [draft.name, draft.brand, draft.model, draft.merchantUrl]) &&
-    !buyUrlContradictsExpectation(expectation, draft.merchantUrl)
-  );
+  // Recheck the same independent page and indexed evidence used by the resolver.
+  // An opaque retailer path must not be scored again as a second product title.
+  const identityOk = anchor
+    ? qualifyMerchantEvidence(expectation, anchor).state === 'PAGE_VERIFIED'
+    : assessProductIdentityCompatibility(expectation, {
+        title: draft.name,
+        brand: draft.brand,
+        model: draft.model,
+        merchantUrl: draft.merchantUrl,
+        category: draft.category,
+      }).ok && !buyUrlContradictsExpectation(expectation, draft.merchantUrl);
+  return identityOk && textSupportsProductLine(lineTokens, [draft.name, draft.brand, draft.model, draft.merchantUrl]);
 }
 
 function discoveredRecordMatchesExpectation(

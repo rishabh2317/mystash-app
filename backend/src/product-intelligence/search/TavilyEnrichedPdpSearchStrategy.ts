@@ -13,8 +13,10 @@ import { classifyPdp } from './PdpClassifier';
 import { classifyCandidatePage } from './CandidatePageClassifier';
 import { decoratePdpCandidates, shortlistPdpCandidates, type ShortlistedCandidate } from './CandidateShortlister';
 import { scoreCandidateDecisions } from '../scoring/CandidateScoring';
-import { isStrongDirectUrlCandidate, merchantUrlsMatch } from './directUrlIdentity';
+import { isStrongDirectUrlCandidate, merchantUrlsMatch, normalizeMerchantUrl } from './directUrlIdentity';
 import { isExactProductBuyingUrl } from '../../shopping/productUrlIdentity';
+import { PRODUCT_BUDGET } from '../budget';
+import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { assessProductIdentityCompatibility, isProductIdentityCompatible } from './productIdentityCompatibility';
 import {
   amazonPreferredSearchQuery,
@@ -331,23 +333,105 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     };
   }
 
-  private async searchConsumerProduct(query:string,hints:SearchStrategyHints,primary:SearchResult,seed:SearchCandidate|null,evidence:MerchantEvidenceInput[]):Promise<SearchResult> {
-    const identity=identityExpectationForSearch(getPdpSearchHints(),query);
-    let raw=primary.kind==='Succeeded'?toDiscoveryCandidates(primary.candidates):[];
-    const country=hints.commerceCountry??'IN';
-    if (raw.length < 3) {
-      const relevant=merchantSearchQueries(query,country,identity.category);
-      const queries=relevant.length? (identity.category==='food'?relevant:[amazonPreferredSearchQuery(query,country),relevant[0]!]):[officialPreferredSearchQuery(query,identity.brand),amazonPreferredSearchQuery(query,country)];
-      const extra=await Promise.all([...new Set(queries)].slice(0,2).map(q=>this.discovery.search(q)));
-      raw=mergeSearchCandidates(raw,...extra.flatMap(r=>r.kind==='Succeeded'?[toDiscoveryCandidates(r.candidates)]:[]));
+  private async searchConsumerProduct(
+    query: string,
+    hints: SearchStrategyHints,
+    primary: SearchResult,
+    seed: SearchCandidate | null,
+    evidence: MerchantEvidenceInput[],
+  ): Promise<SearchResult> {
+    const identity = identityExpectationForSearch(getPdpSearchHints(), query);
+    const primaryHits = primary.kind === 'Succeeded' ? toDiscoveryCandidates(primary.candidates) : [];
+    const shortlist = (hits: SearchCandidate[]) =>
+      decoratePdpCandidates(hits, identity).filter(candidate => candidate.capabilities.commerce);
+    const initial = shortlist(primaryHits);
+    let remaining = Math.max(0, Math.min(
+      hints.maxAdditionalMerchantOffers ?? PRODUCT_BUDGET.pages,
+      PRODUCT_BUDGET.pages - Number(Boolean(hints.seedMerchantUrl)),
+    ));
+    let pageReadAttemptCount = Number(Boolean(hints.seedMerchantUrl));
+    const destinationKey = (url: string) => normalizeMerchantUrl(canonicalizeProductUrl(url)) ?? url;
+    const attempted = new Set(hints.seedMerchantUrl ? [destinationKey(hints.seedMerchantUrl)] : []);
+    const candidates = seed ? [seed] : [];
+    const readPages = async (pool: ShortlistedCandidate[], limit: number) => {
+      const selected: ShortlistedCandidate[] = [];
+      for (const candidate of pool) {
+        if (selected.length >= limit) break;
+        const key = destinationKey(candidate.merchantUrl);
+        if (attempted.has(key)) continue;
+        attempted.add(key);
+        selected.push(candidate);
+      }
+      remaining -= selected.length;
+      pageReadAttemptCount += selected.length;
+      const enriched = await Promise.all(selected.map(candidate => this.enrichShortlisted(candidate, identity, evidence)));
+      for (const candidate of enriched) if (candidate) candidates.push(candidate);
+    };
+
+    // Keep a page read available for a recovered result when the initial pages fail.
+    await readPages(initial, Math.min(remaining, PRODUCT_BUDGET.pages - 1));
+    const hasVerifiedPage = qualifyMerchantEvidenceSet(identity, evidence).some(item => item.state === 'PAGE_VERIFIED');
+    const hasUnreadInitial = initial.some(candidate =>
+      !attempted.has(destinationKey(candidate.merchantUrl)),
+    );
+    const country = hints.commerceCountry ?? 'IN';
+    const targeted: SearchCandidate[] = [];
+    let targetedQueryCount = 0;
+    let searchFailureCount = Number(primary.kind === 'Failed');
+    if (remaining > 0 && (!hasVerifiedPage || (candidates.length < 2 && !hasUnreadInitial))) {
+      const retailerQuery = merchantSearchQueries(query, country, identity.category)[0]
+        ?? amazonPreferredSearchQuery(query, country);
+      const variantQuery = hints.variantQuery && hints.variantQuery.toLowerCase() !== query.toLowerCase()
+        ? hints.variantQuery
+        : null;
+      // Recover broad family coverage first, then seek corroboration from a suitable retailer.
+      const queries = [
+        hasVerifiedPage && variantQuery ? variantQuery : officialPreferredSearchQuery(query, identity.brand),
+        retailerQuery,
+      ];
+      const uniqueQueries = [...new Set(queries)].filter(value => value !== query);
+      targetedQueryCount = uniqueQueries.length;
+      const results = await Promise.allSettled(uniqueQueries.map(value => this.discovery.search(value)));
+      for (const result of results) {
+        if (result.status === 'fulfilled' && result.value.kind === 'Succeeded') {
+          targeted.push(...toDiscoveryCandidates(result.value.candidates));
+        } else {
+          searchFailureCount++;
+        }
+      }
     }
-    // All selected merchants receive the same independent page treatment. No lightweight/page-policy contradiction.
-    const selected=shortlistPdpCandidates(raw.filter(c=>!seed||!merchantUrlsMatch(c.merchantUrl,seed.merchantUrl)),identity,Math.min(hints.maxAdditionalMerchantOffers??3,seed?2:3));
-    const enriched=await Promise.all(selected.map(c=>this.enrichShortlisted(c,identity,evidence)));
-    const candidates=[...(seed?[seed]:[]),...enriched.filter((c):c is SearchCandidate=>!!c)];
-    return {kind:'Succeeded',provider:this.discovery.name,candidates,merchantEvidence:[...evidence,
-      ...raw.filter(c=>!evidence.some(e=>merchantUrlsMatch(e.url,c.merchantUrl))).map(c=>({url:c.merchantUrl,
-        discovery:{title:c.title,snippet:c.snippet,provider:this.discovery.name},pageRead:'NOT_ATTEMPTED' as const}))]};
+
+    // After an unproductive first wave, prefer a new route over another attempt at the same results.
+    const recovered = shortlist(targeted);
+    await readPages(hasVerifiedPage ? [...initial, ...recovered] : [...recovered, ...initial], remaining);
+
+    const raw = mergeSearchCandidates(primaryHits, targeted);
+    ingestLog('info', 'merchant.discovery.evaluated', {
+      draftId: hints.draftId,
+      primaryCandidateCount: primaryHits.length,
+      plausibleCandidateCount: initial.length,
+      targetedQueryCount,
+      pageReadAttemptCount,
+      searchFailureCount,
+      unavailablePageCount: evidence.filter(item => item.pageRead === 'UNAVAILABLE').length,
+    });
+    if (primary.kind === 'Failed' && searchFailureCount === targetedQueryCount + 1 && raw.length === 0 && !seed) {
+      return primary;
+    }
+    return {
+      kind: 'Succeeded',
+      provider: this.discovery.name,
+      candidates,
+      merchantEvidence: [
+        ...evidence,
+        ...raw.filter(candidate => !evidence.some(item => merchantUrlsMatch(item.url, candidate.merchantUrl)))
+          .map(candidate => ({
+            url: candidate.merchantUrl,
+            discovery: { title: candidate.title, snippet: candidate.snippet, provider: this.discovery.name },
+            pageRead: 'NOT_ATTEMPTED' as const,
+          })),
+      ],
+    };
   }
 
   /**

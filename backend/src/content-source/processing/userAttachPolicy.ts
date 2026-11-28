@@ -24,11 +24,15 @@ export function isAttachableUserDecision(decision: string | null | undefined): b
  * non-vision source named the product. A merchant page extracted only by the
  * GPT fallback is not evidence enough to resolve.
  */
-export function hypothesisMayResolve(product: ContentSourceProductRecord): boolean {
+export function hypothesisMayResolve(product: ContentSourceProductRecord, privateImage = false): boolean {
   const identification = product.evidence?.identification as { kind?: string } | undefined;
   if (identification?.kind === 'possible') return false;
   if (product.extractionMethod === 'merchant_enrichment') {
     return product.evidence?.identitySource !== 'tavily_gpt';
+  }
+  if (privateImage) {
+    return product.evidence?.imageIdentityEvidence === 'visible_identifier'
+      || product.sources.includes('OCR');
   }
   return product.sources.some((source) => VIDEO_EVIDENCE_SOURCES.has(source));
 }

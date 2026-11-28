@@ -1,4 +1,4 @@
-import {observationFromEvidence,observationTerms} from '../../product-observation/contract';
+import {identityAttributes, observationFromEvidence, observationTerms, offerAttributes} from '../../product-observation/contract';
 import type { AiDraftInput, NormalizedProduct } from '../domain/types';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 import { normalizeQueryTokens } from './QueryNormalizer';
@@ -32,8 +32,33 @@ function addIdentityTokens(
 export function buildProductSearchQuery(
   draft: AiDraftInput,
   product: NormalizedProduct,
-  options?: { merchantOnly?: boolean },
+  options?: { merchantOnly?: boolean; identityFirst?: boolean },
 ): ProductSearchQuery {
+  const observation = observationFromEvidence(draft.evidence);
+  if (options?.identityFirst && observation) {
+    const terms: string[] = [];
+    const title = normalizeProductIdentityTokens(product.name);
+    for (const attribute of offerAttributes(draft.evidence, product.category)) {
+      const variant = normalizeProductIdentityTokens(attribute.value).map(token => token.toLowerCase());
+      if (!variant.length) continue;
+      for (let index = title.length - variant.length; index >= 0; index--) {
+        if (variant.every((token, offset) => token === title[index + offset]?.toLowerCase())) {
+          title.splice(index, variant.length);
+        }
+      }
+    }
+    for (const value of [
+      product.brand,
+      product.model,
+      observation.productLine,
+      title.join(' '),
+      observation.productType,
+      ...identityAttributes(draft.evidence).map(attribute => attribute.value),
+    ]) addIdentityTokens(terms, value);
+    const bounded = terms.slice(0, 24);
+    return { query: bounded.join(' '), terms: bounded, reasons: ['product_identity'] };
+  }
+
   const terms: string[] = [];
   const reasons: string[] = [];
   addIdentityTokens(terms, product.brand);
@@ -74,7 +99,6 @@ export function buildProductSearchQuery(
     addIdentityTokens(reserved, product.brand);
     addIdentityTokens(reserved, product.model);
   }
-  const observation = observationFromEvidence(draft.evidence);
   if (observation) {
     addIdentityTokens(reserved, product.brand);
     addIdentityTokens(reserved, product.model);

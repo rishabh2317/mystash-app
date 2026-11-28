@@ -13,6 +13,6 @@ test('merchant routing is bounded and category/country scoped',()=>{
  assert.ok(merchantSearchQueries('laptop','IN','electronics').every(q=>!q.includes('blinkit')));
 });
 test('consumer request budget is shared across phases',()=>productBudget.run({consumer:true,started:Date.now(),searches:0,pages:0},()=>{
- for(let i=0;i<4;i++)assert.equal(admitProductRequest('searches'),true);assert.equal(admitProductRequest('searches'),false);
+ for(let i=0;i<3;i++)assert.equal(admitProductRequest('searches'),true);assert.equal(admitProductRequest('searches'),false);
  for(let i=0;i<3;i++)assert.equal(admitProductRequest('pages'),true);assert.equal(admitProductRequest('pages'),false);
 }));
