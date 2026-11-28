@@ -19,6 +19,7 @@ import { imageDigest,type ImageAsset } from '../../user-import/media/contracts';
 import type { VideoExtractionPort } from '../ports';
 import { assertImportWorkActive,abortImportOperation } from '../../user-import/workContext';
 import { ShareError } from '../../user-import/share/contracts';
+import { readObservation } from '../../product-observation/contract';
 import { groundImageIdentity } from './imageIdentityEvidence';
 
 export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{images?:PrivateImageService;media?:MediaUnderstandingProvider;reasoner?:ReasonerProvider}={}):VideoExtractionPort {
@@ -44,8 +45,12 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
       const products = new ProductRanker().rank(validated, context).map(product => {
         const imageIdentityEvidence = typeof product.evidence === 'object' ? product.evidence.imageIdentityEvidence : undefined;
         const sources = product.sources.filter(source => source === 'VISION' || source === 'SCENE');
+        // Use the structured verifier even when the Reasoner supplied only a visual name.
+        const evidence = typeof product.evidence === 'object' && (imageIdentityEvidence === 'visual_brand' || imageIdentityEvidence === 'visual_hypothesis')
+          ? { ...product.evidence, observation: product.evidence.observation ?? readObservation({ version: 1 }) ?? undefined }
+          : product.evidence;
         return {
-          ...product,
+          ...product, evidence,
           sources: imageIdentityEvidence === 'ocr_label' ? [...sources, 'OCR' as const] : sources,
           image: null, merchantUrl: null, price: null, currency: null,
         };

@@ -177,7 +177,8 @@ export class ContentSourceResolutionService {
         continue;
       }
 
-      if (product.catalogProductId) {
+      const listingOnly = source.mediaKind === 'IMAGE' && product.evidence.imageIdentityEvidence === 'visual_hypothesis';
+      if (product.catalogProductId && !listingOnly) {
         const catalogOk = await this.catalogHitMatchesExpectation(
           product.catalogProductId,
           expectation,
@@ -194,7 +195,7 @@ export class ContentSourceResolutionService {
           catalogProductId: null,
           discoveredProductId: null,
         });
-      } else if (product.discoveredProductId) {
+      } else if (product.discoveredProductId && !listingOnly) {
         const discoveredOk = await this.discoveredMatchesExpectation(
           product.discoveredProductId,
           expectation,
@@ -214,11 +215,16 @@ export class ContentSourceResolutionService {
       const result = await this.resolveDraft(draft);
       if(result?.discovered){
         const evidence=result.discovered.metadata.merchant_evidence;
-        const actions=qualifiedListings(expectation,Array.isArray(evidence)?evidence as MerchantEvidenceInput[]:[]);
+        const observation = observationFromEvidence(product.evidence);
+        const actions = qualifiedListings(expectation, Array.isArray(evidence) ? evidence as MerchantEvidenceInput[] : [], {
+          includeVerifiedPages: listingOnly,
+          observedName: observation?.visibleName,
+          observedLine: observation?.productLine,
+        });
         await this.sources.storeShoppingActions(product.id,{...product.evidence,shoppingActions:actions});
       }
       await this.assessReview(product, result);
-      if (!result || !isAttachableUserDecision(result.decision)) continue;
+      if (listingOnly || !result || !isAttachableUserDecision(result.decision)) continue;
 
       if (result.catalogProductId) {
         const catalogOk = await this.catalogHitMatchesExpectation(
@@ -414,7 +420,7 @@ export class ContentSourceResolutionService {
     product: ContentSourceProductRecord,
     privateImage: boolean,
   ): Promise<void> {
-    if (!hypothesisMayResolve(product, privateImage)) return;
+    if (!hypothesisMayResolve(product, privateImage) || (privateImage && product.evidence.imageIdentityEvidence === 'visual_hypothesis')) return;
     const item = product.catalogProductId
       ? { catalogProductId: product.catalogProductId }
       : product.discoveredProductId
@@ -528,7 +534,8 @@ function discoveredRecordMatchesExpectation(
 }
 
 function toDraft(product: ContentSourceProductRecord, privateImage = false): AiDraftInput {
-  const groundedName = privateImage && product.evidence.imageIdentityEvidence === 'grounded_name'
+  const imageEvidence = privateImage ? product.evidence.imageIdentityEvidence : null;
+  const groundedName = imageEvidence === 'grounded_name'
     ? observationFromEvidence(product.evidence)?.visibleName
     : null;
   return {
@@ -537,7 +544,8 @@ function toDraft(product: ContentSourceProductRecord, privateImage = false): AiD
     name: groundedName ?? product.name,
     brand: product.brand,
     model: groundedName ? null : product.model,
-    ...(groundedName ? { requireMerchantPage: true } : {}),
+    ...(groundedName || imageEvidence === 'visual_brand' || imageEvidence === 'visual_hypothesis'
+      ? { requireMerchantPage: true } : {}),
     category: resolvePersistableCategory(product.category) ?? product.category,
     confidence: product.confidence ?? 0.5,
     merchantUrl: product.merchantUrl,

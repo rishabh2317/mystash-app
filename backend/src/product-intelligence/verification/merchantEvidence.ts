@@ -18,6 +18,7 @@ export type MerchantEvidenceInput = {
   url: string;
   discovery?: { title: string; snippet?: string | null; provider: string };
   page?: ProductIdentityCandidate;
+  editorialScorePage?: boolean;
   pageRead: 'READ' | 'UNAVAILABLE' | 'NOT_ATTEMPTED';
 };
 export type OfferVariant = { status: 'matching' | 'unconfirmed' | 'alternative'; label: string };
@@ -161,9 +162,11 @@ export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, in
     ...input, ...(variant ? { variant } : {}), version: MERCHANT_EVIDENCE_VERSION, state, reason, origin,
     usable: state === 'PAGE_VERIFIED' || state === 'DISCOVERY_VERIFIED',
   });
+  if (input.editorialScorePage) return result('REJECTED', 'not_product_destination');
   if (!safeDestination(input.url)) return result('REJECTED', 'unsafe_destination');
   const url = new URL(input.url);
-  if (/\/(?:s|search|search-results|category|categories|collections)(?:\/|$)/i.test(url.pathname)
+  if (/\/stores\/[^/]+\/page(?:\/|$)/i.test(url.pathname)
+    || /\/(?:s|search|search-results|category|categories|collections)(?:\/|$)/i.test(url.pathname)
     || ['k', 'q', 'search', 'query'].some(key => url.searchParams.has(key))) return result('REJECTED', 'not_product_destination');
   const pdp = classifyPdp({ url: input.url, title: input.discovery?.title, expectedBrand: expected.brand });
   const pageType = classifyCandidatePage({ url: input.url, expectedBrand: expected.brand });

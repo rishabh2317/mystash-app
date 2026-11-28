@@ -1,7 +1,7 @@
 import {merchantSearchQueries} from './merchantCapabilities';
 import {countrySuitability} from '../../shopping/countrySuitability';
 import type { MerchantEvidenceInput } from '../verification/merchantEvidence';
-import { candidateEvidence, qualifyMerchantEvidenceSet } from '../verification/merchantEvidence';
+import { assessMerchantIdentity, candidateEvidence, qualifyMerchantEvidence, qualifyMerchantEvidenceSet } from '../verification/merchantEvidence';
 import { merchantSkuDiscoveryQuery } from '../verification/merchantIdentity';
 import type { SearchCandidate, SearchResult } from '../domain/types';
 import type { MerchantEnrichmentService } from '../enrichment/MerchantEnrichmentService';
@@ -17,7 +17,8 @@ import { isStrongDirectUrlCandidate, merchantUrlsMatch, normalizeMerchantUrl } f
 import { isExactProductBuyingUrl } from '../../shopping/productUrlIdentity';
 import { PRODUCT_BUDGET } from '../budget';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
-import { assessProductIdentityCompatibility, isProductIdentityCompatible } from './productIdentityCompatibility';
+import { compareAttributes } from '../../product-observation/contract';
+import { assessProductIdentityCompatibility, isProductIdentityCompatible, merchantAttributeFacts } from './productIdentityCompatibility';
 import {
   amazonPreferredSearchQuery,
   mergeSearchCandidates,
@@ -341,9 +342,23 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     evidence: MerchantEvidenceInput[],
   ): Promise<SearchResult> {
     const identity = identityExpectationForSearch(getPdpSearchHints(), query);
-    const primaryHits = primary.kind === 'Succeeded' ? toDiscoveryCandidates(primary.candidates) : [];
+    const publicCandidates = (hits: SearchCandidate[]) => toDiscoveryCandidates(hits).map(hit => ({
+      ...hit, merchantUrl: canonicalizeProductUrl(hit.merchantUrl),
+    }));
+    const primaryHits = primary.kind === 'Succeeded' ? publicCandidates(primary.candidates) : [];
+    const attributes = identity.offerAttributes ?? [];
+    const resemblesRequestedVariant = (candidate: SearchCandidate) => attributes.length > 0
+      && compareAttributes(attributes, merchantAttributeFacts(attributes, { title: candidate.title })) === 'supported';
+    // Search index facts only prioritize reads. The fetched page still controls verification.
+    const readPriority = (candidate: SearchCandidate) =>
+      2 * Number(assessMerchantIdentity(identity, { title: candidate.title, merchantUrl: candidate.merchantUrl }).ok)
+      + Number(resemblesRequestedVariant(candidate));
     const shortlist = (hits: SearchCandidate[]) =>
-      decoratePdpCandidates(hits, identity).filter(candidate => candidate.capabilities.commerce);
+      decoratePdpCandidates(hits, identity).filter(candidate => {
+        if (!candidate.capabilities.commerce) return false;
+        const { reason } = qualifyMerchantEvidence(identity, { url: candidate.merchantUrl, pageRead: 'NOT_ATTEMPTED' });
+        return reason !== 'not_product_destination' && reason !== 'unsafe_destination';
+      }).sort((a, b) => readPriority(b) - readPriority(a));
     const initial = shortlist(primaryHits);
     let remaining = Math.max(0, Math.min(
       hints.maxAdditionalMerchantOffers ?? PRODUCT_BUDGET.pages,
@@ -370,7 +385,12 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
 
     // Keep a page read available for a recovered result when the initial pages fail.
     await readPages(initial, Math.min(remaining, PRODUCT_BUDGET.pages - 1));
-    const hasVerifiedPage = qualifyMerchantEvidenceSet(identity, evidence).some(item => item.state === 'PAGE_VERIFIED');
+    const verifiedPages = qualifyMerchantEvidenceSet(identity, evidence).filter(item => item.state === 'PAGE_VERIFIED');
+    const hasVerifiedPage = verifiedPages.length > 0;
+    const needsRequestedVariant = attributes.length > 0 && !verifiedPages.some(item => item.variant?.status === 'matching');
+    const variantQuery = hints.variantQuery && hints.variantQuery.toLowerCase() !== query.toLowerCase()
+      ? hints.variantQuery
+      : null;
     const hasUnreadInitial = initial.some(candidate =>
       !attempted.has(destinationKey(candidate.merchantUrl)),
     );
@@ -378,15 +398,13 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     const targeted: SearchCandidate[] = [];
     let targetedQueryCount = 0;
     let searchFailureCount = Number(primary.kind === 'Failed');
-    if (remaining > 0 && (!hasVerifiedPage || (candidates.length < 2 && !hasUnreadInitial))) {
+    if (remaining > 0 && (!hasVerifiedPage || (needsRequestedVariant && variantQuery)
+      || (candidates.length < 2 && !hasUnreadInitial))) {
       const retailerQuery = merchantSearchQueries(query, country, identity.category)[0]
         ?? amazonPreferredSearchQuery(query, country);
-      const variantQuery = hints.variantQuery && hints.variantQuery.toLowerCase() !== query.toLowerCase()
-        ? hints.variantQuery
-        : null;
       // Recover broad family coverage first, then seek corroboration from a suitable retailer.
       const queries = [
-        hasVerifiedPage && variantQuery ? variantQuery : officialPreferredSearchQuery(query, identity.brand),
+        needsRequestedVariant && variantQuery ? variantQuery : officialPreferredSearchQuery(query, identity.brand),
         retailerQuery,
       ];
       const uniqueQueries = [...new Set(queries)].filter(value => value !== query);
@@ -394,7 +412,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
       const results = await Promise.allSettled(uniqueQueries.map(value => this.discovery.search(value)));
       for (const result of results) {
         if (result.status === 'fulfilled' && result.value.kind === 'Succeeded') {
-          targeted.push(...toDiscoveryCandidates(result.value.candidates));
+          targeted.push(...publicCandidates(result.value.candidates));
         } else {
           searchFailureCount++;
         }
@@ -403,7 +421,9 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
 
     // After an unproductive first wave, prefer a new route over another attempt at the same results.
     const recovered = shortlist(targeted);
-    await readPages(hasVerifiedPage ? [...initial, ...recovered] : [...recovered, ...initial], remaining);
+    await readPages(hasVerifiedPage && !needsRequestedVariant
+      ? [...initial, ...recovered]
+      : [...recovered, ...initial], remaining);
 
     const raw = mergeSearchCandidates(primaryHits, targeted);
     ingestLog('info', 'merchant.discovery.evaluated', {
@@ -708,6 +728,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
 
   private pageEvidence(m: import('../enrichment/types').MerchantProductMetadata, discovery?: MerchantEvidenceInput['discovery']): MerchantEvidenceInput {
     return { url: m.merchantUrl, discovery, countryAvailability:m.pageEvidence?.countryAvailability,
+      ...(m.pageEvidence?.editorialScorePage ? { editorialScorePage: true } : {}),
       pageRead: m.pageRead ?? (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd ? 'READ' : m.identitySource === 'canonical_cache' ? 'NOT_ATTEMPTED' : 'UNAVAILABLE'),
       page: (m.pageRead === undefined || m.pageRead === 'READ') && (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd) ? {
         attributes:m.pageEvidence?.attributes, title: m.pageEvidence?.name ?? m.title, brand: m.pageEvidence?.brand ?? m.brand,

@@ -33,6 +33,8 @@ export function hypothesisMayResolve(product: ContentSourceProductRecord, privat
   if (privateImage) {
     return product.evidence?.imageIdentityEvidence === 'grounded_name'
       || product.evidence?.imageIdentityEvidence === 'visible_identifier'
+      || product.evidence?.imageIdentityEvidence === 'visual_brand'
+      || product.evidence?.imageIdentityEvidence === 'visual_hypothesis'
       || product.sources.includes('OCR');
   }
   return product.sources.some((source) => VIDEO_EVIDENCE_SOURCES.has(source));

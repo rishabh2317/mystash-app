@@ -30,11 +30,12 @@ export type PdpClassifierInput = {
 };
 
 const NEGATIVE_PATH =
-  /\/(blog|blogs|news|stories|story|support|help|guide|guides|careers|category|categories|search|collections?|articles?|reviews?|compare|forums?|community|manuals?|downloads?)(\/|$)/i;
+  /\/(blog|blogs|news|stories|story|support|help|guide|guides|careers|category|categories|search|collections?|articles?|reviews?|compare|forums?|community|manuals?|downloads?|live|videos?)(\/|$)/i;
 const NEGATIVE_HOST =
   /(^|\.)(youtube\.com|youtu\.be|reddit\.com|wikipedia\.org|facebook\.com|instagram\.com|x\.com|twitter\.com|pinterest\.com|medium\.com|quora\.com|support\.apple\.com)$/i;
 const NEGATIVE_TITLE = /\b(blog|buying guide|how to|support|help center|search results|collection|category|careers)\b/i;
 const SKU_HTML_PATH = /\/[a-z0-9][a-z0-9-]{4,}\.html$/i;
+const PRICE_TRACKING_HOST = /(?:^|\.)(?:price[-_]?history|price[-_]?track(?:er|ing)|price[-_]?comparison)\./i;
 const EDITORIAL_HOST =
   /(^|\.)(believeintherun\.com|rtings\.com|wirecutter\.com|reviewed\.com|tomsguide\.com|cnet\.com|techradar\.com|theverge\.com)$/i;
 
@@ -74,7 +75,7 @@ export function classifyPdp(input: PdpClassifierInput): PdpClassification {
       : EDITORIAL_HOST.test(host)
         ? 'editorial'
         : 'retailer';
-  if (NEGATIVE_HOST.test(host)) reasons.push('blocked_host');
+  if (NEGATIVE_HOST.test(host) || PRICE_TRACKING_HOST.test(host)) reasons.push('blocked_host');
   if (NEGATIVE_PATH.test(path)) reasons.push('negative_path');
   if (NEGATIVE_TITLE.test(title)) reasons.push('editorial_or_listing_title');
   const hardNegative = reasons.length > 0;

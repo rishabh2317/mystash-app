@@ -9,14 +9,14 @@ function words(value: unknown): string[] {
     : [];
 }
 
-/** Only literal evidence can authorize a private image hypothesis to enter merchant search. */
+/** Classify the photo evidence independently of any merchant search result. */
 export function groundImageIdentity(
   product: ProductCandidate,
   facts: MediaUnderstandingResult,
 ): ProductEvidence['imageIdentityEvidence'] {
   const brandText = product.brand;
   const brand = words(brandText);
-  if (!brandText || !brand.length) return undefined;
+  if (!brandText || !brand.length || brandText.length > 80 || /https?:|www\.|[<>@]/i.test(brandText)) return undefined;
 
   const observation = observationFromEvidence(product.evidence);
   const model = words(product.model);
@@ -28,9 +28,7 @@ export function groundImageIdentity(
 
   const visibleName = observation?.visibleName;
   const visibleWords = words(visibleName);
-  const maySearchByName = brandText.length <= 80
-    && !/https?:|www\.|[<>@]/i.test(brandText)
-    && !!visibleName && !visibleName.includes('@')
+  const maySearchByName = !!visibleName && !visibleName.includes('@')
     && meaningfulDiscoveryDescription(visibleName, product.brand)
     && visibleWords.some(word => word.length >= 3 && !common.has(word) && !isIdentityFillerToken(word));
   let groundedName = false;
@@ -62,5 +60,21 @@ export function groundImageIdentity(
     matches(object.attributes?.brandText, brand) && matches(object.attributes?.visibleIdentifier, model)
   )) return 'visible_identifier';
 
-  return groundedName ? 'grounded_name' : undefined;
+  if (groundedName) return 'grounded_name';
+
+  if (!product.sources.includes('VISION') || !facts.objects.length
+    || !meaningfulDiscoveryDescription(product.name, brandText)
+    || product.name.includes('@')) return undefined;
+  const typeWords = new Set([...common, ...facts.objects.flatMap(object => words(object.label))]);
+  if (!words(product.name).some(word => word.length >= 3 && !typeWords.has(word) && !isIdentityFillerToken(word))) {
+    return undefined;
+  }
+  // Only a literal brand on the sole detected object can corroborate an
+  // otherwise visual guess. A brand on a different package must not promote it.
+  const object = facts.objects.length === 1 ? facts.objects[0] : undefined;
+  if (object && matches(object.attributes?.brandText, brand)) {
+    if (object.attributes?.visibleIdentifier && hasModel && !matches(object.attributes.visibleIdentifier, model)) return undefined;
+    return 'visual_brand';
+  }
+  return 'visual_hypothesis';
 }

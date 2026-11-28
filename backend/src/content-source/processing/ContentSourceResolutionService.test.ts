@@ -18,6 +18,7 @@ import type { InsertContentSourceProductRow } from '../domain/types';
 import { getPdpSearchHints } from '../../product-intelligence/search/pdpSearchHints';
 import type { PdpRankHints } from '../../product-intelligence/search/PdpRanker';
 import { readMerchantPageEvidence } from '../../pipeline/merchantPageEvidence';
+import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { projectPageOffers } from '../../product-page/domain/offers';
 import { discoveredShoppingSource, listStoredShoppingDestinations } from '../../shopping/storedDestinations';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -1165,7 +1166,7 @@ type ReplayPage = { url: string; title: string; page?: string; pageBrand?: strin
 type FindReplay = {
   id: string; brand: string | null; name: string; model?: string; type: string;
   ocr: string[]; visual?: DetectedObject['attributes']; size?: string; storage?: string;
-  visibleName?: string; flavour?: string; catalogMatch?: boolean; search?: boolean; form?: string; confidence?: number;
+  visibleName?: string; flavour?: string; catalogMatch?: boolean; search?: boolean; form?: string; confidence?: number; noObservation?: boolean; listingUrls?: string[]; targetedVariant?: boolean;
   primary: ReplayPage[]; targeted?: ReplayPage[];
   saved: number; offers: string[]; variantLabels?: string[]; listingCount?: number; country?: string;
 };
@@ -1274,7 +1275,33 @@ const groundedNameReplay: FindReplay[] = [
     saved: 0, offers: [] },
 ];
 
-for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay]) {
+const visualReplay: FindReplay[] = [
+  { id: 'visual-exact-size-recovery', brand: 'Pearl Anvil', name: 'Pearl Anvil Ember Body Wash', type: 'Body Wash',
+    size: '200 ml', ocr: [], visual: { brandText: 'Pearl Anvil' }, targetedVariant: true,
+    primary: [
+      replayPage('pearlanvil.com/products/ember-wash?size=100&srsltid=first', 'Pearl Anvil Ember Body Wash 100 ml'),
+      replayPage('pearlanvil.com/products/ember-wash?size=100&srsltid=duplicate', 'Pearl Anvil Ember Body Wash 100 ml'),
+      replayPage('healthsupply.example/products/ember-wash', 'Pearl Anvil Ember Body Wash 500 ml'),
+    ],
+    targeted: [replayPage('pearlanvil.com/products/ember-wash?size=200', 'Pearl Anvil Ember Body Wash 200 ml')],
+    saved: 1, offers: ['https://pearlanvil.com/products/ember-wash?size=100',
+      'https://healthsupply.example/products/ember-wash', 'https://pearlanvil.com/products/ember-wash?size=200'],
+    variantLabels: ['200 ml', 'Another size · 100 ml', 'Another size · 500 ml'] },
+  { id: 'visual-brand-confirmed', brand: 'Lark & Elm', name: 'Lark & Elm Bracken Hand Loom', type: 'Hand Loom',
+    ocr: [], visual: { brandText: 'Lark & Elm' }, noObservation: true,
+    primary: [replayPage('craftsupply.example/products/bracken-hand-loom', 'Lark & Elm Bracken Hand Loom')],
+    saved: 1, offers: ['https://craftsupply.example/products/bracken-hand-loom'] },
+  { id: 'visual-listing-only', brand: 'River Crest', name: 'River Crest Moss Linen Throw', type: 'Throw',
+    ocr: [], visual: { material: 'linen' }, noObservation: true,
+    primary: [replayPage('linenshop.example/products/moss-throw', 'River Crest Moss Linen Throw')],
+    saved: 0, offers: [], listingUrls: ['https://linenshop.example/products/moss-throw'] },
+  { id: 'visual-merchant-conflict', brand: 'Oriel Coast', name: 'Oriel Coast Fable Garden Shears', type: 'Garden Shears',
+    ocr: [], visual: { brandText: 'Oriel Coast' }, noObservation: true,
+    primary: [replayPage('gardenstore.example/products/fable-shears', 'Oriel Coast Fable Garden Shears', 'Marsh Guild Fable Garden Shears')],
+    saved: 0, offers: [], listingUrls: [] },
+];
+
+for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay, ...visualReplay]) {
   it(`Find replay ${fixture.id}`, async () => {
     const calls = { search: 0, pages: 0, vision: 0, reasoner: 0 };
     const queries: string[] = [];
@@ -1283,7 +1310,8 @@ for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay]
       const { q: query, gl } = JSON.parse(String(request?.body)) as { q: string; gl?: string };
       queries.push(query);
       if (fixture.country) assert.equal(gl, fixture.country.toLowerCase());
-      const entries = /\b(?:site:|official\b)/i.test(query) ? fixture.targeted ?? [] : fixture.primary;
+      const targeted = /\b(?:site:|official\b)/i.test(query) || (fixture.targetedVariant && /\b200 ml\b/i.test(query));
+      const entries = targeted ? fixture.targeted ?? [] : fixture.primary;
       return Response.json({ organic: entries.map((entry, index) => ({
         title: entry.title, link: entry.url, position: index + 1,
       })) });
@@ -1292,7 +1320,7 @@ for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay]
       name: 'replay',
       async extract({ merchantUrl }) {
         calls.pages++;
-        const entry = [...fixture.primary, ...fixture.targeted ?? []].find(page => page.url === merchantUrl);
+        const entry = [...fixture.primary, ...fixture.targeted ?? []].find(page => canonicalizeProductUrl(page.url) === merchantUrl);
         if (!entry?.page) return null;
         const facts = readMerchantPageEvidence(`<script type="application/ld+json">${JSON.stringify({
           '@type': 'Product', name: entry.page,
@@ -1325,7 +1353,7 @@ for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay]
     }) }, media: async () => bytes } as unknown as PrivateImageService;
     const product = {
       name: fixture.name, brand: fixture.brand, model: fixture.model ?? null, category: fixture.type,
-      confidence: fixture.confidence ?? .97, sources: ['VISION'], evidence: { observation: {
+      confidence: fixture.confidence ?? .97, sources: ['VISION'], evidence: fixture.noObservation ? {} : { observation: {
         version: 1, productType: fixture.type, visibleName: fixture.visibleName, attributes: [
           ...(fixture.flavour ? [{ attribute: 'flavour', value: fixture.flavour, origin: 'source_text' }] : []),
           ...(fixture.form ? [{ attribute: 'product_form', value: fixture.form, origin: 'observed' }] : []),
@@ -1365,6 +1393,11 @@ for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay]
     assert.equal(saved, fixture.saved);
     assert.deepEqual(offers.map(offer => offer.url).sort(), [...fixture.offers].sort());
     if (fixture.listingCount !== undefined) assert.equal(listings, fixture.listingCount);
+    if (fixture.listingUrls) {
+      assert.ok(calls.search > 0);
+      assert.deepEqual(hypothesis?.evidence.shoppingActions &&
+        (hypothesis.evidence.shoppingActions as Array<{url: string}>).map(action => action.url), fixture.listingUrls);
+    }
     if (fixture.variantLabels) assert.deepEqual(offers.map(offer => offer.variant?.label), fixture.variantLabels);
     assert.ok(calls.search <= 3 && calls.pages <= 3);
     assert.equal(calls.vision, 1);

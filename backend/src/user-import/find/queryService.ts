@@ -87,8 +87,13 @@ export class FindQueryService {
     if(!Number.isInteger(index)||index<0||index>2)throw new ShareError('listing_not_found',404);
     const row=await this.rpc<{name:string;brand:string|null;model:string|null;observation:unknown;action:{evidence:import('../../product-intelligence/verification/merchantEvidence').MerchantEvidenceInput}|null}>('find_product_shopping_action',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_index:index});
     const evidence = { observation: row.observation };
-    const actions=row.action?qualifiedListings({...row,attributes:identityAttributes(evidence),
-      offerAttributes: observationFromEvidence(evidence) ? offerAttributes(evidence) : undefined},[row.action.evidence]):[];
+    const observation = observationFromEvidence(evidence);
+    const actions = row.action ? qualifiedListings({
+      ...row, attributes: identityAttributes(evidence),
+      offerAttributes: observation ? offerAttributes(evidence) : undefined,
+    }, [row.action.evidence], {
+      includeVerifiedPages: true, observedName: observation?.visibleName, observedLine: observation?.productLine,
+    }) : [];
     if(!actions.length)throw new ShareError('listing_not_found',404);return {url:actions[0].url};
   }
   async findingShopping(userId:string,productId:string):Promise<{url:string}>{

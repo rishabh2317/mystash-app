@@ -86,7 +86,7 @@ export function canonicalizeProductIdentityText(
 export function normalizeProductIdentityTokens(
   value: string | null | undefined,
 ): string[] {
-  const tokens = canonicalizeProductIdentityText(value)
+  const tokens = canonicalizeProductIdentityText(value).normalize('NFKD').replace(/\p{Mark}/gu, '')
     // Split hyphenated size/chip forms ("15-inch", "M4-chip") so M4 / 15 survive matching.
     .replace(/[^a-zA-Z0-9+]+/g, ' ')
     .split(/\s+/)

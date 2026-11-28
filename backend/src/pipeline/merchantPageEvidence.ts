@@ -12,6 +12,7 @@ export type MerchantPageEvidence = {
   gtin?: string;
   mpn?: string;
   hasAddToCart: boolean;
+  editorialScorePage?: boolean;
 };
 
 /** Keep Product schema evidence even when Offer/price is absent. Ambiguous
@@ -63,6 +64,11 @@ export function readMerchantPageEvidence(html: string, pageUrl: string): Merchan
   };
   readCountries(product);
 
+  // A product scorecard can copy Product markup without being a shopping page.
+  const hasAddToCart = /<(?:button|input)\b[^>]*(?:name|id|value|aria-label)=["'][^"']*add[-_ ]to[-_ ](?:cart|bag)[^"']*["']/i.test(html)
+    || /<button\b[^>]*>\s*add to (?:cart|bag)\s*<\/button>/i.test(html);
+  const title = html.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1] ?? '';
+  const editorialScorePage = !hasAddToCart && /\bscore\s*[:–-]\s*\d+(?:\.\d+)?\s*\/\s*10\b/i.test(title);
   return {
     hasProductJsonLd: Boolean(product),
     attributes,
@@ -70,8 +76,7 @@ export function readMerchantPageEvidence(html: string, pageUrl: string): Merchan
     name: text(product?.name), model: text(product?.model), sku: text(product?.sku),
     mpn: text(product?.mpn), gtin: text(product?.gtin ?? product?.gtin14 ?? product?.gtin13 ?? product?.gtin12 ?? product?.gtin8),
     brand: text(typeof brand === 'object' && brand ? (brand as Record<string, unknown>).name : brand),
-    // Require an actual control, not the phrase in scripts, reviews or prose.
-    hasAddToCart: /<(?:button|input)\b[^>]*(?:name|id|value|aria-label)=["'][^"']*add[-_ ]to[-_ ](?:cart|bag)[^"']*["']/i.test(html)
-      || /<button\b[^>]*>\s*add to (?:cart|bag)\s*<\/button>/i.test(html),
+    hasAddToCart,
+    ...(editorialScorePage ? { editorialScorePage: true } : {}),
   };
 }

@@ -50,7 +50,7 @@ const GENERIC = new Set([
   'a', 'an', 'and', 'the', 'for', 'with', 'from', 'in', 'of', 'on', 'to', 'by',
   'new', 'buy', 'shop', 'official', 'best', 'sale', 'free', 'pack', 'set', 'pair',
   'pairs', 'size', 'sizes', 'small', 'medium', 'large', 'plus', 'petite', 'tall',
-  'original', 'genuine', 'authentic', 'unlocked', 'charging', 'warranty', 'wireless',
+  'original', 'genuine', 'authentic', 'organic', 'unlocked', 'charging', 'warranty', 'wireless',
   'bluetooth', 'portable', 'replacement', 'compatible', 'certified', 'renewed',
   'refurbished', 'bundle', 'women', 'womens', 'woman', 'men', 'mens', 'man',
   'ladies', 'lady', 'unisex', 'kids', 'girl', 'girls', 'boy', 'boys', 'solid',
@@ -348,6 +348,7 @@ export function assessProductIdentityCompatibility(
     : [];
   const allowed = new Set<string>([
     ...requestedBrand,
+    ...(requestedBrand.length > 1 ? [requestedBrand.join('')] : []),
     ...tokensOf(expected.name),
     ...tokensOf(expected.model),
     ...alphabeticModelSpans(explicitModel).map(span => span.key),

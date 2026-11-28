@@ -23,12 +23,12 @@ test('ignores text fragments outside a local window and brand fragments from dif
   assert.equal(groundImageIdentity(candidate, media('North branch\nTarn street\nEmber Fleece Jacket')), undefined);
 });
 
-test('requires the literal brand and identifier on the same visual object', () => {
+test('separates a cross-object hypothesis from a same-object identifier', () => {
   const object = (attributes: NonNullable<MediaUnderstandingResult['objects'][number]['attributes']>) =>
     ({ label: 'jacket', frameIndex: 0, timestampMs: 0, confidence: .99, attributes });
   assert.equal(groundImageIdentity(candidate, media('', [
     object({ brandText: 'North Tarn' }), object({ visibleIdentifier: 'EM-502' }),
-  ])), undefined);
+  ])), 'visual_hypothesis');
   assert.equal(groundImageIdentity(candidate, media('', [
     object({ brandText: 'North Tarn', visibleIdentifier: 'EM-503' }),
   ])), undefined);

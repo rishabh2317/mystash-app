@@ -46,6 +46,7 @@ const TRACKING_QUERY_KEYS = new Set(
     'ocid',
     'cvid',
     'sca_esv',
+    'srsltid',
   ].map((k) => k.toLowerCase()),
 );
 

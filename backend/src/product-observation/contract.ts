@@ -82,7 +82,7 @@ function measurement(value: string, units: Record<string, number>): number | nul
 }
 
 export function normalizeFlavour(value: string): string {
-  return plain(value).replace(/flavour/g, 'flavor');
+  return plain(value.normalize('NFKD').replace(/\p{Mark}/gu, '')).replace(/flavour/g, 'flavor');
 }
 
 function comparableAttribute(key: string, value: string): string | number {
