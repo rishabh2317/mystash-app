@@ -12,11 +12,12 @@ import { resolveShoppingSelectionForProduct } from './ShoppingConfiguration';
 import { classifyShoppingProvider } from './shoppingPriorityConfig';
 import { validHttpUrl } from './urlValidation';
 import {countryAvailability,type CountryAvailability,rankCountryOffers} from './countrySuitability';
-import {qualifyMerchantEvidenceSet,type MerchantEvidenceInput} from '../product-intelligence/verification/merchantEvidence';
+import {offerVariantRank, qualifyMerchantEvidenceSet,type MerchantEvidence,type MerchantEvidenceInput,type OfferVariant} from '../product-intelligence/verification/merchantEvidence';
 
 export type StoredDestinationType = 'configured' | 'affiliate' | 'preferred' | 'merchant';
 
 export type StoredShoppingDestination = {
+  variant?: OfferVariant;
   countryAvailability?: CountryAvailability;
   offerId: string;
   url: string;
@@ -216,18 +217,20 @@ function displayMerchant(url: string, source: StoredShoppingSource, hint: Candid
 
 export function listStoredShoppingDestinations(source: StoredShoppingSource, country?:string|null): StoredShoppingDestination[] {
   const regional = regionalEvidence(source);
+  const stored: MerchantEvidence[] = Array.isArray(source.metadata?.merchant_evidence) ? source.metadata.merchant_evidence : [];
+  const anchor = source.metadata?.merchant_identity_anchor;
+  const hasAnchor = typeof anchor === 'string' && stored.some(e =>
+    e?.state === 'PAGE_VERIFIED' && e.usable && e.pageRead === 'READ' && merchantUrlsMatch(e.url, anchor));
   const seen = new Set<string>();
   const out: StoredShoppingDestination[] = [];
 
   const push = (rawUrl: string | null | undefined, hint: CandidateHint = {}): void => {
     const url = validHttpUrl(rawUrl);
     if (!url) return;
-    if (source.metadata?.merchant_evidence_version === MERCHANT_EVIDENCE_VERSION) {
-      const evidence = [...(Array.isArray(source.metadata.merchant_evidence)?source.metadata.merchant_evidence:[]),...regional];
-      if (!Array.isArray(evidence) || !evidence.some(e => e && typeof e === 'object'
-        && (e.state === 'PAGE_VERIFIED' || e.state === 'DISCOVERY_VERIFIED')
-        && e.usable === true && (!source.metadata?.merchant_requires_page_evidence || e.state === 'PAGE_VERIFIED') && merchantUrlsMatch(e.url, url))) return;
-    }
+    const evidence = [...stored, ...regional].find(e => e && e.usable === true && merchantUrlsMatch(e.url, url)
+      && (e.state === 'PAGE_VERIFIED' || e.state === 'DISCOVERY_VERIFIED'
+        && (!source.metadata?.merchant_requires_page_evidence || (hasAnchor && stored.includes(e)))));
+    if (source.metadata?.merchant_evidence_version === MERCHANT_EVIDENCE_VERSION && !evidence) return;
     const key = normalizeMerchantUrl(url);
     if (!key) return;
     if(seen.has(key)) {
@@ -239,15 +242,18 @@ export function listStoredShoppingDestinations(source: StoredShoppingSource, cou
     const commerce = commerceFor(url, source, hint);
     const shoppingProvider =
       hint.shoppingProvider ?? classifyShoppingProvider(url, hint.sourceType as never);
+    const variant = evidence?.variant;
+    const listing = variant?.status === 'unconfirmed';
     out.push({
+      ...(variant ? { variant } : {}),
       offerId: shoppingOfferId(url),
       url,
       merchant: displayMerchant(url, source, hint),
       shoppingProvider,
       destinationType: hint.destinationType ?? 'merchant',
-      price: commerce.price,
-      currency: commerce.currency,
-      availability: commerce.availability,
+      price: listing ? null : commerce.price,
+      currency: listing ? null : commerce.currency,
+      availability: listing ? null : commerce.availability,
       regionalUrls: hint.regionalUrls ?? metadataRegionalUrls(source.metadata),
       countryAvailability: hint.countryAvailability,
     });
@@ -299,7 +305,7 @@ export function listStoredShoppingDestinations(source: StoredShoppingSource, cou
       if(!Object.values(equivalent.countryAvailability??{}).some(value=>value===true||typeof value==='string'||Array.isArray(value)&&value.length))equivalent.countryAvailability=evidence.countryAvailability;
     }else push(evidence.url,{countryAvailability:evidence.countryAvailability});
   }
-  return rankCountryOffers(out,country);
+  return rankCountryOffers(out.sort((a,b) => offerVariantRank(a.variant) - offerVariantRank(b.variant)),country);
 }
 
 /** Revalidate cached regional offers against current identity; never expose stale variants. */

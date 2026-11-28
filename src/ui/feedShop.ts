@@ -13,19 +13,19 @@ export const FEED_SHOP_COPY = {
 
 /** Offers that can open a merchant destination (excludes action `none`). */
 export function shoppableProductOffers(
-  offers: ReadonlyArray<ProductPageOffer>,
+  offers: readonly ProductPageOffer[],
 ): ProductPageOffer[] {
   return offers.filter((offer) => offer.action === 'buy' || offer.action === 'listing');
 }
 
 /**
- * Single shoppable offer → open directly (no sheet).
+ * Single shoppable offer with no variant label → open directly (no sheet).
  * Multiple → show sheet. Zero → still attempt catalog redirect without offerId.
  */
 export type FeedShopPresentation = 'direct' | 'sheet' | 'fallback';
 
-export function feedShopPresentation(shoppableCount: number): FeedShopPresentation {
-  if (shoppableCount === 1) return 'direct';
-  if (shoppableCount > 1) return 'sheet';
+export function feedShopPresentation(shoppableCount: number, hasVariantLabel = false): FeedShopPresentation {
+  if (shoppableCount === 1 && !hasVariantLabel) return 'direct';
+  if (shoppableCount > 0) return 'sheet';
   return 'fallback';
 }

@@ -1,38 +1,55 @@
+import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import Svg, { Circle, Defs, RadialGradient, Stop } from 'react-native-svg';
+import { Image, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { findOrbPalette } from '@/src/theme/tokens';
+import { typeStyle } from '@/src/theme/typography';
 
-const SIZE = 68;
+const sphereArtwork = require('@/components/find/mystash-find-sphere.png');
 
-/** A self-contained navigation surface; the surrounding tab owns interaction. */
+/** Visual only. The surrounding tab button owns taps and accessibility. */
 export function FindOrb() {
   const { tokens } = useThemeMode();
-  const colors = findOrbPalette(tokens);
-  return <View style={[styles.shadow, { backgroundColor: colors.edge }]}>
-    <View style={styles.face}>
-      <Svg width={SIZE} height={SIZE} style={StyleSheet.absoluteFill} accessible={false}>
-        <Defs>
-          <RadialGradient id="findOrb" cx="35%" cy="20%" rx="80%" ry="82%">
-            <Stop offset="0" stopColor={colors.highlight} />
-            <Stop offset="0.52" stopColor={colors.middle} />
-            <Stop offset="1" stopColor={colors.edge} />
-          </RadialGradient>
-        </Defs>
-        <Circle cx={SIZE / 2} cy={SIZE / 2} r={SIZE / 2} fill="url(#findOrb)" />
-      </Svg>
-      <View style={styles.content}>
-        <Ionicons name="sparkles-outline" size={24} color={tokens.immersive.text} />
-        <Text style={{ color: tokens.immersive.text, fontFamily: tokens.fontFamily.medium, fontSize: tokens.fontSize.micro, lineHeight: tokens.lineHeight.micro }}>Find</Text>
-      </View>
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={styles.frame}>
+      <Image accessible={false} resizeMode="contain" source={sphereArtwork} style={styles.artwork} />
+      {/* Cover the small wordmark in the PNG so there is one readable label. */}
+      <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
+        colors={['#251A4000', '#251A40', '#171E3F', '#171E3F00']}
+        locations={[0, 0.2, 0.8, 1]} style={styles.wordmarkCover} />
+      <Text accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.25}
+        style={[typeStyle(tokens, 'tileTitle'), styles.wordmark, {
+          color: tokens.immersive.text, lineHeight: tokens.lineHeight.caption,
+          transform: [{ translateY: -tokens.lineHeight.caption / 2 }],
+        }]}>Find</Text>
     </View>
-  </View>;
+  );
 }
 
 const styles = StyleSheet.create({
-  shadow: { width: SIZE, height: SIZE, borderRadius: SIZE / 2, shadowColor: '#000000', shadowOffset: { width: 0, height: 3 }, shadowOpacity: 0.2, shadowRadius: 5, elevation: 4 },
-  face: { flex: 1, borderRadius: SIZE / 2, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', gap: 4 },
-  content: { position: 'relative', alignItems: 'center', justifyContent: 'center', gap: 4 },
+  frame: {
+    position: 'absolute',
+    bottom: -9,
+    width: '140%',
+    maxWidth: 106,
+    aspectRatio: 1,
+  },
+  artwork: { width: '100%', height: '100%' },
+  wordmarkCover: {
+    position: 'absolute',
+    top: '48%',
+    left: '37%',
+    width: '26%',
+    height: '9%',
+  },
+  wordmark: {
+    position: 'absolute',
+    top: '52%',
+    width: '100%',
+    textAlign: 'center',
+    textShadowColor: '#140D28',
+    textShadowOffset: { width: 0, height: 1 },
+    textShadowRadius: 3,
+  },
 });

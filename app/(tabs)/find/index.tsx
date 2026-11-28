@@ -45,7 +45,7 @@ export default function FindScreen() {
     if(!ack.local) router.setParams({filter:'all'});
     void history.refresh();
   },[pasteOpen,ack,captureOwner,clearAck,user,router,history,showToast]);
-  useEffect(()=>{if(image.result?.queued)showToast({tone:'info',title:'Image saved securely. We’ll send it when connected.'});},[image.result,showToast]);
+  useEffect(()=>{if(image.result?.queued)showToast({tone:'info',title:image.result.submitted?'Image received. Finding products and places…':'Image saved securely. We’ll send it when connected.'});},[image.result,showToast]);
   const openPaste=()=>{setPasteOpen(true);observeFind(user?.id??null,'find.capture_action_chosen',{origin:'url'});};
   const activity=activityReader.item;
   const retryActivity=(kind:'extraction'|'saving')=>{if(!user||!activity||retryRef.current)return;retryRef.current=true;const owner=user.id,id=activity.id,generation=retryGeneration.current;const current=()=>ownerRef.current===owner&&retryGeneration.current===generation;setRetryState({owner,id,busy:true,error:null});void findApi.retry(id,kind).then(async()=>{if(!current())return;await Promise.all([history.refresh(),activityReader.refresh()]);if(current())setRetryState(null);}).catch(()=>{if(current())setRetryState({owner,id,busy:false,error:'Couldn’t retry this Find. Please try again.'});}).finally(()=>{if(current())retryRef.current=false;});};
@@ -55,8 +55,11 @@ export default function FindScreen() {
     <FindDashboard state={history} activity={activity} activityOwner={user?.id??null} activityBusy={Boolean(retryState?.owner===user?.id && retryState?.busy && retryState.id===activity?.id)} activityError={retryState?.owner===user?.id && retryState?.id===activity?.id?retryState?.error??null:null} onRetryActivity={retryActivity} signedIn={Boolean(user)} authLoading={loading} onFilter={next => router.setParams({ filter: next })} onSource={next=>setSourceSelection({owner:user?.id??null,source:next})}
       onOpen={id => router.push(findDetailPath(id) as Href)} onCapture={openPaste}
       onExplore={()=>router.push('/(tabs)/search')} onSignIn={() => router.push(FIND_ROUTES.profile)} onRefresh={() => { void Promise.all([history.refresh(),activityReader.refresh()]); }} onLoadMore={() => { void history.loadMore(); }} />
-    <ImageCaptureFeedback result={image.result?.queued?null:image.result} openSettings={()=>void image.openSettings()}/>
-    <FindCaptureActions onPaste={openPaste} imagesAvailable={image.supported} busy={image.busy} onGallery={()=>captureImage('gallery')} onCamera={()=>captureImage('camera')}/>
+    <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.sm, paddingTop: tokens.space.xs, paddingBottom: tokens.space.md }}>
+      <ImageCaptureFeedback result={image.result?.queued ? null : image.result} openSettings={() => void image.openSettings()} />
+      <FindCaptureActions onPaste={openPaste} imagesAvailable={image.supported} busy={image.busy}
+        onGallery={() => captureImage('gallery')} onCamera={() => captureImage('camera')} />
+    </View>
     <FindPasteSheet visible={pasteOpen} owner={user?.id??null} authLoading={loading} capture={capture} onClose={()=>{if(capture.input.trim()&&!capture.busy)observeFind(user?.id??null,'find.capture_cancelled',{origin:'url'});setPasteOpen(false);}} onSignIn={()=>{setPasteOpen(false);router.push(FIND_ROUTES.profile);}}/>
   </View>;
 }

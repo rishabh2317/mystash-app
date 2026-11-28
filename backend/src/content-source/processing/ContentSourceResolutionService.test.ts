@@ -17,6 +17,9 @@ import { InMemoryUserImportRepository } from '../../user-import/InMemoryUserImpo
 import type { InsertContentSourceProductRow } from '../domain/types';
 import { getPdpSearchHints } from '../../product-intelligence/search/pdpSearchHints';
 import type { PdpRankHints } from '../../product-intelligence/search/PdpRanker';
+import { readMerchantPageEvidence } from '../../pipeline/merchantPageEvidence';
+import { projectPageOffers } from '../../product-page/domain/offers';
+import { discoveredShoppingSource, listStoredShoppingDestinations } from '../../shopping/storedDestinations';
 import { ContentSourceResolutionService } from './ContentSourceResolutionService';
 
 const CATALOG_XM5 = '550e8400-e29b-41d4-a716-446655440201';
@@ -949,3 +952,195 @@ for(const identity of [
   assert.equal(harness.cartRepo.items.size,1);
   assert.equal((await harness.sources.listProducts(source.id))[0].image,null,'merchant-only evidence does not introduce a new product image');
 });
+
+it('auto-saves the Huber & Holly image once and retains each qualified merchant PDP with its size status', async () => {
+  const blinkit = 'https://blinkit.com/prn/huber-holly-belgian-chocolate-brownie-ice-cream-tub/prid/656048';
+  const exact = 'https://www.bigbasket.com/pd/10000001/huber-holly-belgian-chocolate-brownie-ice-cream/';
+  const alternative = 'https://www.bigbasket.com/pd/10000002/huber-holly-belgian-chocolate-brownie-ice-cream/';
+  const discovery = 'https://www.amazon.in/dp/B012345678';
+  const title = 'Huber & Holly Belgian Chocolate & Brownie Ice Cream Tub';
+  const page = { title, brand: 'Huber & Holly', attributes: [] };
+  const listed = { title, provider: 'fixture' };
+  const harness = createHarness({ search: async () => ({
+    kind: 'Succeeded', provider: 'fixture', candidates: [],
+    merchantEvidence: [
+      { url: blinkit, pageRead: 'READ', page },
+      { url: exact, pageRead: 'READ', page: { ...page, title: title + ' 500 ml' } },
+      { url: alternative, pageRead: 'READ', page: { ...page, title: title + ' 1 L' } },
+      { url: discovery, pageRead: 'NOT_ATTEMPTED', discovery: listed },
+      { url: exact + '?utm_source=test', pageRead: 'NOT_ATTEMPTED', discovery: listed },
+      { url: 'https://www.amazon.in/dp/B087654321', pageRead: 'READ', page: { ...page, title: title.replace('Belgian Chocolate & Brownie', 'Vanilla') } },
+      { url: 'https://www.amazon.in/dp/B000000001', pageRead: 'READ', page: { ...page, title: title.replace('Tub', 'Stick') } },
+    ],
+  }) });
+  const source = await harness.sources.insert({
+    platform: 'youtube', externalId: 'huber-image', canonicalUrl: 'https://www.youtube.com/watch?v=huber-image',
+    mediaKind: 'IMAGE', processingStatus: 'PROCESSING', pipelineVersion: 'test',
+  });
+  await harness.sources.replaceProducts(source.id, [candidate(source.id, {
+    name: 'Belgian Chocolate & Brownie Ice Cream', externalId: 'huber', position: 1,
+    brand: 'Huber & Holly', category: 'food', sources: ['OCR'], confidence: .96,
+    evidence: { observation: { version: 1, productType: 'Ice cream', productLine: 'Belgian Chocolate & Brownie', attributes: [
+      { attribute: 'flavour', value: 'Belgian Chocolate & Brownie', origin: 'source_text', scope: 'identity' },
+      { attribute: 'product_form', value: 'tub', origin: 'observed', scope: 'descriptive' },
+      { attribute: 'net_quantity', value: '500 ml', origin: 'source_text', scope: 'descriptive' },
+      { attribute: 'colour', value: 'brown, cream, and dark blue', origin: 'observed', scope: 'descriptive' },
+    ] } },
+  })]);
+  await addImport(harness.imports, USER_A, source.id, source.canonicalUrl!);
+  await harness.service.resolveAndFanOut(source.id);
+  await harness.service.resolveAndFanOut(source.id);
+  assert.equal((await harness.cart.getCart(USER_A)).itemCount, 1);
+  const [saved] = harness.discoveredRepo.products.values();
+  assert.ok(saved);
+  assert.equal(saved.merchantUrl, exact);
+  const { listStoredShoppingDestinations, discoveredShoppingSource } = await import('../../shopping/storedDestinations');
+  const offers = listStoredShoppingDestinations(discoveredShoppingSource(saved), 'IN');
+  assert.deepEqual(offers.map(offer => [offer.url, offer.variant?.label]), [
+    [exact, '500 ml'], [blinkit, 'Check size at store'], [discovery, 'Check size at store'],
+    [alternative, 'Another size · 1 L'],
+  ]);
+  assert.doesNotMatch(JSON.stringify(saved.metadata), /brown, cream, and dark blue/);
+});
+
+it('auto-saves a confirmed dress style with unknown colour, and excludes the wrong colour and another style', async () => {
+  const urls = [1, 2, 3, 4].map(i => `https://www.amazon.in/dp/B01234567${i}`);
+  const harness = createHarness({ search: async () => ({
+    kind: 'Succeeded', provider: 'fixture', candidates: [],
+    merchantEvidence: [
+      { url: urls[0]!, pageRead: 'READ', page: { title: 'Acme Willow DR402 Linen Dress', brand: 'Acme' } },
+      { url: urls[1]!, pageRead: 'READ', page: { title: 'Acme Willow DR402 Linen Dress Black', brand: 'Acme' } },
+      { url: urls[2]!, pageRead: 'READ', page: { title: 'Acme Willow DR402 Linen Dress Red', brand: 'Acme' } },
+      { url: urls[3]!, pageRead: 'READ', page: { title: 'Acme Willow DR403 Linen Dress Black', brand: 'Acme' } },
+    ],
+  }) });
+  const source = await insertSource(harness.sources, 'dress-style');
+  await harness.sources.replaceProducts(source.id, [candidate(source.id, {
+    name: 'Willow Linen Dress', externalId: 'dress', position: 1, brand: 'Acme', model: 'DR402',
+    category: 'fashion', evidence: { observation: { version: 1, productType: 'Dress', attributes: [
+      { attribute: 'colour', value: 'black', origin: 'observed', scope: 'identity' },
+    ] } },
+  })]);
+  await addImport(harness.imports, USER_A, source.id, source.canonicalUrl!);
+  await harness.service.resolveAndFanOut(source.id);
+  assert.equal((await harness.cart.getCart(USER_A)).itemCount, 1);
+  const [saved] = harness.discoveredRepo.products.values();
+  assert.ok(saved);
+  const { listStoredShoppingDestinations, discoveredShoppingSource } = await import('../../shopping/storedDestinations');
+  assert.deepEqual(listStoredShoppingDestinations(discoveredShoppingSource(saved), 'IN')
+    .map(offer => [offer.url, offer.variant?.label]), [[urls[1], 'black'], [urls[0], 'Check colour at store']]);
+});
+
+const categoryFixtures = [
+  {
+    category: 'electronics', productType: 'Router', name: 'Orbital Mesh Router', brand: 'Northstar', model: 'MR420',
+    attributes: [{ attribute: 'pack_count', value: '2' }],
+    exactSuffix: '2-pack', alternateSuffix: '3-pack', matchingLabel: '2', checkLabel: 'Check pack at store',
+    alternateLabel: 'Another pack · 3', wrongTitle: 'Northstar Orbital MR421 Mesh Router 2-pack', wrongModel: 'MR421',
+    gtin: '0123456789012', wrongProperties: { gtin: '0123456789050' },
+  },
+  {
+    category: 'beauty', productType: 'Face serum', name: 'Radiance Vitamin C Face Serum', brand: 'Northstar', model: null,
+    attributes: [{ attribute: 'net_quantity', value: '30 ml' }],
+    exactSuffix: '30 ml', alternateSuffix: '50 ml', matchingLabel: '30 ml', checkLabel: 'Check size at store',
+    alternateLabel: 'Another size · 50 ml', wrongTitle: 'Northstar Radiance Retinol Face Serum 30 ml', wrongModel: null,
+    wrongProperties: {},
+  },
+  {
+    category: 'food', productType: 'Crackers', name: 'Rosemary Sea Salt Crackers', brand: 'Northstar', model: null,
+    attributes: [{ attribute: 'net_quantity', value: '200 g' }, { attribute: 'flavour', value: 'Rosemary Sea Salt' }],
+    exactSuffix: '200 g', alternateSuffix: '400 g', matchingLabel: '200 g', checkLabel: 'Check size at store',
+    alternateLabel: 'Another size · 400 g', wrongTitle: 'Northstar Rosemary Sea Salt Crackers 200 g', wrongModel: null,
+    wrongProperties: { flavor: 'Cheddar' },
+  },
+  {
+    category: 'electronics', productType: 'Tablet', name: 'Orbit Tablet', brand: 'Northstar', model: 'OT420',
+    attributes: [{ attribute: 'storage', value: '128 GB' }, { attribute: 'pack_count', value: '1' }],
+    exactSuffix: '8 GB RAM 128GB Storage 1-pack', alternateSuffix: '128 GB 2-pack', matchingLabel: '1',
+    checkLabel: 'Check pack at store', alternateLabel: 'Another pack · 2',
+    wrongTitle: 'Northstar Orbit Tablet OT420 8 GB RAM + 64 GB Storage 1-pack', wrongModel: 'OT420',
+  },
+  {
+    category: 'beauty', productType: 'Face serum', name: 'Radiance Retinol Face Serum', brand: 'Northstar', model: 'RF420',
+    attributes: [{ attribute: 'concentration', value: '0.3%' }, { attribute: 'net_quantity', value: '30 ml' }],
+    exactSuffix: '0.30% 30 ml', alternateSuffix: '0.3% 50 ml', matchingLabel: '30 ml',
+    checkLabel: 'Check size at store', alternateLabel: 'Another size · 50 ml',
+    wrongTitle: 'Northstar Radiance Retinol Face Serum RF420 1% 30 ml', wrongModel: 'RF420',
+  },
+  {
+    category: 'home', productType: 'Cookware', name: 'Summit Frying Pan', observedName: 'Summit Frying Pan 28 cm', brand: 'Northstar', model: 'FP420',
+    attributes: [{ attribute: 'size', value: '28 cm' }, { attribute: 'material', value: 'Stainless Steel' }],
+    exactSuffix: 'Stainless Steel 280mm', alternateSuffix: 'Stainless Steel 24cm', matchingLabel: '280 mm',
+    checkLabel: 'Check size at store', alternateLabel: 'Another size · 24 cm',
+    wrongTitle: 'Northstar Summit FP420 Aluminium Frying Pan with Stainless Steel Handle', wrongModel: 'FP420',
+    wrongProperties: { size: '28 cm' },
+  },
+];
+
+for (const fixture of categoryFixtures) {
+  const title = [fixture.brand, fixture.name, fixture.model].filter(Boolean).join(' ');
+  const merchantPage = (id: number, name: string, model: string | null, properties: Record<string, unknown> = {}) => {
+    const url = `https://www.amazon.in/dp/B02345678${id}`;
+    const jsonLd = { '@type': 'Product', url, name, model, brand: { name: fixture.brand }, gtin: fixture.gtin, ...properties };
+    const facts = readMerchantPageEvidence(`<script type="application/ld+json">${JSON.stringify(jsonLd)}</script>`, url);
+    assert.equal(facts.hasProductJsonLd, true);
+    return { url, pageRead: 'READ' as const, page: { ...facts, title: facts.name } };
+  };
+  const exact = merchantPage(1, `${title} ${fixture.exactSuffix}`, fixture.model);
+  const unknown = merchantPage(2, title, fixture.model);
+  const alternative = merchantPage(3, `${title} ${fixture.alternateSuffix}`, fixture.model);
+  const wrong = merchantPage(4, fixture.wrongTitle, fixture.wrongModel, fixture.wrongProperties);
+  const wrongIdentifier = fixture.gtin
+    ? merchantPage(5, `${title} ${fixture.exactSuffix}`, fixture.model, fixture.wrongProperties)
+    : null;
+
+  async function resolveImage(merchantEvidence: Array<typeof exact>) {
+    const harness = createHarness({ search: async () => ({ kind: 'Succeeded', provider: 'fixture', candidates: [], merchantEvidence }) });
+    const source = await harness.sources.insert({
+      platform: 'youtube', externalId: fixture.name,
+      canonicalUrl: `https://www.youtube.com/watch?v=${fixture.category}`,
+      mediaKind: 'IMAGE', processingStatus: 'PROCESSING', pipelineVersion: 'test',
+    });
+    harness.sources.sources.set(source.id, { ...source, ownerId: USER_A });
+    await harness.sources.replaceProducts(source.id, [candidate(source.id, {
+      name: fixture.observedName ?? fixture.name, externalId: fixture.name, position: 1,
+      brand: fixture.brand, model: fixture.model, category: fixture.category, sources: ['OCR'],
+      evidence: { observation: {
+        version: 1, visibleName: fixture.name, productType: fixture.productType,
+        identifiers: fixture.gtin ? [{ scheme: 'gtin', value: fixture.gtin }] : [],
+        attributes: fixture.attributes.map(attribute => ({ ...attribute, origin: 'source_text' })),
+      } },
+    })]);
+    await addImport(harness.imports, USER_A, source.id, source.canonicalUrl!);
+    await harness.service.resolveAndFanOut(source.id);
+    return harness;
+  }
+
+  it(`${fixture.name} auto-saves with a size or pack still unknown and projects all qualifying offers`, async () => {
+    const sparse = await resolveImage([unknown, wrong]);
+    assert.equal((await sparse.cart.getCart(USER_A)).itemCount, 1);
+    const [sparseProduct] = sparse.discoveredRepo.products.values();
+    assert.ok(sparseProduct);
+    const sparseOffers = listStoredShoppingDestinations(discoveredShoppingSource(sparseProduct), 'IN');
+    assert.deepEqual(sparseOffers.map(offer => [offer.url, offer.variant?.label]), [[unknown.url, fixture.checkLabel]]);
+    const [listing] = projectPageOffers(sparseOffers, 'listing');
+    assert.equal(listing?.action, 'listing');
+    assert.equal(listing?.price, null);
+    assert.equal(listing?.availability, null);
+
+    const mixed = await resolveImage([wrong, alternative, unknown, exact, ...(wrongIdentifier ? [wrongIdentifier] : [])]);
+    assert.equal((await mixed.cart.getCart(USER_A)).itemCount, 1);
+    const [mixedProduct] = mixed.discoveredRepo.products.values();
+    assert.ok(mixedProduct);
+    const offers = listStoredShoppingDestinations(discoveredShoppingSource(mixedProduct), 'IN');
+    assert.deepEqual(offers.map(offer => [offer.url, offer.variant?.label]), [
+      [exact.url, fixture.matchingLabel], [unknown.url, fixture.checkLabel], [alternative.url, fixture.alternateLabel],
+    ]);
+    assert.deepEqual(projectPageOffers(offers, 'listing').map(offer => offer.variant?.status), ['matching', 'unconfirmed', 'alternative']);
+  });
+
+  it(`${fixture.name} does not auto-save when the only merchant variant contradicts identity`, async () => {
+    assertNoStashRows(await resolveImage([wrong]));
+    if (wrongIdentifier) assertNoStashRows(await resolveImage([wrongIdentifier]));
+  });
+}

@@ -1,4 +1,4 @@
-import {observationTerms} from '../../product-observation/contract';
+import {observationFromEvidence,observationTerms} from '../../product-observation/contract';
 import type { AiDraftInput, NormalizedProduct } from '../domain/types';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 import { normalizeQueryTokens } from './QueryNormalizer';
@@ -73,6 +73,13 @@ export function buildProductSearchQuery(
   if (options?.merchantOnly) {
     addIdentityTokens(reserved, product.brand);
     addIdentityTokens(reserved, product.model);
+  }
+  const observation = observationFromEvidence(draft.evidence);
+  if (observation) {
+    addIdentityTokens(reserved, product.brand);
+    addIdentityTokens(reserved, product.model);
+    addIdentityTokens(reserved, product.name);
+    addIdentityTokens(reserved, observation.productType);
   }
   const attributes = observationTerms(draft.evidence);
   for (const value of attributes) addIdentityTokens(reserved, value);

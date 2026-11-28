@@ -65,7 +65,11 @@ export default function RootLayout() {
                     <Stack.Screen name="connected-accounts/callback" options={{ headerShown: false }} />
                     <Stack.Screen name="modal" options={{ presentation: 'modal', title: 'Modal' }} />
                     <Stack.Screen name="product-list/[id]" options={{ headerShown: false }} />
-                    <Stack.Screen name="product/[productId]" options={{ headerShown: false }} />
+                    <Stack.Screen name="product/[productId]" options={({ route }) => ({
+                      headerShown: false,
+                      ...((route.params as { fromPublishedItems?: string } | undefined)?.fromPublishedItems === '1'
+                        ? { animation: 'slide_from_bottom' as const } : {}),
+                    })} />
                     <Stack.Screen name="stash/[publicId]" options={{ headerShown: false }} />
                     <Stack.Screen name="stash/source/[sourceId]" options={{ headerShown: false }} />
                     <Stack.Screen name="merchant-browser" options={{ headerShown: false }} />

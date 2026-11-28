@@ -1,5 +1,5 @@
 import {qualifiedListings} from '../../product-observation/listings';
-import {identityAttributes} from '../../product-observation/contract';
+import {identityAttributes, offerAttributes, observationFromEvidence} from '../../product-observation/contract';
 import type {PrivateFinding} from './contract';
 import {discoveryDestination} from '../../shopping/discoveryDestination';
 import {resolveCountryCode} from '../../merchant-pricing/country';
@@ -86,11 +86,14 @@ export class FindQueryService {
   async resolveListing(userId:string,importId:string,productId:string,index:number):Promise<{url:string}>{
     if(!Number.isInteger(index)||index<0||index>2)throw new ShareError('listing_not_found',404);
     const row=await this.rpc<{name:string;brand:string|null;model:string|null;observation:unknown;action:{evidence:import('../../product-intelligence/verification/merchantEvidence').MerchantEvidenceInput}|null}>('find_product_shopping_action',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_index:index});
-    const actions=row.action?qualifiedListings({...row,attributes:identityAttributes({observation:row.observation})},[row.action.evidence]):[];
+    const evidence = { observation: row.observation };
+    const actions=row.action?qualifiedListings({...row,attributes:identityAttributes(evidence),
+      offerAttributes: observationFromEvidence(evidence) ? offerAttributes(evidence) : undefined},[row.action.evidence]):[];
     if(!actions.length)throw new ShareError('listing_not_found',404);return {url:actions[0].url};
   }
   async findingShopping(userId:string,productId:string):Promise<{url:string}>{
-    const rows=await this.privateFindings(userId),row=rows.find(r=>r.id===findId(productId));
+    const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
+    const row = rows.find(r => r.id === findId(productId));
     if(!row)throw new ShareError('finding_not_found',404);
     const user=await new SupabaseUserRepository(this.db).getById(userId);
     const destination=discoveryDestination({name:row.title,brand:row.brand,country:resolveCountryCode({profile:user?.country})});
@@ -98,7 +101,12 @@ export class FindQueryService {
   }
   async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
   async privateFindings(userId:string):Promise<PrivateFinding[]> {
-    return this.rpc('private_product_findings_read',{p_user:userId});
+    const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
+    if (!rows.length) return rows;
+    const { data } = await this.db.from('private_product_findings').select('source_product_id,saved_at')
+      .eq('user_id', userId).is('removed_at', null).abortSignal(AbortSignal.timeout(5_000));
+    const timestamps = new Map(data?.map(row => [row.source_product_id, row.saved_at]));
+    return rows.map(row => ({ ...row, addedAt: timestamps.get(row.id) }));
   }
   async saveFinding(userId:string,importId:string,productId:string,saved:boolean) {
     return this.rpc('private_product_finding_save',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_saved:saved});

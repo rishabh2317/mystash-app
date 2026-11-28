@@ -1,4 +1,5 @@
-import * as Notifications from 'expo-notifications';
+import type { NotificationResponse } from 'expo-notifications';
+import { nativeNotifications as Notifications } from './nativeNotifications';
 import { useRootNavigationState, useRouter, type Href } from 'expo-router';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
@@ -32,7 +33,7 @@ export function PushNotificationsHost() {
   const previousUser = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
-    if (!supported) return undefined;
+    if (!supported || !Notifications) return undefined;
     Notifications.setNotificationHandler({
       handleNotification: async (notification) => {
         // Expo can hand a notification to APNs/FCM more than once; show each notification id once.
@@ -64,7 +65,7 @@ export function PushNotificationsHost() {
   }, [supported, loading, userId]);
 
   useEffect(() => {
-    if (!supported || !userId) return undefined;
+    if (!supported || !userId || !Notifications) return undefined;
     void syncPushRegistration(userId);
     const appState = AppState.addEventListener('change', (next) => {
       if (next === 'active') void syncPushRegistration(userId);
@@ -78,8 +79,9 @@ export function PushNotificationsHost() {
 
   // Taps: warm start via the listener, cold start via the last response, each handled once.
   useEffect(() => {
-    if (!supported || loading || !navigationReady) return undefined;
-    const handle = (response: Notifications.NotificationResponse) => {
+    const notifications = Notifications;
+    if (!supported || loading || !navigationReady || !notifications) return undefined;
+    const handle = (response: NotificationResponse) => {
       const key = `${response.notification.request.identifier}:${response.actionIdentifier}`;
       if (!tapsHandled.firstSeen(key, Date.now())) return;
       const data = parsePushData(response.notification.request.content.data);
@@ -90,14 +92,14 @@ export function PushNotificationsHost() {
           .finally(() => void refreshUnread());
       }
       router.push(pushTapTarget(data, signedIn) as Href);
-      void Notifications.clearLastNotificationResponseAsync().catch(() => undefined);
+      void notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
-    void Notifications.getLastNotificationResponseAsync()
+    void notifications.getLastNotificationResponseAsync()
       .then((response) => {
         if (response) handle(response);
       })
       .catch(() => undefined);
-    const sub = Notifications.addNotificationResponseReceivedListener(handle);
+    const sub = notifications.addNotificationResponseReceivedListener(handle);
     return () => sub.remove();
   }, [supported, loading, navigationReady, router, refreshUnread]);
 

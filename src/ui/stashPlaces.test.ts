@@ -211,8 +211,10 @@ describe('PlaceCard states', () => {
     const image = read('components/place/PlaceImage.tsx');
     assert.match(card, /import \{ PlaceImage \}/);
     assert.match(image, /from 'expo-image'/);
-    assert.match(card, /accessibilityLabel=\{`\$\{destination\.label\}, \$\{view\.name\}`\}/);
+    assert.match(card, /accessibilityLabel=\{`\$\{searchLabel\}, \$\{view\.name\}`\}/);
     assert.match(card, /onSearch\(view\.searchUrl\)/);
+    assert.match(card, /<CardActionButton label=\{searchLabel\}/);
+    assert.match(card, /\{image\}[\s\S]*?<\/View>\s*\{attribution\}/);
     assert.doesNotMatch(card, /styles\.status|Unverified place|STASH_PLACES_COPY\.unverified/);
     assert.match(card, /view\.categoryText/);
     assert.match(card, /placeId=\{item\.kind==='resolved'\?item\.id:null\}/);

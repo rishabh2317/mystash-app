@@ -76,3 +76,9 @@ it('chips have a soft raised edge and reduced contact shadow while pressed in bo
     assert.ok(pressedAmbient.shadowOpacity > 0 && pressedAmbient.shadowOpacity < ambient.shadowOpacity);
   }
 });
+
+it('orders manual and automatic saves in the same Products grid', () => {
+  const automatic = { id: 'automatic', addedAt: '2026-11-28T06:24:00Z', category: 'Fashion' };
+  const manual = { id: 'private:finding', addedAt: '2026-11-28T06:25:00Z', category: 'Ice cream' };
+  assert.deepEqual(filterRecentStash([automatic, manual], null, i => bagCategoryKey(i.category)), [manual, automatic]);
+});

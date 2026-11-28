@@ -3,6 +3,7 @@ import {compareAttributes, type ProductAttribute, quantity} from '../../product-
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 
 export type ProductIdentityExpectation = {
+  offerAttributes?: ProductAttribute[];
   attributes?: ProductAttribute[];
   brand?: string | null;
   name?: string | null;
@@ -439,18 +440,83 @@ export function assessProductIdentityCompatibility(
     }
   }
   if (expected.attributes?.length && options?.requireVariantSupport !== false) {
-    const body = [candidate.title,candidate.variantContext].filter(Boolean).join(' ').toLowerCase();
-    const facts = candidate.attributes ?? expected.attributes.flatMap(a => {
-      if (quantity(a.value)) {
-        const matches = body.match(/\b\d+(?:\.\d+)?\s*(?:kg|mg|ml|g|l)\b/gi) ?? [];
-        return matches.map(value=>({...a,value}));
-      }
-      return body.includes(a.value.toLowerCase()) ? [a] : [];
-    });
-    const comparison = compareAttributes(expected.attributes,facts);
+    const comparison = compareAttributes(expected.attributes, merchantAttributeFacts(expected.attributes, candidate));
     if (comparison !== 'supported') return fail(comparison === 'conflict' ? 'variant_conflict' : 'variant_missing');
   }
   return pass();
+}
+
+const MERCHANT_STORAGE = /\b(\d+(?:\.\d+)?)\s*(GB|TB)\b/gi;
+const MERCHANT_LENGTH = /\b(\d+(?:\.\d+)?)\s*(mm|cm|m|inches|inch|in)\b/gi;
+const MERCHANT_MATERIAL = /\b(?:stainless[ -]steel|carbon[ -]steel|cast[ -]iron|aluminium|aluminum|copper|ceramic|glass|silicone|plastic|titanium|wood|bamboo|porcelain|steel)\b/gi;
+
+function titleStorage(text: string): string[] {
+  const capacities = [...text.matchAll(MERCHANT_STORAGE)];
+  const explicit: string[] = [];
+  const bare: string[] = [];
+  for (const match of capacities) {
+    const before = text.slice(0, match.index);
+    const after = text.slice(match.index + match[0].length);
+    const amount = `${match[1]} ${match[2]!.toUpperCase()}`;
+    if (/^\s*[-:]?\s*(?:RAM|DDR\d?|memory card)\b/i.test(after)
+      || /\b(?:expandable(?:\s+(?:up\s+)?to)?|supports?(?:\s+up\s+to)?)\s*[: -]*$/i.test(before)) continue;
+    if (/^\s*[-:]?\s*(?:SSD|storage|eMMC|ROM|HDD)\b/i.test(after)
+      || /\b(?:SSD|storage|eMMC|ROM|HDD)\s*[: -]*$/i.test(before)) {
+      explicit.push(amount);
+    } else if (!/\b(?:RAM|DDR\d?)\s*[: -]*$/i.test(before)
+      || /\b\d+\s*(?:GB|TB)\s*(?:RAM|DDR\d?)\s*$/i.test(before)) {
+      bare.push(amount);
+    }
+  }
+  return explicit.length ? explicit : bare;
+}
+
+/** Treat a title with several possible values as ambiguous. */
+function singleTitleValue(values: string[]): string[] {
+  return new Set(values.map(value => value.toLowerCase())).size === 1 ? values.slice(0, 1) : [];
+}
+
+/** Read per-attribute facts from structured data first, then the product title. */
+export function merchantAttributeFacts(expected: ProductAttribute[], candidate: ProductIdentityCandidate): ProductAttribute[] {
+  const actual = candidate.attributes ?? [];
+  const body = (candidate.title ?? '').normalize('NFKC');
+  const phrase = (value: string) => ` ${value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim()} `;
+  return expected.flatMap(attribute => {
+    const structured = actual.filter(a => a.attribute === attribute.attribute);
+    if (structured.length) return structured;
+    let values: string[];
+    if (attribute.attribute === 'storage' && /^\d+(?:\.\d+)?\s*(?:GB|TB)$/i.test(attribute.value)) {
+      values = singleTitleValue(titleStorage(body));
+    } else if (attribute.attribute === 'concentration' && /^(?:\d*\.)?\d+\s*%$/.test(attribute.value)) {
+      values = singleTitleValue([...body.matchAll(/(?<![\w.])((?:\d*\.)?\d+)\s*%(?!\s*(?:off|discount|natural|organic|pure|recycled|vegan)\b)/gi)]
+        .map(match => `${match[1]}%`));
+    } else if (attribute.attribute === 'material') {
+      const primary = (body.split(/\s+with\s+/i, 1)[0] ?? '').match(MERCHANT_MATERIAL);
+      const materials = (primary ?? body.match(MERCHANT_MATERIAL) ?? [])
+        .map(value => value.toLowerCase().replace(/-/g, ' ').replace('aluminum', 'aluminium'));
+      const knownMaterial = attribute.value.match(MERCHANT_MATERIAL)?.some(value => phrase(value) === phrase(attribute.value));
+      values = knownMaterial ? singleTitleValue(materials) : [];
+      if (!values.length && phrase(body).includes(phrase(attribute.value))) values = [attribute.value];
+    } else if (quantity(attribute.value)) {
+      values = body.match(/\b\d+(?:\.\d+)?\s*(?:kg|mg|ml|g|l)\b/gi) ?? [];
+    } else if (attribute.attribute === 'size' && /^\d+(?:\.\d+)?\s*(?:mm|cm|m|inches|inch|in)$/i.test(attribute.value)) {
+      values = singleTitleValue([...body.matchAll(MERCHANT_LENGTH)]
+        .filter(match => !/\sin$/i.test(match[0]))
+        .map(match => `${match[1]} ${match[2]!.toLowerCase()}`));
+    } else if (attribute.attribute === 'size') {
+      values = [...body.matchAll(/\bsize[:\s-]+([\d]+(?:\.\d+)?|[2-5]?X{1,3}[SL]|XS|S|M|L)\b/gi)].map(match => match[1]!);
+    } else if (attribute.attribute === 'pack_count') {
+      values = [...body.matchAll(/\b(?:pack of\s+(\d+)|(\d+)[\s-]*(?:pack|count|ct))\b/gi)].map(match => (match[1] ?? match[2])!);
+    } else if (attribute.attribute === 'colour') {
+      values = phrase(body).includes(phrase(attribute.value)) ? [attribute.value] : [...colorsIn(body)];
+    } else if (attribute.attribute === 'product_form') {
+      values = phrase(body).includes(phrase(attribute.value)) ? [attribute.value]
+        : body.match(/\b(?:tub|stick|bar|cone|sandwich|cup|pint)\b/gi) ?? [];
+    } else {
+      values = phrase(body).includes(phrase(attribute.value)) ? [attribute.value] : [];
+    }
+    return values.map(value => ({ ...attribute, value }));
+  });
 }
 
 /** Explicit laptop constraints are hard evidence, not a relevance bonus. Never

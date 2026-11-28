@@ -24,9 +24,8 @@ import { Text } from '@/components/ui/Text';
 import { AddToCartButton } from './AddToCartButton';
 import { ProductHeroImage } from './ProductHeroImage';
 import { VerificationBadge } from './VerificationBadge';
-import { ActionButton } from '@/components/ui/ActionButton';
 import { CardMediaActions } from './CardMediaActions';
-import { StashCardAction } from './StashCardAction';
+import { CardActionButton } from '@/components/ui/CardActionButton';
 
 /**
  * One semantic product card, several intentional visual contracts.
@@ -40,7 +39,6 @@ import { StashCardAction } from './StashCardAction';
 export type ProductCardVariant = 'compact' | 'standard' | 'collection' | 'related' | 'mini' | 'publicProfile';
 
 type Props = {
-  stashPresentation?: boolean;
   mediaOverlay?: React.ReactNode;
   publicRead?: boolean;
   product: CatalogProductViewModel;
@@ -89,7 +87,6 @@ const RELATED_MEDIA_ASPECT = PRODUCT_CARD_LAYOUT.relatedMediaAspect;
 const MINI_MEDIA_ASPECT = PRODUCT_CARD_LAYOUT.miniMediaAspect;
 
 export function ProductCard({
-  stashPresentation=false,
   mediaOverlay,
   publicRead=false,
   product,
@@ -110,7 +107,6 @@ export function ProductCard({
   const exposureRef=useQualifiedExposure('product.impression','product',publicRead?undefined:product.catalogProductId??product.id,
     {namespace:'auto',collection_id:measurementCollectionId??undefined});
   const { tokens, isLight } = useThemeMode();
-  const [buyPressed, setBuyPressed] = React.useState(false);
   useEffect(() => {
     trackProductEvent('product.card.viewed', {
       catalogProductId: product.catalogProductId ?? product.id,
@@ -537,9 +533,7 @@ export function ProductCard({
           </View>
         </Pressable>
         {onBuy ? <View style={{ marginTop: tokens.space.xs }}>
-          {stashPresentation?<StashCardAction label="Buy now" icon="bag-handle-outline" accessibilityLabel={`Buy now, ${product.title}`} onPress={()=>onBuy(product)}/>:<ActionButton label="Buy now" accessibilityLabel={`Buy now, ${product.title}`} variant="secondary"
-            size="compact" minTouchHeight={44} radius="md" onPress={() => onBuy(product)} />
-          }
+          <CardActionButton label="Buy now" icon="bag-handle-outline" accessibilityLabel={`Buy now, ${product.title}`} onPress={() => onBuy(product)} />
         </View> : null}
       </View>
     );
@@ -643,26 +637,11 @@ export function ProductCard({
               </Text>
             </Pressable>
           ) : null}
-          {showBuy ? (
-            <Pressable
-              onPress={() => onBuy?.(product)}
-              accessibilityRole="button"
-              accessibilityLabel={`${BAG_COPY.buy} ${product.title}`}
-              onPressIn={() => setBuyPressed(true)}
-              onPressOut={() => setBuyPressed(false)}
-              style={[
-                styles.actionBtn,
-                {
-                  backgroundColor: tokens.color.cta,
-                  opacity: controlOpacity(
-                    resolveControlPhase({ pressed: buyPressed }),
-                    tokens.motion.pressOpacity,
-                  ),
-                },
-              ]}
-            >
-              <Text style={[styles.actionBtnText, { color: tokens.color.successOn }]}>{BAG_COPY.buy}</Text>
-            </Pressable>
+          {showBuy && onBuy ? (
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <CardActionButton label={BAG_COPY.buy} icon="bag-handle-outline"
+                accessibilityLabel={`${BAG_COPY.buy}, ${product.title}`} onPress={() => onBuy(product)} />
+            </View>
           ) : null}
           {showAddToCart && onAddToCart ? (
             <AddToCartButton product={product} onAddToCart={onAddToCart} />

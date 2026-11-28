@@ -16,8 +16,15 @@ const native={...web,Linking:{openURL:async url=>{apiCalls.push(['openURL',url])
 const router={push:value=>navigation.push(['push',value]),replace:value=>navigation.push(['replace',value]),back:()=>navigation.push(['back']),canGoBack:()=>false,setParams:value=>navigation.push(['params',value])};
 const glyphs={'sparkles-outline':'✦','play-outline':'▷','search-outline':'⌕','layers-outline':'▱','bag-handle-outline':'♧','person-outline':'♙','notifications-outline':'♧','chevron-forward-outline':'›','arrow-back':'‹','arrow-back-outline':'‹','link-outline':'↗','scan-outline':'▣','camera-outline':'◎','film-outline':'▣','logo-youtube':'▷','alert-circle-outline':'!','ellipse-outline':'◌','image-outline':'▧','cube-outline':'◇','location-outline':'⌾'};
 const api=new Proxy({}, {get:(_target,name)=>async(...args)=>{apiCalls.push([name,...args]);return name==='suggestions'?{products:[],places:[]}:{};}});
-function Tabs(props){return React.createElement(web.View,{style:[props.screenOptions.tabBarStyle,{flexDirection:'row',alignItems:'center'}]},props.children);}
-Tabs.Screen=function TabScreen(props){if(props.options.href===null)return null;const focused=props.name==='find';const children=React.createElement(React.Fragment,null,props.options.tabBarIcon?.({color:tokens.color.text,focused}),React.createElement(web.Text,{style:{fontFamily:tokens.fontFamily.medium,fontSize:12,color:tokens.color.text}},props.options.title));return props.options.tabBarButton?props.options.tabBarButton({'aria-selected':focused,style:{flex:1},children}):React.createElement(web.View,{style:{flex:1,alignItems:'center',justifyContent:'center',gap:4}},children);};
+let focusedTab='find';
+function Tabs(props){return React.createElement(web.View,{style:[props.screenOptions.tabBarStyle,{flexDirection:'row',alignItems:'stretch'}]},props.children);}
+Tabs.Screen=function TabScreen(props){
+ if(props.options.href===null)return null;
+ const focused=props.name===focusedTab;
+ const children=React.createElement(React.Fragment,null,props.options.tabBarIcon?.({color:tokens.color.text,focused}),React.createElement(web.Text,{style:{fontFamily:tokens.fontFamily.medium,fontSize:12,color:tokens.color.text}},props.options.title));
+ const tabProps={'aria-selected':focused,'aria-label':props.options.title,accessibilityRole:'tab',style:{flex:1,minWidth:0},onPress:()=>navigation.push(['tab',props.name]),children};
+ return props.options.tabBarButton?props.options.tabBarButton(tabProps):React.createElement(web.View,{...tabProps,onPress:undefined,style:{flex:1,minWidth:0,alignItems:'center',justifyContent:'center',gap:4}},children);
+};
 function load(file){
  const filename=['.ts','.tsx'].map(ext=>file+ext).find(fs.existsSync)??file;
  if(cache.has(filename))return cache.get(filename).exports;
@@ -36,6 +43,8 @@ function load(file){
   if(id==='@react-navigation/native')return{useFocusEffect(){},useIsFocused:()=>true};
   if(id==='@react-navigation/bottom-tabs')return{useBottomTabBarHeight:()=>80};
   if(id==='@/src/hooks/useImportSharesPoll')return{useImportSharesPoll:()=>({shares:[],loaded:true,refresh:async()=>{}})};
+  if(id==='@/src/public-stash/usePublicStashOwner')return{usePublicStashOwner:()=>({enabled:false})};
+  if(id==='@/components/public-stash/PublicStashControls')return{PublicStashControls:()=>null,PublicationMenu:()=>null};
   if(id==='@/components/commerce/StashSignedOutState')return{StashSignedOutState:()=>null};
   if(id==='@/contexts/NotificationsContext')return{useNotificationsContext:()=>({enabled:true,unread:{unread:2,capped:false}})};
   if(id==='@/src/hooks/useFindHistory')return{useFindHistory:(filter,options)=>({...history,items:options?.supplemental?history.items.filter(item=>item.outcome.category===filter):history.items,refresh:async()=>{apiCalls.push(['refresh']);},loadMore:async()=>{apiCalls.push(['loadMore']);}})};
@@ -57,7 +66,7 @@ function load(file){
   if(id==='@/src/ui/useAppToast')return{useAppToast:()=>({showToast(){},clearToast(){}})};
   if(id==='@/components/feed/FeedProductSheet')return{FeedProductSheet:()=>null};
   if(id==='@/components/place/PlaceSourceVideoModal'||id==='./PlaceSourceVideoModal')return{PlaceSourceVideoModal:()=>null};
-  if(id==='expo-linear-gradient')return{LinearGradient:props=>React.createElement(web.View,{pointerEvents:props.pointerEvents,style:[props.style,{backgroundImage:`linear-gradient(180deg, ${props.colors.map((color,i)=>`${color} ${(props.locations?.[i]??i/(props.colors.length-1))*100}%`).join(', ')})`}]},props.children)};
+  if(id==='expo-linear-gradient')return{LinearGradient:props=>React.createElement(web.View,{pointerEvents:props.pointerEvents,style:[props.style,{backgroundImage:`linear-gradient(${props.start?.y===props.end?.y&&props.start?.x<props.end?.x?90:180}deg, ${props.colors.map((color,i)=>`${color} ${(props.locations?.[i]??i/(props.colors.length-1))*100}%`).join(', ')})`}]},props.children)};
   if(id==='expo-haptics')return{impactAsync:async()=>{},notificationAsync:async()=>{},selectionAsync:async()=>{},ImpactFeedbackStyle:{Light:'light'},NotificationFeedbackType:{Success:'success'}};
   if(id==='@/src/services/placesApi')return{fetchAllPlaces:async()=>({items:[]})};
   if(id==='@/src/hooks/useDiscoverCreators')return{useDiscoverCreators:()=>({items:[],loading:false})};
@@ -67,7 +76,7 @@ function load(file){
   if(id==='@/components/collection/PublicCollectionTile')return{PublicCollectionTile:()=>null};
   if(id==='@/components/haptic-tab')return{HapticTab:native.Pressable};
   if(id==='react-native-safe-area-context')return{useSafeAreaInsets:()=>({top:platform==='ios'?47:24,bottom:platform==='ios'?34:24,left:0,right:0}),SafeAreaView:native.View};
-  if(id==='expo-router')return{useRouter:()=>router,usePathname:()=>'/find',useLocalSearchParams:()=>params,useFocusEffect(){},Tabs,Redirect:props=>React.createElement(web.Text,null,`Redirect ${props.href}`),Stack:Object.assign(props=>React.createElement(web.View,null,props.children),{Screen:()=>null})};
+  if(id==='expo-router')return{useRouter:()=>router,usePathname:()=>'/'+focusedTab,useLocalSearchParams:()=>params,useFocusEffect(){},Tabs,Redirect:props=>React.createElement(web.Text,null,`Redirect ${props.href}`),Stack:Object.assign(props=>React.createElement(web.View,null,props.children),{Screen:()=>null})};
   if(id==='@expo/vector-icons')return{Ionicons:props=>React.createElement('span',{'aria-hidden':true,style:{fontSize:props.size,color:props.color,lineHeight:1}},glyphs[props.name]??'◇')};
   if(id==='react-native-svg'){const element=name=>function SvgElement(props){return React.createElement(name,props,props.children);};return{__esModule:true,default:element('svg'),Circle:element('circle'),Defs:element('defs'),RadialGradient:element('radialGradient'),Stop:element('stop')};}
   if(id==='expo-image')return{Image:props=>{images.push(props);const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#b7c8bd"/><stop offset="1" stop-color="#6b837c"/></linearGradient></defs><rect width="500" height="400" fill="url(#a)"/><circle cx="410" cy="82" r="45" fill="#f2dcc0"/><path d="M0 360L150 110L250 260L340 170L500 390V400H0" fill="#294840"/><path d="M150 110L183 167L143 152L112 174Z" fill="#eef0e8"/><text x="30" y="370" fill="#edf0e9" font-family="sans-serif" font-size="22">Offline visual fixture</text></svg>`;return React.createElement('img',{src:`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,alt:'',style:{width:'100%',height:'100%',objectFit:'cover',position:'absolute',inset:0}});}};
@@ -80,7 +89,7 @@ function load(file){
  mod._compile(ts.transpileModule(fs.readFileSync(filename,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.React,esModuleInterop:true}}).outputText,filename);
  return mod.exports;
 }
-const {getThemeTokens,FIND_CAPTURE_ACTION_COLORS}=load(path.join(root,'src/theme/tokens')),{findFixture,findDetailFixture}=load(path.join(root,'src/ui/findTestFixtures'));
+const {getThemeTokens}=load(path.join(root,'src/theme/tokens')),{findFixture,findDetailFixture}=load(path.join(root,'src/ui/findTestFixtures'));
 const Dashboard=load(path.join(root,'app/(tabs)/find/index')).default,Detail=load(path.join(root,'app/(tabs)/find/[findId]')).default,Capture=load(path.join(root,'app/(tabs)/find/capture')).default;
 const {AppTabBar}=load(path.join(root,'components/chrome/AppTabBar')),{FindImage}=load(path.join(root,'components/find/FindImage'));
 const {PersonalProfile}=load(path.join(root,'components/profile/PersonalProfile'));
@@ -107,7 +116,20 @@ async function main(){
   for(const width of [320,360,390,414,430])for(const scale of [1,1.7]){
    dimensions={width,height:width===320?740:932,fontScale:scale,scale:1};reset();
    const html=render(Dashboard,{},true);
-   const selectedTab=actions.find(action=>action['aria-selected']===true);assert.ok(selectedTab, 'Find tab is selected');assert.ok(html.includes('findOrb'), 'Selected Find tab renders its dimensional surface');
+   const selectedTab=actions.find(action=>action['aria-label']==='Find');
+   assert.equal(selectedTab['aria-selected'],true);
+   assert.equal(selectedTab.accessibilityRole,'tab');
+   assert.ok(html.includes('data:image/png;base64'));
+   assert.equal((html.match(/>Find<\//g)||[]).length,1,'tab shows a single readable wordmark');
+   focusedTab='search';actions=[];
+   const otherTab=render(AppTabBar);
+   const idleTab=actions.find(action=>action['aria-label']==='Find');
+   assert.equal(idleTab['aria-selected'],false);
+   assert.ok(!otherTab.includes('data:image/png;base64'));
+   assert.ok(otherTab.includes('✦') && otherTab.includes('>Find</'));
+   idleTab.onPress();assert.deepEqual(navigation.at(-1),['tab','find']);
+   if(width===320&&scale===1)save(`navigation-search-${theme}-${os}`,otherTab);
+   focusedTab='find';actions=[];render(Dashboard,{},true);
    for(const text of ['Your Finds','Your Activity','All Finds','Completed','Processing','Needs Attention','1190','10','5'])assert.ok(html.includes(text),`${theme}/${os}/${width}: ${text}`);
    const statusButtons=['Processing, 10 finds','Completed, 1190 finds','Needs Attention, 5 finds'].map(label=>actions.find(action=>action.accessibilityLabel===label));
    assert.ok(statusButtons.every(Boolean),`${theme}/${os}/${width}: all status buttons render`);
@@ -117,9 +139,26 @@ async function main(){
    assert.ok(!html.includes('Ready to review')&&!html.includes('Saved 900'));
    assert.equal(html.includes('Not available yet'),false);assert.ok(lists[0].onEndReached&&lists[0].onRefresh);
    const gallery=actions.find(action=>action.accessibilityLabel==='Choose a screenshot or photo to Find'),camera=actions.find(action=>action.accessibilityLabel==='Take a photo to Find');assert.ok(gallery&&!gallery.disabled&&camera&&!camera.disabled);
-   for(const control of [gallery,camera,actions.find(a=>a.accessibilityLabel==='Paste a URL to Find')]){const style=control.style({pressed:false});assert.equal(style.flex,1);assert.equal(style.minWidth,0);assert.ok(style.minHeight>=44);assert.equal(style.borderColor,FIND_CAPTURE_ACTION_COLORS[tokens.mode].border);}
+   const paste=actions.find(a=>a.accessibilityLabel==='Paste a URL to Find');
+   assert.ok(paste&&!paste.disabled);
+   assert.deepEqual(actions.filter(a=>[paste,gallery,camera].includes(a)),[paste,gallery,camera]);
+   assert.ok(html.indexOf('All Finds') < html.indexOf('Paste a URL to Find'), 'capture row follows the Find list');
+   for(const control of [paste,gallery,camera]){
+    const style=control.style({pressed:false}), pressed=control.style({pressed:true});
+    assert.equal(style.flex,1);assert.equal(style.minWidth,0);assert.ok(style.minHeight>=44);
+    assert.equal(style.borderRadius,18);assert.equal(style.borderColor,theme==='nebula'?tokens.color.border:'#DFCCC2');
+    assert.equal(style.backgroundColor,theme==='nebula'?tokens.color.surface:'#FBF2EC');
+    assert.ok(pressed.elevation<style.elevation&&pressed.opacity<style.opacity);
+   }
    gallery.onPress();camera.onPress();assert.deepEqual(apiCalls.slice(-2),[['imageCapture','gallery'],['imageCapture','camera']]);
-   const beforeNavigation=navigation.length;actions.find(action=>action.accessibilityLabel==='Paste a URL to Find').onPress();assert.equal(navigation.length,beforeNavigation);
+   const beforeNavigation=navigation.length;
+   overrideStates=[{owner:'owner',source:'all'},false];actions=[];
+   const screenOnly=render(Dashboard);
+   assert.ok(!actions.some(a=>a.accessibilityLabel==='Find'));
+   assert.ok(!screenOnly.includes('data:image/png;base64'));
+   actions.find(a=>a.accessibilityLabel===paste.accessibilityLabel).onPress();
+   assert.deepEqual(stateWrites,[{index:1,value:true}]);
+   assert.equal(navigation.length,beforeNavigation);
    actions.find(action=>action.accessibilityLabel==='Processing, 10 finds').onPress();assert.deepEqual(navigation.at(-1),['params',{filter:'processing'}]);
    checks+=8;
    if(width===390&&scale===1)save(`dashboard-${theme}-${os}`,html);
@@ -142,6 +181,9 @@ async function main(){
    if(variant==='signed-out'){
     save(`dashboard-signed-out-${theme}-${os}`,render(Dashboard,{},true));
     assert.ok(html.includes('Sign in to Find')&&html.includes('Save what inspires you')&&!html.includes('A weekend'));
+    for(const label of ['Choose a screenshot or photo to Find','Take a photo to Find']){
+     actions.find(a=>a.accessibilityLabel===label).onPress();assert.deepEqual(navigation.at(-1),['push','/(tabs)/profile']);
+    }
     actions.find(a=>a.accessibilityLabel==='Sign in to Find').onPress();assert.deepEqual(navigation.at(-1),['push','/(tabs)/profile']);
     actions.find(a=>a.accessibilityLabel==='Explore Mystash').onPress();assert.deepEqual(navigation.at(-1),['push','/(tabs)/search']);checks+=2;
    }
@@ -158,10 +200,10 @@ async function main(){
   assert.equal(keyboardAvoiders.at(-1).behavior,'padding');assert.equal(keyboardAvoiders.at(-1).enabled,os==='ios');
   assert.equal(clipboardReads,0);assert.ok(sheet.includes('Automatically saved to your Stash'));assert.ok(actions.find(a=>a.accessibilityLabel==='Find it ✨').disabled);
   actions.find(a=>a.accessibilityLabel==='Paste link from clipboard').onPress();await Promise.resolve();await Promise.resolve();assert.equal(clipboardReads,1);assert.deepEqual(apiCalls.at(-1),['pasteInput','https://example.com/item']);
-  reset();sheetCapture.input='https://example.com/item';sheet=render(FindPasteSheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}});assert.ok(actions.some(a=>a.accessibilityLabel==='Paste link from clipboard'));assert.ok(sheet.includes('Paste link'));assert.equal(actions.find(a=>a.accessibilityLabel==='Find it ✨').disabled,false);save(`paste-sheet-${theme}-${os}`,render(()=>React.createElement(React.Fragment,null,React.createElement(Dashboard),React.createElement(AppTabBar),React.createElement(FindPasteSheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}}))));checks+=5;
+  reset();sheetCapture.input='https://example.com/item';sheet=render(FindPasteSheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}});assert.ok(actions.some(a=>a.accessibilityLabel==='Paste link from clipboard'));assert.ok(sheet.includes('Paste link'));assert.equal(actions.find(a=>a.accessibilityLabel==='Find it ✨').disabled,false);actions.find(a=>a.accessibilityLabel==='Find it ✨').onPress({stopPropagation(){}});assert.deepEqual(apiCalls.at(-1),['sheetSubmit']);save(`paste-sheet-${theme}-${os}`,render(()=>React.createElement(React.Fragment,null,React.createElement(Dashboard),React.createElement(AppTabBar),React.createElement(FindPasteSheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}}))));checks+=5;
   if(theme==='titanium'&&os==='android'){clipboardSupported=false;cache.delete(path.join(root,'components/find/FindPasteSheet.tsx'));const LegacySheet=load(path.join(root,'components/find/FindPasteSheet')).FindPasteSheet;reset();sheetCapture.input='';render(LegacySheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}});assert.ok(!actions.some(a=>a.accessibilityLabel==='Paste link from clipboard'));clipboardSupported=true;checks++;}
   reset();params={findId:detail.data.id};
-  let html=render(Detail,{},true);assert.ok(html.includes('Similar product'));assert.ok(html.includes('Restore to My Stash'));assert.ok(html.includes('Open original link'));assert.ok(actions.some(action=>action.accessibilityLabel==='Buy now, Everyday camera'));assert.ok(actions.some(action=>action.accessibilityLabel==='View product Everyday camera'));assert.ok(actions.some(action=>action.accessibilityLabel==='View Corner café on Google'));
+  let html=render(Detail,{},true);assert.ok(html.includes('Similar product'));assert.ok(html.includes('Restore to My Stash'));assert.ok(html.includes('Open original link'));assert.ok(actions.some(action=>action.accessibilityLabel==='Buying options, Everyday camera'));assert.ok(actions.some(action=>action.accessibilityLabel==='View product Everyday camera'));assert.ok(actions.some(action=>action.accessibilityLabel==='View Corner café on Google'));
   assert.ok(!actions.some(action=>/See (similar options|possible matches)|Refresh possible matches/.test(action.accessibilityLabel??'')));checks++;
   actions.find(action=>action.accessibilityLabel==='View product Everyday camera').onPress();const target=navigation.at(-1);assert.equal(target[0],'push');assert.ok(target[1].includes(detail.data.products[0].catalogProductId));
   actions.find(action=>action.accessibilityLabel==='View product Everyday camera image').onPress();assert.deepEqual(navigation.at(-1),target);
@@ -231,14 +273,11 @@ async function main(){
   imageResult=null;
   reset();detail.data.sourceType='image';detail.data.sourceUrl=null;detail.data.privateMedia={state:'available',original:'/finds/fixture/media/original',thumbnail:'/finds/fixture/media/thumbnail'};params={findId:detail.data.id};html=render(Detail);
   assert.ok(html.includes('View original')&&!html.includes('Open original link'));assert.ok(images.some(image=>image.cachePolicy==='none'&&image.source.headers?.Authorization==='Bearer FIXTURE_PRIVATE_TOKEN'));checks+=2;
-  reset();imageSupported=false;html=render(Dashboard,{},true);assert.ok(html.includes('Not available yet'));
-  const unavailable=actions.filter(action=>action.accessibilityLabel?.endsWith('Not available yet'));
+  reset();imageSupported=false;html=render(Dashboard,{},true);
+  const unavailable=actions.filter(action=>action.accessibilityHint==='Requires image capture support');
   assert.equal(unavailable.length,2);assert.ok(unavailable.every(action=>action.disabled));
-  for(const action of unavailable){
-   const layout=typeof action.style==='function'?action.style({pressed:false}):action.style;
-   assert.equal(layout.flexDirection,'column');assert.equal(layout.minWidth,0);
-   assert.ok(layout.minHeight>=44);assert.equal(layout.flex,1);assert.equal(layout.borderColor,FIND_CAPTURE_ACTION_COLORS[tokens.mode].border);assert.equal(layout.borderRadius,tokens.radius.lg);
-  }
+  assert.ok(!actions.find(action=>action.accessibilityLabel==='Paste a URL to Find').disabled);
+  assert.ok(!actions.find(action=>action['aria-label']==='Find').disabled);
   if(theme==='titanium'&&os==='android')save('dashboard-unsupported-titanium-android',html);
   imageSupported=true;checks+=5;
   for(const state of ['pending','uploading','needs_auth','needs_review','accepted']){
@@ -308,7 +347,7 @@ async function main(){
   assert.ok(lists[0].onRefresh&&lists[0].onEndReached&&lists[0].ListFooterComponent);
   const productAction=actions.find(action=>action.accessibilityLabel?.includes('Source product 0')&&action.accessibilityLabel?.includes('Open product details'));
   assert.ok(productAction);productAction.onPress();assert.ok(navigation.at(-1)[1].includes('/product/catalog-0'));
-  assert.ok(actions.some(action=>action.accessibilityLabel==='Search on Google, Source place 0'));
+  assert.ok(actions.some(action=>action.accessibilityLabel==='Search Google, Source place 0'));
   assert.equal(actions.filter(action=>action.accessibilityLabel?.startsWith('Remove ')).length,7);
   const loaded=overrideStates[0];
   assert.ok(actions.some(action=>action.accessibilityLabel==='Back'), 'source page retains the standard TopBar back action');
@@ -318,7 +357,7 @@ async function main(){
   const removeStyle=removeAction.style({pressed:false});
   assert.equal(removeStyle.width,32);assert.equal(removeStyle.height,32);
   assert.equal(removeStyle.right,tokens.space.xs);
-  const buy=actions.find(action=>action.accessibilityLabel==='Buy now, Source product 0');assert.ok(buy);buy.onPress();
+  const buy=actions.find(action=>action.accessibilityLabel==='Buy now, Source product 0');assert.ok(buy);buy.onPress({stopPropagation(){}});
   assert.equal(stateWrites.at(-1).index,1);assert.equal(stateWrites.at(-1).value.id,'catalog-0');
   let stopped=0;const play=actions.find(action=>action.accessibilityLabel==='Source video, Source product 0');
   assert.ok(play);play.onPress({stopPropagation(){stopped++;}});assert.equal(stopped,1);
@@ -342,7 +381,7 @@ async function main(){
   stashCart={items:[{cartItemId:'save-1',productId:'catalog-1',catalogProductId:'catalog-1',product,addedAt:'2026-11-10T00:00:00Z',availability:'AVAILABLE',source:{userImportId:'import-1',contentSourceId:'content-1',surface:'USER_IMPORT'}}],itemCount:1,status:'ready',refresh:async()=>{},removeItem:async()=>{}};
   const place={kind:'resolved',id:'place-1',saveId:'place-save-1',name:'Saved place',category:'Cafe',localityLabel:'Paris',formattedAddress:null,image:null,destination:{kind:'google_search',query:'Saved place Paris',url:'https://www.google.com/search?q=Saved+place+Paris'},sourceVideo:{url:'https://www.youtube.com/watch?v=abcdefghijk',thumbnailUrl:null}};
   for(const tab of ['products','places']){
-   reset();overrideStates=[null,null,0,null,null,tab,{owner:'owner',items:[place]},'ready',null,false,{owner:'owner',items:[{...findFixture(),id:'import-1',contentSourceId:'content-1',sourceUrl:place.sourceVideo.url}]}];
+   reset();overrideStates=[null,null,0,null,null,tab,{owner:'owner',items:[place]},'ready',null,false,null,{owner:'owner',items:[{...findFixture(),id:'import-1',contentSourceId:'content-1',sourceUrl:place.sourceVideo.url}]}];
    const html=render(StashScreen);assert.equal((html.match(/Saved from your Finds/g)||[]).length,1);
    assert.ok(html.indexOf('Saved from your Finds')<html.indexOf('Products'),'mixed sources precede the Product/Place tabs');
    assert.ok(!actions.some(a=>a.accessibilityLabel==='Electronics, 1 product'),'removed category shelf stays absent');

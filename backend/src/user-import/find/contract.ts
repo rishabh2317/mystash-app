@@ -58,4 +58,4 @@ export function readFindCounts(value: unknown): FindCounts {
   return row;
 }
 
-export type PrivateFinding={id:string;importId:string|null;title:string;brand:string|null;imageUrl:string|null;sourceType:string;observation:import('../../product-observation/contract').ProductObservation|null};
+export type PrivateFinding={id:string;addedAt?:string;importId:string|null;title:string;brand:string|null;imageUrl:string|null;sourceType:string;observation:import('../../product-observation/contract').ProductObservation|null};

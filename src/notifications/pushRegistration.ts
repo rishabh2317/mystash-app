@@ -1,9 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 import * as Device from 'expo-device';
-import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
+import { nativeNotifications as Notifications } from './nativeNotifications';
 
 import {
   NotificationsApiError,
@@ -45,17 +45,18 @@ export function easProjectId(): string | null {
 
 /** Push needs the Release B flag, a physical device, a native platform and an EAS project id. */
 export function pushSupported(): boolean {
-  return pushEnabled() && Platform.OS !== 'web' && Device.isDevice && Boolean(easProjectId());
+  return Boolean(Notifications) && pushEnabled() && Device.isDevice && Boolean(easProjectId());
 }
 
 export async function readPushPermission(): Promise<{ permission: OsPermission; canAskAgain: boolean }> {
+  if (!Notifications) return { permission: 'undetermined', canAskAgain: false };
   const status = await Notifications.getPermissionsAsync();
   return { permission: mapOsPermission(status.status, status.ios?.status), canAskAgain: status.canAskAgain };
 }
 
 /** Android 13+ shows the permission dialog only once a channel exists. */
 export async function ensureAndroidChannels(): Promise<void> {
-  if (Platform.OS !== 'android') return;
+  if (Platform.OS !== 'android' || !Notifications) return;
   const importance = {
     high: Notifications.AndroidImportance.HIGH,
     default: Notifications.AndroidImportance.DEFAULT,
@@ -132,7 +133,8 @@ export type SyncResult = 'registered' | 'unchanged' | 'skipped' | 'failed';
  * Called on launch, on foreground (throttled to once a day) and on token rotation.
  */
 export function syncPushRegistration(userId: string, opts: { force?: boolean } = {}): Promise<SyncResult> {
-  if (!pushSupported()) return Promise.resolve('skipped');
+  const notifications = Notifications;
+  if (!notifications || !pushSupported()) return Promise.resolve('skipped');
   if (inFlight) return inFlight;
   inFlight = (async (): Promise<SyncResult> => {
     try {
@@ -152,7 +154,7 @@ export function syncPushRegistration(userId: string, opts: { force?: boolean } =
 
       const projectId = easProjectId();
       if (!projectId) return 'skipped';
-      const token = (await Notifications.getExpoPushTokenAsync({ projectId })).data;
+      const token = (await notifications.getExpoPushTokenAsync({ projectId })).data;
       const installationId = await getInstallationId();
       const snapshot = { userId, installationId, token, osPermission: permission, appVersion: appVersion() };
       if (!shouldRegister(last, snapshot, Date.now(), opts.force)) return 'unchanged';
@@ -173,6 +175,7 @@ export function syncPushRegistration(userId: string, opts: { force?: boolean } =
 
 /** OS permission dialog; only ever called from an explicit user action or the post-publish/follow explainer. */
 export async function requestPushPermission(): Promise<OsPermission> {
+  if (!Notifications) return 'undetermined';
   await ensureAndroidChannels();
   const status = await Notifications.requestPermissionsAsync({
     ios: { allowAlert: true, allowBadge: true, allowSound: true },
@@ -240,12 +243,12 @@ export async function unlinkPushBeforeSignOut(): Promise<void> {
 
   await AsyncStorage.removeItem(LAST_KEY).catch(() => undefined);
   await clearPresentedNotifications();
-  await Notifications.unregisterForNotificationsAsync().catch(() => undefined);
+  await Notifications?.unregisterForNotificationsAsync().catch(() => undefined);
 }
 
 /** On sign-out and account switch: nothing from the previous account stays on screen. */
 export async function clearPresentedNotifications(): Promise<void> {
-  if (Platform.OS === 'web') return;
+  if (!Notifications) return;
   await Notifications.dismissAllNotificationsAsync().catch(() => undefined);
   await Notifications.setBadgeCountAsync(0).catch(() => undefined);
 }

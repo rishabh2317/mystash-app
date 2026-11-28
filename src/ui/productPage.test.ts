@@ -282,6 +282,13 @@ describe('product page presentation', () => {
     }
   });
 
+  it('preserves the existing product and its source when opened from published items', () => {
+    assert.equal(productPagePath('shoe/variant', {
+      contentSourceId: 'source', userImportId: 'import', fromPublishedItems: true,
+    }), '/product/shoe%2Fvariant?contentSourceId=source&userImportId=import&fromPublishedItems=1');
+    assert.equal(productPagePath('shoe'), '/product/shoe');
+  });
+
   it('Bag navigates to the Product Page and Collection still uses the sheet', () => {
     const stash = readFileSync(join(ROOT, 'app/(tabs)/stash.tsx'), 'utf8');
     const page = readFileSync(join(ROOT, 'app/product/[productId].tsx'), 'utf8');
@@ -427,4 +434,16 @@ describe('product page presentation', () => {
     assert.equal(featuredCollectionPath(items[1],page!.source),'/reel/other-collection');
     assert.equal(featuredCollectionPath(items[0],{...page!.source!,userImportId:null}),'/reel/source-collection');
   });
+});
+
+it('preserves variant labels and compares prices only for matching offers', () => {
+  const page = hydrateProductPage({ productId: 'product', title: 'Ice Cream', offers: [
+    { id: 'exact', price: '299', currency: 'INR', action: 'buy', variant: { status: 'matching', label: '500 ml' } },
+    { id: 'other-size', price: '149', currency: 'INR', action: 'buy', variant: { status: 'alternative', label: 'Another size · 250 ml' } },
+    { id: 'unknown-size', action: 'listing', variant: { status: 'unconfirmed', label: 'Check size at store' } },
+  ] });
+  assert.ok(page);
+  assert.deepEqual(page.offers.map(offer => offer.variant?.label), ['500 ml', 'Another size · 250 ml', 'Check size at store']);
+  assert.equal(productPageBestPriceLabel(page.offers), null);
+  assert.equal(productPagePricesFromLabel(page.offers), `${PRODUCT_PAGE_COPY.pricesFrom} INR 299`);
 });

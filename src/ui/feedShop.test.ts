@@ -15,6 +15,7 @@ describe('feedShop helpers', () => {
   it('classifies single vs multi merchant presentation', () => {
     assert.equal(feedShopPresentation(0), 'fallback');
     assert.equal(feedShopPresentation(1), 'direct');
+    assert.equal(feedShopPresentation(1, true), 'sheet', 'show variant before opening the merchant');
     assert.equal(feedShopPresentation(2), 'sheet');
     assert.deepEqual(
       shoppableProductOffers([

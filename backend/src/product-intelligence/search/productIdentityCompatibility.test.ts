@@ -4,6 +4,7 @@ import {
   assessProductIdentityCompatibility,
   isProductIdentityCompatible,
   merchantBrandAfterHint,
+  merchantAttributeFacts,
 } from './productIdentityCompatibility';
 import { identityExpectationForSearch } from './pdpSearchHints';
 
@@ -263,4 +264,20 @@ it('can establish a processor from product-scoped merchant facts without requiri
   const expected = { brand: 'HP', name: 'OmniBook X', model: 'OmniBook X', category: 'laptops', variantContext: 'HP OmniBook X Snapdragon X Elite Laptop' };
   assert.equal(isProductIdentityCompatible(expected, { title: 'HP OmniBook X', merchantUrl: 'https://www.hp.com/shop/pdp/omnibook-x', variantContext: 'Powered by Qualcomm Snapdragon® X Elite.' }), true);
   assert.equal(isProductIdentityCompatible(expected, { title: 'HP OmniBook X', merchantUrl: 'https://www.hp.com/shop/pdp/omnibook-x', variantContext: 'Powered by Snapdragon X Plus.' }), false);
+});
+
+
+it('omits ambiguous merchant title specs and preserves structured facts', () => {
+  const fact = (attribute: string, value: string) => ({ attribute, value, origin: 'source_text' as const });
+  const storage = fact('storage', '128 GB');
+  const concentration = fact('concentration', '0.3%');
+  const size = fact('size', '28 cm');
+
+  assert.deepEqual(merchantAttributeFacts([storage], { title: 'Orbit Tablet 8 GB RAM, expandable to 1 TB' }), []);
+  assert.deepEqual(merchantAttributeFacts([storage], { title: 'Orbit Tablet 64 GB / 128 GB' }), []);
+  assert.deepEqual(merchantAttributeFacts([concentration], { title: 'Serum 20% off' }), []);
+  assert.deepEqual(merchantAttributeFacts([concentration], { title: 'Serum Retinol 1% + Niacinamide 5%' }), []);
+  assert.deepEqual(merchantAttributeFacts([size], { title: 'Cookware 24 in stock' }), []);
+  assert.deepEqual(merchantAttributeFacts([size], { title: 'Cookware 24 cm / 28 cm set' }), []);
+  assert.deepEqual(merchantAttributeFacts([storage], { title: 'Orbit Tablet', attributes: [storage] }), [storage]);
 });

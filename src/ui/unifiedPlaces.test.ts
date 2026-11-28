@@ -105,7 +105,7 @@ it('uses a known canonical address when locality is absent and leaves missing lo
 it('retains existing Analytics event contracts and native external navigation', () => {
   const card = readFileSync('components/place/PlaceCard.tsx', 'utf8');
   assert.match(card, /useQualifiedExposure\('place\.impression',entityType,publicRead\?undefined:item\.id\)/);
-  assert.match(card, /enqueueObservation\('place\.outbound_requested',entityType,item\.id,'stash',\{destination_kind:'search'\}\)/);
+  assert.match(card, /enqueueObservation\('place\.outbound_requested',\s*entityType,\s*item\.id,\s*'stash',\s*\{\s*destination_kind:\s*'search'\s*\}\)/);
   assert.match(card, /onSearch\(view\.searchUrl\)/);
   const screen = readFileSync('app/(tabs)/stash.tsx', 'utf8');
   assert.match(screen, /Linking\.openURL\(url\)/);

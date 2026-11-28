@@ -26,8 +26,14 @@ export function hydrateProductPage(raw: unknown): ProductPageView | null {
         ? offer.action
         : 'none';
       if (!id) continue;
+      const variant = offer.variant && typeof offer.variant === 'object'
+        ? offer.variant as Record<string, unknown> : null;
+      const status = variant?.status;
+      const label = asString(variant?.label);
       offers.push({
         id,
+        ...(label && (status === 'matching' || status === 'unconfirmed' || status === 'alternative')
+          ? { variant: { status, label } } : {}),
         merchant: asString(offer.merchant),
         price: asString(offer.price),
         currency: asString(offer.currency),

@@ -147,7 +147,7 @@ export function AppTabBar() {
         options={{
           title: APP_TAB_ITEMS[2].title,
           tabBarButton: (props) => props['aria-selected'] ? (
-            <HapticTab {...props} style={[props.style, { alignItems: 'center', justifyContent: 'center', paddingTop: 0 }]}>
+            <HapticTab {...props} style={[props.style, styles.findTabButton]}>
               <FindOrb />
             </HapticTab>
           ) : <HapticTab {...props} />,
@@ -180,6 +180,7 @@ export function AppTabBar() {
 }
 
 const styles = StyleSheet.create({
+  findTabButton: { alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   stashIconWrap: {
     width: APP_TAB_ICON_SIZE + 8,
     height: APP_TAB_ICON_SIZE + 4,

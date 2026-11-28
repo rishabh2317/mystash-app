@@ -1,6 +1,7 @@
 export type ProductPageOfferAction = 'buy' | 'listing' | 'none';
 
 export type ProductPageOffer = {
+  variant?: { status: 'matching' | 'unconfirmed' | 'alternative'; label: string };
   id: string;
   merchant: string | null;
   price: string | null;

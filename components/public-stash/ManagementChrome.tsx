@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { publicStashManagementColors } from '@/src/theme/tokens';
+import { typeStyle } from '@/src/theme/typography';
 
 export type ManagementIcon = React.ComponentProps<typeof Ionicons>['name'];
 
@@ -19,12 +20,12 @@ export function ManagementButton({ label, icon, onPress, outline, disabled, busy
   const foreground = outline ? colors.ink : colors.onAction;
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled: !!disabled || !!busy, busy }}
     onPress={onPress} disabled={disabled || busy} style={({ pressed }) => [styles.button, {
-      borderRadius: tokens.radius.lg, borderColor: outline ? colors.muted : colors.action,
+      borderRadius: tokens.radius.md, paddingHorizontal: tokens.space.sm, paddingVertical: tokens.space.xs, gap: tokens.space.xxs, borderColor: outline ? colors.muted : colors.action,
       backgroundColor: outline ? 'transparent' : colors.action,
       opacity: disabled ? 0.45 : pressed ? tokens.motion.pressOpacity : 1,
     }]}>
-    {busy ? <ActivityIndicator color={foreground} /> : icon ? <Ionicons accessible={false} name={icon} size={20} color={foreground} /> : null}
-    <Text style={{ color: foreground, textAlign: 'center', flexShrink: 1, fontSize: 15, fontFamily: tokens.fontFamily.semibold }}>{label}</Text>
+    {busy ? <ActivityIndicator color={foreground} /> : icon ? <Ionicons accessible={false} name={icon} size={17} color={foreground} /> : null}
+    <Text style={[typeStyle(tokens, 'cta'), { color: foreground, textAlign: 'center', flexShrink: 1 }]}>{label}</Text>
   </Pressable>;
 }
 
@@ -32,13 +33,13 @@ export function ManagementHeader({ title, onBack, onHelp, disabled }: {
   title: string; onBack: () => void; onHelp?: () => void; disabled?: boolean;
 }) {
   const { colors, tokens } = useManagementTheme();
-  return <View style={styles.header}>
+  return <View style={[styles.header, { gap: tokens.space.xxs, paddingHorizontal: tokens.space.xs, paddingVertical: tokens.space.xxs }]}>
     <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={disabled} onPress={onBack} style={styles.iconButton}>
-      <Ionicons name="chevron-back" size={25} color={colors.ink} />
+      <Ionicons name="chevron-back" size={20} color={colors.ink} />
     </Pressable>
-    <Text accessibilityRole="header" style={{ flex: 1, fontSize: 22, color: colors.ink, fontFamily: tokens.fontFamily.bold }}>{title}</Text>
+    <Text accessibilityRole="header" style={[typeStyle(tokens, 'chromeTitle'), { flex: 1, color: colors.ink }]}>{title}</Text>
     {onHelp ? <Pressable accessibilityRole="button" accessibilityLabel="Publication help" onPress={onHelp} style={styles.iconButton}>
-      <Ionicons name="help-circle-outline" size={25} color={colors.ink} />
+      <Ionicons name="help-circle-outline" size={20} color={colors.ink} />
     </Pressable> : null}
   </View>;
 }
@@ -60,9 +61,9 @@ export function ManagementSwitch({ label, value, disabled, onChange }: {
 }
 
 const styles = StyleSheet.create({
-  button: { minHeight: 49, paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, borderWidth: 1 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, paddingVertical: 8 },
+  button: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
+  header: { flexDirection: 'row', alignItems: 'center' },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  track: { width: 44, height: 27, borderRadius: 14, padding: 2, justifyContent: 'center' },
-  thumb: { width: 23, height: 23, borderRadius: 12 },
+  track: { width: 38, height: 23, borderRadius: 12, padding: 2, justifyContent: 'center' },
+  thumb: { width: 19, height: 19, borderRadius: 10 },
 });

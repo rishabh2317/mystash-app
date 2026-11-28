@@ -1,5 +1,5 @@
 import {qualifiedListings} from '../../product-observation/listings';
-import type {MerchantEvidenceInput} from '../../product-intelligence/verification/merchantEvidence';
+import type {MerchantEvidence, MerchantEvidenceInput} from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
 import { getPipelineConfig } from '../../config/pipelineConfig';
 import { getProductIntelligenceConfig } from '../../product-intelligence/config';
@@ -19,6 +19,7 @@ import { resolvePersistableCategory } from '../../product-intelligence/domain/ca
 import {
   isAffiliateOrSocialRedirectUrl,
   isQualifyingMerchantSeedUrl,
+  merchantUrlsMatch,
 } from '../../product-intelligence/search/directUrlIdentity';
 import { assessMerchantIdentity as assessProductIdentityCompatibility } from '../../product-intelligence/verification/merchantEvidence';
 import { merchantComparison } from '../../product-intelligence/verification/merchantIdentity';
@@ -492,14 +493,18 @@ function buyUrlContradictsExpectation(
 }
 
 function discoveredDraftMatchesExpectation(
-  draft: { name: string; brand?: string | null; model?: string | null; category?: string | null; merchantUrl?: string | null },
+  draft: { name: string; brand?: string | null; model?: string | null; category?: string | null; merchantUrl?: string | null; metadata?: Record<string, unknown> },
   expectation: ReturnType<typeof userIdentityExpectation>,
   lineTokens: string[] = [],
 ): boolean {
+  const rows: MerchantEvidence[] = Array.isArray(draft.metadata?.merchant_evidence) ? draft.metadata.merchant_evidence : [];
+  const anchor = rows.find(e => e?.state === 'PAGE_VERIFIED' && e.usable && e.pageRead === 'READ'
+    && merchantUrlsMatch(e.url, draft.merchantUrl));
   const identityOk = assessProductIdentityCompatibility(expectation, {
-    title: draft.name,
-    brand: draft.brand,
-    model: draft.model,
+    ...anchor?.page,
+    title: anchor?.page?.title ?? draft.name,
+    brand: anchor?.page?.brand ?? draft.brand,
+    model: anchor?.page?.model ?? draft.model,
     merchantUrl: draft.merchantUrl,
     category: draft.category,
   }).ok;

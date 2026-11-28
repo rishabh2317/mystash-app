@@ -2,12 +2,13 @@ import {merchantCapability} from '../search/merchantCapabilities';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { normalizeMerchantUrl, isQualifyingMerchantSeedUrl } from '../search/directUrlIdentity';
 import type { SearchCandidate } from '../domain/types';
-import { assessProductIdentityCompatibility, type ProductIdentityCandidate, type ProductIdentityExpectation } from '../search/productIdentityCompatibility';
+import { assessProductIdentityCompatibility, isIdentityFillerToken, merchantAttributeFacts, type ProductIdentityCandidate, type ProductIdentityExpectation } from '../search/productIdentityCompatibility';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 import { classifyCandidatePage } from '../search/CandidatePageClassifier';
 import { classifyPdp } from '../search/PdpClassifier';
 import { isPubliclyRoutableHost } from '../../user-import/domain/hostSafety';
 import {countryAvailability} from '../../shopping/countrySuitability';
+import { compareAttributes, quantity } from '../../product-observation/contract';
 import { merchantComparison } from './merchantIdentity';
 
 export const MERCHANT_EVIDENCE_VERSION = 'merchant-evidence-v1';
@@ -19,7 +20,9 @@ export type MerchantEvidenceInput = {
   page?: ProductIdentityCandidate;
   pageRead: 'READ' | 'UNAVAILABLE' | 'NOT_ATTEMPTED';
 };
+export type OfferVariant = { status: 'matching' | 'unconfirmed' | 'alternative'; label: string };
 export type MerchantEvidence = MerchantEvidenceInput & {
+  variant?: OfferVariant;
   version: typeof MERCHANT_EVIDENCE_VERSION;
   state: MerchantEvidenceState;
   usable: boolean;
@@ -28,19 +31,88 @@ export type MerchantEvidence = MerchantEvidenceInput & {
 };
 const words = (s: string | null | undefined): string[] => normalizeProductIdentityTokens(s ?? '').map(t => t.toLowerCase());
 
+function productName(expected: ProductIdentityExpectation): string | null | undefined {
+  if (!expected.name || !expected.offerAttributes?.length) return expected.name;
+  // Preserve colour in the identity gate, where an explicit conflict must win.
+  const amount = /\b\d+(?:\.\d+)?\s*(?:kg|mg|ml|g|l)\b/gi;
+  const length = /\b\d+(?:\.\d+)?\s*(?:mm|cm|m|inches|inch|in)\b/gi;
+  const size = expected.offerAttributes.find(attribute => attribute.attribute === 'size');
+  const name = expected.offerAttributes.some(attribute => quantity(attribute.value))
+    ? expected.name.replace(amount, ' ') : expected.name;
+  return (size ? name.replace(length, value =>
+    compareAttributes([size], [{ ...size, value }]) === 'supported' ? ' ' : value) : name).trim();
+}
+
+function substantiveNameWords(expected: ProductIdentityExpectation): string[] {
+  const qualifiers = new Set(words([expected.brand, ...expected.offerAttributes?.map(a => a.value) ?? []].join(' ')));
+  return words(productName(expected)).filter(word => !qualifiers.has(word) && !['and', 'with', 'the'].includes(word));
+}
+
+function offerVariant(expected: ProductIdentityExpectation, facts: ProductIdentityCandidate, independent: boolean): OfferVariant | undefined {
+  const attributes = expected.offerAttributes ?? [];
+  if (!attributes.length) return undefined;
+  const actual = merchantAttributeFacts(attributes, facts);
+  const labels: string[] = [];
+  let status: OfferVariant['status'] = 'matching';
+  for (const attribute of attributes) {
+    const kind = attribute.attribute === 'colour' ? 'colour' : attribute.attribute === 'pack_count' ? 'pack' : 'size';
+    const matches = actual.filter(a => a.attribute === attribute.attribute);
+    const match = matches.find(a => compareAttributes([attribute], [a]) === 'supported');
+    if (!independent || !matches.length || matches.length > 1) {
+      status = 'unconfirmed';
+      labels.push(`Check ${kind} at store`);
+    } else if (!match) {
+      if (status === 'matching') status = 'alternative';
+      labels.push(`Another ${kind} · ${matches[0]!.value}`);
+    } else {
+      labels.push(match.value);
+    }
+  }
+  return { status, label: [...new Set(labels)].join(' · ') };
+}
+
+export function offerVariantRank(variant?: OfferVariant): number {
+  return variant?.status === 'alternative' ? 2 : variant?.status === 'unconfirmed' ? 1 : 0;
+}
+
 /** Merchant-only gate. The image/enrichment identity policy deliberately remains unchanged. */
 export function assessMerchantIdentity(expected: ProductIdentityExpectation, candidate: ProductIdentityCandidate) {
   const comparison = merchantComparison(expected, candidate);
   ({ expected, candidate } = comparison);
   if (comparison.officialSkuValue && expected.model && /^(?:\d{6}|A\d{8})$/i.test(expected.model)
     && comparison.officialSkuValue.toLowerCase() !== expected.model.toLowerCase()) return { ok: false, reason: 'model_conflict' as const };
-  const base = assessProductIdentityCompatibility(expected, candidate);
+  expected = { ...expected, name: productName(expected) };
+  const separated = expected.offerAttributes !== undefined;
+  const base = assessProductIdentityCompatibility(separated ? { ...expected, attributes: undefined } : expected, candidate);
   if (!base.ok) {
     if (base.reason === 'identifier_mismatch' && ['gtin', 'mpn'].some(key => {
       const field = key as 'gtin' | 'mpn';
       return expected[field] && !candidate[field];
     })) return { ok: false, reason: 'identifier_missing' as const };
     return base;
+  }
+  if (separated && expected.attributes?.length) {
+    const facts = merchantAttributeFacts(expected.attributes, candidate);
+    if (compareAttributes(expected.attributes, facts) === 'conflict') return { ok: false, reason: 'variant_conflict' as const };
+    // Exact brand/model establishes identity even if a merchant omits details.
+    // Without a model, keep the defining attributes and require the full name.
+    const required = expected.attributes.filter(a => a.attribute !== 'product_form');
+    if (!(expected.brand && expected.model) && compareAttributes(required, facts) === 'missing') {
+      return { ok: false, reason: 'variant_missing' as const };
+    }
+  }
+  const colour = expected.offerAttributes?.filter(a => a.attribute === 'colour') ?? [];
+  if (compareAttributes(colour, merchantAttributeFacts(colour, candidate)) === 'conflict'
+    || compareAttributes(colour, merchantAttributeFacts(colour, { title: candidate.title })) === 'conflict') {
+    return { ok: false, reason: 'color_conflict' as const };
+  }
+  if (expected.offerAttributes && !expected.model) {
+    const required = substantiveNameWords(expected);
+    const actual = new Set(words(candidate.title));
+    const onlyGarmentType = colour.length && !required.some(word => !isIdentityFillerToken(word));
+    if (onlyGarmentType || !required.length || !required.every(word => actual.has(word))) {
+      return { ok: false, reason: 'product_name_missing' as const };
+    }
   }
   const requested = words([expected.name, expected.model].filter(Boolean).join(' '));
   let pathName = '';
@@ -85,8 +157,8 @@ function safeDestination(raw: string): boolean {
 }
 
 export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, input: MerchantEvidenceInput): MerchantEvidence {
-  const result = (state: MerchantEvidenceState, reason: string, origin: MerchantEvidence['origin'] = null): MerchantEvidence => ({
-    ...input, version: MERCHANT_EVIDENCE_VERSION, state, reason, origin,
+  const result = (state: MerchantEvidenceState, reason: string, origin: MerchantEvidence['origin'] = null, variant?: OfferVariant): MerchantEvidence => ({
+    ...input, ...(variant ? { variant } : {}), version: MERCHANT_EVIDENCE_VERSION, state, reason, origin,
     usable: state === 'PAGE_VERIFIED' || state === 'DISCOVERY_VERIFIED',
   });
   if (!safeDestination(input.url)) return result('REJECTED', 'unsafe_destination');
@@ -105,10 +177,11 @@ export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, in
   for (const identity of [page, pageRoute, discovery]) {
     if (identity && !identity.ok && /conflict|identifier_mismatch/.test(identity.reason ?? '')) return result('REJECTED', identity.reason!);
   }
-  if (input.pageRead === 'READ' && input.page?.title && page?.ok) return result('PAGE_VERIFIED', 'page_identity_supported', 'merchant_page');
+  if (input.pageRead === 'READ' && input.page?.title && page?.ok) return result('PAGE_VERIFIED', 'page_identity_supported', 'merchant_page', offerVariant(expected, input.page, true));
   // Discovery needs a meaningful full-name match, not merely a brand/host or shortlist score.
   const brand = new Set(words(expected.brand));
-  const identityWords = words([expected.name, expected.model].filter(Boolean).join(' ')).filter(t => !brand.has(t));
+  const identityWords = expected.offerAttributes ? [...substantiveNameWords(expected), ...words(expected.model)]
+    : words([expected.name, expected.model].filter(Boolean).join(' ')).filter(t => !brand.has(t));
   const titleWords = new Set(words(input.discovery?.title));
   const comparison = merchantComparison(expected, { title: input.discovery?.title, merchantUrl: input.url });
   // A recognized manufacturer's exact SKU route plus matching product-family
@@ -121,7 +194,7 @@ export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, in
     const host = url.hostname.replace(/^www\./i, '').toLowerCase();
     return b.length >= 2 && ['com', 'in', 'co.in', 'co.uk', 'de', 'fr', 'ca', 'com.au', 'co.jp'].some(suffix => host === `${b}.${suffix}` || host.endsWith(`.${b}.${suffix}`));
   })();
-  if (input.pageRead !== 'READ' && input.discovery && discovery?.ok && exactTitle && recognized && isQualifyingMerchantSeedUrl(input.url)) return result('DISCOVERY_VERIFIED', 'independent_discovery_identity_supported', 'independent_discovery');
+  if (input.pageRead !== 'READ' && input.discovery && discovery?.ok && exactTitle && recognized && isQualifyingMerchantSeedUrl(input.url)) return result('DISCOVERY_VERIFIED', 'independent_discovery_identity_supported', 'independent_discovery', offerVariant(expected, { title: input.discovery.title }, false));
   return result('UNRESOLVED', page && !page.ok ? page.reason! : discovery && !discovery.ok ? discovery.reason! : 'insufficient_independent_evidence');
 }
 
@@ -136,13 +209,15 @@ export function merchantOfferCandidate(evidence: MerchantEvidence, source?: Sear
   const facts = evidence.origin === 'merchant_page' ? evidence.page : evidence.discovery;
   const pdp = classifyPdp({ url: evidence.url, title: facts?.title, expectedBrand });
   const classification = classifyCandidatePage({ url: evidence.url, sourceTier: source?.sourceTier, title: facts?.title, expectedBrand });
+  const commerceVerified = evidence.state === 'PAGE_VERIFIED' && evidence.variant?.status !== 'unconfirmed';
   return { merchantUrl: evidence.url, merchant: source?.merchant ?? new URL(evidence.url).hostname,
     title: facts?.title ?? '', brand: evidence.page?.brand, model: evidence.page?.model,
     image: null, score: 0, pdpScore: evidence.state === 'PAGE_VERIFIED' ? Math.min(1, Math.max(0, source?.pdpScore ?? pdp.score)) : pdp.score, pdpVerdict: 'pdp', sourceType: classification.sourceType,
     sourceTier: source?.sourceTier, pageType: 'PRODUCT', capabilities: { ...classification.capabilities, commerce: true, images: false, metadata: false },
-    price: evidence.state === 'PAGE_VERIFIED' ? source?.price : null,
-    currency: evidence.state === 'PAGE_VERIFIED' ? source?.currency : null,
-    enrichmentMeta: { merchantEvidence: evidence, countryAvailability:evidence.countryAvailability } };
+    price: commerceVerified ? source?.price : null,
+    currency: commerceVerified ? source?.currency : null,
+    enrichmentMeta: { merchantEvidence: evidence, countryAvailability: evidence.countryAvailability,
+      ...(commerceVerified ? { availability: source?.enrichmentMeta?.availability } : {}) } };
 }
 
 /** A duplicate search hit cannot override contradictory or incomplete fetched page evidence. */

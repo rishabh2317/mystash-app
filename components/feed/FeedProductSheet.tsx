@@ -55,6 +55,7 @@ function mergeLiveOffer(
   live: LivePriceResult | undefined,
   loading: boolean,
 ): OfferDisplay {
+  if (base.variant?.status === 'unconfirmed') return { ...base, freshness: 'stored' };
   if (loading && !live) return { ...base, freshness: 'loading' };
   if (!live) return { ...base, freshness: 'stored' };
   if (live.source === 'live' && live.status === 'success' && live.price) {
@@ -141,7 +142,7 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
         const page = await fetchProductPage(shopId);
         if (cancelled) return;
         const shoppable = shoppableProductOffers(page.offers);
-        const mode = feedShopPresentation(shoppable.length);
+        const mode = feedShopPresentation(shoppable.length, Boolean(shoppable[0]?.variant));
         if (mode === 'direct') {
           await openShopping(shoppable[0]?.id ?? null, shopId);
           if (!cancelled) onCloseRef.current();
@@ -154,7 +155,7 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
         }
         setOffers(shoppable);
         setSheetReady(true);
-        if (!product.catalog_product_id?.trim()) return;
+        if (!product.catalog_product_id?.trim() || !shoppable.some(offer => offer.variant?.status !== 'unconfirmed')) return;
         setPricesLoading(true);
         try {
           const live = await fetchLivePrices(shopId);
@@ -269,7 +270,7 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
                   key={offer.id}
                   onPress={() => void onOfferPress(offer.id)}
                   accessibilityRole="button"
-                  accessibilityLabel={`${offer.merchant ?? 'Merchant'}${offerPrice ? `, ${offerPrice}` : ''}`}
+                  accessibilityLabel={[offer.merchant ?? 'Merchant', offer.variant?.label, offerPrice].filter(Boolean).join(', ')}
                   style={({ pressed }) => [
                     styles.offerRow,
                     {
@@ -288,6 +289,7 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
                     <Text style={typeStyle(tokens, 'offerMerchant')} numberOfLines={1}>
                       {offer.merchant?.trim() || PRODUCT_PAGE_COPY.soldBy}
                     </Text>
+                    {offer.variant ? <Text style={typeStyle(tokens, 'offerMeta')}>{offer.variant.label}</Text> : null}
                     {metaBits.length ? (
                       <View style={styles.metaRow}>
                         {offer.freshness === 'loading' ? (

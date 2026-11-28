@@ -62,12 +62,13 @@ export function shouldPollProductPageDetails(
 
 export function productPagePath(
   productId: string,
-  attrs?: { contentSourceId?: string | null; userImportId?: string | null },
+  attrs?: { contentSourceId?: string | null; userImportId?: string | null; fromPublishedItems?: boolean },
 ): string {
   const id = productId.trim();
   const query = new URLSearchParams();
   if (attrs?.contentSourceId?.trim()) query.set('contentSourceId', attrs.contentSourceId.trim());
   if (attrs?.userImportId?.trim()) query.set('userImportId', attrs.userImportId.trim());
+  if (attrs?.fromPublishedItems) query.set('fromPublishedItems', '1');
   const suffix = query.toString();
   return `/product/${encodeURIComponent(id)}${suffix ? `?${suffix}` : ''}`;
 }
@@ -140,11 +141,11 @@ export function productPageSections(page: ProductPageView): {
 
 /** Lowest priced offer label among those with a parseable price — for “Prices from …”. */
 export function productPagePricesFromLabel(
-  offers: Pick<ProductPageOffer, 'price' | 'currency'>[],
+  offers: Pick<ProductPageOffer, 'price' | 'currency' | 'variant'>[],
 ): string | null {
   let best: { price: string; currency: string | null; value: number } | null = null;
   for (const offer of offers) {
-    if (!offer.price?.trim()) continue;
+    if ((offer.variant && offer.variant.status !== 'matching') || !offer.price?.trim()) continue;
     const value = Number.parseFloat(offer.price.replace(/,/g, ''));
     if (!Number.isFinite(value)) continue;
     if (!best || value < best.value) {
@@ -161,11 +162,11 @@ export function productPagePricesFromLabel(
  * Otherwise null (caller can fall back to prices-from).
  */
 export function productPageBestPriceLabel(
-  offers: Pick<ProductPageOffer, 'price' | 'currency'>[],
+  offers: Pick<ProductPageOffer, 'price' | 'currency' | 'variant'>[],
 ): string | null {
   const priced = offers
     .map((offer) => {
-      if (!offer.price?.trim()) return null;
+      if ((offer.variant && offer.variant.status !== 'matching') || !offer.price?.trim()) return null;
       const value = Number.parseFloat(offer.price.replace(/,/g, ''));
       if (!Number.isFinite(value)) return null;
       return { price: offer.price, currency: offer.currency, value };

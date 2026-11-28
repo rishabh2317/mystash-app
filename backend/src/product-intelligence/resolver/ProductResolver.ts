@@ -3,7 +3,7 @@ import type {CountryOfferService} from '../../shopping/CountryOfferService';
 import {catalogShoppingSource} from '../../shopping/storedDestinations';
 import {countrySuitability} from '../../shopping/countrySuitability';
 import { privateImageContext } from '../../user-import/media/privacy';
-import { assessMerchantIdentity, candidateEvidence, qualifyMerchantEvidenceSet, merchantOfferCandidate, MERCHANT_EVIDENCE_VERSION } from '../verification/merchantEvidence';
+import { assessMerchantIdentity, candidateEvidence, qualifyMerchantEvidenceSet, merchantOfferCandidate, offerVariantRank, MERCHANT_EVIDENCE_VERSION } from '../verification/merchantEvidence';
 import { pdpSearchHintsAls, getPdpSearchHints, userIdentityExpectation } from '../search/pdpSearchHints';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProductIntelligenceConfig } from '../config';
@@ -69,13 +69,14 @@ function aiFieldProvenance(provider = 'ai'): Record<string, { source: string; pr
 function identityExpectation(norm: NormalizedProduct) {
   return {
     attributes: getPdpSearchHints().attributes,
+    offerAttributes: getPdpSearchHints().offerAttributes,
     variantContext: getPdpSearchHints().variantContext,
     gtin: getPdpSearchHints().gtin,
     mpn: getPdpSearchHints().mpn,
     brand: norm.brand,
     name: norm.name,
     model: norm.model,
-    category: norm.category === 'unknown' ? null : norm.category,
+    category: norm.category === 'unknown' ? getPdpSearchHints().category : norm.category,
   };
 }
 
@@ -424,10 +425,15 @@ export class ProductResolver {
         searchResult.merchantEvidence??searchResult.candidates.map(candidateEvidence)).some(e=>e.usable&&countrySuitability(e.url,merchantCountry,e.countryAvailability)===0)))
       ? await this.search.discoverMerchantEvidence(merchantQuery.query, merchantCountry, { includeBase: missingIdentityTokens }).catch(() => [])
       : [];
+    const structuredFind = !promoteOnMiss && getPdpSearchHints().offerAttributes !== undefined;
+    const privateImage = privateImageContext.getStore() === true;
     const merchantEvidence = searchResult.kind === 'Succeeded'
-      ? qualifyMerchantEvidenceSet(identityExpectation(norm), [...(searchResult.merchantEvidence ?? searchResult.candidates.map(candidateEvidence)), ...regionalEvidence], { requirePage: privateImageContext.getStore() === true })
+      ? qualifyMerchantEvidenceSet(identityExpectation(norm), [...(searchResult.merchantEvidence ?? searchResult.candidates.map(candidateEvidence)), ...regionalEvidence], { requirePage: privateImage && !structuredFind })
       : [];
-    const acceptedEvidence = merchantEvidence.filter(e => e.usable && (!privateImageContext.getStore() || e.state === 'PAGE_VERIFIED'));
+    const rankedEvidence = merchantEvidence.filter(e => e.usable)
+      .sort((a, b) => offerVariantRank(a.variant) - offerVariantRank(b.variant));
+    const identityAnchor = structuredFind ? rankedEvidence.find(e => e.state === 'PAGE_VERIFIED') : undefined;
+    const acceptedEvidence = rankedEvidence.filter(e => e.state === 'PAGE_VERIFIED' || (structuredFind ? Boolean(identityAnchor) : !privateImage));
     ingestLog('info', 'merchant.qualification.completed', { draftId: draft.draftId, country: merchantCountry,
       acceptedCount: acceptedEvidence.length, candidateCount: merchantEvidence.length, version: MERCHANT_EVIDENCE_VERSION,
       durationMs: Math.round(performance.now() - t0),
@@ -550,7 +556,7 @@ export class ProductResolver {
       c.enrichmentMeta?.enrichmentProvider !== 'discovery_url_only' &&
       assessMerchantIdentity(identityExpectation(norm), {
         title: c.title, brand: c.brand, model: c.model, merchantUrl: c.merchantUrl,
-        category: c.category, variantContext: c.variantContext, gtin: c.gtin, mpn: c.mpn,
+        category: c.category, attributes: c.attributes, variantContext: c.variantContext, gtin: c.gtin, mpn: c.mpn,
       }).ok);
     const commerceCandidatesRaw = acceptedEvidence.map(e => merchantOfferCandidate(e,
       searchResult.candidates.find(c => merchantUrlsMatch(c.merchantUrl, e.url)), norm.brand));
@@ -568,7 +574,7 @@ export class ProductResolver {
       commerceCandidatesUrlDeduped.push(candidate);
     }
     // Shared merchant policy: one qualified offer per merchant/domain, bounded by the existing offer limit.
-    const commerceCandidates = pickOneOfferPerMerchant(commerceCandidatesUrlDeduped, merchantCountry)
+    const commerceCandidates = structuredFind ? commerceCandidatesUrlDeduped : pickOneOfferPerMerchant(commerceCandidatesUrlDeduped, merchantCountry)
       .slice(0, Math.max(1, this.cfg.userImportMaxAdditionalMerchantOffers) + (creatorUrl && acceptedEvidence.some(e => merchantUrlsMatch(e.url, creatorUrl)) ? 1 : 0));
 
     if (!imageCandidates.length && !commerceCandidates.length) {
@@ -791,6 +797,7 @@ export class ProductResolver {
     const trustSeed = Boolean(creatorUrl && acceptedEvidence.some(e => merchantUrlsMatch(e.url, creatorUrl)));
     const trustSeedFacts = Boolean(trustSeed && seedCandidate?.enrichmentMeta?.merchantPageIdentity);
     const identityUrl =
+      identityAnchor?.url ??
       (trustSeed ? creatorUrl : null) ??
       shopping?.preferredShoppingUrl ??
       commerceCandidates.find((c) => c.merchantUrl)?.merchantUrl ??
@@ -802,7 +809,7 @@ export class ProductResolver {
     const selectedEvidence = acceptedEvidence.find(e => merchantUrlsMatch(e.url, identityUrl));
     const selectedMatch = identityCandidate ? this.scorer.score(norm, identityCandidate) : bestMatch;
     const verificationStatus: VerificationStatus = selectedEvidence ? 'VERIFIED' : 'UNVERIFIED';
-    const resolutionDecision = selectedEvidence ? 'created_verified' : metadataCandidates.length ? 'created_metadata_only' : 'created_unverified_low_score';
+    const resolutionDecision = selectedEvidence ? 'created_verified' : !structuredFind && metadataCandidates.length ? 'created_metadata_only' : 'created_unverified_low_score';
     const fieldProvenance: Record<
       string,
       {
@@ -833,7 +840,7 @@ export class ProductResolver {
       specificityScore: specificity.score,
       pdpClassifierScore: bestPdpScore,
     }, {
-      name: (trustSeedFacts ? seedCandidate?.title : null) || merged.title || norm.name,
+      name: identityAnchor?.page?.title || (trustSeedFacts ? seedCandidate?.title : null) || merged.title || norm.name,
       normalizedName: norm.normalizedName,
       canonicalSlug: norm.canonicalSlugBase,
       brand: (trustSeedFacts ? seedCandidate?.brand : null) || merged.brand || norm.brand,
@@ -846,7 +853,7 @@ export class ProductResolver {
         merged.offer?.merchant ??
         verification?.merchant ??
         null,
-      merchantUrl: (trustSeed ? creatorUrl : null) ?? (merged.offer && commerceCandidates.some(c => merchantUrlsMatch(c.merchantUrl, merged.offer!.merchantUrl)) ? merged.offer.merchantUrl : null) ?? identityUrl,
+      merchantUrl: identityAnchor?.url ?? (trustSeed ? creatorUrl : null) ?? (merged.offer && commerceCandidates.some(c => merchantUrlsMatch(c.merchantUrl, merged.offer!.merchantUrl)) ? merged.offer.merchantUrl : null) ?? identityUrl,
       preferredShoppingUrl: shopping?.preferredShoppingUrl ?? (trustSeed ? creatorUrl : null) ?? null,
       affiliateUrl: merged.offer && commerceCandidates.some(c => merchantUrlsMatch(c.merchantUrl, merged.offer!.merchantUrl)) ? merged.offer.affiliateUrl : null,
       shoppingProvider: shopping?.shoppingProvider ?? null,
@@ -867,6 +874,7 @@ export class ProductResolver {
         source: searchResult.provider,
         merchant_evidence_version: MERCHANT_EVIDENCE_VERSION,
         merchant_evidence: merchantEvidence,
+        ...(identityAnchor ? { merchant_identity_anchor: identityAnchor.url } : {}),
         merchant_requires_page_evidence: privateImageContext.getStore() === true,
         image_identity_review_required: imageCandidates.filter(c => c.image === imageMerged.heroImage
           && !assessMerchantIdentity(identityExpectation(norm), { title: c.title, brand: c.brand, model: c.model, merchantUrl: c.merchantUrl }).ok).map(c => c.merchantUrl),
@@ -905,7 +913,12 @@ export class ProductResolver {
               candidate.metadataScore ?? scoreCandidateDecisions(candidate).metadataScore,
           };
         }),
-        shopping_candidates: shopping?.offers.map(offer => ({ ...offer, countryAvailability:acceptedEvidence.find(e=>merchantUrlsMatch(e.url,offer.url))?.countryAvailability, merchantEvidence: acceptedEvidence.find(e => merchantUrlsMatch(e.url, offer.url)) })) ?? [],
+        shopping_candidates: structuredFind ? commerceCandidates.map(candidate => ({
+          url: candidate.merchantUrl, merchant: candidate.merchant, price: candidate.price,
+          currency: candidate.currency, countryAvailability: candidate.enrichmentMeta?.countryAvailability,
+          availability: candidate.enrichmentMeta?.availability, sourceType: candidate.sourceType,
+          merchantEvidence: candidate.enrichmentMeta?.merchantEvidence,
+        })) : shopping?.offers.map(offer => ({ ...offer, countryAvailability:acceptedEvidence.find(e=>merchantUrlsMatch(e.url,offer.url))?.countryAvailability, merchantEvidence: acceptedEvidence.find(e => merchantUrlsMatch(e.url, offer.url)) })) ?? [],
         ...(existingCatalog?.metadata?.shoppingSelection
           ? { shoppingSelection: existingCatalog.metadata.shoppingSelection }
           : {}),

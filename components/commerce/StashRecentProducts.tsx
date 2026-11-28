@@ -4,17 +4,17 @@ import { Text } from '@/components/ui/Text';
 import { StashFilterBar } from './StashFilterBar';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { typeStyle } from '@/src/theme/typography';
-import { bagCategoryKey, type BagItemView, type StashCategoryCardModel } from '@/src/ui/bag';
+import { bagCategoryKey, type StashCategoryCardModel } from '@/src/ui/bag';
 import { activeStashFilter, filterRecentStash, stashFilterOptions, STASH_FILTER_COPY } from '@/src/ui/stashFilters';
 
-type Props = {
-  items: BagItemView[];
+type Props<T> = {
+  items: T[];
   categories: StashCategoryCardModel[];
-  renderGrid: (items: BagItemView[]) => ReactNode;
+  renderGrid: (items: T[]) => ReactNode;
 };
 
 /** Account-keyed by Stash; existing Product cards/grid and collage navigation remain unchanged. */
-export function StashRecentProducts({ items, categories, renderGrid }: Props) {
+export function StashRecentProducts<T extends { addedAt?: string; category?: string | null }>({ items, categories, renderGrid }: Props<T>) {
   const tokens = useThemeTokens();
   const [selected, setSelected] = useState<string | null>(null);
   const options = useMemo(() => stashFilterOptions(categories), [categories]);

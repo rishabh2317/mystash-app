@@ -15,11 +15,12 @@ export function projectPageOffers(
     // Missing price must not drop a valid merchant destination.
     offers.push({
       id: dest.offerId,
+      ...(dest.variant ? { variant: dest.variant } : {}),
       merchant: dest.merchant,
       price: dest.price,
       currency: dest.currency,
       availability: userFacingAvailability(dest.availability),
-      action: unavailable ? 'none' : action,
+      action: unavailable ? 'none' : dest.variant?.status === 'unconfirmed' ? 'listing' : action,
     });
   }
   return offers;
@@ -29,6 +30,8 @@ export function pageLevelPrice(
   offers: ProductPageOffer[],
   fallback: { price: string | null; currency: string | null },
 ): { price: string | null; currency: string | null } {
-  if (offers.length > 1) return { price: null, currency: null };
+  if (offers.length > 1 || (offers[0]?.variant && offers[0].variant.status !== 'matching')) {
+    return { price: null, currency: null };
+  }
   return fallback;
 }

@@ -80,6 +80,7 @@ function mergeLiveOffer(
   live: LivePriceResult | undefined,
   loading: boolean,
 ): OfferDisplay {
+  if (base.variant?.status === 'unconfirmed') return { ...base, freshness: 'stored' };
   if (loading && !live) {
     return { ...base, freshness: 'loading' };
   }
@@ -198,7 +199,7 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
   }, [page, sections.similar, publicActions]);
 
   useEffect(() => {
-    if (publicActions || page.offers.length === 0) {
+    if (publicActions || !page.offers.some(offer => offer.variant?.status !== 'unconfirmed')) {
       setPricesLoading(false);
       return;
     }
@@ -374,6 +375,7 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
                     <Text style={typeStyle(tokens, 'offerMerchant')} numberOfLines={1}>
                       {offer.merchant?.trim() || PRODUCT_PAGE_COPY.soldBy}
                     </Text>
+                    {offer.variant ? <Text style={typeStyle(tokens, 'offerMeta')}>{offer.variant.label}</Text> : null}
                     {metaBits.length ? (
                       <View style={styles.freshnessRow}>
                         {offer.freshness === 'loading' ? (

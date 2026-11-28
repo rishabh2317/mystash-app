@@ -82,3 +82,35 @@ it('missing identifiers are unresolved while independently conflicting identifie
 it('an original-generation page cannot qualify by borrowing a new-generation URL or schema hint', () => {
   assert.equal(qualify(expected, { url: 'https://jbl.com/TUNE-BEAM.html', pageRead: 'READ', page: { title: 'JBL Tune Beam', brand: 'JBL' } }).state, 'REJECTED');
 });
+
+it('keeps colour verification separate when the dress model is confirmed by itself', () => {
+  const product = {
+    name: 'Willow Linen Dress', brand: 'Acme', model: 'DR402', category: 'fashion',
+    offerAttributes: [{ attribute: 'colour', value: 'black', origin: 'observed' as const }],
+  };
+  const listing = (title: string, colour?: string) => qualify(product, {
+    url: 'https://www.amazon.in/dp/B012345678', pageRead: 'READ',
+    page: { title, brand: 'Acme', attributes: colour
+      ? [{ attribute: 'colour', value: colour, origin: 'source_text' }] : [] },
+  });
+  const unknown = listing('Acme Willow DR402 Linen Dress');
+  assert.equal(unknown.state, 'PAGE_VERIFIED');
+  assert.deepEqual(unknown.variant, { status: 'unconfirmed', label: 'Check colour at store' });
+  assert.equal(listing('Acme Willow DR402 Linen Dress', 'red').state, 'REJECTED');
+  assert.equal(listing('Acme Willow DR402 Linen Dress Red', 'black').state, 'REJECTED');
+  assert.equal(listing('Acme Willow DR403 Linen Dress Black').usable, false);
+});
+
+it('one Blinkit page is enough to confirm the product while its quantity remains unverified', () => {
+  const attribute = (key: string, value: string) => ({ attribute: key, value, origin: 'source_text' as const });
+  const result = qualify({
+    brand: 'Huber & Holly', name: 'Belgian Chocolate & Brownie Ice Cream 500 ml',
+    attributes: [attribute('flavour', 'Belgian Chocolate & Brownie'), attribute('product_form', 'tub')],
+    offerAttributes: [attribute('net_quantity', '500 ml')],
+  }, {
+    url: 'https://blinkit.com/prn/huber-holly-belgian-chocolate-brownie-ice-cream-tub/prid/656048',
+    pageRead: 'READ', page: { brand: 'Huber & Holly', title: 'Huber & Holly Belgian Chocolate & Brownie Ice Cream Tub', attributes: [] },
+  });
+  assert.equal(result.state, 'PAGE_VERIFIED');
+  assert.deepEqual(result.variant, { status: 'unconfirmed', label: 'Check size at store' });
+});

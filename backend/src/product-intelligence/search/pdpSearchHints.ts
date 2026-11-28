@@ -1,4 +1,4 @@
-import {identityAttributes,observationFromEvidence} from '../../product-observation/contract';
+import {identityAttributes,offerAttributes,observationFromEvidence} from '../../product-observation/contract';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AiDraftInput } from '../domain/types';
 import { ProductNormalizer } from '../normalizer/ProductNormalizer';
@@ -33,6 +33,7 @@ export function identityExpectationForSearch(
   return {
     ...(expectation?.commerceCountry?{commerceCountry:expectation.commerceCountry}:{}),
     ...(expectation?.attributes?.length?{attributes:expectation.attributes}:{}),
+    ...(expectation?.offerAttributes ? { offerAttributes: expectation.offerAttributes } : {}),
     ...(filled(expectation?.variantContext) ? { variantContext: filled(expectation?.variantContext) } : {}),
     ...(filled(expectation?.gtin) ? { gtin: filled(expectation?.gtin) } : {}),
     ...(filled(expectation?.mpn) ? { mpn: filled(expectation?.mpn) } : {}),
@@ -55,6 +56,7 @@ export function userIdentityExpectation(draft: AiDraftInput): PdpRankHints {
   return {
     commerceCountry:draft.commerceCountry,
     attributes: identityAttributes(draft.evidence),
+    offerAttributes: observationFromEvidence(draft.evidence) ? offerAttributes(draft.evidence, norm.category) : undefined,
     variantContext: draft.videoTitle ?? null,
     gtin: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='gtin')?.value ?? (typeof draft.evidence?.gtin === 'string' ? draft.evidence.gtin : null),
     mpn: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='mpn')?.value ?? (typeof draft.evidence?.mpn === 'string' ? draft.evidence.mpn : null),

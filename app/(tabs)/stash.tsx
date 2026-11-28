@@ -1,4 +1,5 @@
-import {PrivateProductFindings} from '@/components/commerce/PrivateProductFindings';
+import {PrivateProductFindingCard, usePrivateProductFindings} from '@/components/commerce/PrivateProductFindings';
+import type { PrivateFinding } from '@/backend/src/user-import/find/contract';
 import {usePublicStashOwner} from '@/src/public-stash/usePublicStashOwner';
 import {PublicStashControls,PublicationMenu} from '@/components/public-stash/PublicStashControls';
 import { FailureState } from '@/components/status/FailureState';
@@ -143,6 +144,11 @@ export default function StashScreen() {
 
   const bagItems = useMemo(() => items.map(bagItemFromLine), [items]);
   const home = useMemo(() => buildStashHome(bagItems), [bagItems]);
+  const { rows: privateFindings, loading: privateFindingsLoading } = usePrivateProductFindings(user?.id);
+  type StashProduct = BagItemView | { cartItemId: string; addedAt?: string; category?: string | null; finding: PrivateFinding };
+  const stashProducts = useMemo<StashProduct[]>(() => [...bagItems, ...privateFindings.map(finding => ({
+    cartItemId: `private:${finding.id}`, addedAt: finding.addedAt, category: finding.observation?.productType, finding,
+  }))], [bagItems, privateFindings]);
   const selectedCategory = useMemo(
     () => home.categories.find((category) => category.key === selectedCategoryKey) ?? null,
     [home.categories, selectedCategoryKey],
@@ -277,20 +283,23 @@ export default function StashScreen() {
   const contentTab = stashContentTab(stashTab, { selectedCategory: Boolean(selectedCategory) });
 
   /** Product and place cards share the same independent media actions. */
-  const renderRelatedGrid = (list: BagItemView[]) => {
+  const renderRelatedGrid = (list: StashProduct[]) => {
     const gridCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP) / 2;
-    const rows: BagItemView[][] = [];
+    const rows: StashProduct[][] = [];
     for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
     return <View style={{ gap: GRID_GAP }}>{rows.map(row =>
       <View key={row.map(item => item.cartItemId).join('-')} style={{ flexDirection: 'row', gap: GRID_GAP }}>
         {row.map(item => {
+          if ('finding' in item) return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
+            <PrivateProductFindingCard finding={item.finding} />
+          </View>;
           const share = shares.find(source => source.importId === item.userImportId && source.contentSourceId === item.contentSourceId);
           const ownedSource = productSources && productSources.owner === user?.id ? productSources.items.find(source => source.id === item.userImportId && source.contentSourceId === item.contentSourceId) : null;
           const url = ownedSource?.sourceUrl ?? share?.sourceUrl;
           const source = url && placeSourcePreview({ url, thumbnailUrl: item.imageUrl })
             ? { url, thumbnailUrl: item.imageUrl } : null;
           return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
-            <ProductCard product={item.product} variant="related" stashPresentation showIndexPrice onPress={() => onOpenProduct(item)}
+            <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item)}
               mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicOwner.settings?.products.find(p=>p.membershipId===item.cartItemId)} />}
               onRemove={() => onRemove(item)} onOpenSource={source ? () => setSelectedSources([source]) : undefined}
               onBuy={() => setShopping({ id: item.productId, name: item.title, image: item.imageUrl ?? '', price: item.product.price ?? '' })} />
@@ -339,19 +348,19 @@ export default function StashScreen() {
     }
 
     const productsLoad = resolveListLoadState({
-      itemCount,
-      fetching: ((status === 'loading' && !looking) || !sharesLoaded) && itemCount === 0,
+      itemCount: stashProducts.length,
+      fetching: (privateFindingsLoading || (status === 'loading' && !looking) || !sharesLoaded) && stashProducts.length === 0,
       error: status === 'error',
     });
     if (productsLoad === 'skeleton') {
       return <StashHomeSkeleton />;
     }
 
-    if (status === 'error' && items.length === 0) {
+    if (status === 'error' && stashProducts.length === 0) {
       return <FailureState error={errorMessage} title={BAG_COPY.loadError} onRetry={()=>void refresh()} fill />;
     }
 
-    if (itemCount === 0 && !looking) {
+    if (stashProducts.length === 0 && !looking) {
       return (
         <View style={styles.center}>
           <Text
@@ -425,9 +434,9 @@ export default function StashScreen() {
           </View>
         ) : null}
 
-        {bagItems.length > 0 ? (
+        {stashProducts.length > 0 ? (
           <View style={[styles.section, { paddingHorizontal: GUTTER }]}>
-            <StashRecentProducts key={user?.id} items={bagItems} categories={home.categories} renderGrid={renderRelatedGrid} />
+            <StashRecentProducts key={user?.id} items={stashProducts} categories={home.categories} renderGrid={renderRelatedGrid} />
           </View>
         ) : null}
       </ScrollView>
@@ -454,7 +463,6 @@ export default function StashScreen() {
         >
           <StashSourceRail key={user.id} owner={user.id} revision={`${items.map(item => item.cartItemId).join('|')}:${sourceRevision}`}
             onOpen={id => router.push(`/stash/source/${id}` as Href)} />
-          {stashTab!==STASH_SEGMENT.places?<PrivateProductFindings owner={user.id}/>:null}
           <ProfileContentTabs tabs={STASH_SEGMENT_TABS} active={stashTab} onChange={onStashTabChange} />
         </View>
       ) : null}
