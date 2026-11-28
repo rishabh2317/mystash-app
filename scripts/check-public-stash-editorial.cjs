@@ -25,6 +25,9 @@ const {itemPath,collectionHeading,loadShopOptions,resolveShopOption,shareCollect
  let before=calls.length;assert.equal(await resolveShopOption(options,'invented-offer'),null);assert.equal(calls.length,before);
  product={offers:[{id:'one',action:'buy'},{id:'two',action:'listing'},{id:'inactive',action:'none'}]};calls.length=0;options=await loadShopOptions('stash',{id:'p'},'guest');assert.equal(options.presentation,'sheet');assert.deepEqual(options.offers.map(row=>row.id),['one','two']);assert.equal(calls.length,1);
  await resolveShopOption(options,'two');assert.match(calls[1].url,/offerId=two/);assert.doesNotMatch(calls[1].url,/offerId=one/);
+ product={offers:[{id:'variant',action:'buy',variant:{status:'unconfirmed',label:'Check colour and size'}}],commerceCountry:'GB'};country=null;calls.length=0;
+ options=await loadShopOptions('stash',{id:'p'},'guest');assert.equal(options.presentation,'sheet');assert.equal(options.country,'GB');
+ await resolveShopOption(options,'variant');assert.match(calls[1].url,/country=GB/);assert.match(calls[1].url,/offerId=variant/);
  product={offers:[]};calls.length=0;options=await loadShopOptions('stash',{id:'p'},'guest');assert.equal(options.presentation,'fallback');assert.equal(await resolveShopOption(options),null);assert.equal(calls.length,1);
  product={offers:[],discovery:{kind:'search'}};country='bad-country';calls.length=0;options=await loadShopOptions('stash',{id:'p'},'guest');await resolveShopOption(options);assert.match(calls[1].url,/discovery=1/);assert.doesNotMatch(calls[0].url,/bad-country/);
  let copied=null,shared=null;const copy=async url=>{copied=url;};

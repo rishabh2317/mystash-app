@@ -12,7 +12,10 @@ export function collectionHeading(username:string|undefined,displayName:string|n
  const firstName=displayName?.trim().split(/\s+/u)[0];
  return firstName?`${firstName}’s Stash`:username?`@${username}’s Stash`:'Public Stash';
 }
-export type ShopOptions={base:string;query:string;country:string;offers:ProductPageView['offers'];discovery:boolean;presentation:'direct'|'sheet'|'fallback'};
+type PublicOffer=ProductPageView['offers'][number]&{variant?:{status:'matching'|'unconfirmed'|'alternative';label:string}};
+export function publicShopOffers(offers:ProductPageView['offers']):PublicOffer[]{return shoppableProductOffers(offers);}
+export function publicShopPresentation(offers:PublicOffer[]){return offers.some(offer=>!!offer.variant)?'sheet':feedShopPresentation(offers.length);}
+export type ShopOptions={base:string;query:string;country:string;offers:PublicOffer[];discovery:boolean;presentation:'direct'|'sheet'|'fallback'};
 /** Same offer filtering and single/multiple presentation rules as the native feed. */
 export async function loadShopOptions(stash:string,item:StashItem,visitor:string,signal?:AbortSignal):Promise<ShopOptions>{
  const base=`/public-stashes/${encodeURIComponent(stash)}/products/${item.namespace==='catalog'?'catalog':'discovered'}/${encodeURIComponent(item.id)}`;
@@ -20,8 +23,9 @@ export async function loadShopOptions(stash:string,item:StashItem,visitor:string
  const country=stored&&/^[A-Z]{2}$/.test(stored)?stored:'',locale=Intl.DateTimeFormat().resolvedOptions().locale;
  const query=`country=${country}&locale=${encodeURIComponent(locale)}`;
  const page=await publicStashRequest<ProductPageView & {commerceCountry?:string}>(`${base}/page?${query}`,{signal});
- const offers=shoppableProductOffers(page.offers);
- return {base,query,country:page.commerceCountry||country,offers,discovery:!!page.discovery,presentation:feedShopPresentation(offers.length)};
+ const offers=publicShopOffers(page.offers);
+ const resolvedCountry=page.commerceCountry||country;
+ return {base,query:`country=${encodeURIComponent(resolvedCountry)}&locale=${encodeURIComponent(locale)}`,country:resolvedCountry,offers,discovery:!!page.discovery,presentation:publicShopPresentation(offers)};
 }
 /** Only an explicitly selected, authorized offer may be resolved. Affiliate routing stays server-side. */
 export async function resolveShopOption(options:ShopOptions,offerId?:string,signal?:AbortSignal){
