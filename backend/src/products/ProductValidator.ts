@@ -37,7 +37,10 @@ function asEvidence(e: ProductCandidate['evidence'], preserveFind = false): Prod
 
 /** Deterministic post-reasoner cleanup — no LLM. */
 export class ProductValidator {
-  validate(raw: ProductCandidate[], options?: { distinguishModels?: boolean }): ProductCandidate[] {
+  validate(raw: ProductCandidate[], options?: {
+    distinguishModels?: boolean;
+    groundImageIdentity?: (product: ProductCandidate) => ProductEvidence['imageIdentityEvidence'];
+  }): ProductCandidate[] {
     const cfg = getPipelineConfig();
     const out: ProductCandidate[] = [];
     const seen = new Set<string>();
@@ -61,8 +64,10 @@ export class ProductValidator {
         ? (p.sources.filter(Boolean) as EvidenceSource[])
         : [];
       const evidence = asEvidence(p.evidence, options?.distinguishModels);
+      const imageIdentityEvidence = options?.groundImageIdentity?.(p);
+      if (imageIdentityEvidence) evidence.imageIdentityEvidence = imageIdentityEvidence;
       const hasLogo = sources.includes('LOGO') || evidence.logoHits.length > 0;
-      if (brand && !hasLogo && sources.includes('VISION') && !sources.includes('OCR')) {
+      if (brand && !imageIdentityEvidence && !hasLogo && sources.includes('VISION') && !sources.includes('OCR')) {
         // Prefer null brand when only weak visual inference and no logo evidence
         if (confidence < cfg.autoApproveConfidence) brand = null;
       }

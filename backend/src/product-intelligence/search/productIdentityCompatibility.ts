@@ -1,5 +1,5 @@
 import {merchantCapability} from './merchantCapabilities';
-import {compareAttributes, type ProductAttribute, quantity} from '../../product-observation/contract';
+import {compareAttributes, normalizeFlavour, type ProductAttribute, quantity} from '../../product-observation/contract';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 
 export type ProductIdentityExpectation = {
@@ -195,7 +195,9 @@ function slugTokens(url: string | null | undefined): string[] {
       parts.shift();
     }
     const stop = parts.findIndex((part) => /^(dp|gp|product|products|p|pd|item|buy|d)$/i.test(part));
-    const brandParts = stop > 0 ? parts.slice(0, stop) : parts;
+    // Without a recognized product route, directory names are navigation.
+    // The terminal slug still supplies a contradiction if it names a different brand.
+    const brandParts = stop > 0 ? parts.slice(0, stop) : stop === 0 ? parts : parts.slice(-1);
     return brandParts
       .flatMap((part) => tokensOf(decodeURIComponent(part)))
       .filter((token) => !PATH_SECTION.has(token));
@@ -509,6 +511,8 @@ export function merchantAttributeFacts(expected: ProductAttribute[], candidate: 
       values = [...body.matchAll(/\b(?:pack of\s+(\d+)|(\d+)[\s-]*(?:pack|count|ct))\b/gi)].map(match => (match[1] ?? match[2])!);
     } else if (attribute.attribute === 'colour') {
       values = phrase(body).includes(phrase(attribute.value)) ? [attribute.value] : [...colorsIn(body)];
+    } else if (attribute.attribute === 'flavour') {
+      values = ` ${normalizeFlavour(body)} `.includes(` ${normalizeFlavour(attribute.value)} `) ? [attribute.value] : [];
     } else if (attribute.attribute === 'product_form') {
       values = phrase(body).includes(phrase(attribute.value)) ? [attribute.value]
         : body.match(/\b(?:tub|stick|bar|cone|sandwich|cup|pint)\b/gi) ?? [];

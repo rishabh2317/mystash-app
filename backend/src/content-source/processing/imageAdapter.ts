@@ -38,14 +38,14 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
       const context=new ContextBuilder().build({platform:'image',externalVideoId:source.id,sourceUrl:'',metadata:{title:'Private still image'},transcriptText:'',media:{...facts,frames:[{index:0,timestampMs:0,storagePath:''}]}});
       const reasoned=await abortImportOperation(reasoner.reason({context,ingestId:source.id,traceId,includePlaces:true,inputKind:'image'}));
       assertImportWorkActive();
-      const products = new ProductRanker().rank(new ProductValidator().validate(reasoned.products), context).map(product => {
-        const imageIdentityEvidence = groundImageIdentity(product, facts);
+      const validated = new ProductValidator().validate(reasoned.products, {
+        groundImageIdentity: product => groundImageIdentity(product, facts),
+      });
+      const products = new ProductRanker().rank(validated, context).map(product => {
+        const imageIdentityEvidence = typeof product.evidence === 'object' ? product.evidence.imageIdentityEvidence : undefined;
         const sources = product.sources.filter(source => source === 'VISION' || source === 'SCENE');
-        const evidence = typeof product.evidence === 'object'
-          ? { ...product.evidence, imageIdentityEvidence }
-          : product.evidence;
         return {
-          ...product, evidence,
+          ...product,
           sources: imageIdentityEvidence === 'ocr_label' ? [...sources, 'OCR' as const] : sources,
           image: null, merchantUrl: null, price: null, currency: null,
         };

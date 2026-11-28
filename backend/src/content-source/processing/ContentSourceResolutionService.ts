@@ -1,3 +1,4 @@
+import { observationFromEvidence } from '../../product-observation/contract';
 import {qualifiedListings} from '../../product-observation/listings';
 import { qualifyMerchantEvidence, type MerchantEvidence, type MerchantEvidenceInput } from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
@@ -281,7 +282,7 @@ export class ContentSourceResolutionService {
     userImportId?: string,
     commerceCountry?: string | null,
   ): Promise<AiDraftInput> {
-    const draft = toDraft(product);
+    const draft = toDraft(product, privateImageContext.getStore() === true);
     if (privateImageContext.getStore()) {
       draft.evidence=product.evidence.observation?{observation: product.evidence.observation}:{}; draft.image=null; draft.merchantUrl=null; draft.price=null; draft.currency=null;
     }
@@ -420,7 +421,7 @@ export class ContentSourceResolutionService {
         ? { discoveredProductId: product.discoveredProductId }
         : null;
     if (!item || !row.userId) return;
-    const draft = toDraft(product);
+    const draft = toDraft(product, privateImage);
     const expectation = userIdentityExpectation(draft);
     const lineTokens = lineTokensForDraft(draft);
     if (product.catalogProductId) {
@@ -526,13 +527,17 @@ function discoveredRecordMatchesExpectation(
   return discoveredDraftMatchesExpectation(record, expectation, lineTokens);
 }
 
-function toDraft(product: ContentSourceProductRecord): AiDraftInput {
+function toDraft(product: ContentSourceProductRecord, privateImage = false): AiDraftInput {
+  const groundedName = privateImage && product.evidence.imageIdentityEvidence === 'grounded_name'
+    ? observationFromEvidence(product.evidence)?.visibleName
+    : null;
   return {
     draftId: product.id,
     externalId: product.externalId,
-    name: product.name,
+    name: groundedName ?? product.name,
     brand: product.brand,
-    model: product.model,
+    model: groundedName ? null : product.model,
+    ...(groundedName ? { requireMerchantPage: true } : {}),
     category: resolvePersistableCategory(product.category) ?? product.category,
     confidence: product.confidence ?? 0.5,
     merchantUrl: product.merchantUrl,

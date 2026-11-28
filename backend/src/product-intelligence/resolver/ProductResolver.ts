@@ -203,7 +203,8 @@ export class ProductResolver {
     // Creator keeps the score gate. User search may also proceed for a brand
     // plus a distinctive line, then the same identity gate decides attachment.
     const lineTokens = promoteOnMiss ? [] : userSearchLineTokens(specificity, norm);
-    const maySearch = specificity.decision === 'searchable' || lineTokens.length > 0;
+    const requireMerchantPage = !promoteOnMiss && privateImageContext.getStore() === true && draft.requireMerchantPage === true;
+    const maySearch = requireMerchantPage || specificity.decision === 'searchable' || lineTokens.length > 0;
     const reasons = lineTokens.length
       ? [...specificity.reasons, 'brand_backed_distinctive_line']
       : specificity.reasons;
@@ -262,7 +263,7 @@ export class ProductResolver {
       return result;
     }
 
-    const localHit = await this.catalog.localSearch(norm);
+    const localHit = requireMerchantPage ? null : await this.catalog.localSearch(norm);
     const localIdentityOk =
       !localHit ||
       (isProductIdentityCompatible(identityExpectation(norm), {

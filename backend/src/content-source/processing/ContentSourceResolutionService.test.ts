@@ -132,6 +132,7 @@ function createHarness(opts?: {
   search?: () => Promise<SearchResult>;
   strategy?: SearchStrategy;
   commerceCountry?: string;
+  catalogFixture?: CatalogProduct;
   onHints?: (hints: PdpRankHints) => void;
 }) {
   const catalogRepo = new InMemoryCatalogRepository();
@@ -142,6 +143,7 @@ function createHarness(opts?: {
       normalizedName: 'sony wh 1000xm5',
     }),
   );
+  if (opts?.catalogFixture) catalogRepo.seed(opts.catalogFixture);
   const catalog = new CatalogService(catalogRepo);
   const discoveredRepo = new InMemoryDiscoveredProductRepository();
   const discovered = new DiscoveredProductService(discoveredRepo);
@@ -1159,12 +1161,13 @@ for (const fixture of categoryFixtures) {
   });
 }
 
-type ReplayPage = { url: string; title: string; page?: string };
+type ReplayPage = { url: string; title: string; page?: string; pageBrand?: string; weight?: string; flavour?: string };
 type FindReplay = {
   id: string; brand: string | null; name: string; model?: string; type: string;
   ocr: string[]; visual?: DetectedObject['attributes']; size?: string; storage?: string;
+  visibleName?: string; flavour?: string; catalogMatch?: boolean; search?: boolean; form?: string; confidence?: number;
   primary: ReplayPage[]; targeted?: ReplayPage[];
-  saved: number; offers: string[]; listingCount?: number; country?: string;
+  saved: number; offers: string[]; variantLabels?: string[]; listingCount?: number; country?: string;
 };
 const replayPage = (merchant: string, title: string, page = title): ReplayPage =>
   ({ url: `https://${merchant}`, title, page });
@@ -1235,12 +1238,50 @@ const retailerReplay: FindReplay[] = [
     saved: 1, offers: ['https://www.everlane.com/products/womens-way-high-jean-2-dark-indigo'] },
 ];
 
-for (const fixture of [...findHoldout, ...retailerReplay]) {
+const ozivaName = 'Plant Protein + Quinoa';
+const ozivaOfficial: ReplayPage = {
+  url: 'https://www.oziva.in/products/oziva-organic-plant-protein-for-everyday-fitness-lactose-free-cholesterol-free-soy-free-sugar-free?variant=20075624464443',
+  title: 'OZiva Plant Protein + Quinoa', page: ozivaName, pageBrand: 'OZiva',
+  weight: '500 g', flavour: 'Unflavored',
+};
+const ozivaRetailer: ReplayPage = {
+  ...replayPage('www.1mg.com/otc/oziva-organic-plant-protein-from-organic-pea-brown-rice-quinoa-for-everyday-fitness-powder-unflavoured-otc1129305',
+    'Oziva Organic Plant Protein from Organic Pea, Brown Rice & Quinoa for Everyday Fitness Powder Unflavoured'),
+  weight: '1 kg',
+};
+const groundedNameReplay: FindReplay[] = [
+  // Recreated OCR from the observed product facts. Raw OCR is redacted in Render.
+  { id: 'grounded-name-oziva', brand: 'OZiva', name: 'OZiva Plant Protein + Quinoa',
+    visibleName: ozivaName, type: 'plant protein powder', form: 'powder', ocr: [ozivaName, 'UNFLAVOURED', '500 g'],
+    size: '500 g', flavour: 'UNFLAVOURED', country: 'IN', search: true,
+    primary: [ozivaOfficial, ozivaRetailer],
+    saved: 1, offers: [ozivaOfficial.url, ozivaRetailer.url], variantLabels: ['500 g', 'Another size · 1 kg'] },
+  { id: 'grounded-name-package', brand: 'Ridge Lantern', name: 'Ridge Lantern Daybreak Camping Stove R101',
+    model: 'R101', confidence: .78, visibleName: 'Daybreak Camping Stove', type: 'Camping Stove', ocr: ['Daybreak Camping Stove'],
+    search: true, primary: [replayPage('trailoutfitter.example/products/daybreak-stove', 'Ridge Lantern Daybreak Camping Stove')],
+    saved: 1, offers: ['https://trailoutfitter.example/products/daybreak-stove'] },
+  { id: 'grounded-name-wrong-brand', brand: 'Pine Harbor', name: 'Pine Harbor Dune Hand Wash',
+    visibleName: 'Dune Hand Wash', type: 'Hand Wash', ocr: ['Dune Hand Wash'], search: true,
+    primary: [replayPage('soapoutlet.example/products/dune-hand-wash', 'Pine Harbor Dune Hand Wash', 'Another Coast Dune Hand Wash')],
+    saved: 0, offers: [] },
+  { id: 'grounded-name-index-only', brand: 'Marble Reed', name: 'Marble Reed Alder Cookie Tin',
+    visibleName: 'Alder Cookie Tin', type: 'Cookie Tin', ocr: ['Alder Cookie Tin'], search: true, catalogMatch: true,
+    primary: [{ url: 'https://www.amazon.in/dp/B091234567', title: 'Marble Reed Alder Cookie Tin' }],
+    saved: 0, offers: [], listingCount: 1 },
+  { id: 'grounded-name-generic', brand: 'Maple Circuit', name: 'Maple Circuit Wireless Headphones',
+    visibleName: 'Wireless Headphones', type: 'Wireless Headphones', ocr: ['Wireless Headphones'], search: false,
+    primary: [replayPage('audiooutlet.example/products/wireless-headphones', 'Maple Circuit Wireless Headphones')],
+    saved: 0, offers: [] },
+];
+
+for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay]) {
   it(`Find replay ${fixture.id}`, async () => {
     const calls = { search: 0, pages: 0, vision: 0, reasoner: 0 };
+    const queries: string[] = [];
     const search = new SerperSearchProvider('fixture-key', undefined, undefined, undefined, async (_url, request) => {
       calls.search++;
       const { q: query, gl } = JSON.parse(String(request?.body)) as { q: string; gl?: string };
+      queries.push(query);
       if (fixture.country) assert.equal(gl, fixture.country.toLowerCase());
       const entries = /\b(?:site:|official\b)/i.test(query) ? fixture.targeted ?? [] : fixture.primary;
       return Response.json({ organic: entries.map((entry, index) => ({
@@ -1255,11 +1296,21 @@ for (const fixture of [...findHoldout, ...retailerReplay]) {
         if (!entry?.page) return null;
         const facts = readMerchantPageEvidence(`<script type="application/ld+json">${JSON.stringify({
           '@type': 'Product', name: entry.page,
+          brand: entry.pageBrand,
+          weight: entry.weight,
+          flavour: entry.flavour,
         })}</script>`, merchantUrl);
         return { title: entry.page, merchantUrl, identitySource: 'merchant_html', pageRead: 'READ', pageEvidence: facts };
       },
     }), fixture.id, fixture.id);
-    const harness = createHarness({ strategy, commerceCountry: fixture.country });
+    const harness = createHarness({
+      strategy, commerceCountry: fixture.country,
+      ...(fixture.catalogMatch ? { catalogFixture: catalogProduct({
+        id: '550e8400-e29b-41d4-a716-446655440208', name: fixture.name,
+        normalizedName: fixture.name.toLowerCase(), brand: fixture.brand, merchantUrl: fixture.primary[0]?.url,
+        verificationStatus: 'VERIFIED',
+      }) } : {}),
+    });
     const source = await harness.sources.insert({
       platform: 'image', externalId: fixture.id, canonicalUrl: null, mediaKind: 'IMAGE',
       processingStatus: 'PROCESSING', pipelineVersion: 'replay',
@@ -1274,8 +1325,10 @@ for (const fixture of [...findHoldout, ...retailerReplay]) {
     }) }, media: async () => bytes } as unknown as PrivateImageService;
     const product = {
       name: fixture.name, brand: fixture.brand, model: fixture.model ?? null, category: fixture.type,
-      confidence: .97, sources: ['VISION'], evidence: { observation: {
-        version: 1, productType: fixture.type, attributes: [
+      confidence: fixture.confidence ?? .97, sources: ['VISION'], evidence: { observation: {
+        version: 1, productType: fixture.type, visibleName: fixture.visibleName, attributes: [
+          ...(fixture.flavour ? [{ attribute: 'flavour', value: fixture.flavour, origin: 'source_text' }] : []),
+          ...(fixture.form ? [{ attribute: 'product_form', value: fixture.form, origin: 'observed' }] : []),
           ...(fixture.size ? [{ attribute: 'net_quantity', value: fixture.size, origin: 'source_text' }] : []),
           ...(fixture.storage ? [{ attribute: 'storage', value: fixture.storage, origin: 'source_text' }] : []),
         ],
@@ -1312,10 +1365,20 @@ for (const fixture of [...findHoldout, ...retailerReplay]) {
     assert.equal(saved, fixture.saved);
     assert.deepEqual(offers.map(offer => offer.url).sort(), [...fixture.offers].sort());
     if (fixture.listingCount !== undefined) assert.equal(listings, fixture.listingCount);
+    if (fixture.variantLabels) assert.deepEqual(offers.map(offer => offer.variant?.label), fixture.variantLabels);
     assert.ok(calls.search <= 3 && calls.pages <= 3);
     assert.equal(calls.vision, 1);
     assert.equal(calls.reasoner, 1);
-    if (fixture.id === 'unbranded-lookalike') assert.equal(calls.search, 0);
+    if (fixture.id === 'unbranded-lookalike' || fixture.search === false) assert.equal(calls.search, 0);
+    if (fixture.search) {
+      assert.ok(calls.search > 0);
+      const primary = queries[0]?.toLowerCase() ?? '';
+      assert.ok(primary.includes(fixture.brand!.toLowerCase()));
+      for (const token of fixture.visibleName!.toLowerCase().match(/[a-z]+/g) ?? []) {
+        assert.ok(primary.includes(token), `Expected grounded query token ${token}`);
+      }
+      if (fixture.model) assert.ok(queries.every(query => !query.includes(fixture.model!)));
+    }
     if (fixture.id === 'alternate-size') {
       assert.deepEqual(offers.map(offer => offer.variant?.label), ['200 ml', 'Check size at store', 'Another size · 100 ml']);
     }

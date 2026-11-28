@@ -264,6 +264,8 @@ export type AiDraftInput = {
    * Resolver must not replace it with a higher-scoring Serper candidate.
    */
   creatorSuppliedUrl?: boolean;
+  /** An image name was read, but its proposed brand must be confirmed on a merchant page. */
+  requireMerchantPage?: boolean;
   /**
    * User-import only: resolved commerce country for regional merchant discovery.
    * Not used by creator ingestion.

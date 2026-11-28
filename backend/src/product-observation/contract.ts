@@ -81,7 +81,12 @@ function measurement(value: string, units: Record<string, number>): number | nul
   return match && factor ? Number(match[1]) * factor : null;
 }
 
+export function normalizeFlavour(value: string): string {
+  return plain(value).replace(/flavour/g, 'flavor');
+}
+
 function comparableAttribute(key: string, value: string): string | number {
+  if (key === 'flavour') return normalizeFlavour(value);
   if (key === 'storage') return measurement(value, { gb: 1, tb: 1000 }) ?? plain(value);
   if (key === 'concentration') return measurement(value, { '%': 1 }) ?? value.trim().toLowerCase();
   if (key === 'size') return measurement(value, LENGTH_IN_MM) ?? plain(value);
