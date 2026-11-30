@@ -218,39 +218,46 @@ export class ContentSourceResolutionService {
       const result = await this.resolveDraft(draft);
       const decision=decideFindOffers(product.id,draft.commerceCountry!,expectation,result,
         observationFromEvidence(product.evidence),product.evidence.imageIdentityEvidence);
+      await this.bindResolvedFind(product, result, listingOnly, source.mediaKind === 'IMAGE', expectation, lineTokens, processorVersion);
       await this.sources.storeShoppingActions(product.id,decision);
       logger.info({event:'find.offers.persisted',draftId:product.id,mediaKind:source.mediaKind,market:decision.country,
         outcome:decision.status,reason:decision.reason,actionCount:decision.actions.length},'find.offers.persisted');
-      await this.assessReview(product, result);
-      if (listingOnly || !result || !isAttachableUserDecision(result.decision)) continue;
 
-      if (result.catalogProductId) {
-        const catalogOk = await this.catalogHitMatchesExpectation(
-          result.catalogProductId,
-          expectation,
-          lineTokens,
-        );
-        if (!catalogOk) continue;
-        const catalog = await this.resolver.getCatalogProduct?.(result.catalogProductId);
-        await this.sources.bindProductResolution(product.id, {
-          catalogProductId: result.catalogProductId,
-          discoveredProductId: null,
-          image: httpImageUrl(product.image) ?? httpImageUrl(catalog?.imageUrl),
-        });
-        continue;
-      }
-
-      if (!result.discovered || !discoveredDraftMatchesExpectation(result.discovered, expectation, lineTokens)) continue;
-      const shared = source.mediaKind==='IMAGE' ? publicMerchantIdentity(result.discovered) : result.discovered;
-      if (!shared || !discoveredDraftMatchesExpectation(shared,expectation,lineTokens)) continue;
-      const saved = await this.discovered.getOrCreate(shared, processorVersion);
-      if (!discoveredRecordMatchesExpectation(saved.record, expectation, lineTokens)) continue;
-      await this.sources.bindProductResolution(product.id, {
-        catalogProductId: null,
-        discoveredProductId: saved.record.id,
-        image: httpImageUrl(product.image) ?? httpImageUrl(saved.record.imageUrl),
-      });
     }
+  }
+
+  private async bindResolvedFind(product: ContentSourceProductRecord, result: ResolveDraftResult | undefined,
+    listingOnly: boolean, privateImage: boolean, expectation: ReturnType<typeof userIdentityExpectation>,
+    lineTokens: string[], processorVersion: string): Promise<void> {
+    await this.assessReview(product, result);
+    if (listingOnly || !result || !isAttachableUserDecision(result.decision)) return;
+
+    if (result.catalogProductId) {
+      const catalogOk = await this.catalogHitMatchesExpectation(
+        result.catalogProductId,
+        expectation,
+        lineTokens,
+      );
+      if (!catalogOk) return;
+      const catalog = await this.resolver.getCatalogProduct?.(result.catalogProductId);
+      await this.sources.bindProductResolution(product.id, {
+        catalogProductId: result.catalogProductId,
+        discoveredProductId: null,
+        image: httpImageUrl(product.image) ?? httpImageUrl(catalog?.imageUrl),
+      });
+      return;
+    }
+
+    if (!result.discovered || !discoveredDraftMatchesExpectation(result.discovered, expectation, lineTokens)) return;
+    const shared = privateImage ? publicMerchantIdentity(result.discovered) : result.discovered;
+    if (!shared || !discoveredDraftMatchesExpectation(shared,expectation,lineTokens)) return;
+    const saved = await this.discovered.getOrCreate(shared, processorVersion);
+    if (!discoveredRecordMatchesExpectation(saved.record, expectation, lineTokens)) return;
+    await this.sources.bindProductResolution(product.id, {
+      catalogProductId: null,
+      discoveredProductId: saved.record.id,
+      image: httpImageUrl(product.image) ?? httpImageUrl(saved.record.imageUrl),
+    });
   }
 
   /** The observation row ID is a revision: replacement extraction creates a new row. */

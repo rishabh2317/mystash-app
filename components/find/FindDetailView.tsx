@@ -1,8 +1,9 @@
 import {findApi} from '@/src/services/findApi';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
-import { Alert, FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, Alert, FlatList, Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { FindMerchantLinks } from './FindMerchantLinks';
 import { FindImage } from './FindImage';
 import { PlaceImage } from '@/components/place/PlaceImage';
 import { FindStatusProgress } from './FindStatusProgress';
@@ -19,6 +20,27 @@ import type { FindScreenDetail, FindItem } from '@/src/services/findClient';
 import type { ReviewProduct } from '@/src/services/shareReviewApi';
 import { findSourceLabel, safeFindUrl } from '@/src/ui/find';
 import { canRetryFindSaving, findDetailRows, findDetailStatus, findSuggestionCounts, type FindDetailRow } from '@/src/ui/findDetail';
+
+function FindCardAction({ label, icon, accessibilityLabel, onPress }: {
+  label: string;
+  icon: React.ComponentProps<typeof Ionicons>['name'];
+  accessibilityLabel: string;
+  onPress(): void;
+}) {
+  const { tokens } = useThemeMode();
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} onPress={onPress}
+      style={({ pressed }) => ({ alignSelf: 'flex-start', maxWidth: '100%', minHeight: 44,
+        justifyContent: 'center', opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs,
+        paddingHorizontal: tokens.space.sm, paddingVertical: tokens.space.xs / 2,
+        backgroundColor: tokens.color.primary, borderRadius: tokens.radius.md }}>
+        <Ionicons accessible={false} name={icon} size={15} color={tokens.color.onPrimary} />
+        <Text style={[typeStyle(tokens, 'tileTitle'), { flexShrink: 1, color: tokens.color.onPrimary }]}>{label}</Text>
+      </View>
+    </Pressable>
+  );
+}
 
 export type FindDetailViewProps = {
   data: FindScreenDetail | null; loading: boolean; refreshing: boolean; error: string | null; actionError: string | null; pending: string | null;
@@ -52,43 +74,74 @@ export function FindDetailView(props: FindDetailViewProps) {
       <Ionicons name={status.icon} size={22} color={statusColor}/><View style={{flex:1,gap:tokens.space.xxs}}><Text style={typeStyle(tokens,'sectionTitle')}>{status.label}</Text><Text style={typeStyle(tokens,'caption')}>{status.message}</Text>
         {canRetryFindSaving(data) ? <Pressable accessibilityRole="button" accessibilityLabel="Retry saving to My Stash" accessibilityState={{disabled:Boolean(pending),busy:pending==='retry:saving'}} disabled={Boolean(pending)} onPress={()=>props.onRetry('saving')} style={{minHeight:48,alignSelf:'flex-start',justifyContent:'center'}}><Text style={[typeStyle(tokens,'tileTitle'),{color:tokens.color.text}]}>{pending==='retry:saving'?'Retrying…':'Retry saving'}</Text></Pressable>:null}
       </View></View>
-      <FindStatusProgress color={statusColor} active={progressActive} label={status.label} />
+      {progressActive && <FindStatusProgress color={statusColor} active label={status.label} />}
     </View>
     {data.outcome.canRetryExtraction ? <ActionButton wrapLabel minTouchHeight={48} label="Retry finding" disabled={Boolean(pending)} pending={pending === 'retry:extraction'} onPress={() => props.onRetry('extraction')} /> : null}
     {props.error || props.actionError ? <FailureState error={props.actionError ?? props.error} variant="inline" onRetry={props.onRefresh} /> : null}
     <Text accessibilityRole="header" style={typeStyle(tokens,'sectionTitle')}>Your finds</Text>
-    {data.products.some(p=>p.matchKind==='possible') ? <Text style={typeStyle(tokens,'caption')}>{findSuggestionCounts(data,props.options).confirmed} confirmed products · {data.outcome.discoveryProducts??findSuggestionCounts(data,props.options).possible} {data.outcome.discoveryProducts?'search suggestions':'possible matches'}{props.optionsLoaded ? ` · ${findSuggestionCounts(data,props.options).styles} similar styles` : ''}{findSuggestionCounts(data,props.options).selected ? ` · ${findSuggestionCounts(data,props.options).selected} saved suggestions` : ''}</Text> : null}
+    {data.products.some(p=>p.matchKind==='possible' && !p.listingActions?.length) ? <Text style={typeStyle(tokens,'caption')}>{findSuggestionCounts(data,props.options).confirmed} confirmed products · {data.outcome.discoveryProducts??findSuggestionCounts(data,props.options).possible} {data.outcome.discoveryProducts?'search suggestions':'possible matches'}{props.optionsLoaded ? ` · ${findSuggestionCounts(data,props.options).styles} similar styles` : ''}{findSuggestionCounts(data,props.options).selected ? ` · ${findSuggestionCounts(data,props.options).selected} saved suggestions` : ''}</Text> : null}
     {!rows.length ? <Text style={typeStyle(tokens,'bodyMuted')}>{data.outcome.extractionActive ? 'Results will appear as they become available.' : 'No products or places to show.'}</Text> : null}
   </View>;
   return <FlatList data={rows} keyExtractor={row => row.key} contentContainerStyle={{ padding: tokens.space.md, paddingBottom: tokens.space.xl, gap: tokens.space.sm }}
     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshing={props.refreshing} onRefresh={props.onRefresh} ListHeaderComponent={header}
     renderItem={({ item: row }) => {
+      const finding = row.membership?.kind === 'finding' ? row.membership : null;
+      const saving = finding !== null && pending === `finding:${finding.id}`;
+      const discovery = props.onDiscovery && row.discovery;
       const content=(thumbnail:React.ReactNode,attribution?:React.ReactNode)=><>{thumbnail}
-      <View style={{flex:1,minWidth:0,alignItems:'flex-start'}}>{row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title}`} onPress={()=>props.onProduct(row.openProductId!)} style={{alignSelf:'stretch'}}><Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{row.title}</Text></Pressable> : <Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{row.title}</Text>}{row.matchLabel ? <Text style={typeStyle(tokens,'caption')}>{row.matchLabel}</Text> : null}<Text style={typeStyle(tokens,'caption')}>{row.subtitle}</Text>{attribution}
-        {row.openProductId && !row.listingActions?.length ? <Pressable accessibilityRole="button" accessibilityLabel={`Buying options, ${row.title}`} onPress={()=>props.onShop(row)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start'}}><View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xxs,paddingHorizontal:tokens.space.sm,paddingVertical:tokens.space.xs / 2,backgroundColor:tokens.color.primary,borderRadius:tokens.radius.md}}><Ionicons name="bag-handle-outline" size={15} color={tokens.color.onPrimary}/><Text style={[typeStyle(tokens,'tileTitle'),{color:tokens.color.onPrimary}]}>Buying options</Text></View></Pressable> : row.key.startsWith('place:') && row.saved ? <Pressable accessibilityRole="button" accessibilityLabel={`View ${row.title} on Google`} onPress={()=>props.onPlace(row)} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start'}}><View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xxs,paddingHorizontal:tokens.space.sm,paddingVertical:tokens.space.xs / 2,backgroundColor:tokens.color.primary,borderRadius:tokens.radius.md}}><Ionicons name="open-outline" size={15} color={tokens.color.onPrimary}/><Text style={[typeStyle(tokens,'tileTitle'),{color:tokens.color.onPrimary}]}>View on Google</Text></View></Pressable> : null}
-        {row.listingActions?.map(action=><View key={action.id}><ActionButton label={`${action.label} · ${action.merchant}`} onPress={()=>{void findApi.resolveListing(data.id,row.key.slice('product:'.length),action.id,action.country).then(result=>props.onDiscovery?.(result.url)).catch(()=>{Alert.alert('Listing unavailable','Refresh this Find to see current merchant links.');props.onRefresh();});}}/><Text style={typeStyle(tokens,'caption')}>{action.qualification}</Text></View>)}
-        {(row.discovery || row.membership?.kind === 'finding') && <View style={{alignSelf:'stretch',flexDirection:'row',flexWrap:'wrap',alignItems:'center',gap:tokens.space.xs,marginTop:tokens.space.xs}}>
-          {row.discovery && props.onDiscovery && <ActionButton wrapLabel minTouchHeight={44} variant="primary" leadingIcon="search-outline"
-            label={row.discovery.label} onPress={()=>props.onDiscovery?.(row.discovery!.url)} />}
-          {row.membership?.kind === 'finding' && (row.saved
-            ? <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xxs,paddingVertical:tokens.space.xs}}>
-                <Ionicons name="bookmark" size={14} color={tokens.color.accent} />
-                <Text style={typeStyle(tokens,'tileMeta')}>Saved privately</Text>
+      <View style={{flex:1,minWidth:0,alignItems:'flex-start'}}>{row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title}`} onPress={()=>props.onProduct(row.openProductId!)} style={{alignSelf:'stretch'}}><Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{row.title}</Text></Pressable> : <Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{row.title}</Text>}{row.matchLabel ? <Text style={typeStyle(tokens,'caption')}>{row.matchLabel}</Text> : null}{row.subtitle ? <Text style={typeStyle(tokens,'caption')}>{row.subtitle}</Text> : null}{attribution}
+        {finding && row.saved && (
+              <View accessible accessibilityLabel={`${row.title} saved privately to My Stash`}
+                accessibilityLiveRegion="polite" style={{ flexDirection: 'row',
+                  alignItems: 'center', gap: tokens.space.xxs, paddingTop: tokens.space.xxs }}>
+                <Ionicons accessible={false} name="bookmark" size={15} color={tokens.color.accent} />
+                <Text style={typeStyle(tokens, 'tileMeta')}>In My Stash</Text>
               </View>
-            : <ActionButton label="Save privately" accessibilityLabel={`Save ${row.title} privately to My Stash`}
-                leadingIcon="bookmark-outline" variant="secondary" wrapLabel minTouchHeight={44}
-                pending={pending === `finding:${row.membership.id}`} disabled={Boolean(pending)} onPress={() => props.onMembership(row.membership!, true)} />)}
-        </View>}
+        )}
+        {row.openProductId && !row.listingActions?.length ? <FindCardAction label="Buying options" icon="bag-handle-outline" accessibilityLabel={`Buying options, ${row.title}`} onPress={()=>props.onShop(row)} /> : row.key.startsWith('place:') && row.saved ? <FindCardAction label="View on Google" icon="open-outline" accessibilityLabel={`View ${row.title} on Google`} onPress={()=>props.onPlace(row)} /> : null}
         {row.removed && row.membership ? <Pressable accessibilityRole="button" accessibilityLabel={`Restore ${row.title} to My Stash`} disabled={Boolean(pending)} onPress={()=>props.onMembership(row.membership!,true)} style={{minHeight:48,justifyContent:'center'}}><Text style={[typeStyle(tokens,'tileTitle'),{color:tokens.color.text}]}>Restore to My Stash</Text></Pressable>:null}
         {row.candidate ? <View><ActionButton wrapLabel minTouchHeight={48} label={row.matchLabel==='Possible match'?'Save possible match':row.matchLabel==='Similar styles'?'Save similar style':'Save similar product'} pending={pending===row.key} disabled={Boolean(pending)} onPress={()=>props.onDecide(row.candidate!.sourceId,row.candidate!.key,'save')}/><ActionButton wrapLabel minTouchHeight={48} label="Dismiss suggestion" variant="quiet" disabled={Boolean(pending)} onPress={()=>props.onDecide(row.candidate!.sourceId,row.candidate!.key,'dismiss')}/></View>:null}
       </View>
       {row.membership && !row.removed && (row.membership.kind!=='finding'||row.saved) ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${row.title} from My Stash`} accessibilityState={{disabled:Boolean(pending)}} disabled={Boolean(pending)} onPress={()=>props.onMembership(row.membership!,false)} style={{width:44,height:44,alignItems:'center',justifyContent:'center',alignSelf:'flex-start'}}><Ionicons name="trash-outline" size={18} color={tokens.color.textMuted}/></Pressable>:null}
 </>;
       const thumbnail=(() => { const thumbnail = !row.image && row.key.startsWith('product:') ? <PrivateFindImage id={data.id} productId={data.sourceType==='image'?undefined:row.key.slice('product:'.length)} style={{width:64,height:64,borderRadius:tokens.radius.md}} /> : safeFindUrl(row.image) ? <FindImage url={row.image} cacheKey={row.key} style={{width:64,height:64,borderRadius:tokens.radius.md}} /> : <View style={{width:64,height:64,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle,alignItems:'center',justifyContent:'center'}}><Ionicons name={row.key.startsWith('place:')?'location-outline':'cube-outline'} size={24} color={tokens.color.textMuted}/></View>; return row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title} image`} onPress={()=>props.onProduct(row.openProductId!)}>{thumbnail}</Pressable> : thumbnail; })();
-      return <MeasuredFindResult row={row} style={{ ...outlineCardChrome(tokens), borderWidth: tokens.stroke.thin, borderRadius: tokens.radius.lg, padding: tokens.space.sm, flexDirection:'row',gap:tokens.space.sm,alignItems:'center' }}>
+      return <MeasuredFindResult row={row} style={{ ...outlineCardChrome(tokens), borderWidth: tokens.stroke.thin, borderRadius: tokens.radius.lg, padding: tokens.space.sm }}>
+        <View style={{flexDirection:'row', gap:tokens.space.sm, alignItems:'center'}}>
         {row.key.startsWith('place:') ? <PlaceImage placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>
           {({image,attribution})=>content(image,attribution)}
         </PlaceImage> : content(thumbnail)}
+        </View>
+        {Boolean(row.listingActions?.length) && <FindMerchantLinks listings={row.listingActions!} title={row.title}
+          onOpen={async action => {
+            try {
+              const result = await findApi.resolveListing(data.id, row.key.slice('product:'.length), action.id, action.country);
+              props.onDiscovery?.(result.url);
+            } catch {
+              Alert.alert('Listing unavailable', 'Refresh this Find to see current merchant links.');
+              props.onRefresh();
+            }
+          }} />}
+        {(discovery || (finding && !row.removed && !row.saved)) && (
+          <View style={{ marginTop: tokens.space.sm, borderTopWidth: tokens.stroke.thin,
+            borderTopColor: tokens.color.border, paddingTop: tokens.space.xxs, flexDirection: 'row',
+            flexWrap: 'wrap', alignItems: 'center', columnGap: tokens.space.sm }}>
+            {discovery && <FindCardAction icon="search-outline" label={discovery.label}
+              accessibilityLabel={`${discovery.label}, ${row.title}`} onPress={() => props.onDiscovery?.(discovery.url)} />}
+            {finding && !row.removed && !row.saved && (
+              <Pressable accessibilityRole="button" accessibilityLabel={`Add ${row.title} privately to My Stash`}
+                accessibilityState={{ disabled: Boolean(pending), busy: saving }} disabled={Boolean(pending)}
+                onPress={() => props.onMembership(finding, true)}
+                style={({ pressed }) => ({ marginLeft: 'auto', minHeight: 44, maxWidth: '100%',
+                  flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs,
+                  opacity: pressed || (pending && !saving) ? tokens.motion.pressOpacity : 1 })}>
+                {saving ? <ActivityIndicator size="small" color={tokens.color.accent} />
+                  : <Ionicons accessible={false} name="bookmark-outline" size={16} color={tokens.color.accent} />}
+                <Text style={[typeStyle(tokens, 'caption'), { color: tokens.color.accent,
+                  fontFamily: tokens.fontFamily.semibold, flexShrink: 1 }]}>{saving ? 'Saving…' : 'Add to Stash'}</Text>
+              </Pressable>
+            )}
+          </View>
+        )}
       </MeasuredFindResult>;
     }}
     ListFooterComponent={<View style={{gap:tokens.space.md,marginTop:tokens.space.md}}>

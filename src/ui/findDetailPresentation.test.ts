@@ -87,5 +87,22 @@ test('discovery actions stay separate from confirmed buying and preserve affilia
 
 test('partial extraction awaiting automatic saving is processing rather than an attention state',()=>{
  const detail=findDetailFixture();detail.outcome={...detail.outcome,category:'processing',result:'partial',extractionActive:false,stashSync:'pending'};
- assert.equal(findDetailStatus(detail).tone,'working');assert.match(findDetailStatus(detail).message,/Finishing automatic saving/);
+ assert.equal(findDetailStatus(detail).tone,'working');assert.match(findDetailStatus(detail).message,/Finishing this Find/);
+});
+
+test('a private product with merchant links shows its saved state and reserves search for fallback', () => {
+  const detail = findDetailFixture();
+  detail.products = [{ ...detail.products[0], identityKey: null, catalogProductId: null, privateFinding: true,
+    privateSaved: true, saved: false, discovery: { kind: 'google_search', label: 'Search Google',
+      url: 'https://www.google.com/search?q=snack', query: 'snack', country: 'IN' },
+    listingActions: ['bigbasket.com', 'dawaadost.com'].map(merchant => ({
+      merchant, id: merchant, label: 'View listing', qualification: 'Check size at store', country: 'IN',
+    })) }];
+  const [row] = findDetailRows(detail);
+  assert.equal(row.saved, true);
+  assert.equal(row.discovery, null);
+  assert.equal(row.subtitle, 'Possible match');
+  assert.equal(row.listingActions?.length, 2);
+  detail.products[0].listingActions = [];
+  assert.equal(findDetailRows(detail)[0].discovery?.label, 'Search Google');
 });

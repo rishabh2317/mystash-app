@@ -17,7 +17,7 @@ test('navigation exposes Find centrally while retaining Creator Studio and legac
   assert.match(search,/searchBlended/); assert.match(search,/searchAutocomplete/);
 });
 test('outcome messages preserve automatic saving, partial results, delayed work, empty and saving failures', () => {
-  const item = findFixture(); assert.match(findStatus(item).message,/automatically/); assert.match(findResultLabel(item),/2 products.*1 place/);
+  const item = findFixture(); assert.match(findStatus(item).message,/Saved finds are in My Stash/); assert.match(findResultLabel(item),/2 products.*1 place/);
   assert.match(findStatus(findFixture(2,'attention')).message,/Some results/);
   const delayed = findFixture(3,'processing'); delayed.outcome.delayed = true; assert.match(findStatus(delayed).message,/longer/);
   const empty = findFixture(); empty.outcome = { ...empty.outcome,result: 'empty',foundProducts: 0,foundPlaces: 0,savedProducts: 0,savedPlaces: 0 };

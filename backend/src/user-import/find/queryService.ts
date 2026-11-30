@@ -96,7 +96,7 @@ export class FindQueryService {
     const row = rows.find(r => r.id === findId(productId));
     if(!row)throw new ShareError('finding_not_found',404);
     const user=await new SupabaseUserRepository(this.db).getById(userId);
-    const country=resolveCountryCode({profile:user?.country});
+    const country=resolveCountryCode({profile:user?.country,deviceLocale:typeof user?.extensions?.shoppingLocale==='string'?user.extensions.shoppingLocale:user?.language});
     const {data,error}=await this.db.rpc('find_saved_merchant_action',{p_user:userId,p_product:row.id,p_country:country})
       .abortSignal(AbortSignal.timeout(5000));
     if(error) throw new ShareError('shopping_unavailable',503);

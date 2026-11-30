@@ -255,6 +255,7 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             assert json.loads(sql(f"SELECT find_detail('{owner}','{imported}');"))['outcome']['savedProducts']==before
             print('PASS integrated Find projection, private save state and saved-history counters')
             sql((root / 'supabase/migrations/20261129120000_find_merchant_actions.sql').read_text())
+            sql((root / 'supabase/migrations/20261130130000_find_auto_save_listings.sql').read_text())
             replay = subprocess.run(['node','--import','tsx','--test','--test-name-pattern=Find replay grounded-name-(oziva|index-only)',
                                      'src/content-source/processing/ContentSourceResolutionService.test.ts'],
                                     cwd=root/'backend',env={**env,'FIND_TEST_PG_SOCKET':str(work)},capture_output=True,text=True,timeout=60)

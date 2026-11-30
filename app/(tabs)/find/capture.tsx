@@ -29,7 +29,7 @@ export default function FindCaptureScreen() {
         <View style={{ gap: tokens.space.xs }}>
         <Text style={typeStyle(tokens,'sectionTitle')}>What caught your eye?</Text>
         <Text style={typeStyle(tokens,'bodyMuted')}>Paste an Instagram Reel, YouTube Short, or supported web link.</Text>
-        <Text style={typeStyle(tokens,'caption')}>{FIND_COPY.automatic} No selection step is required.</Text>
+        <Text style={typeStyle(tokens,'caption')}>{FIND_COPY.automatic}</Text>
         </View>
         <View style={{ ...outlineCardChrome(tokens), borderWidth: tokens.stroke.thin, borderRadius: tokens.radius.lg, padding: tokens.space.md, gap: tokens.space.md }}>
         {user?<View style={{gap:tokens.space.sm}}>

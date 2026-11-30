@@ -10,17 +10,20 @@ export function findPlaceDestination(items: PlaceStashItem[], importId: string, 
   return item && url ? {url,id:item.id,kind:item.kind} : null;
 }
 export type FindDetailStatusTone = 'queued' | 'working' | 'warning' | 'error' | 'success' | 'empty';
-export function findDetailStatus(item: FindItem): {label:string;message:string;icon:'checkmark-circle-outline'|'sparkles-outline'|'alert-circle-outline';tone:FindDetailStatusTone} {
-  const o=item.outcome, hasResults=o.foundProducts+o.foundPlaces+(o.discoveryProducts??0)>0, saved=o.savedProducts+o.savedPlaces>0;
+export function findDetailStatus(item: FindItem & Partial<Pick<FindScreenDetail, 'products'>>): {label:string;message:string;icon:'checkmark-circle-outline'|'sparkles-outline'|'alert-circle-outline';tone:FindDetailStatusTone} {
+  const o=item.outcome, hasResults=o.foundProducts+o.foundPlaces+o.savedProducts+(o.discoveryProducts??0)>0, saved=o.savedProducts+o.savedPlaces>0;
   if(o.delayed) return {label:'This one’s taking a little longer',message:'Your Find is still being worked on.',icon:'sparkles-outline',tone:'warning'};
   if(o.extractionActive) return hasResults ? {label:'Look what we’ve spotted!',message:'Your first finds are here. We’re still looking for more.',icon:'sparkles-outline',tone:'working'} : {label:'Let’s see what we can find…',message:'We’re looking for products and places that caught your eye.',icon:'sparkles-outline',tone:'working'};
   if(o.stashSync==='failed') return {label:'We hit a snag',message:'Your results are here, but saving needs another try.',icon:'alert-circle-outline',tone:'error'};
-  if(o.category==='processing' && o.stashSync==='pending' && o.result!=='pending') return {label:'Getting your finds ready',message:'Finishing automatic saving. Available results remain below.',icon:'sparkles-outline',tone:'working'};
-  if(o.result==='partial' && o.category==='completed') return {label:'Your finds are ready',message:o.foundProducts+o.foundPlaces>0?'Available results are saved. An optional check could not finish.':'Search options are ready. The exact item could not be confirmed.',icon:'checkmark-circle-outline',tone:'success'};
+  if(o.category==='processing' && o.stashSync==='pending' && o.result!=='pending') return {label:'Getting your finds ready',message:'Finishing this Find. You can view the results below.',icon:'sparkles-outline',tone:'working'};
+  if(o.category==='completed' && item.products?.some(product=>product.listingActions?.length)) {
+    return {label:'Your finds are ready',message:saved?'Your saved finds are in My Stash.':'Open a store below to see its listing.',icon:'checkmark-circle-outline',tone:'success'};
+  }
+  if(o.result==='partial' && o.category==='completed') return {label:'Your finds are ready',message:saved?'Available results are saved. An optional check could not finish.':'Search options are ready. The exact item could not be confirmed.',icon:'checkmark-circle-outline',tone:'success'};
   if(o.result==='partial') return {label:'Some finds are here',message:'Available results remain below. Saving needs attention.',icon:'alert-circle-outline',tone:'warning'};
   if(o.result==='failed'||o.stashSync==='unavailable') return {label:'We hit a snag',message:'We couldn’t finish this Find. Any available results remain below.',icon:'alert-circle-outline',tone:'error'};
   if(o.result==='pending'&&!hasResults) return {label:'We’ve got your Find!',message:'It’s safely queued and ready for its turn.',icon:'sparkles-outline',tone:'queued'};
-  if(o.stashSync==='pending') return {label:'Getting your finds ready',message:'Adding confirmed matches to your Stash.',icon:'sparkles-outline',tone:'working'};
+  if(o.stashSync==='pending') return {label:'Getting your finds ready',message:'Finishing this Find.',icon:'sparkles-outline',tone:'working'};
   if(o.result==='empty'||!hasResults) return {label:'Completed — Nothing found',message:'We couldn’t confidently identify a match this time.',icon:'sparkles-outline',tone:'empty'};
   if(!saved && (o.discoveryProducts??0)>0 && o.foundProducts+o.foundPlaces===0) return {label:'Search options are ready',message:'The exact item could not be confirmed. Explore the available searches below.',icon:'checkmark-circle-outline',tone:'success'};
   return {label:'Look what we found!',message:saved?'Your saved finds are ready in My Stash.':'Your discoveries are shown below.',icon:'checkmark-circle-outline',tone:'success'};
@@ -39,11 +42,12 @@ export function findDetailRows(detail: FindScreenDetail, options: ReviewProduct[
   for (const product of detail.products) {
     if (product.identityKey && identities.has(product.identityKey)) continue;
     if (product.identityKey) identities.add(product.identityKey);
-    rows.push({listingActions:product.listingActions, discovery: product.identityKey ? null : product.discovery, key: `product:${product.id}`, title: product.title, image: product.imageUrl,
-      matchLabel: product.identityKey ? 'Exact match' : product.discovery ? 'Product description' : product.matchKind === 'possible' ? 'Possible match' : undefined,
-      subtitle: product.offersPending ? 'Checking merchant listings…' : product.discovery && !product.identityKey ? (product.discovery.kind==='google_search'?'Exact item not confirmed':'Brand identified · Exact item not confirmed') : product.identityKey ? product.saved ? 'In My Stash' : product.removed ? 'Removed from My Stash' : 'Automatic saving is pending' : product.matchKind === 'possible' ? 'Exact style not confirmed. Not automatically saved.' : product.matchKind === 'similar' ? 'No exact match. Similar options may be available.' : 'Not identified confidently',
-      saved: product.privateFinding ? product.privateSaved : product.saved, removed: product.removed, catalogProductId: product.identityKey && product.matchKind === 'exact' ? product.catalogProductId : null, openProductId: product.identityKey ? product.catalogProductId ?? product.discoveredProductId : null,
-      ...(product.privateFinding ? {membership:{kind:'finding' as const,id:product.id}} : product.identityKey ? { membership: { kind: 'products' as const, id: product.id, identity: product.identityKey } } : {}) });
+    const hasListings = Boolean(product.listingActions?.length);
+    rows.push({listingActions:product.listingActions, discovery: product.identityKey || hasListings ? null : product.discovery, key: `product:${product.id}`, title: product.title, image: product.imageUrl,
+      matchLabel: hasListings ? undefined : product.identityKey ? 'Exact match' : product.discovery ? 'Product description' : product.matchKind === 'possible' ? 'Possible match' : undefined,
+      subtitle: hasListings ? (product.identityKey ? 'Exact match' : 'Possible match') : product.offersPending ? 'Checking merchant listings…' : product.discovery && !product.identityKey ? (product.discovery.kind==='google_search'?'Exact item not confirmed':'Brand identified · Exact item not confirmed') : product.identityKey ? product.saved ? 'In My Stash' : product.removed ? 'Removed from My Stash' : 'Automatic saving is pending' : product.matchKind === 'possible' ? 'Exact style not confirmed. Not automatically saved.' : product.matchKind === 'similar' ? 'No exact match. Similar options may be available.' : 'Not identified confidently',
+      saved: !product.identityKey ? product.privateSaved : product.saved, removed: product.removed, catalogProductId: product.identityKey && product.matchKind === 'exact' ? product.catalogProductId : null, openProductId: product.identityKey ? product.catalogProductId ?? product.discoveredProductId : null,
+      ...((product.privateFinding || (!product.identityKey && product.privateSaved)) ? {membership:{kind:'finding' as const,id:product.id}} : product.identityKey ? { membership: { kind: 'products' as const, id: product.id, identity: product.identityKey } } : {}) });
   }
   for (const selected of detail.savedSuggestions) {
     if (identities.has(selected.identityKey)) continue; identities.add(selected.identityKey);

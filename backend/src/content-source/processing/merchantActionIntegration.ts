@@ -21,12 +21,21 @@ export async function verifyMerchantTap(productId:string,decision:FindOfferDecis
   const detail=JSON.parse(sql(`SELECT find_detail('${user}','${find}')`));
   const advertised=detail.products.find((p:{id:string})=>p.id===productId).listingActions;
   assert.deepEqual(advertised.map((a:{id:string})=>a.id),decision.actions.map(a=>a.id));
-  sql(`SELECT private_product_finding_save('${user}','${find}',${lit(productId)},true)`);
+  assert.ok(detail.products.find((p:{id:string})=>p.id===productId).privateSaved);
   const savedAction=(owner:string)=>sql(`SELECT find_saved_merchant_action(${lit(owner)},${lit(productId)},${lit(decision.country)})`);
   assert.equal(JSON.parse(savedAction(user)).url,decision.actions[0]!.url);
-  assert.equal(savedAction('22222222-2222-4222-8222-222222222222'),'');
+  const other='77777777-24b2-4822-b502-222222222222';
+  assert.equal(savedAction(other),'');
+  sql(`INSERT INTO auth.users(id) VALUES('${other}') ON CONFLICT DO NOTHING; INSERT INTO users(id) VALUES('${other}') ON CONFLICT DO NOTHING`);
+  const lateImport=sql(`INSERT INTO user_imports(user_id,raw_input,source_url,normalized_url,dedupe_key,content_source_id)
+    VALUES('${other}','fixture','https://fixture.invalid','https://fixture.invalid',${lit(productId)},'${source}') RETURNING id`);
+  assert.equal(JSON.parse(savedAction(other)).url,decision.actions[0]!.url);
+  sql(`DELETE FROM user_imports WHERE id=${lit(lateImport)}`);
+
   sql(`SELECT private_product_finding_remove('${user}',${lit(productId)})`);
   assert.equal(savedAction(user),'');
+  commit(decision);
+  assert.equal(savedAction(user),'', 'offer refresh must preserve removal');
   const catalog='33333333-3333-4333-8333-333333333333';
   sql(`UPDATE content_source_products SET catalog_product_id='${catalog}' WHERE id=${lit(productId)}`);
   const bound=JSON.parse(sql(`SELECT find_bound_actions('${user}','${find}','${catalog}',${lit(decision.country)})`));

@@ -38,9 +38,9 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindIt
   useEffect(()=>{if(working&&!previousWork.current)setChoice({id:item.id,expanded:true});previousWork.current=working;},[working,item.id]);
   const expanded=findActivityExpanded(item,choice);
   const status=findDetailStatus(item);
-  const revision=findActivityRevision(item),hasResults=item.outcome.foundProducts+item.outcome.foundPlaces>0;
+  const revision=findActivityRevision(item),hasResults=item.outcome.foundProducts+item.outcome.foundPlaces+item.outcome.savedProducts>0;
   const completed=!working && item.outcome.category==='completed';
-  const searchOnly=completed && !hasResults && (item.outcome.discoveryProducts ?? 0)>0;
+  const searchOnly=completed && item.outcome.savedProducts===0 && !hasResults && (item.outcome.discoveryProducts ?? 0)>0;
   const message=searchOnly ? 'Exact item unconfirmed. Open this Find to explore suggestions.' : status.message;
   const checks=findActivityProgress(item);
   const bothChecked=checks[0]==='Products: checked' && checks[1]==='Places: checked';

@@ -111,6 +111,23 @@ let checks=0,transportOwner='owner';
 const oldFetch=global.fetch,oldAbort=global.AbortController;global.AbortController=require('abort-controller').AbortController;global.fetch=async()=>{throw Error('Live network forbidden');};
 async function main(){
  process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL='https://fixture.invalid';
+ for(const width of [320,390])for(const fontScale of [1,1.7]){
+  reset(); platform='android';native.Platform.OS=platform;tokens=getThemeTokens('titanium');
+  dimensions={width,height:844,fontScale,scale:1};
+  const data=detail.data;
+  const title='RiteBite MAX PROTEIN 7 Grain Protein Snack, Cheese & Jalapeno';
+  data.products=[{...data.products[0],title,identityKey:null,catalogProductId:null,privateFinding:true,privateSaved:true,
+   discovery:{label:'Search Google',kind:'google_search',url:'https://www.google.com/search?q=snack'},
+   listingActions:['bigbasket.com','dawaadost.com'].map(merchant=>({id:merchant,merchant,country:'IN',label:'View listing',qualification:'Check size at store'}))}];
+  data.savedSuggestions=[];data.places=[];params={findId:data.id};
+  const html=render(Detail);
+  assert.ok(html.includes('Where to shop') && html.includes('In My Stash'));
+  assert.equal((html.match(/>Check size at store</g)||[]).length,1);
+  assert.equal(actions.filter(a=>a.accessibilityRole==='link' && a.accessibilityLabel?.startsWith('View listing at')).length,2);
+  assert.ok(!html.includes('Search Google')&&!html.includes('Add to Stash'));
+  save(`detail-listings-${width}-${fontScale}`,html);
+  checks++;
+ }
  for(const theme of ['titanium','nebula'])for(const os of ['android','ios']){
   platform=os;native.Platform.OS=os;tokens=getThemeTokens(theme);
   for(const width of [320,360,390,414,430])for(const scale of [1,1.7]){
@@ -198,7 +215,7 @@ async function main(){
   reset();clipboardReads=0;capture.input='';const sheetCapture={...capture,setInput:value=>apiCalls.push(['pasteInput',value]),submit:async()=>{apiCalls.push(['sheetSubmit']);}};
   let sheet=render(FindPasteSheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}});
   assert.equal(keyboardAvoiders.at(-1).behavior,'padding');assert.equal(keyboardAvoiders.at(-1).enabled,os==='ios');
-  assert.equal(clipboardReads,0);assert.ok(sheet.includes('Automatically saved to your Stash'));assert.ok(actions.find(a=>a.accessibilityLabel==='Find it ✨').disabled);
+  assert.equal(clipboardReads,0);assert.ok(!sheet.includes('Automatically saved to your Stash'));assert.ok(actions.find(a=>a.accessibilityLabel==='Find it ✨').disabled);
   actions.find(a=>a.accessibilityLabel==='Paste link from clipboard').onPress();await Promise.resolve();await Promise.resolve();assert.equal(clipboardReads,1);assert.deepEqual(apiCalls.at(-1),['pasteInput','https://example.com/item']);
   reset();sheetCapture.input='https://example.com/item';sheet=render(FindPasteSheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}});assert.ok(actions.some(a=>a.accessibilityLabel==='Paste link from clipboard'));assert.ok(sheet.includes('Paste link'));assert.equal(actions.find(a=>a.accessibilityLabel==='Find it ✨').disabled,false);actions.find(a=>a.accessibilityLabel==='Find it ✨').onPress({stopPropagation(){}});assert.deepEqual(apiCalls.at(-1),['sheetSubmit']);save(`paste-sheet-${theme}-${os}`,render(()=>React.createElement(React.Fragment,null,React.createElement(Dashboard),React.createElement(AppTabBar),React.createElement(FindPasteSheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}}))));checks+=5;
   if(theme==='titanium'&&os==='android'){clipboardSupported=false;cache.delete(path.join(root,'components/find/FindPasteSheet.tsx'));const LegacySheet=load(path.join(root,'components/find/FindPasteSheet')).FindPasteSheet;reset();sheetCapture.input='';render(LegacySheet,{visible:true,owner:'owner',authLoading:false,capture:sheetCapture,onClose(){},onSignIn(){}});assert.ok(!actions.some(a=>a.accessibilityLabel==='Paste link from clipboard'));clipboardSupported=true;checks++;}
@@ -218,7 +235,7 @@ async function main(){
    detail.data.outcome={...detail.data.outcome,category:'completed',result:'partial',products:'failed',extractionActive:false,foundProducts:0,foundPlaces:0,savedProducts:0,savedPlaces:0,discoveryProducts:1,stashSync:'complete'};
    html=render(Detail,{},true);assert.ok(html.includes('Brand identified')&&html.includes('Exact item not confirmed')&&html.includes('Search ZARA'));
    assert.ok(!actions.some(a=>/Buy now|View product Black|Remove Black/.test(a.accessibilityLabel??'')));
-   actions.find(a=>a.accessibilityLabel==='Search ZARA').onPress();await Promise.resolve();assert.equal(apiCalls.at(-1)[1],detail.data.products[0].discovery.url);
+   actions.find(a=>a.accessibilityLabel==='Search ZARA, Black mini dress').onPress();await Promise.resolve();assert.equal(apiCalls.at(-1)[1],detail.data.products[0].discovery.url);
    save(`detail-discovery-${width}-${scale}-${theme}-${os}`,html);checks+=3;
   }
   dimensions={width:390,height:932,fontScale:1,scale:1};

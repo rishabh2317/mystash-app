@@ -67,7 +67,6 @@ export function FindPasteSheet({visible,owner,authLoading,capture,onClose,onSign
             </View>
             {capture.error||pasteError?<FailureState error={capture.error??pasteError} variant="inline"/>:null}
             <ActionButton label="Find it ✨" minTouchHeight={52} variant="filled" disabled={!valid} pending={capture.busy} onPress={()=>{void capture.submit();}}/>
-            <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs}}><Ionicons name="checkmark-circle-outline" size={16} color={tokens.color.textMuted}/><Text style={typeStyle(tokens,'caption')}>Automatically saved to your Stash</Text></View>
           </>}
         </ScrollView>
       </View>

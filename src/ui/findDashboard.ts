@@ -18,10 +18,11 @@ export type FindActivityPreview = { key:string; kind:'product'|'place'; title:st
 export function findActivityPreviews(detail:FindScreenDetail):FindActivityPreview[] {
   const products:FindActivityPreview[]=[], places:FindActivityPreview[]=[], identities=new Set<string>();
   for(const row of detail.products){
-    if(!row.identityKey||identities.has(row.identityKey))continue;
-    identities.add(row.identityKey);
+    const identity=row.identityKey ?? (row.privateSaved ? `finding:${row.id}` : null);
+    if(!identity||identities.has(identity))continue;
+    identities.add(identity);
     products.push({key:`product:${row.id}`,kind:'product',title:row.title,imageUrl:row.imageUrl,
-      note:row.saved?'In My Stash':row.removed?'Removed from My Stash':'Found product'});
+      note:(row.saved||row.privateSaved)?'In My Stash':row.removed?'Removed from My Stash':'Found product'});
     if(products.length>=3)break;
   }
   for(const row of detail.savedSuggestions){
