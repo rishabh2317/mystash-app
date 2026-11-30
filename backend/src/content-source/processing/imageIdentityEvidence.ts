@@ -9,6 +9,20 @@ function words(value: unknown): string[] {
     : [];
 }
 
+/** Repair an overlong proposed brand only when both independent image channels read
+ * the same literal label on a single object. Unrelated OCR from another package
+ * must never change the search identity. */
+export function corroboratedImageBrand(proposed:string|null|undefined, facts:MediaUnderstandingResult):string|null {
+  const literal=facts.objects.length===1 ? facts.objects[0]?.attributes?.brandText?.trim() : null;
+  if(!literal || !proposed || literal.length>80 || /[@<>:/]/.test(literal)) return null;
+  const observed=words(literal).join(' ');
+  const inferred=words(proposed).join(' ');
+  if(observed.length<3 || observed===inferred || !(` ${inferred} `).includes(` ${observed} `)) return null;
+  const frame=facts.objects[0]!.frameIndex;
+  const inOcr=facts.ocr.some(line=>line.frameIndex===frame && line.text.split(/\r?\n/).some(text=>words(text).join(' ')===observed));
+  return inOcr ? literal : null;
+}
+
 /** Classify the photo evidence independently of any merchant search result. */
 export function groundImageIdentity(
   product: ProductCandidate,
@@ -16,7 +30,14 @@ export function groundImageIdentity(
 ): ProductEvidence['imageIdentityEvidence'] {
   const brandText = product.brand;
   const brand = words(brandText);
-  if (!brandText || !brand.length || brandText.length > 80 || /https?:|www\.|[<>@]/i.test(brandText)) return undefined;
+  if (!brandText || !brand.length) {
+    const identifiers = observationFromEvidence(product.evidence)?.identifiers ?? [];
+    const values = [product.model, ...identifiers.filter(id => id.scheme !== 'sku').map(id => id.value)]
+      .filter((value): value is string => Boolean(value && /^[a-z0-9-]{4,32}$/i.test(value) && /\d/.test(value)));
+    const ocr = facts.ocr.flatMap(entry => entry.text.split(/[^a-z0-9-]+/i)).map(value => value.toLowerCase());
+    return values.some(value => ocr.includes(value.toLowerCase())) ? 'identifier_only' : undefined;
+  }
+  if (brandText.length > 80 || /https?:|www\.|[<>@]/i.test(brandText)) return undefined;
 
   const observation = observationFromEvidence(product.evidence);
   const model = words(product.model);

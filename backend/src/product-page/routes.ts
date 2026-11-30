@@ -34,7 +34,24 @@ export function registerProductPageRoutes(app: Express): void {
         contentSourceId: queryString(req.query.contentSourceId),
         userImportId: queryString(req.query.userImportId),
       };
-      const page = await service.getPage(productId, query);
+      let actions: Array<{id:string;offerId:string;merchant:string;label:string;productId:string;country:string;
+        variant?:import('./domain/types').ProductPageOffer['variant']}> = [];
+      if (actor && ownedSource && importId) {
+        const {data,error}=await admin.rpc('find_bound_actions',{p_user:actor,p_import:importId,p_identity:productId,p_country:query.country});
+        if(error) throw error;
+        actions=data ?? [];
+      }
+      const page = await service.getPage(productId,{...query,findOffersReady:actions.length>0});
+      if(actions.length && importId) {
+        const stored=new Map(page.offers.map(offer=>[offer.id,offer]));
+        page.offers=actions.map(action=>{
+          const offer=stored.get(action.offerId);
+          return {id:action.id,merchant:action.merchant,action:offer?.action==='none'?'none':action.label==='Buy'?'buy':'listing',
+            variant:action.variant ?? undefined,price:offer?.price ?? null,currency:offer?.currency ?? null,availability:offer?.availability ?? null,
+            findAction:{findId:importId,productId:action.productId,country:action.country}};
+        });
+        page.canShop=page.offers.some(offer=>offer.action!=='none');
+      }
       res.json(page);
     } catch (e) {
       if (e instanceof ProductPageServiceError) {

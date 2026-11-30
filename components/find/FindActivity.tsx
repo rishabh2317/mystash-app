@@ -39,6 +39,11 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindIt
   const expanded=findActivityExpanded(item,choice);
   const status=findDetailStatus(item);
   const revision=findActivityRevision(item),hasResults=item.outcome.foundProducts+item.outcome.foundPlaces>0;
+  const completed=!working && item.outcome.category==='completed';
+  const searchOnly=completed && !hasResults && (item.outcome.discoveryProducts ?? 0)>0;
+  const message=searchOnly ? 'Exact item unconfirmed. Open this Find to explore suggestions.' : status.message;
+  const checks=findActivityProgress(item);
+  const bothChecked=checks[0]==='Products: checked' && checks[1]==='Places: checked';
   const controllerRef=useRef<ReturnType<typeof createFindActivityPreviewController>|null>(null);
   if(!controllerRef.current)controllerRef.current=createFindActivityPreviewController(findApi);
   const controller=controllerRef.current;
@@ -54,10 +59,18 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindIt
       <Ionicons name={expanded?'chevron-up-outline':'chevron-down-outline'} size={18} color={tokens.color.textMuted}/>
       </Pressable>
     </View>
-    {expanded?<View style={{padding:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle,gap:tokens.space.xs}}><Text style={typeStyle(tokens,'tileTitle')}>{status.label}</Text><Text accessibilityLiveRegion="polite" style={typeStyle(tokens,'caption')}>{status.message}</Text>
-      {!working&&item.outcome.category==='completed'?<Text style={typeStyle(tokens,'caption')}>This Find is complete. You can also find it in Completed.</Text>:null}
-      <View accessibilityLabel="Find progress" style={{flexDirection:'row',flexWrap:'wrap',gap:tokens.space.sm}}>{findActivityProgress(item).map(line=><Text key={line} style={typeStyle(tokens,'tileMeta')}>{line}</Text>)}</View>
-      <FindStatusProgress color={status.tone==='error'?tokens.color.danger:status.tone==='success'?tokens.color.success:status.tone==='empty'?tokens.color.textMuted:tokens.color.warning} active={item.outcome.extractionActive||item.outcome.stashSync==='pending'||status.tone==='queued'} label={status.label}/>
+    {expanded?<View style={{padding:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle,gap:tokens.space.xs}}>
+      <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs}}>
+        <Ionicons accessible={false} name={completed?'checkmark-circle-outline':status.icon} size={18}
+          color={completed?tokens.color.success:status.tone==='error'?tokens.color.danger:tokens.color.accent}/>
+        <Text style={[typeStyle(tokens,'tileTitle'),{flexShrink:1}]}>{completed?'Completed':status.label}</Text>
+      </View>
+      <Text accessibilityLiveRegion="polite" style={typeStyle(tokens,'caption')}>{message}</Text>
+      <View style={{flexDirection:'row',flexWrap:'wrap',gap:tokens.space.sm}}>
+        {bothChecked ? <Text style={typeStyle(tokens,'tileMeta')}>Products and places checked</Text>
+          : checks.map(line=><Text key={line} style={typeStyle(tokens,'tileMeta')}>{line}</Text>)}
+      </View>
+      {working && <FindStatusProgress color={tokens.color.accent} active label={status.label}/>}
       {hasResults&&visiblePreview&&preview.loading&&!preview.loaded?<Text style={typeStyle(tokens,'tileMeta')}>Loading found items…</Text>:null}
       {hasResults&&visiblePreview?<FindActivityPreviewRows rows={preview.items} onOpen={onOpen}/>:null}
       {hasResults&&visiblePreview&&preview.error?<Text style={typeStyle(tokens,'tileMeta')}>Preview unavailable. Open this Find to see its results.</Text>:null}

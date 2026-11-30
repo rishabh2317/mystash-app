@@ -16,3 +16,14 @@ test('consumer request budget is shared across phases',()=>productBudget.run({co
  for(let i=0;i<3;i++)assert.equal(admitProductRequest('searches'),true);assert.equal(admitProductRequest('searches'),false);
  for(let i=0;i<3;i++)assert.equal(admitProductRequest('pages'),true);assert.equal(admitProductRequest('pages'),false);
 }));
+
+test('several identified products share a per-Find provider allowance',async()=>{
+ const {withFindBudget,FIND_BUDGET}=await import('../budget');
+ await withFindBudget(async()=>{
+   for(let n=0;n<3;n++){
+     productBudget.run({consumer:true,started:Date.now(),pages:0,searches:0},()=>{
+       for(let i=0;i<3;i++) assert.equal(admitProductRequest('pages'),n*3+i<FIND_BUDGET.pages);
+     });
+   }
+ });
+});

@@ -30,7 +30,9 @@ export function hydrateProductPage(raw: unknown): ProductPageView | null {
         ? offer.variant as Record<string, unknown> : null;
       const status = variant?.status;
       const label = asString(variant?.label);
+      const find=offer.findAction as {findId?:string;productId?:string;country?:string}|undefined;
       offers.push({
+        ...(find?.findId && find.productId && find.country ? {findAction:{findId:find.findId,productId:find.productId,country:find.country}} : {}),
         id,
         ...(label && (status === 'matching' || status === 'unconfirmed' || status === 'alternative')
           ? { variant: { status, label } } : {}),

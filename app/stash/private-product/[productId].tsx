@@ -16,7 +16,7 @@ export default function PrivateProductDetail(){
  <PrivateFindImage id={item.id} productId={item.id} savedFinding style={{width:'100%',aspectRatio:1}}/>
  <Text>{item.title}</Text><Text>{item.brand}</Text><Text>Saved from your Find · Private</Text>
  {item.observation?.attributes.map((a,i)=><View key={i}><Text>{a.attribute.replace(/_/g,' ')}: {a.value}</Text></View>)}
- <ActionButton label="Search shopping options" onPress={()=>{void findApi.findingShopping(item.id).then(r=>Linking.openURL(r.url)).catch(()=>setError(true));}}/>
+ <ActionButton label="Open shopping options" onPress={()=>{void findApi.findingShopping(item.id).then(r=>Linking.openURL(r.url)).catch(()=>setError(true));}}/>
  <ActionButton label="Remove from My Stash" onPress={()=>{void findApi.removeFinding(item.id).then(()=>router.back()).catch(()=>setError(true));}}/>
  </>:<Text>{error?'This saved finding is unavailable.':'Loading your saved finding…'}</Text>}</ScrollView>;
 }

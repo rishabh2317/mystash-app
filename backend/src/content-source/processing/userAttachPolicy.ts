@@ -31,7 +31,7 @@ export function hypothesisMayResolve(product: ContentSourceProductRecord, privat
     return product.evidence?.identitySource !== 'tavily_gpt';
   }
   if (privateImage) {
-    return product.evidence?.imageIdentityEvidence === 'grounded_name'
+    return product.evidence?.imageIdentityEvidence === 'identifier_only' || product.evidence?.imageIdentityEvidence === 'grounded_name'
       || product.evidence?.imageIdentityEvidence === 'visible_identifier'
       || product.evidence?.imageIdentityEvidence === 'visual_brand'
       || product.evidence?.imageIdentityEvidence === 'visual_hypothesis'

@@ -59,7 +59,7 @@ export type ContentSourceRepository = {
   ): Promise<ContentSourceProductRecord | null>;
   insertProduct(row: InsertContentSourceProductRow): Promise<ContentSourceProductRecord>;
   deleteProduct(contentSourceId: string, productId: string): Promise<boolean>;
-  storeShoppingActions(productId:string,evidence:Record<string,unknown>):Promise<void>;
+  storeShoppingActions(productId:string, decision:import("../product-observation/merchantActions").FindOfferDecision, lease?:string):Promise<void>;
   bindProductResolution(
     productId: string,
     bind: {

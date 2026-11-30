@@ -20,7 +20,7 @@ import type { VideoExtractionPort } from '../ports';
 import { assertImportWorkActive,abortImportOperation } from '../../user-import/workContext';
 import { ShareError } from '../../user-import/share/contracts';
 import { readObservation } from '../../product-observation/contract';
-import { groundImageIdentity } from './imageIdentityEvidence';
+import { corroboratedImageBrand, groundImageIdentity } from './imageIdentityEvidence';
 
 export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{images?:PrivateImageService;media?:MediaUnderstandingProvider;reasoner?:ReasonerProvider}={}):VideoExtractionPort {
   const images=runtime.images??createPrivateImageService(admin),media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin,true),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
@@ -39,7 +39,11 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
       const context=new ContextBuilder().build({platform:'image',externalVideoId:source.id,sourceUrl:'',metadata:{title:'Private still image'},transcriptText:'',media:{...facts,frames:[{index:0,timestampMs:0,storagePath:''}]}});
       const reasoned=await abortImportOperation(reasoner.reason({context,ingestId:source.id,traceId,includePlaces:true,inputKind:'image'}));
       assertImportWorkActive();
-      const validated = new ProductValidator().validate(reasoned.products, {
+      const hypotheses=reasoned.products.map(product=>{
+        const brand=corroboratedImageBrand(product.brand,facts);
+        return brand ? {...product,brand} : product;
+      });
+      const validated = new ProductValidator().validate(hypotheses, {
         groundImageIdentity: product => groundImageIdentity(product, facts),
       });
       const products = new ProductRanker().rank(validated, context).map(product => {

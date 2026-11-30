@@ -5,7 +5,7 @@ import type { EvidenceSource, ProductCandidate, ProductEvidence } from '../domai
 import { resolvePersistableCategory } from '../product-intelligence/domain/categoryTaxonomy';
 
 function normalizeName(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  return s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 }
 
 function asEvidence(e: ProductCandidate['evidence'], preserveFind = false): ProductEvidence {

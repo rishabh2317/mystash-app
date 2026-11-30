@@ -28,6 +28,9 @@ import { TavilyEnrichedPdpSearchStrategy } from '../../product-intelligence/sear
 import { MerchantEnrichmentService } from '../../product-intelligence/enrichment/MerchantEnrichmentService';
 import { SerperSearchProvider } from '../../product-intelligence/search/SerperSearchProvider';
 import { createImageExtractionAdapter } from './imageAdapter';
+import {verifyMerchantTap} from './merchantActionIntegration';
+import {createVideoExtractionAdapter} from './videoAdapter';
+import {runProgressiveExtract} from '../../stages/progressiveExtract';
 import { mapExtractedProducts } from './mapCandidates';
 import { imageDigest } from '../../user-import/media/contracts';
 import type { PrivateImageService } from '../../user-import/media/service';
@@ -1266,7 +1269,7 @@ const groundedNameReplay: FindReplay[] = [
     primary: [replayPage('soapoutlet.example/products/dune-hand-wash', 'Pine Harbor Dune Hand Wash', 'Another Coast Dune Hand Wash')],
     saved: 0, offers: [] },
   { id: 'grounded-name-index-only', brand: 'Marble Reed', name: 'Marble Reed Alder Cookie Tin',
-    visibleName: 'Alder Cookie Tin', type: 'Cookie Tin', ocr: ['Alder Cookie Tin'], search: true, catalogMatch: true,
+    visibleName: 'Alder Cookie Tin', model:'AX705', type: 'Cookie Tin', ocr: ['Alder Cookie Tin'], search: true, catalogMatch: true,
     primary: [{ url: 'https://www.amazon.in/dp/B091234567', title: 'Marble Reed Alder Cookie Tin' }],
     saved: 0, offers: [], listingCount: 1 },
   { id: 'grounded-name-generic', brand: 'Maple Circuit', name: 'Maple Circuit Wireless Headphones',
@@ -1387,7 +1390,8 @@ for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay,
     const [hypothesis] = await harness.sources.listProducts(source.id);
     const saved = (await harness.cart.getCart(USER_A)).itemCount;
     const offers = savedProduct ? listStoredShoppingDestinations(discoveredShoppingSource(savedProduct), fixture.country ?? 'IN') : [];
-    const listings = Array.isArray(hypothesis?.evidence.shoppingActions) ? hypothesis.evidence.shoppingActions.length : 0;
+    const actions=harness.sources.offerDecisions.get(hypothesis!.id+'-'+(fixture.country ?? 'IN'))?.actions ?? [];
+    const listings=actions.length;
     console.log('FIND_REPLAY', JSON.stringify({ id: fixture.id, saved, offers: offers.map(offer => offer.url), listings,
       calls, elapsedMs: Math.round(performance.now() - start) }));
     assert.equal(saved, fixture.saved);
@@ -1395,8 +1399,7 @@ for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay,
     if (fixture.listingCount !== undefined) assert.equal(listings, fixture.listingCount);
     if (fixture.listingUrls) {
       assert.ok(calls.search > 0);
-      assert.deepEqual(hypothesis?.evidence.shoppingActions &&
-        (hypothesis.evidence.shoppingActions as Array<{url: string}>).map(action => action.url), fixture.listingUrls);
+      assert.deepEqual(actions.map(action => action.url), fixture.listingUrls);
     }
     if (fixture.variantLabels) assert.deepEqual(offers.map(offer => offer.variant?.label), fixture.variantLabels);
     assert.ok(calls.search <= 3 && calls.pages <= 3);
@@ -1421,5 +1424,54 @@ for (const fixture of [...findHoldout, ...retailerReplay, ...groundedNameReplay,
       assert.equal((await harness.cart.getCart(USER_A)).itemCount, 1);
       assert.deepEqual(calls, beforeRetry);
     }
+    if(fixture.id==='grounded-name-index-only') {
+      const receipt=harness.sources.offerDecisions.get(hypothesis!.id+'-IN')!;
+      assert.equal(receipt.expectation.model,null);
+      assert.equal(receipt.actions[0]?.url,fixture.primary[0]?.url);
+      if(process.env.FIND_TEST_PG_SOCKET) await verifyMerchantTap(hypothesis!.id,receipt);
+    }
+    if(process.env.FIND_TEST_PG_SOCKET && fixture.id==='grounded-name-oziva') {
+      assert.deepEqual(actions.map(a=>a.url).sort(),[ozivaOfficial.url,ozivaRetailer.url].sort());
+      await verifyMerchantTap(hypothesis!.id,harness.sources.offerDecisions.get(hypothesis!.id+'-IN')!);
+      const video=await insertSource(harness.sources,'merchant-tap-video');
+      const importRow=await addImport(harness.imports,USER_A,video.id,'https://www.youtube.com/watch?v=dQw4w9WgXcQ');
+      const adapter=createVideoExtractionAdapter({} as SupabaseClient,input=>runProgressiveExtract(input,{
+        readCache:async()=>null,writeCache:async()=>'fixture',
+        context:async()=>({title:fixture.name,creator:'fixture',description:fixture.name,
+          descriptionSource:'fixture',transcript:fixture.name,thumbnailUrl:null}),
+        reasoner:{name:'fixture',reason:async()=>({products:[{...product,sources:['TRANSCRIPT']}],meta:{provider:'fixture',durationMs:0}})},
+      }));
+      const extracted=await adapter.extract({contentSource:video,traceId:'video-tap'});
+      await harness.sources.replaceProducts(video.id,mapExtractedProducts({contentSourceId:video.id,products:extracted.products,
+        processorVersion:'replay',extractionMethod:'ai_extract'}));
+      await harness.service.resolveAndFanOut(video.id,importRow.id);
+      const [observed]=await harness.sources.listProducts(video.id);
+      const decision=harness.sources.offerDecisions.get(observed!.id+'-IN')!;
+      assert.ok(decision.actions.some(a=>a.url===ozivaOfficial.url));
+      await verifyMerchantTap(observed!.id,decision);
+    }
+
   });
 }
+
+it('retries a transient merchant failure from the stored observation',async()=>{
+  const title='North Tarn Ember Fleece Jacket',url='https://northtarn.com/products/ember-fleece';
+  let available=false;
+  const harness=createHarness({commerceCountry:'US',search:async()=>available
+    ? {kind:'Succeeded',provider:'fixture',candidates:[],merchantEvidence:[{url,pageRead:'READ',page:{title,brand:'North Tarn'}}]}
+    : {kind:'Failed',provider:'fixture',errorKind:'timeout',message:'fixture deadline'}});
+  const source=await insertSource(harness.sources,'offer-only-retry');
+  const row=await addImport(harness.imports,USER_A,source.id,source.canonicalUrl!);
+  const [item]=await harness.sources.replaceProducts(source.id,[candidate(source.id,{
+    position:1,externalId:'ember',name:title,brand:'North Tarn',category:'fashion',model:null,
+    evidence:{observation:{version:1,visibleName:title}},sources:['METADATA'],
+  })]);
+  const key=item!.id+'-US';
+  await harness.service.resolveAndFanOut(source.id,row.id);
+  assert.equal(harness.sources.offerDecisions.get(key)?.status,'pending');
+  available=true;
+  await harness.service.retryOffers(source.id,item!.id,'US','fixture-lease');
+  const decision=harness.sources.offerDecisions.get(key);
+  assert.equal(decision?.status,'ready');
+  assert.deepEqual(decision?.actions.map(a=>a.url),[url]);
+});

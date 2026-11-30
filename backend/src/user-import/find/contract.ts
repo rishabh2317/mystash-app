@@ -34,7 +34,7 @@ export type FindItem = { id: string; createdAt: string; sourceUrl: string | null
   contentSourceId: string | null; title: string | null; thumbnailUrl: string | null; outcome: FindOutcome;
   intent: { kind: 'product' | 'place' | 'both' | null; note: string | null; revision: number } };
 export type FindCounts = { all: number; processing: number; completed: number; attention: number; saved: number };
-export type FindProduct = { listingActions?:{index:number;merchant:string;label:string;qualification:string}[]; privateFinding?:boolean; privateSaved?:boolean; observation?:import('../../product-observation/contract').ProductObservation|null; identityKey: string | null; id: string; title: string; imageUrl: string | null; catalogProductId: string | null; discoveredProductId: string | null;
+export type FindProduct = { offersPending?:boolean; listingActions?:{id:string;country:string;merchant:string;label:string;qualification:string}[]; privateFinding?:boolean; privateSaved?:boolean; observation?:import('../../product-observation/contract').ProductObservation|null; identityKey: string | null; id: string; title: string; imageUrl: string | null; catalogProductId: string | null; discoveredProductId: string | null;
   discovery?: import('../../shopping/discoveryContract').DiscoveryDestination | null;
   matchKind: 'exact' | 'possible' | 'similar' | 'unable_to_identify'; saved: boolean; removed: boolean };
 export type FindPlace = { id: string; name: string; placeId: string | null; resolution: string; locality: string | null; city: string | null; saved: boolean; removed: boolean };

@@ -9,7 +9,7 @@ export function createFindDetailController(api: Api, timers: { schedule(fn: () =
   const publish = (patch: Partial<FindDetailState>) => { state = { ...state,...patch }; listeners.forEach(fn => fn()); };
   const clear = () => { if (timer !== null) timers.cancel(timer); timer = null; };
   const current = (token: number) => active && token === epoch && Boolean(state.owner);
-  const arm = () => { clear(); if (active && !mutation && ((state.data && findNeedsRefresh(state.data)) || (state.error && !state.notFound))) timer = timers.schedule(() => { timer = null; void refresh(); }, state.error ? 20000 : 5000); };
+  const arm = () => { clear(); if (active && !mutation && ((state.data && (findNeedsRefresh(state.data) || state.data.products.some(p=>p.offersPending))) || (state.error && !state.notFound))) timer = timers.schedule(() => { timer = null; void refresh(); }, state.error ? 20000 : 5000); };
   async function refresh(notify = true) {
     if (!active || !state.owner || busy || mutation) return;
     if (!state.id) { publish({ loaded: true, notFound: true, error: 'This find is unavailable.' }); return; }

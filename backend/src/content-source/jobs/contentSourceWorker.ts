@@ -1,3 +1,4 @@
+import {startOfferRecovery} from './offerRecovery';
 import {resolveCountryCode} from '../../merchant-pricing/country';
 import { ImportWorkBusyError } from '../../user-import/workContext';
 import { startShareRecovery } from '../../user-import/share/recovery';
@@ -126,6 +127,7 @@ export function startContentSourceProcessingWorker(
     { connection, concurrency: 2 },
   );
 
+  if(enrichment) worker.on('closed',startOfferRecovery(admin,enrichment));
   const stopShareRecovery = startShareRecovery(admin, () => Boolean(worker.closing));
   worker.on('closed', stopShareRecovery);
   worker.on('ready', () => {

@@ -39,7 +39,7 @@ import { USER_IMPORT_EXTRACTION_CACHE_SCOPE, getVideoExtractionCache, setVideoEx
 import type { ExtractedPlaceMention } from '../place/parseReasonerPayload';
 import { emitPipelineEvent } from '../services/observability';
 import { discoveryStageDecision, needsStage2Enrichment } from './gate';
-import { FIND_EVIDENCE_VERSION, groundPlaceLocality, prepareFindHypotheses, retainFindHypotheses } from './findEvidence';
+import { FIND_EVIDENCE_VERSION, textSettlesFindProducts, groundPlaceLocality, prepareFindHypotheses, retainFindHypotheses } from './findEvidence';
 
 export type VideoSourceMetadata = {
   title: string;
@@ -306,7 +306,8 @@ export async function runProgressiveExtract(
   let reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's1', includePlaces, runtime.reasoner);
   let products = reasoned.products;
   let places = reasoned.places;
-  const gateProducts = () => includePlaces && !ctx.media ? products.filter(p => typeof p.evidence === 'string' || p.evidence.identification?.kind !== 'possible') : products;
+  const textEvidence=[title,description,transcript].join('\n');
+  const gateProducts = () => includePlaces && !ctx.media && !textSettlesFindProducts(products,textEvidence) ? [] : products;
   let decision = discoveryStageDecision(gateProducts(), places, [title, description, transcript].join(' '));
   let gate = decision.productGate;
   let enrichmentFailed = false;

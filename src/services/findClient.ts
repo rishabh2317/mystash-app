@@ -66,7 +66,7 @@ export function createFindClient(deps: {
       const result = await request<FindPage>(`?${query}`, 'GET', undefined, session.userId);
       return { ...result, ownerId: session.userId, items: result.items.map(readItem), counts: readFindCounts(result.counts) };
     },
-    resolveListing:(id:string,productId:string,index:number)=>request<{url:string}>(`/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/listing`,'POST',{index}),
+    resolveListing:(id:string,productId:string,actionId:string,country:string)=>request<{url:string}>(`/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/listing?country=${encodeURIComponent(country)}`,'POST',{actionId}),
     findingShopping:(productId:string)=>request<{url:string}>(`/private-products/${encodeURIComponent(productId)}/shopping`,'POST',{}),
     removeFinding:(productId:string)=>request(`/private-products/${encodeURIComponent(productId)}`,'DELETE'),
     privateFindings:()=>request<import('../../backend/src/user-import/find/contract').PrivateFinding[]>('/private-products'),

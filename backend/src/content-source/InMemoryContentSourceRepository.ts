@@ -290,8 +290,9 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
       .map((p) => ({ ...p, sources: [...p.sources], evidence: { ...p.evidence } }));
   }
 
-  async storeShoppingActions(productId:string,evidence:Record<string,unknown>):Promise<void>{
-    const row=this.products.get(productId);if(row)row.evidence=evidence;
+  readonly offerDecisions = new Map<string,import('../product-observation/merchantActions').FindOfferDecision>();
+  async storeShoppingActions(productId:string, decision:import('../product-observation/merchantActions').FindOfferDecision):Promise<void> {
+    if(this.products.has(productId)) this.offerDecisions.set(productId+'-'+decision.country,decision);
   }
   async bindProductResolution(
     productId: string,

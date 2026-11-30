@@ -1,6 +1,7 @@
 import { observationFromEvidence } from '../../product-observation/contract';
-import {qualifiedListings} from '../../product-observation/listings';
-import { qualifyMerchantEvidence, type MerchantEvidence, type MerchantEvidenceInput } from '../../product-intelligence/verification/merchantEvidence';
+import {withFindBudget} from '../../product-intelligence/budget';
+import {decideFindOffers} from '../../product-observation/merchantActions';
+import { qualifyMerchantEvidence, type MerchantEvidence } from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
 import { getPipelineConfig } from '../../config/pipelineConfig';
 import { getProductIntelligenceConfig } from '../../product-intelligence/config';
@@ -81,7 +82,7 @@ export class ContentSourceResolutionService {
   async resolveAndFanOut(contentSourceId: string, userImportId?: string): Promise<number> {
     const source=await this.sources.findById(contentSourceId);
     if(source?.mediaKind==='IMAGE'&&!privateImageContext.getStore())return privateImageContext.run(true,()=>this.resolveAndFanOut(contentSourceId,userImportId));
-    await this.validateAndAttach(contentSourceId, userImportId);
+    await withFindBudget(()=>this.validateAndAttach(contentSourceId, userImportId));
     await this.fanOutAll(contentSourceId);
     const products = await this.sources.listProducts(contentSourceId);
     return products.filter((product) => product.catalogProductId || product.discoveredProductId).length;
@@ -164,6 +165,8 @@ export class ContentSourceResolutionService {
       const expectation = userIdentityExpectation(draft);
       const lineTokens = lineTokensForDraft(draft);
       if (!hypothesisMayResolve(product, source.mediaKind === 'IMAGE')) {
+        logger.info({event:'find.offers.skipped',draftId:product.id,mediaKind:source.mediaKind,reason:'source_identity_insufficient'},
+          'find.offers.skipped');
         if (source.mediaKind === 'IMAGE') {
           logger.info({ contentSourceId, draftId: product.id, event: 'find.image.identity_evidence_insufficient' });
         }
@@ -177,7 +180,7 @@ export class ContentSourceResolutionService {
         continue;
       }
 
-      const listingOnly = source.mediaKind === 'IMAGE' && product.evidence.imageIdentityEvidence === 'visual_hypothesis';
+      const listingOnly = source.mediaKind === 'IMAGE' && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence));
       if (product.catalogProductId && !listingOnly) {
         const catalogOk = await this.catalogHitMatchesExpectation(
           product.catalogProductId,
@@ -213,16 +216,11 @@ export class ContentSourceResolutionService {
       }
 
       const result = await this.resolveDraft(draft);
-      if(result?.discovered){
-        const evidence=result.discovered.metadata.merchant_evidence;
-        const observation = observationFromEvidence(product.evidence);
-        const actions = qualifiedListings(expectation, Array.isArray(evidence) ? evidence as MerchantEvidenceInput[] : [], {
-          includeVerifiedPages: listingOnly,
-          observedName: observation?.visibleName,
-          observedLine: observation?.productLine,
-        });
-        await this.sources.storeShoppingActions(product.id,{...product.evidence,shoppingActions:actions});
-      }
+      const decision=decideFindOffers(product.id,draft.commerceCountry!,expectation,result,
+        observationFromEvidence(product.evidence),product.evidence.imageIdentityEvidence);
+      await this.sources.storeShoppingActions(product.id,decision);
+      logger.info({event:'find.offers.persisted',draftId:product.id,mediaKind:source.mediaKind,market:decision.country,
+        outcome:decision.status,reason:decision.reason,actionCount:decision.actions.length},'find.offers.persisted');
       await this.assessReview(product, result);
       if (listingOnly || !result || !isAttachableUserDecision(result.decision)) continue;
 
@@ -253,6 +251,23 @@ export class ContentSourceResolutionService {
         image: httpImageUrl(product.image) ?? httpImageUrl(saved.record.imageUrl),
       });
     }
+  }
+
+  /** The observation row ID is a revision: replacement extraction creates a new row. */
+  async retryOffers(sourceId:string, productId:string, country:string, lease:string):Promise<void> {
+    const source=await this.sources.findById(sourceId);
+    if(!source) return;
+    const run=async()=>{
+      const imports=await this.userImports.listByContentSourceId(sourceId);
+      if(!imports.some(row=>!row.hiddenAt && (!source.ownerId || row.userId===source.ownerId))) return;
+      const product=(await this.sources.listProducts(sourceId)).find(row=>row.id===productId);
+      if(!product || !hypothesisMayResolve(product,source.mediaKind==='IMAGE')) return;
+      const draft=await this.draftForResolve(product,undefined,country);
+      const result=await this.resolveDraft(draft);
+      await this.sources.storeShoppingActions(productId,decideFindOffers(productId,country,userIdentityExpectation(draft),
+        result,observationFromEvidence(product.evidence),product.evidence.imageIdentityEvidence),lease);
+    };
+    await privateImageContext.run(source.mediaKind==='IMAGE',run);
   }
 
   private async assessReview(product: ContentSourceProductRecord, result?: ResolveDraftResult): Promise<void> {
@@ -420,7 +435,7 @@ export class ContentSourceResolutionService {
     product: ContentSourceProductRecord,
     privateImage: boolean,
   ): Promise<void> {
-    if (!hypothesisMayResolve(product, privateImage) || (privateImage && product.evidence.imageIdentityEvidence === 'visual_hypothesis')) return;
+    if (!hypothesisMayResolve(product, privateImage) || (privateImage && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence)))) return;
     const item = product.catalogProductId
       ? { catalogProductId: product.catalogProductId }
       : product.discoveredProductId
@@ -544,7 +559,7 @@ function toDraft(product: ContentSourceProductRecord, privateImage = false): AiD
     name: groundedName ?? product.name,
     brand: product.brand,
     model: groundedName ? null : product.model,
-    ...(groundedName || imageEvidence === 'visual_brand' || imageEvidence === 'visual_hypothesis'
+    ...(groundedName || imageEvidence === 'identifier_only' || imageEvidence === 'visual_brand' || imageEvidence === 'visual_hypothesis'
       ? { requireMerchantPage: true } : {}),
     category: resolvePersistableCategory(product.category) ?? product.category,
     confidence: product.confidence ?? 0.5,

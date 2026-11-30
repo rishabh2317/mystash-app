@@ -1,8 +1,10 @@
+import {findApi} from '@/src/services/findApi';
 import { useMeasuredOpen } from '@/src/analytics/hooks';
 import { useRouter, type Href } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Alert,
   Pressable,
   ScrollView,
@@ -199,7 +201,7 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
   }, [page, sections.similar, publicActions]);
 
   useEffect(() => {
-    if (publicActions || !page.offers.some(offer => offer.variant?.status !== 'unconfirmed')) {
+    if (publicActions || !page.offers.some(offer => !offer.findAction && offer.variant?.status !== 'unconfirmed')) {
       setPricesLoading(false);
       return;
     }
@@ -233,6 +235,12 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
   const onShop = async (offerId: string) => {
     if (publicActions) { await publicActions.onShop(offerId); return; }
     try {
+      const find=page.offers.find(offer=>offer.id===offerId)?.findAction;
+      if(find) {
+        const {url}=await findApi.resolveListing(find.findId,find.productId,offerId,find.country);
+        await Linking.openURL(url);
+        return;
+      }
       await openProductShopping({
         measurementSurface,
         catalogProductId: page.shoppingProductId ?? page.productId,

@@ -87,7 +87,7 @@ export class ProductPageService {
     query: ProductPageQuery,
   ): Promise<ProductPageView> {
     const country=resolveCountryCode({explicit:query.country});
-    const metadata=query.publicRead ? product.metadata : await this.countryOffers?.resolve({...product,kind:'catalog',source:catalogShoppingSource(product)},country)??product.metadata;
+    const metadata=query.publicRead || query.findOffersReady ? product.metadata : await this.countryOffers?.resolve({...product,kind:'catalog',source:catalogShoppingSource(product)},country)??product.metadata;
     product={...product,metadata};
     const offers = projectPageOffers(listStoredShoppingDestinations(catalogShoppingSource(product),country), 'buy');
     const canShop = offers.some((offer) => offer.action !== 'none') || this.shop.canShopCatalog(product);
@@ -119,7 +119,7 @@ export class ProductPageService {
       relatedMedia,
       reviews,
       compareAvailable: true,
-      detailsUpdating: !query.publicRead && !!this.countryOffers&&(this.countryOffers.isPending('catalog',product.id,country)||countryOfferRefreshPending(product.metadata,country)),
+      detailsUpdating: !query.findOffersReady && !query.publicRead && !!this.countryOffers&&(this.countryOffers.isPending('catalog',product.id,country)||countryOfferRefreshPending(product.metadata,country)),
     };
   }
 
@@ -128,7 +128,7 @@ export class ProductPageService {
     query: ProductPageQuery,
   ): Promise<ProductPageView> {
     const country=resolveCountryCode({explicit:query.country});
-    const metadata=query.publicRead ? product.metadata : await this.countryOffers?.resolve({...product,kind:'discovered',source:discoveredShoppingSource(product)},country)??product.metadata;
+    const metadata=query.publicRead || query.findOffersReady ? product.metadata : await this.countryOffers?.resolve({...product,kind:'discovered',source:discoveredShoppingSource(product)},country)??product.metadata;
     product={...product,metadata};
     const offers = projectPageOffers(
       listStoredShoppingDestinations(discoveredShoppingSource(product),country),
@@ -165,7 +165,7 @@ export class ProductPageService {
       relatedMedia,
       reviews,
       compareAvailable: true,
-      detailsUpdating: !query.publicRead && ((!!this.countryOffers&&(this.countryOffers.isPending('discovered',product.id,country)||countryOfferRefreshPending(product.metadata,country)))||detailsUpdatingFromMetadata(product.metadata)),
+      detailsUpdating: !query.findOffersReady && !query.publicRead && ((!!this.countryOffers&&(this.countryOffers.isPending('discovered',product.id,country)||countryOfferRefreshPending(product.metadata,country)))||detailsUpdatingFromMetadata(product.metadata)),
     };
   }
 

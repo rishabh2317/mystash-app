@@ -48,6 +48,7 @@ export function buildProductSearchQuery(
       }
     }
     for (const value of [
+      ...observation.identifiers.filter(id => id.scheme !== 'sku').map(id => id.value),
       product.brand,
       product.model,
       observation.productLine,

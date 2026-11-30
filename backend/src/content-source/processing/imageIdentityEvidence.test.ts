@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { MediaUnderstandingResult, ProductCandidate } from '../../domain/types';
-import { groundImageIdentity } from './imageIdentityEvidence';
+import { corroboratedImageBrand, groundImageIdentity } from './imageIdentityEvidence';
 
 const candidate: ProductCandidate = {
   brand: 'North Tarn', name: 'North Tarn Ember Fleece Jacket', model: 'EM-502',
@@ -35,4 +35,19 @@ test('separates a cross-object hypothesis from a same-object identifier', () => 
   assert.equal(groundImageIdentity(candidate, media('', [
     object({ brandText: 'North Tarn', visibleIdentifier: 'EM 502' }),
   ])), 'visible_identifier');
+});
+
+test('a literal manufacturer code supports retrieval without attributing a brand',()=>{
+  const product={brand:null,model:'AX705',name:'Portable recorder',sources:['VISION']} as ProductCandidate;
+  const facts={ocr:[{frameIndex:0,text:'Model: AX705'}],objects:[]} as unknown as MediaUnderstandingResult;
+  assert.equal(groundImageIdentity(product,facts),'identifier_only');
+  assert.equal(groundImageIdentity({...product,model:'AX706'},facts),undefined);
+});
+
+test('only a same-frame single-object label corroborated by literal OCR repairs an overlong brand',()=>{
+  const object={label:'ice cream',confidence:.96,frameIndex:0,timestampMs:0,attributes:{brandText:'Huber & Holly'}};
+  const facts=media('Huber & Holly',[object]);
+  assert.equal(corroboratedImageBrand('Chaha Huber & Holly',facts),'Huber & Holly');
+  assert.equal(corroboratedImageBrand('Chaha Huber & Holly',media('Other brand',[object])),null);
+  assert.equal(corroboratedImageBrand('Chaha Huber & Holly',media('Huber & Holly',[object,object])),null);
 });

@@ -1075,6 +1075,7 @@ export class ProductResolver {
 
     const status: VerificationStatus = product.verificationStatus;
     const result: ResolveDraftResult = {
+      merchantEvidence: Array.isArray(product.metadata.merchant_evidence) ? product.metadata.merchant_evidence : [],
       draftId: draft.draftId,
       resolutionStatus: status === 'UNRESOLVED' ? 'UNRESOLVED' : status,
       catalogProductId: product.id,

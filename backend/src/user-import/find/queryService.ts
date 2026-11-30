@@ -1,5 +1,4 @@
-import {qualifiedListings} from '../../product-observation/listings';
-import {identityAttributes, offerAttributes, observationFromEvidence} from '../../product-observation/contract';
+import {logger} from '../../logger';
 import type {PrivateFinding} from './contract';
 import {discoveryDestination} from '../../shopping/discoveryDestination';
 import {resolveCountryCode} from '../../merchant-pricing/country';
@@ -83,25 +82,26 @@ export class FindQueryService {
     const kept=new Set((await this.visiblePlaces(result.items.filter(r=>r.kind==='place').map(r=>r.result as FindPlace))).map(p=>p.id));
     return { items: result.items.filter(row=>row.kind!=='place'||kept.has(row.result.id)),nextCursor:result.cursor ? Buffer.from(JSON.stringify({key:result.cursor})).toString('base64url') : null };
   }
-  async resolveListing(userId:string,importId:string,productId:string,index:number):Promise<{url:string}>{
-    if(!Number.isInteger(index)||index<0||index>2)throw new ShareError('listing_not_found',404);
-    const row=await this.rpc<{name:string;brand:string|null;model:string|null;observation:unknown;action:{evidence:import('../../product-intelligence/verification/merchantEvidence').MerchantEvidenceInput}|null}>('find_product_shopping_action',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_index:index});
-    const evidence = { observation: row.observation };
-    const observation = observationFromEvidence(evidence);
-    const actions = row.action ? qualifiedListings({
-      ...row, attributes: identityAttributes(evidence),
-      offerAttributes: observation ? offerAttributes(evidence) : undefined,
-    }, [row.action.evidence], {
-      includeVerifiedPages: true, observedName: observation?.visibleName, observedLine: observation?.productLine,
-    }) : [];
-    if(!actions.length)throw new ShareError('listing_not_found',404);return {url:actions[0].url};
+  async resolveListing(userId:string,importId:string,productId:string,actionId:string,country:string):Promise<{url:string}> {
+    if (!/^[a-f0-9]{64}$/.test(actionId)) throw new ShareError('listing_not_found',404);
+    const {data,error} = await this.db.rpc('find_product_shopping_action',{p_user:userId,p_import:findId(importId),
+      p_product:findId(productId),p_id:actionId,p_country:country}).abortSignal(AbortSignal.timeout(5000));
+    if(error) throw new ShareError('find_unavailable',503);
+    logger.info({event:'find.offers.open',draftId:productId,market:country,resolved:Boolean(data?.url)},'find.offers.open');
+    if(!data?.url) throw new ShareError('listing_not_found',404);
+    return {url:data.url};
   }
   async findingShopping(userId:string,productId:string):Promise<{url:string}>{
     const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
     const row = rows.find(r => r.id === findId(productId));
     if(!row)throw new ShareError('finding_not_found',404);
     const user=await new SupabaseUserRepository(this.db).getById(userId);
-    const destination=discoveryDestination({name:row.title,brand:row.brand,country:resolveCountryCode({profile:user?.country})});
+    const country=resolveCountryCode({profile:user?.country});
+    const {data,error}=await this.db.rpc('find_saved_merchant_action',{p_user:userId,p_product:row.id,p_country:country})
+      .abortSignal(AbortSignal.timeout(5000));
+    if(error) throw new ShareError('shopping_unavailable',503);
+    if(data?.url) return {url:data.url};
+    const destination=discoveryDestination({name:row.title,brand:row.brand,country});
     if(!destination)throw new ShareError('shopping_unavailable',404);return {url:destination.url};
   }
   async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
@@ -126,15 +126,25 @@ export class FindQueryService {
     return { items, unavailableIds: ids.filter(id => !found.has(id)) };
   }
   async detail(userId: string, id: string, country?: string | (()=>Promise<string>)): Promise<FindDetail> {
-    const result = await this.rpc<Omit<FindDetail,'products'> & {products:Array<FindDetail['products'][number] & {discoverySeed?:{brand?:string;attributes?:unknown[]}}>}>('find_detail', { p_user: userId, p_import: findId(id) });
+    const result = await this.rpc<Omit<FindDetail,'products'> & {products:Array<FindDetail['products'][number] & {offerMarkets?:Record<string,string>;discoverySeed?:{brand?:string;attributes?:unknown[]}}>}>('find_detail', { p_user: userId, p_import: findId(id) });
     const unresolved = result.products.filter(p => !p.identityKey);
     const destinations = new Map<string, ReturnType<typeof discoveryDestination>>();
-    if (unresolved.length) {
+    let shoppingCountry:string|undefined;
+    if (unresolved.length || result.products.some(p=>p.listingActions?.length || Object.keys(p.offerMarkets ?? {}).length)) {
       const user = country ? null : await new SupabaseUserRepository(this.db).getById(userId);
-      const shoppingCountry = (typeof country==='function'?await country():country) ?? resolveCountryCode({profile:user?.country,deviceLocale:typeof user?.extensions?.shoppingLocale==='string'?user.extensions.shoppingLocale:user?.language});
+      shoppingCountry = (typeof country==='function'?await country():country) ?? resolveCountryCode({profile:user?.country,deviceLocale:typeof user?.extensions?.shoppingLocale==='string'?user.extensions.shoppingLocale:user?.language});
       for (const product of unresolved) destinations.set(product.id,discoveryDestination({name:product.title,brand:product.discoverySeed?.brand,evidence:{attributes:product.discoverySeed?.attributes??[]},country:shoppingCountry}));
     }
-    return { ...result, ...item(result),products:result.products.map(({discoverySeed: _seed,...p})=>({...p,discovery:p.identityKey?null:destinations.get(p.id)??null})),places:await this.visiblePlaces(result.places) };
+    const needsMarket = (markets?:Record<string,string>) => Boolean(shoppingCountry && markets && Object.keys(markets).length
+      && (!markets[shoppingCountry] || markets[shoppingCountry]==='expired'));
+    if(result.products.some(p=>needsMarket(p.offerMarkets))) {
+      const {error}=await this.db.rpc('find_request_market',{p_user:userId,p_import:id,p_country:shoppingCountry});
+      if(error) throw new ShareError('find_unavailable',503);
+    }
+    return { ...result, ...item(result),products:result.products.map(({discoverySeed: _seed,offerMarkets,...p})=>({...p,
+      offersPending:needsMarket(offerMarkets) || offerMarkets?.[shoppingCountry ?? '']==='pending',
+      listingActions:p.listingActions?.filter(a=>a.country===shoppingCountry),
+      discovery:p.identityKey?null:destinations.get(p.id)??null})),places:await this.visiblePlaces(result.places) };
   }
   private async visiblePlaces(rows:FindPlace[]):Promise<FindPlace[]> {
     if(!rows.length)return rows;

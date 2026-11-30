@@ -112,3 +112,14 @@ it('ambiguous jacket/shirt observations do not establish unseen jeans',()=>{
   assert.equal(result.name,'Clothing (type unconfirmed)');assert.equal(result.model,null);
   assert.equal(typeof result.evidence==='object'&&result.evidence.identification?.kind,'possible');
 });
+
+it('preserves distinct product names in Devanagari and re-evaluates later grounded model evidence',()=>{
+  const first={...product(),name:'दूध'};
+  assert.equal(retainFindHypotheses([first],[{...first,name:'साबुन'}]).length,2);
+  const old={...product('AX705'),evidence:{...contextEvidence(),identification:{version:1 as const,kind:'possible' as const,reason:'visual_identity_unconfirmed' as const}}};
+  const grounded={...product('AX705'),sources:['OCR' as const],evidence:{...contextEvidence(),
+    attributes:[{attribute:'model',value:'AX705',origin:'source_text' as const}]}};
+  const [merged]=retainFindHypotheses([old],[grounded]);
+  assert.ok(hypothesisMayResolve(merged as unknown as ContentSourceProductRecord));
+  function contextEvidence(){return {summary:'',frames:[],frameCount:0,logoHits:[],transcriptMentions:false,ocrMentions:false};}
+});

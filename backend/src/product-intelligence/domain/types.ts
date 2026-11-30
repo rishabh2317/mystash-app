@@ -274,6 +274,7 @@ export type AiDraftInput = {
 };
 
 export type ResolveDraftResult = {
+  merchantEvidence?: import("../verification/merchantEvidence").MerchantEvidenceInput[];
   draftId: string;
   resolutionStatus: VerificationStatus;
   catalogProductId: string | null;

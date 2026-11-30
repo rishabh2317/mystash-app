@@ -1,9 +1,10 @@
+import {observationFromEvidence} from '../product-observation/contract';
 import type { MultimodalContext, ProductCandidate, ProductEvidence } from '../domain/types';
 import type { ExtractedPlaceMention } from '../place/parseReasonerPayload';
 
-export const FIND_EVIDENCE_VERSION = 'find-video-evidence-v1';
+export const FIND_EVIDENCE_VERSION = 'find-video-evidence-v2';
 const garment = /\b(jacket|shirt|jeans|trousers|dress|coat|hoodie|sweater|skirt)\b/i;
-const plain = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const plain = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 function evidenceOf(p: ProductCandidate): ProductEvidence {
   const value = p.evidence && typeof p.evidence === 'object' ? p.evidence : null;
   return { ...value, summary: typeof p.evidence === 'string' ? p.evidence : typeof value?.summary === 'string' ? value.summary : '',
@@ -55,9 +56,10 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
         if (value) attributes.push({ attribute: key, value, origin: 'observed', frameIndex: object.frameIndex, timestampMs: object.timestampMs });
       }
     }
+    const frameText=(ctx.media?.ocr ?? []).filter(line=>ev.frames.some(frame=>frame.frameIndex===line.frameIndex)).map(line=>line.text);
     for (const key of ['brand','model'] as const) {
       const value = p[key];
-      if (value && plain(sourceText).includes(plain(value))) attributes.push({ attribute: key, value, origin: 'source_text' });
+      if (value && [sourceText,...frameText].some(text=>(` ${plain(text)} `).includes(` ${plain(value)} `))) attributes.push({ attribute: key, value, origin: 'source_text' });
     }
     // Scene/visual resemblance alone never establishes a branded exact product.
     if (visualOnly) p = { ...p, brand: null, model: null };
@@ -68,9 +70,32 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
   });
 }
 
+/** A text-only stage can settle a Find when every proposed item has a grounded identity. */
+export function textSettlesFindProducts(products:ProductCandidate[], sourceText:string):boolean {
+  const text=` ${plain(sourceText)} `;
+  return products.length>0 && products.every(product=>{
+    const evidence=evidenceOf(product);
+    if(evidence.identification?.kind==='possible') return false;
+    const observation=observationFromEvidence(evidence);
+    if(observation?.identifiers.length) return true;
+    const supported = (field:string) => evidence.attributes?.some(a=>a.attribute===field && a.origin==='source_text');
+    if(supported('model')) return true;
+    if(!supported('brand')) return false;
+    const name=observation?.productLine ?? observation?.visibleName ?? product.name;
+    const generic=new Set(plain([product.brand,product.category,observation?.productType].filter(Boolean).join(' ')).split(' '));
+    return plain(name).split(' ').some(word=>word.length>=2 && !generic.has(word)) && text.includes(` ${plain(name)} `);
+  });
+}
+
 /** Keep separate model/variant hypotheses; merge only the same identity. */
 export function retainFindHypotheses(previous: ProductCandidate[], current: ProductCandidate[]): ProductCandidate[] {
-  const key = (p: ProductCandidate) => plain([p.name, p.brand, p.model].filter(Boolean).join('|'));
+  const key = (p:ProductCandidate) => {
+    const observation=observationFromEvidence(p.evidence);
+    const identity=[p.name,p.brand,p.model].map(value=>plain(value ?? '') || value || '');
+    const identifiers=observation?.identifiers.map(id=>[id.scheme,id.value]).sort() ?? [];
+    const variants=observation?.attributes.filter(a=>a.scope==='identity').map(a=>[a.attribute,plain(a.value)]).sort() ?? [];
+    return JSON.stringify([identity,identifiers,variants]);
+  };
   const retained = new Map(previous.map(p => [key(p), p]));
   for (const p of current) {
     const old = retained.get(key(p));
@@ -79,6 +104,9 @@ export function retainFindHypotheses(previous: ProductCandidate[], current: Prod
     const unique = <T>(values: T[]) => [...new Map(values.map(value => [JSON.stringify(value), value])).values()];
     const frames = unique([...a.frames, ...b.frames]);
     retained.set(key(p), { ...p, sources: [...new Set([...old.sources, ...p.sources])], evidence: { ...a, ...b,
+      identification: b.identification ?? (p.sources.some(s => ['TRANSCRIPT','OCR','METADATA'].includes(s))
+        && b.attributes?.some(f => f.origin === 'source_text' && ['brand','model'].includes(f.attribute))
+        ? undefined : a.identification),
       frames, frameCount: frames.length, attributes: unique([...(a.attributes ?? []), ...(b.attributes ?? [])]),
       uncertainty: [...new Set([...(a.uncertainty ?? []), ...(b.uncertainty ?? [])])],
       stages: [...new Set([...(a.stages ?? []), ...(b.stages ?? [])])] } });

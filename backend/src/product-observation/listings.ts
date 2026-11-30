@@ -3,13 +3,15 @@ import { qualifyMerchantEvidenceSet } from '../product-intelligence/verification
 import type { ProductIdentityExpectation } from '../product-intelligence/search/productIdentityCompatibility';
 import { normalizeProductIdentityTokens } from '../product-intelligence/normalizer/ProductIdentityCanonicalizer';
 import { isIdentityFillerToken } from '../product-intelligence/search/productIdentityCompatibility';
+import {countrySuitability} from '../shopping/countrySuitability';
+import {offerVariantRank} from '../product-intelligence/verification/merchantEvidence';
 import { meaningfulDiscoveryDescription } from '../shopping/discoveryDestination';
 
 /** Listing actions never establish a Stash product, price, stock or location availability. */
 export function qualifiedListings(
   expected: ProductIdentityExpectation,
   evidence: MerchantEvidenceInput[],
-  options?: { includeVerifiedPages?: boolean; observedName?: string | null; observedLine?: string | null },
+  options?: { includeVerifiedPages?: boolean; observedName?: string | null; observedLine?: string | null; country?:string },
 ) {
   const assessed = qualifyMerchantEvidenceSet(expected, evidence);
   const observedName = options?.observedName;
@@ -33,7 +35,10 @@ export function qualifiedListings(
     : [];
   const listings = assessed.filter(item => item.state === 'DISCOVERY_VERIFIED'
     || (options?.includeVerifiedPages && item.state === 'PAGE_VERIFIED'));
-  return [...listings, ...family].slice(0, 3).map(item => ({
+  const rank = (item:typeof assessed[number]) => countrySuitability(item.url,options?.country,item.countryAvailability);
+  return [...listings, ...family].filter(item=>rank(item)<3)
+    .sort((a,b)=>offerVariantRank(a.variant)-offerVariantRank(b.variant) || rank(a)-rank(b))
+    .slice(0, 3).map(item => ({
     url: item.url,
     merchant: new URL(item.url).hostname.replace(/^www\./, ''),
     label: 'View listing',
