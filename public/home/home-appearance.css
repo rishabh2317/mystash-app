@@ -186,7 +186,6 @@
   :root { --home-text: 1.125rem; }
 }
 
-.hero-description,
 .steps p,
 .section-heading > p,
 .section-copy > p,
@@ -207,7 +206,6 @@
 #find-demo-run,
 .find-mode-tabs strong { font-size: var(--home-control); }
 
-.hero > .eyebrow,
 .manifesto > .eyebrow,
 .section-copy .eyebrow,
 .step-no,
