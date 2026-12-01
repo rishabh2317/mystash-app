@@ -4,7 +4,6 @@ const saved = new Set();
 const count = document.querySelector('#stash-count');
 const items = document.querySelector('#stash-items');
 const empty = document.querySelector('#stash-empty');
-const summary = document.querySelector('#stash-summary');
 const status = document.querySelector('#stash-status');
 const reset = document.querySelector('#reset-stash');
 const discoveries = new Map([...document.querySelectorAll('[data-save]')].map(button => {
@@ -46,7 +45,6 @@ function updateStash(message) {
   empty.hidden = saved.size > 0;
   items.hidden = saved.size === 0;
   reset.hidden = saved.size === 0;
-  summary.textContent = saved.size ? `${saved.size} good ${saved.size === 1 ? 'find' : 'finds'}, kept close.` : 'Products, places, and a few possibilities.';
   discoveries.forEach(({button, card, label}, name) => {
     const active = saved.has(name);
     button.setAttribute('aria-pressed', String(active));
@@ -120,25 +118,22 @@ function setupFindDemo() {
     url: {
       title: 'A video worth coming back to.',
       description: 'A room tour, a coffee stop. One sample video, a couple of good finds.',
-      source: 'SAMPLE VIDEO / A SLOW WEEKEND', image: 'interior',
+      source: 'Sample video', image: 'interior',
       alt: 'Sample room-tour frame with a reading chair; coffee appears in another sample frame',
-      caption: 'From a shared video to products and places worth keeping.',
       action: 'Find in sample link', names: ['The reading chair', 'The coffee stop'],
     },
     gallery: {
       title: 'That screenshot you kept.',
       description: 'A little travel inspiration: somewhere to escape, and a camera to take along.',
-      source: 'SAMPLE SCREENSHOT / THE SOMEDAY EDIT', image: 'coast',
+      source: 'Sample screenshot', image: 'coast',
       alt: 'Illustrative travel inspiration board with a sunlit villa and a camera photo',
-      caption: 'From an image in your gallery to your next little discovery.',
       action: 'Find in sample screenshot', names: ['A sunlit hideaway', 'The everyday camera'],
     },
     camera: {
       title: 'Right there. Worth remembering.',
       description: 'Imagine spotting a beautiful chair. Start a Find from a photo of the moment.',
-      source: 'SAMPLE CAMERA FRAME / A QUIET CORNER', image: 'interior',
+      source: 'Sample photo', image: 'interior',
       alt: 'Sample camera view of a room with a reading chair',
-      caption: 'From a camera photo to a product you can come back to.',
       action: 'Find in sample photo', names: ['The reading chair'],
     },
   };
@@ -155,7 +150,7 @@ function setupFindDemo() {
   function runLabel(label) { run.childNodes[0].textContent = `${label} `; }
   function phase(name, message) {
     const percent = {idle: 0, reading: 12, identifying: 56, saving: 86, complete: 100}[name];
-    const labels = {idle: 'A little curiosity goes a long way.', reading: 'Looking a little closer…', identifying: 'Good finds, coming into focus…', saving: 'Tucking them into your Stash…', complete: 'Found. Stashed. All yours.'};
+    const labels = {idle: 'Ready to find', reading: 'Scanning sample…', identifying: 'Identifying finds…', saving: 'Saving to your Stash…', complete: 'Find complete'};
     root.dataset.phase = name;
     root.style.setProperty('--find-progress', percent / 100);
     visual.setAttribute('aria-busy', String(name !== 'idle' && name !== 'complete'));
@@ -233,7 +228,6 @@ function setupFindDemo() {
     document.querySelector('#find-sample-title').textContent = example.title;
     document.querySelector('#find-sample-description').textContent = example.description;
     document.querySelector('#find-source-label').textContent = example.source;
-    document.querySelector('#find-scene-caption').textContent = example.caption;
     document.querySelector('#find-url-field').hidden = mode !== 'url';
     root.querySelector('.find-gallery-detail').hidden = mode !== 'gallery';
     image.src = `/home/media/${example.image}.jpg`;
@@ -243,7 +237,7 @@ function setupFindDemo() {
     cancel.hidden = true;
     viewStash.hidden = true;
     prepareExtractionCards(example.names);
-    phase('idle', 'Prepared example selected. Start a Find to see how it works.');
+    phase('idle', '');
   }
   function finish(id) {
     if (id !== generation || !busy) return;
@@ -258,7 +252,7 @@ function setupFindDemo() {
     viewStash.hidden = false;
     const label = `${names.length} demo ${names.length === 1 ? 'discovery' : 'discoveries'}`;
     updateStash('');
-    phase('complete', `${label} found and saved. Remove any you don’t want, or try another way to Find.`);
+    phase('complete', `${label} saved to your preview Stash.`);
   }
   run.addEventListener('click', () => {
     if (busy) return;
@@ -269,11 +263,11 @@ function setupFindDemo() {
     runLabel('Finding…');
     cancel.hidden = false;
     viewStash.hidden = true;
-    phase('reading', 'Demo: reading the example’s visual context…');
+    phase('reading', '');
     if (reducedMotion.matches) { finish(id); return; }
     const later = (delay, action) => timers.push(window.setTimeout(() => { if (id === generation) action(); }, delay));
-    later(850, () => phase('identifying', 'Demo: products and places are coming into focus…'));
-    later(1850, () => { phase('saving', 'Demo: saving your discoveries to the preview Stash…'); sendCardsToStash(); });
+    later(850, () => phase('identifying', ''));
+    later(1850, () => { phase('saving', ''); sendCardsToStash(); });
     later(2700, () => finish(id));
   });
   function cancelRun() {

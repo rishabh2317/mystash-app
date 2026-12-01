@@ -175,3 +175,91 @@
 .scroll-stash-enabled .canvas-footer {
   opacity: var(--board-footer-opacity, 0);
 }
+
+/* Homepage reading sizes, shared by every palette. */
+:root {
+  --home-text: 1rem;
+  --home-control: .9375rem;
+  --home-caption: .8125rem;
+}
+@media (min-width: 761px) {
+  :root { --home-text: 1.125rem; }
+}
+
+.hero-description,
+.steps p,
+.section-heading > p,
+.section-copy > p,
+#find-sample-description,
+.creator-detail p,
+.stash-empty p {
+  font-size: var(--home-text);
+  line-height: 1.65;
+}
+.section-heading > p { max-width: 34ch; }
+.hero-actions { flex-wrap: wrap; }
+.nav nav,
+.button,
+.button.small,
+.hero-actions .button,
+.text-link,
+.hero-actions .text-link,
+#find-demo-run,
+.find-mode-tabs strong { font-size: var(--home-control); }
+
+.hero > .eyebrow,
+.manifesto > .eyebrow,
+.section-copy .eyebrow,
+.step-no,
+.find-mode-tabs button > span,
+#find-url-field label,
+.find-scene-label,
+.find-demo-disclaimer,
+.find-demo-status,
+.find-progress-heading,
+#find-progress-value,
+.extraction-kind,
+.extraction-card-state,
+.stash-tile-details h4,
+.stash-footnote p,
+.stash-footnote .demo-label,
+.section-copy > p.quiet,
+.source-label,
+.match-card span,
+.match-card p,
+.visual-caption,
+.creator-detail span,
+#reset-stash,
+.preview-header span,
+.preview-header p,
+.site-footer > p,
+.site-footer > a:not(.wordmark),
+.site-footer > span,
+.footer-links a { font-size: var(--home-caption); }
+
+.match-card strong { font-size: var(--home-control); }
+.visual-caption { flex-wrap: wrap; }
+.stash-footnote { align-items: flex-start; flex-direction: column; gap: 6px; }
+.stash-footnote p { color: var(--muted); }
+.creator-detail { padding-block: 8px; }
+
+#find-sample-url { font-size: 1rem; }
+#find-url-field label { letter-spacing: normal; }
+.find-mode-tabs button > span { max-width: none; }
+.find-demo-status { min-height: 0; }
+.find-demo-status:empty { margin: 0; }
+.extraction-card strong { font-size: var(--home-control); }
+.extraction-kind { letter-spacing: .04em; }
+.extraction-output { interpolate-size: allow-keywords; }
+.find-demo:is([data-phase=identifying], [data-phase=saving], [data-phase=complete]) .extraction-output { height: auto; }
+
+.stash-folio { height: auto; min-height: 9rem; }
+.stash-empty { min-height: 6.5rem; }
+.stash-tile-details h4 { min-height: 2.4em; }
+.preview-footer { justify-content: flex-end; }
+
+@media (max-width: 480px) {
+  .stash-shelf { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .extraction-card { flex-direction: column; align-items: stretch; }
+  .extraction-card > img { width: 100%; }
+}
