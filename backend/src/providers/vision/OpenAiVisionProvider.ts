@@ -84,9 +84,11 @@ export class OpenAiVisionProvider implements VisionProvider {
     const tokenUsage = recordOpenAiCompletion(input, 'vision', cfg.openaiVisionModel, completion, Math.round(performance.now() - t0));
 
     const raw = completion.choices[0]?.message?.content?.trim() ?? '{}';
+    let validPayload = false;
     let objects: DetectedObject[] = [];
     try {
       const j = JSON.parse(raw) as { objects?: DetectedObject[] };
+      validPayload = Array.isArray(j.objects);
       objects = Array.isArray(j.objects) ? j.objects : [];
     } catch {
       objects = [];
@@ -97,6 +99,7 @@ export class OpenAiVisionProvider implements VisionProvider {
       objects,
       meta: {
         provider: this.name,
+        outcome: validPayload ? (objects.length ? 'ok' : 'empty') : 'failed',
         model: completion.model,
         durationMs: Math.round(performance.now() - t0),
         tokenUsage,

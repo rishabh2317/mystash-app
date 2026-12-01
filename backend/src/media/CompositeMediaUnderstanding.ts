@@ -4,6 +4,8 @@ import type { VisionProvider } from '../providers/vision/VisionProvider';
 import type { OCRProvider } from '../providers/ocr/OCRProvider';
 import type { LogoProvider } from '../providers/logo/LogoProvider';
 import type { SceneProvider } from '../providers/scene/SceneProvider';
+import { readObjectCrops } from './objectCrops';
+import type { ProviderCallMeta } from '../domain/types';
 import { ingestLog } from '../pipeline/ingestLog';
 
 /**
@@ -18,7 +20,10 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
     private readonly ocr: OCRProvider,
     private readonly logo: LogoProvider,
     private readonly scene: SceneProvider,
+    private readonly maxCrops = 0,
   ) {}
+
+  private cropsAttempted = 0;
 
   async analyze(input: MediaUnderstandingInput): Promise<MediaUnderstandingResult> {
     const { frames, ingestId, traceId } = input;
@@ -69,6 +74,22 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
       });
     }
 
+    const calls: (ProviderCallMeta & { modality:string; frameCount:number })[] = [];
+    function record(modality: string, provider: string, value: PromiseSettledResult<{meta:ProviderCallMeta}>, count: number) {
+      const meta = value.status === 'fulfilled' ? value.value.meta : {provider, durationMs:0, outcome:'failed' as const};
+      calls.push({...meta, modality, frameCount:frames.length, outcome:meta.outcome ?? (count ? 'ok' : 'empty')});
+    }
+    record('vision', this.vision.name, visionR, objects.length);
+    record('ocr', this.ocr.name, ocrR, ocr.length);
+    record('logo', this.logo.name, logoR, logos.length);
+    record('scene', this.scene.name, sceneR, scene.confidence);
+    if (this.maxCrops > 0) {
+      objects.forEach((object, index) => { object.objectId = `f${object.frameIndex}-o${index}`; });
+      const crops = await readObjectCrops(input, objects, this.ocr, this.maxCrops - this.cropsAttempted);
+      this.cropsAttempted += crops.attempted;
+      ocr.push(...crops.lines);
+      calls.push(...crops.calls);
+    }
     const result: MediaUnderstandingResult = {
       objects,
       logos,
@@ -81,7 +102,8 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
         storagePath: f.storagePath,
       })),
       providerMeta: {
-        failed: [visionR,ocrR,logoR,sceneR].flatMap((result,index)=>result.status==='rejected'?[['vision','ocr','logo','scene'][index]]:[]),
+        calls,
+        failed: calls.filter(call => call.outcome === 'failed').map(call => call.modality),
         vision: this.vision.name,
         ocr: this.ocr.name,
         logo: this.logo.name,
@@ -92,6 +114,7 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
     ingestLog('info', 'media_understanding.complete', {
       ingestId,
       traceId,
+      calls: JSON.stringify(calls),
       objectCount: objects.length,
       ocrCount: ocr.length,
       logoCount: logos.length,

@@ -47,6 +47,8 @@ If there are no specific places, return "places": [].`;
 
 export const FIND_VIDEO_REASONER_SYSTEM = `${USER_IMPORT_REASONER_SYSTEM}
 Find evidence rules:
+- Evaluate each featured product independently, including later shots. Cite its actual objectIds in evidence.objectIds and its frame indices in evidence.frames. Use timed captions near those frames for spoken names. A code on a neighboring product is not evidence for this product.
+- Localized OCR carries an objectId. Decoded barcodes carry decodedGtin. Preserve their exact values and association. Only report a model number when its text is legible.
 - Separate directly observed object attributes from source-text claims. Text mentioning a brand does not prove every visible garment belongs to that brand.
 - Preserve useful generic hypotheses even when no exact model can be identified. Never turn a denim jacket into jeans merely because a title mentions Levi's.
 - A visual product's type must agree with the observed object, not a guess from scene context. Do not infer hidden items.
@@ -56,6 +58,23 @@ Find evidence rules:
 - Missing merchant links, price or exact SKU must not erase an otherwise supported product hypothesis.
 - Copy explicit venue locality/city from source text into the place fields. Do not infer location from shopping country or unrelated venues on the same list.
 `;
+
+export function buildFindVideoPayload(context: MultimodalContext): string {
+  // Keep caption text once and bound it separately from the visual evidence.
+  const cues = context.transcript.cues ?? [];
+  const stride = Math.max(1, Math.ceil(cues.length / 160));
+  const selected = cues.filter((cue, i) => i % stride === 0 || context.frames.some(frame =>
+    frame.timestampMs >= cue.startMs - 1500 && frame.timestampMs <= (cue.endMs ?? cue.startMs) + 1500)).slice(0, 240);
+  const text = context.transcript.text;
+  return JSON.stringify({
+    metadata: context.metadata,
+    transcript: { source:context.transcript.source, text: text.length <= 24000 ? text : [text.slice(0,8000),text.slice(text.length/2-4000,text.length/2+4000),text.slice(-8000)].join(' … '),
+      cues: selected.map(cue => ({...cue, text:cue.text.slice(0,240)})) },
+    frames: context.frames.map(({index,timestampMs}) => ({index,timestampMs})),
+    objects: context.media?.objects, logos:context.media?.logos, ocr:context.media?.ocr,
+    scene:context.media?.scene, activities:context.media?.activities,
+  });
+}
 
 export function buildUserImportReasonerUserPayload(context: MultimodalContext): string {
   const contextJson = JSON.stringify(context, null, 0).slice(0, 100_000);

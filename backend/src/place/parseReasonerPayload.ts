@@ -87,11 +87,14 @@ export function parsePlaceMentions(payload: Record<string, unknown> | null): Ext
  * Product parsing stays the existing object filter. Places are a sibling array.
  * Provider ids, coordinates, and ratings on a place object are ignored.
  */
-export function splitReasonerPayload(raw: string): {
+export function splitReasonerPayload(raw: string, requireProducts = false): {
   products: ProductCandidate[];
   places: ExtractedPlaceMention[];
 } {
   const payload = readJson(raw);
+  if (requireProducts && !Array.isArray(payload?.products)) {
+    throw new Error('Video Find reasoner returned an invalid product payload');
+  }
   const products = Array.isArray(payload?.products)
     ? (payload.products.filter((item) => item && typeof item === 'object') as ProductCandidate[])
     : [];

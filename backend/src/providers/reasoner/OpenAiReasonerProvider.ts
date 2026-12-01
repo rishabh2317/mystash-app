@@ -5,7 +5,7 @@ import { getPipelineConfig } from '../../config/pipelineConfig';
 import type { EvidenceSource } from '../../domain/types';
 import { createOpenAIClient } from '../../pipeline/openaiClient';
 import { openaiCompletionWithRateLimit } from '../../pipeline/openaiRateLimit';
-import { buildReasonerUserPayload, buildUserImportReasonerUserPayload, PRODUCT_REASONER_SYSTEM, USER_IMPORT_REASONER_SYSTEM, FIND_VIDEO_REASONER_SYSTEM } from '../../prompts/productReasoner';
+import { buildFindVideoPayload, buildReasonerUserPayload, buildUserImportReasonerUserPayload, PRODUCT_REASONER_SYSTEM, USER_IMPORT_REASONER_SYSTEM, FIND_VIDEO_REASONER_SYSTEM } from '../../prompts/productReasoner';
 import { splitReasonerPayload, type ExtractedPlaceMention } from '../../place/parseReasonerPayload';
 import type { ReasonerInput, ReasonerOutput, ReasonerProvider } from './ReasonerProvider';
 
@@ -38,7 +38,7 @@ This is ONE PRIVATE STILL IMAGE. There is no video, transcript or temporal evide
             {
               role: 'user',
               content: input.includePlaces
-                ? buildUserImportReasonerUserPayload(input.context)
+                ? (input.inputKind === 'image' ? buildUserImportReasonerUserPayload(input.context) : buildFindVideoPayload(input.context))
                 : buildReasonerUserPayload(input.context),
             },
           ],
@@ -48,7 +48,7 @@ This is ONE PRIVATE STILL IMAGE. There is no video, transcript or temporal evide
     const tokenUsage = recordOpenAiCompletion(input, 'reasoner', cfg.openaiReasonerModel, completion, Math.round(performance.now() - t0));
 
     const raw = completion.choices[0]?.message?.content?.trim() ?? '';
-    const split = splitReasonerPayload(raw);
+    const split = splitReasonerPayload(raw, input.includePlaces && input.inputKind !== 'image');
     const sourceText = [input.context.metadata.title,input.context.metadata.description,input.context.transcript.text,...(input.context.media?.ocr.map(x=>x.text)??[])].filter(Boolean).join(' ');
     const products = split.products.map((p) => ({
       ...p,

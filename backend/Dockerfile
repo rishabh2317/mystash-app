@@ -14,7 +14,7 @@ ENV NODE_ENV=production \
     PATH="/opt/video-tools/bin:${PATH}"
 # Keep YouTube extraction support current and include the packaged JS challenge solver.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates ffmpeg python3 python3-venv \
+    && apt-get install -y --no-install-recommends ca-certificates ffmpeg zbar-tools python3 python3-venv \
     && python3 -m venv /opt/video-tools \
     && /opt/video-tools/bin/pip install --no-cache-dir "yt-dlp[default]==2026.10.26" \
     && rm -rf /var/lib/apt/lists/*

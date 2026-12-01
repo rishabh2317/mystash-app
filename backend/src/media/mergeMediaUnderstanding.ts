@@ -15,6 +15,8 @@ export function mergeMediaUnderstanding(
     activities: [...prior.activities, ...next.activities],
     ocr: [...prior.ocr, ...next.ocr],
     frames: [...prior.frames, ...next.frames],
-    providerMeta: { ...prior.providerMeta, ...next.providerMeta },
+    providerMeta: { ...prior.providerMeta, ...next.providerMeta,
+      calls: [...(prior.providerMeta.calls ?? []), ...(next.providerMeta.calls ?? [])],
+      failed: [...new Set([...(prior.providerMeta.failed ?? []), ...(next.providerMeta.failed ?? [])])] },
   };
 }

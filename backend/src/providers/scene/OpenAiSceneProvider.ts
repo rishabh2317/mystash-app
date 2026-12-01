@@ -57,10 +57,12 @@ export class OpenAiSceneProvider implements SceneProvider {
 
     const raw = completion.choices[0]?.message?.content?.trim() ?? '{}';
     let scene: SceneInfo = { label: 'unknown', confidence: 0 };
+    let validPayload = false;
     let activities: ActivityInfo[] = [];
     try {
       const j = JSON.parse(raw) as { scene?: SceneInfo; activities?: ActivityInfo[] };
-      if (j.scene?.label) scene = j.scene;
+      validPayload = typeof j.scene?.label === 'string' && Number.isFinite(j.scene.confidence);
+      if (validPayload && j.scene) scene = j.scene;
       if (Array.isArray(j.activities)) activities = j.activities;
     } catch {
       /* keep defaults */
@@ -71,6 +73,7 @@ export class OpenAiSceneProvider implements SceneProvider {
       activities,
       meta: {
         provider: this.name,
+        outcome: validPayload ? (scene.confidence ? 'ok' : 'empty') : 'failed',
         model: completion.model,
         durationMs: Math.round(performance.now() - t0),
         tokenUsage,

@@ -10,7 +10,11 @@ export type EvidenceSource =
 
 export type BBox = { x: number; y: number; w: number; h: number };
 
+export type CaptionSource = { language?: string; kind: 'automatic' | 'standard'; provider: 'timedtext' | 'player_track' };
+export type CaptionCue = { startMs: number; endMs?: number; text: string };
+
 export type DetectedObject = {
+  objectId?: string;
   label: string;
   confidence: number;
   bbox?: BBox;
@@ -44,6 +48,8 @@ export type ActivityInfo = {
 };
 
 export type OcrLine = {
+  objectId?: string;
+  decodedGtin?: string;
   text: string;
   confidence: number;
   frameIndex: number;
@@ -67,6 +73,7 @@ export type MediaUnderstandingResult = {
   frames: FrameRef[];
   providerMeta: {
     failed?: string[];
+    calls?: (ProviderCallMeta & { modality: string; frameCount: number })[];
     vision?: string;
     ocr?: string;
     logo?: string;
@@ -86,6 +93,8 @@ export type MultimodalContext = {
     thumbnailUrl?: string | null;
   };
   transcript: {
+    cues?: CaptionCue[];
+    source?: CaptionSource;
     text: string;
     length: number;
     available: boolean;
@@ -97,6 +106,8 @@ export type MultimodalContext = {
 };
 
 export type ProductEvidence = {
+  objectIds?: string[];
+  videoIdentityEvidence?: 'identifier_only';
   imageIdentityEvidence?: 'identifier_only' | 'ocr_label' | 'visible_identifier' | 'grounded_name' | 'visual_brand' | 'visual_hypothesis';
   observation?: import("./../product-observation/contract").ProductObservation;
   uncertainty?: string[];
@@ -159,6 +170,7 @@ export type TokenUsage = {
 };
 
 export type ProviderCallMeta = {
+  outcome?: 'ok' | 'empty' | 'failed' | 'disabled';
   provider: string;
   model?: string;
   durationMs: number;

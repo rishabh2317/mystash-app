@@ -130,7 +130,7 @@ export class ContentSourceResolutionService {
       (row) => row.id === input.contentSourceProductId,
     );
     if (!product || product.discoveredProductId !== input.discoveredProductId) return;
-    if (!hypothesisMayResolve(product)) return;
+    if (!hypothesisMayResolve(product) || product.evidence.videoIdentityEvidence === 'identifier_only') return;
 
     const draft = await this.draftForResolve(product, input.userImportId, input.commerceCountry);
     const lineTokens = lineTokensForDraft(draft);
@@ -180,7 +180,7 @@ export class ContentSourceResolutionService {
         continue;
       }
 
-      const listingOnly = source.mediaKind === 'IMAGE' && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence));
+      const listingOnly = product.evidence.videoIdentityEvidence === 'identifier_only' || source.mediaKind === 'IMAGE' && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence));
       if (product.catalogProductId && !listingOnly) {
         const catalogOk = await this.catalogHitMatchesExpectation(
           product.catalogProductId,
@@ -217,7 +217,7 @@ export class ContentSourceResolutionService {
 
       const result = await this.resolveDraft(draft);
       const decision=decideFindOffers(product.id,draft.commerceCountry!,expectation,result,
-        observationFromEvidence(product.evidence),product.evidence.imageIdentityEvidence);
+        observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence);
       await this.bindResolvedFind(product, result, listingOnly, source.mediaKind === 'IMAGE', expectation, lineTokens, processorVersion);
       await this.sources.storeShoppingActions(product.id,decision);
       logger.info({event:'find.offers.persisted',draftId:product.id,mediaKind:source.mediaKind,market:decision.country,
@@ -272,7 +272,7 @@ export class ContentSourceResolutionService {
       const draft=await this.draftForResolve(product,undefined,country);
       const result=await this.resolveDraft(draft);
       await this.sources.storeShoppingActions(productId,decideFindOffers(productId,country,userIdentityExpectation(draft),
-        result,observationFromEvidence(product.evidence),product.evidence.imageIdentityEvidence),lease);
+        result,observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence),lease);
     };
     await privateImageContext.run(source.mediaKind==='IMAGE',run);
   }
@@ -442,7 +442,7 @@ export class ContentSourceResolutionService {
     product: ContentSourceProductRecord,
     privateImage: boolean,
   ): Promise<void> {
-    if (!hypothesisMayResolve(product, privateImage) || (privateImage && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence)))) return;
+    if (product.evidence.videoIdentityEvidence === 'identifier_only' || !hypothesisMayResolve(product, privateImage) || (privateImage && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence)))) return;
     const item = product.catalogProductId
       ? { catalogProductId: product.catalogProductId }
       : product.discoveredProductId
@@ -556,7 +556,7 @@ function discoveredRecordMatchesExpectation(
 }
 
 function toDraft(product: ContentSourceProductRecord, privateImage = false): AiDraftInput {
-  const imageEvidence = privateImage ? product.evidence.imageIdentityEvidence : null;
+  const imageEvidence = privateImage ? product.evidence.imageIdentityEvidence : product.evidence.videoIdentityEvidence;
   const groundedName = imageEvidence === 'grounded_name'
     ? observationFromEvidence(product.evidence)?.visibleName
     : null;

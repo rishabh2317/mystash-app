@@ -14,24 +14,25 @@ export class GoogleVisionLogoProvider implements LogoProvider {
     const t0 = performance.now();
     const cfg = getPipelineConfig();
     if (!cfg.gcpVisionEnabled || !getEnv('GOOGLE_APPLICATION_CREDENTIALS')) {
-      return { logos: [], meta: { provider: this.name, durationMs: 0 } };
+      return { logos: [], meta: { provider: this.name, outcome: 'disabled', durationMs: 0 } };
     }
 
+    const logos: DetectedLogo[] = [];
     try {
       const vision = await import('@google-cloud/vision');
       const client = new vision.ImageAnnotatorClient();
-      const logos: DetectedLogo[] = [];
 
       for (const frame of input.frames) {
         assertImportWorkActive();
         const path = frame.localPath;
-        if (!path) continue;
+        if (!path) throw new Error('Frame has no local image');
         const buf = await fs.readFile(path);
         assertImportWorkActive();
         const [result] = importWorkContext.getStore()
           ? [(await client.batchAnnotateImages({ requests: [{ image: { content: buf }, features: [{ type: 'LOGO_DETECTION' }] }] },
             { timeout: 10_000, retry: null }))[0].responses?.[0] ?? {}]
           : await client.logoDetection(buf);
+        if (result.error?.code) throw new Error(result.error.message ?? 'Vision annotation failed');
         for (const ann of result.logoAnnotations ?? []) {
           if (!ann.description) continue;
           logos.push({
@@ -59,7 +60,7 @@ export class GoogleVisionLogoProvider implements LogoProvider {
         error: (e as Error).message?.slice(0, 160),
         provider: this.name,
       });
-      return { logos: [], meta: { provider: this.name, durationMs: Math.round(performance.now() - t0) } };
+      return { logos, meta: { provider: this.name, outcome: 'failed', durationMs: Math.round(performance.now() - t0) } };
     }
   }
 }

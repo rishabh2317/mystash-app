@@ -7,6 +7,8 @@ export type ContextBuilderInput = {
   sourceUrl: string;
   metadata: MultimodalContext['metadata'];
   transcriptText: string;
+  captionSource?: MultimodalContext['transcript']['source'];
+  cues?: MultimodalContext['transcript']['cues'];
   media: MediaUnderstandingResult | null;
 };
 
@@ -21,6 +23,8 @@ export class ContextBuilder {
       metadata: input.metadata,
       transcript: {
         text,
+        cues: input.cues,
+        source: input.captionSource,
         length: text.length,
         available: text.length >= cfg.transcriptMinChars,
       },

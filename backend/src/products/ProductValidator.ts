@@ -23,6 +23,8 @@ function asEvidence(e: ProductCandidate['evidence'], preserveFind = false): Prod
     ...(observationFromEvidence(e) ? {observation:observationFromEvidence(e)!} : {}),
     ...(preserveFind && e?.uncertainty ? { uncertainty: e.uncertainty } : {}),
     ...(preserveFind && e?.attributes ? { attributes: e.attributes } : {}),
+    ...(preserveFind && e?.videoIdentityEvidence ? { videoIdentityEvidence:e.videoIdentityEvidence } : {}),
+    ...(preserveFind && e?.objectIds ? { objectIds:e.objectIds } : {}),
     ...(preserveFind && e?.stages ? { stages: e.stages } : {}),
     ...(preserveFind && e?.identification ? { identification: e.identification } : {}),
     ...(preserveFind && e?.rejectedHypotheses ? { rejectedHypotheses: e.rejectedHypotheses } : {}),
@@ -73,12 +75,16 @@ export class ProductValidator {
       }
 
       const key = `${normalizeName(name)}|${(brand ?? '').toLowerCase()}|${p.model ?? ''}|${JSON.stringify(observationFromEvidence(evidence)?.attributes ?? [])}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      const identityKey = options?.distinguishModels
+        ? JSON.stringify([normalizeName(name), brand, p.model, evidence.observation?.identifiers,
+            evidence.observation?.attributes.filter(a => a.scope === 'identity').map(a => [a.attribute,a.value]).sort()])
+        : key;
+      if (seen.has(identityKey)) continue;
+      seen.add(identityKey);
 
       const externalId =
         p.externalId ??
-        `p_${createHash('sha256').update(`${name}:${brand ?? ''}:${category}`).digest('hex').slice(0, 20)}`;
+        `p_${createHash('sha256').update(options?.distinguishModels ? identityKey : `${name}:${brand ?? ''}:${category}`).digest('hex').slice(0, 20)}`;
 
       out.push({
         ...p,
@@ -96,7 +102,7 @@ export class ProductValidator {
         currency: p.currency ?? 'USD',
       });
 
-      if (out.length >= cfg.maxProductsPerIngest) break;
+      if (!options?.distinguishModels && out.length >= cfg.maxProductsPerIngest) break;
     }
 
     return out;

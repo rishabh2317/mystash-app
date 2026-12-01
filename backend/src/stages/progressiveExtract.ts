@@ -10,6 +10,8 @@ import path from 'node:path';
 import { getPipelineConfig } from '../config/pipelineConfig';
 import { ContextBuilder } from '../context/ContextBuilder';
 import type {
+  CaptionCue,
+  CaptionSource,
   FrameRef,
   MediaUnderstandingResult,
   MultimodalContext,
@@ -63,7 +65,7 @@ export type ProgressiveEvidence = {
 
 /** Recorded-response replay ports. Defaults are exactly the production providers. */
 export type ProgressiveExtractRuntime = {
-  context?: () => Promise<VideoSourceMetadata & { transcript: string }>;
+  context?: () => Promise<VideoSourceMetadata & { transcript: string; cues?: CaptionCue[] }>;
   reasoner?: ReasonerProvider;
   video?: VideoProvider;
   media?: MediaUnderstandingProvider;
@@ -237,11 +239,14 @@ export async function runProgressiveExtract(
   let description = '';
   let descriptionSource = 'none';
   let thumbnailUrl: string | null = null;
+  const includePlaces = params.cacheScope === USER_IMPORT_EXTRACTION_CACHE_SCOPE;
+  let cues: CaptionCue[] | undefined;
+  let captionSource: CaptionSource | undefined;
   let transcript = '';
 
   if (runtime.context) {
     const pack = await runtime.context();
-    ({ title, creator, description, descriptionSource, thumbnailUrl, transcript } = pack);
+    ({ title, creator, description, descriptionSource, thumbnailUrl, transcript, cues } = pack);
   } else if (platform === 'youtube') {
     const pack = await gatherYoutubeContext(externalVideoId, {
       ingestId: correlationId,
@@ -263,6 +268,8 @@ export async function runProgressiveExtract(
     descriptionSource = pack.descriptionSource;
     thumbnailUrl = pack.thumbnailUrl ?? thumbnailUrl;
     transcript = pack.transcript;
+    cues = pack.cues;
+    captionSource = pack.captionSource;
   } else if (platform === 'instagram') {
     const pack = await gatherInstagramContext(sourceUrl, {
       ingestId: correlationId,
@@ -290,7 +297,7 @@ export async function runProgressiveExtract(
         ? 'instagram_oembed'
         : descriptionSource;
     thumbnailUrl = pack.thumbnailUrl ?? thumbnailUrl;
-    transcript = pack.description;
+    transcript = includePlaces ? '' : pack.description;
   }
 
   let ctx = builder.build({
@@ -298,25 +305,42 @@ export async function runProgressiveExtract(
     externalVideoId,
     sourceUrl,
     metadata: { title, creator, description, thumbnailUrl },
-    transcriptText: transcript,
+    transcriptText: transcript, cues, captionSource,
     media: null,
   });
 
-  const includePlaces = params.cacheScope === USER_IMPORT_EXTRACTION_CACHE_SCOPE;
   let reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's1', includePlaces, runtime.reasoner);
   let products = reasoned.products;
   let places = reasoned.places;
   const textEvidence=[title,description,transcript].join('\n');
-  const gateProducts = () => includePlaces && !ctx.media && !textSettlesFindProducts(products,textEvidence) ? [] : products;
-  let decision = discoveryStageDecision(gateProducts(), places, [title, description, transcript].join(' '));
+  function decideCoverage() {
+    const evidenceText = [textEvidence, ...(ctx.media?.ocr ?? []).map(line => line.text)].join(' ');
+    const result = discoveryStageDecision(products, places, evidenceText);
+    if (!includePlaces || !result.productsSettled) return result;
+
+    const underThreshold = products.some(p => p.confidence < cfg.stagePassConfidence);
+    const unresolved = products.length > 1 && products.some(p => typeof p.evidence === 'object' &&
+      p.evidence.identification?.kind === 'possible' && !p.evidence.videoIdentityEvidence);
+    const missed = ctx.media?.objects.some(object => object.confidence >= cfg.stagePassConfidence &&
+      !/^(person|man|woman|people|boy|girl)$/i.test(object.label) &&
+      (object.attributes?.visibleIdentifier || object.attributes?.brandText ||
+       (object.bbox && object.bbox.w * object.bbox.h >= 0.12)) &&
+      !products.some(p => typeof p.evidence === 'object' && p.evidence.attributes?.some(attribute =>
+        attribute.attribute === 'type' && attribute.value === object.label && attribute.frameIndex === object.frameIndex)));
+    const missingTextIdentity = !ctx.media && !textSettlesFindProducts(products,textEvidence);
+    if (!(underThreshold || unresolved || missed || missingTextIdentity)) return result;
+    const reason = missed ? 'uncovered_object' : 'incomplete_product_evidence';
+    return {...result, productGate:{...result.productGate, pass:false, reason}, productsSettled:false,
+      needsSharedEnrichment:true, reason};
+  }
+  let decision = decideCoverage();
   let gate = decision.productGate;
   let enrichmentFailed = false;
   const retainedPlaces = new Map<string, ExtractedPlaceMention>();
   const publish = (stage: string, finalEvidence = false) => {
     if (!includePlaces) return;
     assertImportWorkActive();
-    decision = discoveryStageDecision(gateProducts(), places, [title, description, transcript,
-      ...(ctx.media?.ocr ?? []).map((line) => line.text)].join(' '));
+    decision = decideCoverage();
     gate = decision.productGate;
     for (const place of decision.earlyPlaces) retainedPlaces.set(placeHypothesisKey({ extractedName: place.name, ...place }), place);
     params.onEvidence?.({ products, places, earlyPlaces: decision.earlyPlaces,
@@ -332,12 +356,14 @@ export async function runProgressiveExtract(
   let workDir: string | null = null;
   let videoLocal: string | null = null;
   let durationMs = 0;
+  let suggestedTimes: number[] = [];
 
   const mu = runtime.media ?? new CompositeMediaUnderstanding(
     new OpenAiVisionProvider(admin, includePlaces),
     new GoogleVisionOcrProvider(),
     new GoogleVisionLogoProvider(),
     new OpenAiSceneProvider(admin),
+    includePlaces ? 2 : 0,
   );
   const videoProvider = runtime.video ?? new YtDlpVideoProvider();
 
@@ -357,9 +383,11 @@ export async function runProgressiveExtract(
         const extracted = await (runtime.adaptiveFrames ?? extractAdaptiveFrames)({
           videoPath: videoLocal,
           outDir: path.join(workDir, 'frames_s2'),
+          scanShots: includePlaces,
           ingestId: correlationId,
         });
         frames = extracted.frames;
+        suggestedTimes = extracted.suggestedTimes ?? [];
         durationMs = extracted.durationMs || durationMs;
         const uploaded = await (runtime.upload ?? uploadFramesToStorage)(admin, {
           ingestId: correlationId,
@@ -373,14 +401,14 @@ export async function runProgressiveExtract(
           externalVideoId,
           sourceUrl,
           metadata: ctx.metadata,
-          transcriptText: transcript,
+          transcriptText: transcript, cues, captionSource,
           media,
         });
         reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's2', includePlaces, runtime.reasoner);
         products = includePlaces ? retainFindHypotheses(products, reasoned.products) : reasoned.products;
         places = reasoned.places;
         gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
-        enrichmentFailed = false;
+        enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
         finalStage = 'stage2';
         publish(finalStage);
         emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 2, ...gate });
@@ -399,7 +427,7 @@ export async function runProgressiveExtract(
     if ((includePlaces ? decision.needsSharedEnrichment : !gate.pass) && videoLocal) {
       try {
         const maxTotal = cfg.stage3MaxFrames;
-        const missingTs = planStage3Timestamps(durationMs || 15_000, frames, maxTotal);
+        const missingTs = planStage3Timestamps(durationMs || 15_000, frames, maxTotal, suggestedTimes);
         let newFrames: FrameRef[] = [];
         if (missingTs.length > 0 && workDir) {
           const more = await (runtime.moreFrames ?? extractFramesAtTimestamps)({
@@ -408,7 +436,7 @@ export async function runProgressiveExtract(
             outDir: path.join(workDir, 'frames_s3'),
             ingestId: correlationId,
           });
-          const offset = frames.length;
+          const offset = frames.reduce((max, frame) => Math.max(max, frame.index), -1) + 1;
           const remapped = more.map((f, i) => ({ ...f, index: offset + i }));
           const uploaded = await (runtime.upload ?? uploadFramesToStorage)(admin, {
             ingestId: correlationId,
@@ -418,6 +446,7 @@ export async function runProgressiveExtract(
           newFrames = uploaded.frames;
           frames = [...frames, ...newFrames];
         }
+        if (!newFrames.length && missingTs.length) enrichmentFailed = true;
         if (newFrames.length > 0) {
           const incremental = await abortImportOperation(mu.analyze({
             frames: newFrames,
@@ -425,23 +454,23 @@ export async function runProgressiveExtract(
             traceId,
           }));
           media = mergeMediaUnderstanding(media, incremental);
+          ctx = builder.build({
+            platform,
+            externalVideoId,
+            sourceUrl,
+            metadata: ctx.metadata,
+            transcriptText: transcript, cues, captionSource,
+            media,
+          });
+          reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's3', includePlaces, runtime.reasoner);
+          products = includePlaces ? retainFindHypotheses(products, reasoned.products) : reasoned.products;
+          places = reasoned.places;
+          gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
+          enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
+          finalStage = 'stage3';
+          publish(finalStage);
+          emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 3, ...gate });
         }
-        ctx = builder.build({
-          platform,
-          externalVideoId,
-          sourceUrl,
-          metadata: ctx.metadata,
-          transcriptText: transcript,
-          media,
-        });
-        reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's3', includePlaces, runtime.reasoner);
-        products = includePlaces ? retainFindHypotheses(products, reasoned.products) : reasoned.products;
-        places = reasoned.places;
-        gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
-        enrichmentFailed = false;
-        finalStage = 'stage3';
-        publish(finalStage);
-        emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 3, ...gate });
       } catch (e) {
         enrichmentFailed = true;
         emitPipelineEvent('stage.gate', {
@@ -464,7 +493,9 @@ export async function runProgressiveExtract(
       products.length > 0 ? 'ready_for_review' : 'review_required';
 
     const productsIncomplete = includePlaces && enrichmentFailed && !gate.pass;
-    if (!productsIncomplete) await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
+    const missingModality = media?.providerMeta.calls?.some(call => call.outcome === 'disabled');
+    const cacheable = !includePlaces || (!enrichmentFailed && (products.length > 0 || !missingModality));
+    if (cacheable) await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
       platform,
       externalVideoId,
       products,

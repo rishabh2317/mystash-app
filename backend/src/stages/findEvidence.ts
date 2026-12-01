@@ -1,8 +1,8 @@
-import {observationFromEvidence} from '../product-observation/contract';
+import {groundObservation, observationFromEvidence} from '../product-observation/contract';
 import type { MultimodalContext, ProductCandidate, ProductEvidence } from '../domain/types';
 import type { ExtractedPlaceMention } from '../place/parseReasonerPayload';
 
-export const FIND_EVIDENCE_VERSION = 'find-video-evidence-v2';
+export const FIND_EVIDENCE_VERSION = 'find-video-evidence-v3';
 const garment = /\b(jacket|shirt|jeans|trousers|dress|coat|hoodie|sweater|skirt)\b/i;
 const plain = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
 function evidenceOf(p: ProductCandidate): ProductEvidence {
@@ -22,16 +22,28 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
       model: typeof product.model === 'string' ? product.model : null,
       sources: Array.isArray(product.sources) ? product.sources.filter(s => typeof s === 'string') : [] };
     const ev = evidenceOf(p);
+    delete ev.videoIdentityEvidence;
+    delete ev.imageIdentityEvidence;
     const visualOnly = p.sources.every(s => s === 'VISION' || s === 'SCENE');
-    const sourceText = [ctx.metadata.title, ctx.metadata.description, ctx.transcript.text].filter(Boolean).join('\n');
+    const citedFrames = (ctx.media?.frames ?? []).filter(frame => ev.frames.some(ref => ref.frameIndex === frame.index));
+    const timed = ctx.transcript.cues;
+    const spoken = timed?.length && citedFrames.length ? timed.filter(cue => citedFrames.some(frame =>
+      frame.timestampMs >= cue.startMs - 1500 && frame.timestampMs <= (cue.endMs ?? cue.startMs) + 1500)).map(cue => cue.text).join(' ') : ctx.transcript.text;
+    const sourceText = [ctx.metadata.title, ctx.metadata.description, spoken].filter(Boolean).join('\n');
     const model = p.model?.replace(/^(?:id|sku|model)\s*[:#]?\s+(?=[a-z0-9-]*\d)/i, '');
     if (model && model !== p.model && plain(sourceText).includes(plain(model))) p.model = model;
     const anchor = p.model || p.brand;
     const associatedText = anchor ? sourceText.split('\n').filter(line =>
       (` ${plain(line)} `).includes(` ${plain(anchor)} `)).join('\n') : sourceText;
-    const supported = (ctx.media?.objects ?? []).filter(o => o.confidence >= 0.6 && !/^(person|man|woman|people|boy|girl)$/i.test(o.label) &&
+    const candidates = (ctx.media?.objects ?? []).filter(o => o.confidence >= 0.6 && !/^(person|man|woman|people|boy|girl)$/i.test(o.label) &&
       (ev.frames?.some(f => f.frameIndex === o.frameIndex) || (visualOnly && (ctx.media?.objects.length ?? 0) === 1)));
-    const visibleTypes = new Set(supported.map(o => o.label.match(garment)?.[1]?.toLowerCase()).filter(Boolean));
+    const supported = candidates.filter(object => {
+      const sameFrame = candidates.filter(other => other.frameIndex === object.frameIndex);
+      if (sameFrame.length === 1) return true;
+      const matches = sameFrame.filter(other => plain(p.name).includes(plain(other.label)));
+      return matches.length === 1 && matches[0] === object;
+    });
+    const visibleTypes = new Set(candidates.map(o => o.label.match(garment)?.[1]?.toLowerCase()).filter(Boolean));
     const requestedType = p.name.match(garment)?.[1]?.toLowerCase();
     const textSupportsType = requestedType && new RegExp(`\\b${requestedType}\\b`, 'i').test(sourceText);
     if (!ctx.media && requestedType && !textSupportsType && !p.model) return [];
@@ -39,7 +51,7 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
     if (conflict) {
       // Use the linked type when unambiguous; otherwise retain a generic lead.
       // Neither correction establishes a brand/model.
-      p = { ...p, name: visibleTypes.size === 1 ? supported.find(o => garment.test(o.label))!.label : 'Clothing (type unconfirmed)', brand: null, model: null };
+      p = { ...p, name: visibleTypes.size === 1 ? candidates.find(o => garment.test(o.label))!.label : 'Clothing (type unconfirmed)', brand: null, model: null };
     }
     const attributes: NonNullable<ProductEvidence['attributes']> = [];
     for (const claim of ev.attributes ?? []) {
@@ -56,14 +68,37 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
         if (value) attributes.push({ attribute: key, value, origin: 'observed', frameIndex: object.frameIndex, timestampMs: object.timestampMs });
       }
     }
-    const frameText=(ctx.media?.ocr ?? []).filter(line=>ev.frames.some(frame=>frame.frameIndex===line.frameIndex)).map(line=>line.text);
+    const claimedIds = Array.isArray(ev.objectIds) ? ev.objectIds : [];
+    ev.objectIds = supported.flatMap(object => object.objectId ? [object.objectId] : []);
+    const localized = (ctx.media?.ocr ?? []).filter(line => !!line.objectId && supported.some(object =>
+      object.objectId === line.objectId && object.frameIndex === line.frameIndex &&
+      (claimedIds.includes(object.objectId!) || plain(p.name).split(' ').some(token =>
+        token.length >= 3 && plain(object.label).split(' ').includes(token))) &&
+      !products.some(other => other && other !== product && typeof other.evidence === 'object' &&
+        Array.isArray(other.evidence?.frames) && other.evidence.frames.some(ref => ref?.frameIndex === object.frameIndex) &&
+        ((Array.isArray(other.evidence.objectIds) && other.evidence.objectIds.includes(object.objectId!)) || plain(typeof other.name === 'string' ? other.name : '').includes(plain(object.label))))));
+    const frameText = localized.map(line => line.text);
+    const observation = groundObservation(ev.observation, [associatedText,...frameText].join(' '),ctx.frames,supported);
+    ev.observation = observation ?? undefined;
+    const codes = new Set(localized.flatMap(line => line.decodedGtin ? [line.decodedGtin] : []));
+    const localModel = p.model && /[0-9]/.test(p.model) && p.model.length >= 4 &&
+      localized.some(line => (` ${plain(line.text)} `).includes(` ${plain(p.model!)} `)) ? p.model : null;
+    if (codes.size === 1 || (codes.size === 0 && localModel)) {
+      const gtin = [...codes][0];
+      ev.videoIdentityEvidence = 'identifier_only';
+      ev.observation = {version:1, visibleName:null, productType:p.category, subcategory:null, productLine:null,
+        identification:'partial', attributes:observation?.attributes ?? [], identifiers: gtin ? [{scheme:'gtin',value:gtin}] : []};
+      p = {...p, brand:null, model:gtin ? null : localModel, sources:[...new Set([...p.sources, 'OCR' as const])]};
+    }
     for (const key of ['brand','model'] as const) {
       const value = p[key];
       if (value && [sourceText,...frameText].some(text=>(` ${plain(text)} `).includes(` ${plain(value)} `))) attributes.push({ attribute: key, value, origin: 'source_text' });
     }
     // Scene/visual resemblance alone never establishes a branded exact product.
-    if (visualOnly) p = { ...p, brand: null, model: null };
-    const possible = Boolean(conflict) || visualOnly || (garment.test(p.name) && !p.model);
+    if (visualOnly && !ev.videoIdentityEvidence) p = { ...p, brand: null, model: null };
+    const ungroundedOcr = p.sources.includes('OCR') && !ev.videoIdentityEvidence && ![p.model,p.brand,observation?.visibleName]
+      .some(value => value && [associatedText,...frameText].some(text => (` ${plain(text)} `).includes(` ${plain(value)} `)));
+    const possible = ungroundedOcr || Boolean(conflict) || visualOnly || (garment.test(p.name) && !p.model);
     return [{ ...p, evidence: { ...ev, attributes, uncertainty: [...new Set(supported.flatMap(o => o.attributes?.uncertainty ?? []))], stages: [stage],
       ...(conflict ? { rejectedHypotheses: [{ reason: 'visual_type_conflict', stage }] } : {}),
       ...(possible ? { identification: { version: 1 as const, kind: 'possible' as const, reason: visualOnly ? 'visual_identity_unconfirmed' : 'exact_style_unconfirmed' } } : {}) } }];
@@ -73,11 +108,19 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
 /** A text-only stage can settle a Find when every proposed item has a grounded identity. */
 export function textSettlesFindProducts(products:ProductCandidate[], sourceText:string):boolean {
   const text=` ${plain(sourceText)} `;
+  // A caption may explicitly name a second model that the first reasoning pass omitted.
+  const explicitCodes = [...sourceText.matchAll(/\b(?:sku|model|product id)\s*[:#-]?\s+([a-z0-9-]{3,40})\b/gi)]
+    .map(match => match[1]).filter(code => /\d/.test(code));
+  if (explicitCodes.some(code => !products.some(product => {
+    const observation = observationFromEvidence(product.evidence);
+    return [product.model,product.name,...(observation?.identifiers.map(id => id.value) ?? [])]
+      .some(value => value && (` ${plain(value)} `).includes(` ${plain(code)} `));
+  }))) return false;
   return products.length>0 && products.every(product=>{
     const evidence=evidenceOf(product);
     if(evidence.identification?.kind==='possible') return false;
     const observation=observationFromEvidence(evidence);
-    if(observation?.identifiers.length) return true;
+    if(observation?.identifiers.some(id => text.includes(` ${plain(id.value)} `))) return true;
     const supported = (field:string) => evidence.attributes?.some(a=>a.attribute===field && a.origin==='source_text');
     if(supported('model')) return true;
     if(!supported('brand')) return false;
