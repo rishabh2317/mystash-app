@@ -72,7 +72,7 @@
   flex: 0 0 48px;
   width: 48px;
   height: 48px;
-  background: url('/home/media/find-orb-preview.png') center / contain no-repeat;
+  background: var(--find-orb-art) center / contain no-repeat;
 }
 :root[data-home-palette]:not([data-home-palette="original"]) #find-demo-run { padding: 5px 16px 5px 8px; gap: 10px; }
 
@@ -81,6 +81,22 @@
 [data-home-palette="deep-space"] .hero-setting {
   position: relative;
   isolation: isolate;
+}
+[data-home-palette="deep-space"] :is(.nav, .theme-preview) {
+  position: relative;
+  z-index: 1;
+  border-bottom-color: transparent;
+}
+[data-home-palette="deep-space"] .hero-setting::before,
+[data-home-palette="deep-space"] .hero-setting::after {
+  content: '';
+  position: absolute;
+  /* Carry the same sky above the hero to cover the navigation and preview picker. */
+  inset: -220px 0 0;
+  pointer-events: none;
+}
+[data-home-palette="deep-space"] .hero-setting::before {
+  z-index: -2;
   background:
     radial-gradient(ellipse 95% 24% at 68% 0%, var(--sky-top) 15%, transparent 92%),
     linear-gradient(157deg, transparent 24%, #8c6de600 35%, var(--sky-sheen) 43%, var(--sky-sheen-edge) 46%, transparent 55%),
@@ -88,12 +104,8 @@
     radial-gradient(ellipse 80% 36% at 97% 57%, var(--sky-blue) 0%, transparent 82%),
     linear-gradient(180deg, var(--sky-top), var(--sky-bottom) 86%, var(--paper));
 }
-[data-home-palette="deep-space"] .hero-setting::before {
-  content: '';
-  position: absolute;
-  inset: 0;
+[data-home-palette="deep-space"] .hero-setting::after {
   z-index: -1;
-  pointer-events: none;
   background:
     radial-gradient(circle at 12% 15%, #e9ddff 0 1px, transparent 2px),
     radial-gradient(circle at 71% 8%, #b8eaff 0 1px, transparent 2px),
@@ -123,7 +135,7 @@
   pointer-events: none;
   opacity: var(--pocket-opacity, 0);
   transform: translate(-50%, -50%) scale(calc(.72 + var(--sphere-charge, 0) * .28));
-  background: var(--brand-mark) center / contain no-repeat;
+  background: var(--find-orb-art) center / contain no-repeat;
 }
 [data-home-palette="deep-space"] .stash-sphere::before {
   content: '';
