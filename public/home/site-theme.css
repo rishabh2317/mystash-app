@@ -1,0 +1,76 @@
+/* Shared website colors. Public Stash imports this same palette at build time. */
+:root {
+  color-scheme: dark;
+  --paper: #151529;
+  --ink: #f4efff;
+  --muted: #c4bbd8;
+  --line: #46405e;
+  --sage: #201d38;
+  --accent: #ceadff;
+  --surface: #26213e;
+  --layer: #342950;
+  --action: #6745a0;
+  --action-hover: #7953b4;
+  --shine: #78d6f5;
+  --halo: #302050;
+  --halo-two: #142e50;
+  --night: #100f21;
+  --on-night: #e4d4ff;
+  --photo-matte: #fff;
+  --photo-ink: #252536;
+  --error: #ffbaaa;
+  --scrim: #080912b3;
+  --sky-top: #080912;
+  --sky-bottom: #0c0d1c;
+  --sky-violet: #342051;
+  --sky-blue: #102b4c;
+  --sky-sheen: #9474ef26;
+  --sky-sheen-edge: #9ab6ff12;
+  --brand-mark: url('/home/media/mystash-orb.png');
+}
+
+/* Optional comparison palette for the homepage theme picker. */
+:root[data-home-palette="original"] {
+  color-scheme: light;
+  --paper: #f9f8f5;
+  --ink: #20221f;
+  --muted: #62645e;
+  --line: #dcded5;
+  --sage: #e8ecdf;
+  --accent: #365c44;
+}
+
+:root[data-home-palette="pearl"] {
+  --paper: #fff8f6;
+  --ink: #2a2038;
+  --muted: #655970;
+  --line: #ded0e2;
+  --sage: #f1e6f5;
+  --accent: #674087;
+  --surface: #fffbfa;
+  --layer: #e9daf1;
+  --action: #533171;
+  --action-hover: #6b4584;
+  --shine: #a779c9;
+  --halo: #ead5f8;
+  --halo-two: #ffe5da;
+  --night: #251a38;
+  --on-night: #f8edff;
+}
+:root[data-home-palette="aurora"] {
+  --paper: #f3fafb;
+  --ink: #172b3d;
+  --muted: #445f70;
+  --line: #c4d9e0;
+  --sage: #e2f2f4;
+  --accent: #245c73;
+  --surface: #f8ffff;
+  --layer: #d0e8ef;
+  --action: #244d70;
+  --action-hover: #30647e;
+  --shine: #46bbc8;
+  --halo: #c7ebfb;
+  --halo-two: #e1ddfa;
+  --night: #14283c;
+  --on-night: #e2fbff;
+}

@@ -321,6 +321,7 @@ function setupScrollStash() {
   let distance = 0;
   let frame = 0;
   let visible = true;
+  let sphereMode = false;
 
   function clear() {
     document.documentElement.classList.remove('scroll-stash-enabled');
@@ -328,7 +329,12 @@ function setupScrollStash() {
     board.style.removeProperty('--pocket-opacity');
     board.style.removeProperty('--board-note-opacity');
     board.style.removeProperty('--gather-copy-opacity');
-    cards.forEach(card => card.style.removeProperty('transform'));
+    board.style.removeProperty('--board-footer-opacity');
+    board.style.removeProperty('--sphere-charge');
+    cards.forEach(card => {
+      card.style.removeProperty('transform');
+      card.style.removeProperty('opacity');
+    });
   }
   function render() {
     frame = 0;
@@ -340,14 +346,31 @@ function setupScrollStash() {
     // The closing line arrives only as the cards finish settling; reversing
     // the scroll immediately fades it away as the postcards open back out.
     board.style.setProperty('--gather-copy-opacity', smooth(clamp((progress - .84) / .16)));
+    board.style.setProperty('--board-footer-opacity', smooth(clamp((progress - .96) / .04)));
+    if (sphereMode) {
+      board.style.setProperty('--sphere-charge', smooth(clamp((progress - .45) / .48)));
+    }
     cards.forEach((card, index) => {
       if (progress === 0) {
         card.style.removeProperty('transform');
+        card.style.removeProperty('opacity');
         return;
       }
       // Slightly stagger the four paths, then settle into a fan behind the pocket.
       const p = smooth(clamp((progress - index * .035) / (1 - index * .035)));
       const {x, y, scale} = geometry[index];
+      if (sphereMode) {
+        // Rotate the remaining distance to the sphere as it shrinks, for a curved path inward.
+        const remaining = 1 - p;
+        const orbit = p * .8;
+        const driftX = remaining * (x * Math.cos(orbit) - y * Math.sin(orbit));
+        const driftY = remaining * (x * Math.sin(orbit) + y * Math.cos(orbit));
+        const angle = initialAngles[index] + 36 * p;
+        card.style.transform = `translate(${x - driftX}px, ${y - driftY}px) rotate(${angle}deg) scale(${1 - .965 * p})`;
+        card.style.opacity = 1 - smooth(clamp((p - .64) / .32));
+        return;
+      }
+      card.style.removeProperty('opacity');
       const angle = initialAngles[index] + (finalAngles[index] - initialAngles[index]) * p;
       card.style.transform = `translate(${x * p}px, ${y * p}px) rotate(${angle}deg) scale(${1 + (scale - 1) * p})`;
     });
@@ -356,19 +379,25 @@ function setupScrollStash() {
     if (!frame && visible && !reducedMotion.matches) frame = window.requestAnimationFrame(render);
   }
   function measure() {
+    sphereMode = document.documentElement.dataset.homePalette === 'deep-space';
     if (reducedMotion.matches) { clear(); return; }
     document.documentElement.classList.add('scroll-stash-enabled');
     const height = board.offsetHeight;
     // Short viewports still get a fully visible board and an ordinary scroll exit.
     top = Math.max(12, Math.min(160, (window.innerHeight - height) / 2));
-    distance = window.innerWidth <= 760 ? 180 : 260;
+    const compact = window.innerWidth <= 760;
+    distance = sphereMode
+      ? Math.max(compact ? 560 : 780, Math.round(window.innerHeight * 1.15))
+      : compact ? 180 : 260;
+    // Keep the board pinned through the reveal, then leave room to see the finished sphere.
+    const hold = sphereMode ? Math.max(0, window.innerHeight - top - height) + 112 : 0;
     stage.style.setProperty('--board-height', `${height}px`);
-    stage.style.setProperty('--gather-distance', `${distance}px`);
+    stage.style.setProperty('--gather-distance', `${distance + hold}px`);
     stage.style.setProperty('--board-top', `${top}px`);
     const targetWidth = window.innerWidth <= 760 ? 130 : 165;
     geometry = cards.map((card, index) => ({
-      x: board.clientWidth / 2 + (index - 1.5) * 9 - (card.offsetLeft + card.offsetWidth / 2),
-      y: height * .5 + 10 + index * 4 - (card.offsetTop + card.offsetHeight / 2),
+      x: board.clientWidth / 2 + (sphereMode ? 0 : (index - 1.5) * 9) - (card.offsetLeft + card.offsetWidth / 2),
+      y: (sphereMode ? height * .55 : height * .5 + 10 + index * 4) - (card.offsetTop + card.offsetHeight / 2),
       scale: Math.min(1, targetWidth / card.offsetWidth),
     }));
     schedule();
@@ -381,7 +410,43 @@ function setupScrollStash() {
   observer.observe(stage);
   window.addEventListener('scroll', schedule, {passive: true});
   window.addEventListener('resize', measure, {passive: true});
+  document.addEventListener('homepalettechange', measure);
   reducedMotion.addEventListener('change', measure);
   measure();
 }
 setupScrollStash();
+
+function setupThemePreview() {
+  const bar = document.querySelector('#theme-preview');
+  const picker = document.querySelector('#theme-preview-select');
+  const exit = document.querySelector('#theme-preview-exit');
+  if (!bar || !picker || !exit) return;
+
+  const themes = new Set([...picker.options].map(option => option.value));
+  function syncTheme() {
+    const url = new URL(window.location.href);
+    const requestedTheme = url.searchParams.get('theme');
+    const active = themes.has(requestedTheme);
+    const theme = active ? requestedTheme : 'deep-space';
+    bar.hidden = !active;
+    picker.value = theme;
+    const previousPalette = document.documentElement.dataset.homePalette;
+    document.documentElement.dataset.homePalette = theme;
+    if (previousPalette !== document.documentElement.dataset.homePalette) {
+      document.dispatchEvent(new Event('homepalettechange'));
+    }
+
+    url.searchParams.delete('theme');
+    exit.href = url.pathname + url.search + url.hash;
+  }
+
+  picker.addEventListener('change', () => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('theme', picker.value);
+    history.pushState(null, '', url);
+    syncTheme();
+  });
+  window.addEventListener('popstate', syncTheme);
+  syncTheme();
+}
+setupThemePreview();

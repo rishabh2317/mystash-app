@@ -22,7 +22,7 @@ ARG EXPO_PUBLIC_SUPABASE_ANON_KEY
 ARG EXPO_PUBLIC_MYSTASH_ANDROID_STORE_URL
 ARG EXPO_PUBLIC_MYSTASH_IOS_STORE_URL
 ENV MYSTASH_PUBLIC_WEB=true EXPO_NO_DOTENV=1 EXPO_PUBLIC_PUBLIC_STASH_ENABLED=true EXPO_PUBLIC_ANALYTICS_ENABLED=true EXPO_PUBLIC_MYSTASH_INGEST_URL=https://mystash-free-test.onrender.com
-RUN export EXPO_PUBLIC_SUPABASE_URL="${EXPO_PUBLIC_SUPABASE_URL:-$SUPABASE_URL}" EXPO_PUBLIC_SUPABASE_ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-$SUPABASE_ANON_KEY}" && test -n "$EXPO_PUBLIC_SUPABASE_URL" && test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY" && npx expo export --platform web --output-dir /web-export && cp assets/images/icon.png /web-export/public-stash-share.png
+RUN export EXPO_PUBLIC_SUPABASE_URL="${EXPO_PUBLIC_SUPABASE_URL:-$SUPABASE_URL}" EXPO_PUBLIC_SUPABASE_ANON_KEY="${EXPO_PUBLIC_SUPABASE_ANON_KEY:-$SUPABASE_ANON_KEY}" && test -n "$EXPO_PUBLIC_SUPABASE_URL" && test -n "$EXPO_PUBLIC_SUPABASE_ANON_KEY" && npx expo export --platform web --output-dir /web-export && cp public/home/media/mystash-orb.png /web-export/public-stash-share.png
 FROM node:22.18.0-bookworm-slim AS api
 WORKDIR /app
 COPY backend/package.json backend/package-lock.json ./

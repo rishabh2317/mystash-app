@@ -10,15 +10,6 @@
   font-weight:600 900;
   font-display:swap
 }
-:root{
-  --paper:#f9f8f5;
-  --ink:#20221f;
-  --muted:#62645e;
-  --line:#dcded5;
-  --sage:#e8ecdf;
-  --accent:#365c44;
-  color-scheme:light
-}
 *{
   box-sizing:border-box
 }
@@ -1933,5 +1924,5 @@ footer>a:not(.wordmark),footer>span{
   }
 }
 
-/* Solid sage original-fold brand mark; preserve the quiet CTA watermark. */
+/* Keep the logo watermark quiet behind the closing message. */
 .giant-mark{opacity:.14}

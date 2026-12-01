@@ -21,7 +21,11 @@ type ThemeContextValue = {
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
-export function ThemeModeProvider({ children,initialMode=DEFAULT_THEME_MODE }: { children: React.ReactNode;initialMode?:ThemeMode }) {
+export function ThemeModeProvider({ children, initialMode = DEFAULT_THEME_MODE, colorOverrides }: {
+  children: React.ReactNode;
+  initialMode?: ThemeMode;
+  colorOverrides?: Partial<ThemeTokens['color']>;
+}) {
   const [mode, setMode] = useState<ThemeMode>(initialMode);
 
   const transitionProgress = useSharedValue(1);
@@ -45,7 +49,10 @@ export function ThemeModeProvider({ children,initialMode=DEFAULT_THEME_MODE }: {
     setMode(next);
   }, [mode, fromLight, toLight, transitionProgress]);
 
-  const tokens = useMemo(() => getThemeTokens(mode), [mode]);
+  const tokens = useMemo(() => {
+    const base = getThemeTokens(mode);
+    return colorOverrides ? { ...base, color: { ...base.color, ...colorOverrides } } : base;
+  }, [mode, colorOverrides]);
   const isLight = mode === 'titanium';
 
   const value = useMemo<ThemeContextValue>(
