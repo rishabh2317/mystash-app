@@ -31,7 +31,8 @@ jobs:
     timeout-minutes: 60
     env:
       CI: "1"
-      EAS_BUILD_PROFILE: universal-find-qa-core
+      EAS_BUILD_PROFILE: universal-find-qa
+      MYSTASH_QA_FIREBASE_PROJECT_ID: mystash-496009
       MYSTASH_QA_BACKEND: ${{ inputs.backend }}
       EXPO_PUBLIC_MYSTASH_INGEST_URL: ${{ inputs.backend == 'mac' && 'https://api-dev.mystash.in' || 'https://mystash-free-test.onrender.com' }}
       EXPO_PUBLIC_SUPABASE_URL: https://womdeohfpvzmhomgqwig.supabase.co
@@ -41,13 +42,21 @@ jobs:
       EXPO_PUBLIC_SHARE_SUGGESTIONS_ENABLED: "true"
       EXPO_PUBLIC_FIND_MEASUREMENT_ENABLED: "true"
       EXPO_PUBLIC_NOTIFICATIONS_ENABLED: "true"
-      EXPO_PUBLIC_PUSH_ENABLED: "false"
+      EXPO_PUBLIC_PUSH_ENABLED: "true"
       EXPO_PUBLIC_ANALYTICS_ENABLED: "true"
       EXPO_PUBLIC_CREATOR_ANALYTICS_ENABLED: "true"
       EXPO_PUBLIC_ADMIN_ANALYTICS_ENABLED: "true"
       EXPO_PUBLIC_PERSONALIZATION_ENABLED: "true"
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare Firebase Android client configuration
+        env:
+          FIREBASE_CLIENT_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          test -n "$FIREBASE_CLIENT_JSON" || { echo "::error::Missing Google Services Android client configuration"; exit 1; }
+          umask 077
+          printf '%s' "$FIREBASE_CLIENT_JSON" > "$RUNNER_TEMP/google-services.json"
+          echo "GOOGLE_SERVICES_JSON=$RUNNER_TEMP/google-services.json" >> "$GITHUB_ENV"
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
@@ -65,6 +74,12 @@ jobs:
       - name: Assemble QA APK
         run: ./gradlew :app:assembleRelease --no-daemon
         working-directory: android
+      - name: Verify compiled FCM client resources
+        run: |
+          BUILD_TOOLS=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$BUILD_TOOLS/aapt2" dump resources android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/apk-resources.txt"
+          grep -q 'string/google_app_id' "$RUNNER_TEMP/apk-resources.txt"
+          grep -q 'string/gcm_defaultSenderId' "$RUNNER_TEMP/apk-resources.txt"
       - name: Record APK metadata
         run: |
           sha256sum android/app/build/outputs/apk/release/app-release.apk > apk.sha256

@@ -17,12 +17,13 @@ process.env.SEARCH_INDEX_BACKEND = 'postgres_qa';
 process.env.EMBEDDING_PROVIDER = 'local';
 // This QA service owns its own notification materializer and consent-aware analytics
 // rollups, so capture feedback and Creator Analytics do not depend on a Mac process.
-// Keep push off: the QA build has no FCM registration.
 process.env.ANALYTICS_MAINTENANCE_ENABLED = 'true';
 process.env.ANALYTICS_ROLLUPS_ENABLED = 'true';
 process.env.ANALYTICS_ADMIN_ROLLUPS_ENABLED = 'true';
 process.env.ANALYTICS_INTEREST_WORKER_ENABLED = 'false';
-process.env.NOTIFICATIONS_PUSH_ENABLED = 'false';
+// The worker validates the sender token when push is enabled.
+// Use the same opt-in for terminal Find events unless the operator overrides it.
+process.env.FIND_NOTIFICATIONS_ENABLED ??= process.env.NOTIFICATIONS_PUSH_ENABLED === 'true' ? 'true' : 'false';
 
 function containerMemory(): number | null {
   for (const file of ['/sys/fs/cgroup/memory.current', '/sys/fs/cgroup/memory/memory.usage_in_bytes']) {

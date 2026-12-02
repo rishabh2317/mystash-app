@@ -41,6 +41,8 @@ test('GitHub QA Mac selection embeds the verified Mac endpoint', () => {
   const code = compile('universal-find-qa-core', undefined, 'mac');
   assert.ok(code.includes('https://api-dev.mystash.in'));
   assert.ok(!code.includes(target));
+  assert.ok(compile('universal-find-qa', undefined, 'mac').includes('https://api-dev.mystash.in'));
+  assert.throws(() => compile('universal-find-qa', undefined, 'other'), /Unknown QA backend/);
   assert.throws(() => compile('universal-find-qa-core', undefined, 'other'), /Unknown QA backend/);
 });
 test('local, preview, pilot and production endpoints remain untouched across cached configs', () => {

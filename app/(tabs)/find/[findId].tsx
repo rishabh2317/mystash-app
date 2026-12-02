@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useLocalSearchParams, useRouter, useFocusEffect, type Href } from 'expo-router';
+import { OverflowMenu } from '@/components/chrome/OverflowMenu';
 import { TopBar } from '@/components/chrome/TopBar';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { Text } from '@/components/ui/Text';
@@ -30,8 +31,13 @@ export default function FindDetailScreen() {
   const session = useRef({ owner,id, active: false }); session.current.owner = owner; session.current.id = id;
   useEffect(() => { setShopping(null); }, [owner,id]);
   useFocusEffect(useCallback(() => { session.current.active = true; return () => { session.current.active = false; }; }, []));
+  const confirmRemoval = () => Alert.alert('Remove this capture from history?', 'Products and places in My Stash will stay saved.', [{ text: 'Cancel',style: 'cancel' }, { text: 'Remove',style: 'destructive',onPress: () => { void detail.run('remove', () => findApi.remove(id)).then(ok => { if (ok) router.replace(FIND_ROUTES.home as Href); }); } }]);
   return <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft, paddingLeft: insets.left, paddingRight: insets.right }}>
-    <TopBar mode="page" title="Find" showBack onBack={() => router.canGoBack() ? router.back() : router.replace(FIND_ROUTES.home as Href)} />
+    <TopBar mode="page" title="Find" trailing={owner && visibleId === id && !detail.pending ? (
+      <OverflowMenu accessibilityLabel="Find actions" items={[{
+        id: 'remove', label: 'Remove from history', icon: 'trash-outline', destructive: true, onPress: confirmRemoval,
+      }]} />
+    ) : null} showBack onBack={() => router.canGoBack() ? router.back() : router.replace(FIND_ROUTES.home as Href)} />
     {!user && !loading ? <View style={{ padding: tokens.space.lg, gap: tokens.space.md }}><Text style={typeStyle(tokens,'body')}>Sign in to open your Find.</Text><ActionButton wrapLabel minTouchHeight={48} label="Sign in" onPress={() => router.push(FIND_ROUTES.profile)} /></View> : <FindDetailView
       data={detail.data} loading={loading || !detail.loaded} refreshing={detail.refreshing} error={detail.error} actionError={detail.actionError} pending={detail.pending}
       onDiscovery={url=>{ const target=safeFindUrl(url); if(target)void Linking.openURL(target).catch(()=>Alert.alert('Couldn’t open the link','Please try again.')); }}
@@ -47,7 +53,6 @@ export default function FindDetailScreen() {
         } catch { if(session.current.active && session.current.owner===account && session.current.id===record) Alert.alert('Place unavailable','Couldn’t open this place. Please try again.'); }
       })(); }}
       onRetry={kind => { void detail.run(`retry:${kind}`, () => findApi.retry(id,kind)); }}
-      onRemove={() => Alert.alert('Remove this capture from history?', 'Products and places in My Stash will stay saved.', [{ text: 'Cancel',style: 'cancel' }, { text: 'Remove',style: 'destructive',onPress: () => { void detail.run('remove', () => findApi.remove(id)).then(ok => { if (ok) router.replace(FIND_ROUTES.home as Href); }); } }])}
       onMembership={(row, restore) => {
         const key = row.kind === 'finding' ? `finding:${row.id}` : row.kind === 'suggestion' ? `selected:${row.id}:${row.candidate}` : `${row.kind === 'places' ? 'place' : 'product'}:${row.id}`;
         void detail.run(key, () => row.kind === 'finding' ? findApi.saveFinding(id,row.id,restore) : row.kind === 'suggestion'

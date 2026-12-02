@@ -47,7 +47,7 @@ export type FindDetailViewProps = {
   onDiscovery?(url: string): void;
   onRefresh(): void; onOriginal(): void; onStash(segment?: 'places'): void; onProduct(id: string): void;
   onShop(row: FindDetailRow): void; onPlace(row: FindDetailRow): void;
-  onRetry(kind: 'extraction' | 'saving'): void; onRemove(): void;
+  onRetry(kind: 'extraction' | 'saving'): void;
   onMembership(row: NonNullable<FindDetailRow['membership']>, restore: boolean): void;
   onSaveIntent(value: FindItem['intent']): Promise<boolean>;
   options: ReviewProduct[]; optionsLoaded: boolean;
@@ -146,6 +146,5 @@ export function FindDetailView(props: FindDetailViewProps) {
     }}
     ListFooterComponent={<View style={{gap:tokens.space.md,marginTop:tokens.space.md}}>
       {data.capabilities.intent ? <FindIntentEditor key={data.id} intent={data.intent} busy={Boolean(pending)} onSave={props.onSaveIntent} /> : data.intent.note ? <Text style={typeStyle(tokens,'bodyMuted')}>{data.intent.note}</Text> : null}
-      <Pressable accessibilityRole="button" accessibilityLabel="Remove capture from Find history" accessibilityState={{disabled:Boolean(pending)}} disabled={Boolean(pending)} onPress={props.onRemove} style={{minHeight:48,justifyContent:'center',alignItems:'center'}}><Text style={[typeStyle(tokens,'caption'),{color:tokens.color.danger}]}>Remove capture from history</Text></Pressable>
     </View>} />;
 }

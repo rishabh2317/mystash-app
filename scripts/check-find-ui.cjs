@@ -90,6 +90,7 @@ function load(file){
  return mod.exports;
 }
 const {getThemeTokens}=load(path.join(root,'src/theme/tokens')),{findFixture,findDetailFixture}=load(path.join(root,'src/ui/findTestFixtures'));
+const SavedFindScreen=load(path.join(root,'app/stash/private-product/[productId]')).default;
 const Dashboard=load(path.join(root,'app/(tabs)/find/index')).default,Detail=load(path.join(root,'app/(tabs)/find/[findId]')).default,Capture=load(path.join(root,'app/(tabs)/find/capture')).default;
 const {AppTabBar}=load(path.join(root,'components/chrome/AppTabBar')),{FindImage}=load(path.join(root,'components/find/FindImage'));
 const {PersonalProfile}=load(path.join(root,'components/profile/PersonalProfile'));
@@ -290,6 +291,15 @@ async function main(){
   imageResult=null;
   reset();detail.data.sourceType='image';detail.data.sourceUrl=null;detail.data.privateMedia={state:'available',original:'/finds/fixture/media/original',thumbnail:'/finds/fixture/media/thumbnail'};params={findId:detail.data.id};html=render(Detail);
   assert.ok(html.includes('View original')&&!html.includes('Open original link'));assert.ok(images.some(image=>image.cachePolicy==='none'&&image.source.headers?.Authorization==='Bearer FIXTURE_PRIVATE_TOKEN'));checks+=2;
+  assert.ok(html.includes('Find actions') && html.includes('Add a private note') && !html.includes('Remove capture from history'));
+  reset();params={productId:'private-1'};
+  overrideStates=[{id:'private-1',title:'Car Wash Shampoo',brand:'3M',observation:{attributes:[{attribute:'size',value:'500 ml'}]}},'ready',0,null];
+  html=render(SavedFindScreen);
+  assert.ok(html.includes('Saved find actions') && html.includes('Car Wash Shampoo') && html.includes('500 ml'));
+  assert.ok(html.includes('Exact product unconfirmed') && html.includes('Explore shopping options'));
+  assert.equal(actions.filter(action=>action.accessibilityLabel==='Back').length,1);
+  assert.ok(images.some(image=>image.cachePolicy==='none' && image.source.uri.endsWith('/private-products/private-1/image')));
+  save(`private-saved-find-${theme}-${os}`,html);checks+=5;
   reset();imageSupported=false;html=render(Dashboard,{},true);
   const unavailable=actions.filter(action=>action.accessibilityHint==='Requires image capture support');
   assert.equal(unavailable.length,2);assert.ok(unavailable.every(action=>action.disabled));

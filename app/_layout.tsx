@@ -72,6 +72,7 @@ export default function RootLayout() {
                     })} />
                     <Stack.Screen name="stash/[publicId]" options={{ headerShown: false }} />
                     <Stack.Screen name="stash/source/[sourceId]" options={{ headerShown: false }} />
+                    <Stack.Screen name="stash/private-product/[productId]" options={{ headerShown: false }} />
                     <Stack.Screen name="merchant-browser" options={{ headerShown: false }} />
                     <Stack.Screen name="compare" options={{ headerShown: false }} />
                     <Stack.Screen name="reel" options={{ headerShown: false }} />
