@@ -20,12 +20,13 @@
   --photo-ink: #252536;
   --error: #ffbaaa;
   --scrim: #080912b3;
-  --sky-top: #080912;
-  --sky-bottom: #0c0d1c;
-  --sky-violet: #342051;
-  --sky-blue: #102b4c;
-  --sky-sheen: #9474ef26;
-  --sky-sheen-edge: #9ab6ff12;
+  --sky-top: #03040a;
+  --sky-bottom: #070814;
+  --sky-violet: #130e23;
+  --sky-blue: #081424;
+  --sky-sheen: #9474ef0d;
+  --sky-sheen-edge: #9ab6ff06;
+  --sky-star: #d7d1f23d;
   --find-orb-art: url('/home/media/find-orb-preview.png');
 }
 
