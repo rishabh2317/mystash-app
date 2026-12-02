@@ -227,19 +227,15 @@ export class SupabaseContentSourceRepository implements ContentSourceRepository 
   async replaceProducts(
     contentSourceId: string,
     rows: InsertContentSourceProductRow[],
+    preserveExisting = false,
   ): Promise<ContentSourceProductRecord[]> {
-    const { error: delErr } = await this.admin
-      .from('content_source_products')
-      .delete()
-      .eq('content_source_id', contentSourceId)
-      .is('attachment_source', null);
-    if (delErr) throw delErr;
-    if (rows.length === 0) return [];
-
-    const { data, error } = await this.admin
-      .from('content_source_products')
-      .insert(
-        rows.map((row) => ({
+    const table = this.admin.from('content_source_products');
+    if (!preserveExisting) {
+      const {error} = await table.delete().eq('content_source_id',contentSourceId).is('attachment_source',null);
+      if (error) throw error;
+    }
+    if (!rows.length) return [];
+    const values =         rows.map((row) => ({
           content_source_id: contentSourceId,
           position: row.position,
           external_id: row.externalId,
@@ -256,12 +252,16 @@ export class SupabaseContentSourceRepository implements ContentSourceRepository 
           sources: row.sources,
           evidence: row.evidence,
           processor_version: row.processorVersion,
-          catalog_product_id: row.catalogProductId ?? null,
-          discovered_product_id: row.discoveredProductId ?? null,
-          attachment_source: row.attachmentSource ?? null,
-        })),
-      )
-      .select('*');
+          ...(preserveExisting ? {} : {
+            catalog_product_id: row.catalogProductId ?? null,
+            discovered_product_id: row.discoveredProductId ?? null,
+            attachment_source: row.attachmentSource ?? null,
+          }),
+        }));
+    const query = preserveExisting
+      ? table.upsert(values,{onConflict:'content_source_id,external_id',defaultToNull:false})
+      : table.insert(values);
+    const {data,error} = await query.select('*');
     if (error) throw error;
     return ((data ?? []) as ContentSourceProductRow[]).map(mapProductRow);
   }

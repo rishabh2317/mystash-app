@@ -38,6 +38,8 @@ COPY --from=api --chown=node:node /app/node_modules ./node_modules
 COPY --from=api --chown=node:node /app/dist ./dist
 COPY --from=api --chown=node:node /app/package.json ./package.json
 COPY --from=web --chown=node:node /web-export ./public-web
+ENV MYSTASH_YOUTUBE_PYTHON=/opt/video-tools/bin/python
+COPY --chown=node:node backend/config/youtube-download.py ./config/youtube-download.py
 COPY --chown=node:node backend/config/shopping.json ./config/shopping.json
 USER node
 CMD ["node","dist/index.js"]

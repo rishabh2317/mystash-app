@@ -1,3 +1,4 @@
+import { YoutubeRateLimited } from '../../providers/video/youtubeCooldown';
 import { abortImportOperation, assertImportWorkActive, importWorkContext, StaleImportWorkError, ImportWorkBusyError } from '../../user-import/workContext';
 import { privateImageContext } from '../../user-import/media/privacy';
 import { importExtractionVersion, runImportWork } from '../../user-import/ImportProgressRepository';
@@ -165,13 +166,14 @@ export class ContentSourceProcessor {
         (value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason }));
       let productsTask: Promise<PromiseSettledResult<number | void>> | undefined;
       let placesTail = Promise.resolve();
-      const startProducts = (rows: InsertContentSourceProductRow[], incomplete = false) => {
+      const startProducts = (rows: InsertContentSourceProductRow[], incomplete = false, youtubeRetryAt?: number) => {
         if (productsTask) return;
         productsTask = settle(runBranch('products', async () => {
-          if (!resume) await this.deps.sources.replaceProducts(claimed.id, rows);
+          if (!resume) await this.deps.sources.replaceProducts(claimed.id, rows, data.youtubeRecovery);
           const count = resume?.products === 'complete'
             ? (await this.deps.sources.listProducts(claimed.id)).filter((p) => p.catalogProductId || p.discoveredProductId).length
             : await this.resolveProducts(claimed.id, data.userImportId);
+          if (youtubeRetryAt) throw new YoutubeRateLimited(youtubeRetryAt);
           if (incomplete) throw new Error('Product evidence enrichment could not finish');
           return count;
         }));
@@ -205,7 +207,7 @@ export class ContentSourceProcessor {
           confidence: h.confidence, evidence: h.evidence, sources: h.sources })),
       } : await abortImportOperation(this.extractRows(claimed, data.traceId ?? claimed.id, base, onEvidence));
       if (reporting && !extracted.productsIncomplete) await this.deps.progress?.completeEvidence?.(claimed.id, reporting.attemptId);
-      startProducts(extracted.rows, extracted.productsIncomplete);
+      startProducts(extracted.rows, extracted.productsIncomplete, extracted.youtubeRetryAt);
       const placesTask = settle(runBranch('places', async () => {
         await placesTail;
         try {
@@ -270,9 +272,12 @@ export class ContentSourceProcessor {
             if (optionalFailure && this.deps.hasPersistedResults) optionalFailure = await this.deps.hasPersistedResults(imports);
           } catch { optionalFailure = false; /* An uncertain persistence read preserves the normal retry policy. */ }
         }
+        // Leave the source claimable while the same durable job waits. Persisted
+        // title findings remain accessible, with evidenceComplete still false.
+        if (err instanceof YoutubeRateLimited && !data.youtubeRecovery) throw err;
         if (reporting) {
           const latest = await this.deps.progress?.get(claimed.id);
-          const status = !optionalFailure && !(err instanceof ContentSourceTerminalError) && ctx.attemptsMade + 1 < ctx.maxAttempts ? 'running' : 'failed';
+          const status = !optionalFailure && !(err instanceof YoutubeRateLimited) && !(err instanceof ContentSourceTerminalError) && ctx.attemptsMade + 1 < ctx.maxAttempts ? 'running' : 'failed';
           await Promise.all((['products', 'places'] as const).map((branch) => latest?.[branch] === 'complete'
             ? Promise.resolve() : this.deps.progress?.finish(claimed.id, reporting!.attemptId, branch, status)));
         }
@@ -388,7 +393,7 @@ export class ContentSourceProcessor {
       importCount: number;
     },
     onEvidence?: (snapshot: VideoExtractionPortResult) => void,
-  ): Promise<{ rows: InsertContentSourceProductRow[]; places: ExtractedPlaceMention[]; productsIncomplete?: boolean }> {
+  ): Promise<{ rows: InsertContentSourceProductRow[]; places: ExtractedPlaceMention[]; productsIncomplete?: boolean; youtubeRetryAt?: number }> {
     const processorVersion =
       this.deps.processorVersion ??
       `${CONTENT_SOURCE_PROCESSOR_VERSION}/${getPipelineConfig().pipelineVersion}`;
@@ -450,7 +455,7 @@ export class ContentSourceProcessor {
         }),
       );
       return {
-        rows: this.videoRows(source, extracted), productsIncomplete: extracted.productsIncomplete,
+        rows: this.videoRows(source, extracted), productsIncomplete: extracted.productsIncomplete, youtubeRetryAt: extracted.youtubeRetryAt,
         places: extracted.places ?? [],
       };
     }
@@ -538,7 +543,7 @@ export class ContentSourceProcessor {
         ...base,processingStatus:'READY',candidateCount,durationMs:Date.now()-started.getTime(),reason:'optional_branch_failed'}));
       return;
     }
-    const terminal = err instanceof ContentSourceTerminalError;
+    const terminal = err instanceof ContentSourceTerminalError || err instanceof YoutubeRateLimited;
     const lastAttempt = ctx.attemptsMade + 1 >= ctx.maxAttempts;
     const durationMs = Date.now() - started.getTime();
 

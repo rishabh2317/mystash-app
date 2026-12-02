@@ -191,9 +191,10 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
   async replaceProducts(
     contentSourceId: string,
     rows: InsertContentSourceProductRow[],
+    preserveExisting = false,
   ): Promise<ContentSourceProductRecord[]> {
     for (const [id, product] of [...this.products.entries()]) {
-      if (product.contentSourceId === contentSourceId && !product.attachmentSource) {
+      if (!preserveExisting && product.contentSourceId === contentSourceId && !product.attachmentSource) {
         assertImportWorkActive();
     this.products.delete(id);
       }
@@ -201,8 +202,9 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
     const ts = now();
     const stored: ContentSourceProductRecord[] = [];
     for (const row of rows) {
+      const previous = preserveExisting ? await this.findProductByExternalId(contentSourceId,row.externalId) : null;
       const record: ContentSourceProductRecord = {
-        id: row.id ?? randomUUID(),
+        id: previous?.id ?? row.id ?? randomUUID(),
         contentSourceId,
         position: row.position,
         externalId: row.externalId,
@@ -219,10 +221,10 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
         sources: [...row.sources],
         evidence: { ...row.evidence },
         processorVersion: row.processorVersion,
-        catalogProductId: row.catalogProductId ?? null,
-        discoveredProductId: row.discoveredProductId ?? null,
-        attachmentSource: row.attachmentSource ?? null,
-        createdAt: row.createdAt ?? ts,
+        catalogProductId: previous?.catalogProductId ?? row.catalogProductId ?? null,
+        discoveredProductId: previous?.discoveredProductId ?? row.discoveredProductId ?? null,
+        attachmentSource: previous?.attachmentSource ?? row.attachmentSource ?? null,
+        createdAt: previous?.createdAt ?? row.createdAt ?? ts,
         updatedAt: row.updatedAt ?? ts,
         schemaVersion: row.schemaVersion ?? 1,
       };

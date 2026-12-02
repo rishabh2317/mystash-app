@@ -51,6 +51,7 @@ export type ContentSourceRepository = {
   replaceProducts(
     contentSourceId: string,
     rows: InsertContentSourceProductRow[],
+    preserveExisting?: boolean,
   ): Promise<ContentSourceProductRecord[]>;
   listProducts(contentSourceId: string): Promise<ContentSourceProductRecord[]>;
   findProductByExternalId(

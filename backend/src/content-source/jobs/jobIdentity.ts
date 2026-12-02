@@ -5,6 +5,7 @@ export const CONTENT_SOURCE_QUEUE = 'content-source-processing';
  * from `content_sources` / `user_imports`, so the queue never carries stale copies.
  */
 export type ContentSourceProcessingJobData = {
+  youtubeRecovery?: boolean;
   contentSourceId: string;
   /** Triggering submission, for tracing only. Work identity is the content source. */
   userImportId: string;
@@ -28,7 +29,8 @@ export type UserImportTimeoutJobData = {
 export type ContentSourceQueueJobData =
   | ContentSourceProcessingJobData
   | ContentSourceEnrichmentJobData
-  | UserImportTimeoutJobData;
+  | UserImportTimeoutJobData
+  | { probe: true };
 
 /**
  * Global work identity: keyed on the content source, never the user. Three users sharing

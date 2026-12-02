@@ -1,3 +1,5 @@
+import { probeYoutubeFrame, youtubeProbeJob } from '../../providers/video/youtubeProbe';
+import { YoutubeRateLimited } from '../../providers/video/youtubeCooldown';
 import {startOfferRecovery} from './offerRecovery';
 import {resolveCountryCode} from '../../merchant-pricing/country';
 import { ImportWorkBusyError } from '../../user-import/workContext';
@@ -16,6 +18,7 @@ import { SupabaseContentSourceRepository } from '../SupabaseContentSourceReposit
 import { duplicateBullmqWorkerRedis } from '../../workers/redisConnection';
 import { withFreeTestExtractionSlot } from '../../workers/freeTestBudget';
 import {
+  getContentSourceProcessingQueue,
   CONTENT_SOURCE_QUEUE,
   type ContentSourceEnrichmentJobData,
   type ContentSourceProcessingJobData,
@@ -76,6 +79,10 @@ export function startContentSourceProcessingWorker(
   const worker = new Worker<ContentSourceQueueJobData>(
     CONTENT_SOURCE_QUEUE,
     async (job: Job<ContentSourceQueueJobData>) => {
+      if (job.name === youtubeProbeJob) {
+        await withFreeTestExtractionSlot(probeYoutubeFrame);
+        return;
+      }
       if (job.name === 'user-import-timeout') {
         // Drain historical presentation timers without freezing a find or cancelling active work.
         return;
@@ -118,6 +125,11 @@ export function startContentSourceProcessingWorker(
         await withFreeTestExtractionSlot(() => processor.process(data,
           { attemptsMade: job.attemptsMade, maxAttempts: job.opts.attempts ?? 3 }));
       } catch (err) {
+        if (err instanceof YoutubeRateLimited && !data.youtubeRecovery) {
+          await job.updateData({...data, youtubeRecovery:true});
+          await job.moveToDelayed(Math.max(Date.now()+1000,err.retryAt) + Math.floor(Math.random()*5000),job.token);
+          throw new DelayedError();
+        }
         if (!(err instanceof ImportWorkBusyError)) throw err;
         await job.moveToDelayed(Date.now() + err.retryAfterMs, job.token);
         throw new DelayedError();
@@ -131,6 +143,9 @@ export function startContentSourceProcessingWorker(
   const stopShareRecovery = startShareRecovery(admin, () => Boolean(worker.closing));
   worker.on('closed', stopShareRecovery);
   worker.on('ready', () => {
+    void getContentSourceProcessingQueue().upsertJobScheduler(youtubeProbeJob,{every:6*60*60_000},
+      {name:youtubeProbeJob,data:{probe:true},opts:{attempts:1,removeOnComplete:8,removeOnFail:8}})
+      .catch(err => logger.error({err},'find.youtube.probe.schedule_failed'));
     logger.info(
       { queue: CONTENT_SOURCE_QUEUE, running: worker.isRunning() },
       'content_source.worker.ready',

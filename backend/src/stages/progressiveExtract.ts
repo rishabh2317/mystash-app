@@ -1,3 +1,4 @@
+import { YoutubeRateLimited } from '../providers/video/youtubeCooldown';
 import type { ReasonerProvider } from '../providers/reasoner/ReasonerProvider';
 import type { VideoProvider } from '../providers/video/VideoProvider';
 import type { MediaUnderstandingProvider } from '../media/MediaUnderstandingProvider';
@@ -93,6 +94,7 @@ export type ProgressiveExtractInput = {
 export type ProgressiveExtractResult =
   | {
       kind: 'ok';
+      youtubeRetryAt?: number;
       productsIncomplete?: boolean;
       products: ProductCandidate[];
       places: ExtractedPlaceMention[];
@@ -336,6 +338,7 @@ export async function runProgressiveExtract(
   let decision = decideCoverage();
   let gate = decision.productGate;
   let enrichmentFailed = false;
+  let youtubeRetryAt: number | undefined;
   const retainedPlaces = new Map<string, ExtractedPlaceMention>();
   const publish = (stage: string, finalEvidence = false) => {
     if (!includePlaces) return;
@@ -413,10 +416,12 @@ export async function runProgressiveExtract(
         publish(finalStage);
         emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 2, ...gate });
       } catch (e) {
+        if (e instanceof YoutubeRateLimited) youtubeRetryAt = e.retryAt;
         enrichmentFailed = true;
         emitPipelineEvent('stage.gate', {
           ingestId: correlationId,
           stage: 2,
+          ...(youtubeRetryAt ? { reason: 'youtube_rate_limited', retryAt: youtubeRetryAt } : {}),
           pass: false,
           error: (e as Error).message?.slice(0, 200),
         });
@@ -508,7 +513,7 @@ export async function runProgressiveExtract(
 
     return {
       kind: 'ok',
-      productsIncomplete,
+      productsIncomplete, youtubeRetryAt,
       products,
       places: includePlaces ? places : [],
       status,

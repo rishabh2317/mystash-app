@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { guardedYoutubeDownload, YoutubeRateLimited, retryAfterMs, fallbackCooldownMs } from './youtubeCooldown';
 import { assertImportWorkActive, importWorkContext } from '../../user-import/workContext';
 import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -12,14 +14,14 @@ function run(cmd: string, args: string[]): Promise<{ code: number; stderr: strin
     let stderr = '';
     const signal = importWorkContext.getStore()?.signal;
     const stop = () => child.kill('SIGKILL');
-    const timer = signal ? setTimeout(stop, 60_000) : undefined;
+    const timer = setTimeout(stop, 60_000);
     signal?.addEventListener('abort', stop, { once: true });
     const cleanup = () => { if (timer) clearTimeout(timer); signal?.removeEventListener('abort', stop); };
     child.once('close', cleanup);
     child.once('error', cleanup);
 
     child.stderr.on('data', (d) => {
-      stderr += String(d);
+      stderr = (stderr + String(d)).slice(-16384);
     });
     child.on('close', (code) => resolve({ code: code ?? 1, stderr }));
     child.on('error', (err) => resolve({ code: 1, stderr: err.message }));
@@ -56,7 +58,7 @@ export function probeYtDlpJson(
       stdout += String(d);
     });
     child.stderr.on('data', (d) => {
-      stderr += String(d);
+      stderr = (stderr + String(d)).slice(-16384);
     });
     child.on('close', (code) => {
       cleanup();
@@ -81,9 +83,18 @@ export class YtDlpVideoProvider implements VideoProvider {
   readonly name = 'yt-dlp';
 
   async download(sourceUrl: string, workDir: string): Promise<DownloadedVideo> {
+    const host = new URL(sourceUrl).hostname.toLowerCase();
+    const youtube = host === 'youtu.be' || host === 'youtube.com' || host.endsWith('.youtube.com');
+    return youtube ? guardedYoutubeDownload(randomUUID(), () => this.fetchVideo(sourceUrl,workDir,true))
+      : this.fetchVideo(sourceUrl,workDir,false);
+  }
+
+  private async fetchVideo(sourceUrl:string, workDir:string, youtube:boolean):Promise<DownloadedVideo> {
     await fs.mkdir(workDir, { recursive: true });
     const outTemplate = path.join(workDir, 'video.%(ext)s');
-    const r = await run('yt-dlp', [
+    const python = youtube && process.env.MYSTASH_YOUTUBE_PYTHON;
+    const r = await run(python || 'yt-dlp', [
+      ...(python ? [path.resolve(__dirname,'../../../config/youtube-download.py')] : []),
       '--js-runtimes',
       'node',
       '-f',
@@ -96,6 +107,10 @@ export class YtDlpVideoProvider implements VideoProvider {
       sourceUrl,
     ]);
     if (r.code !== 0) {
+      if (youtube && (r.code === 75 || /HTTP(?: Error| error| status(?: code)?)?[: ]+429\b/i.test(r.stderr))) {
+        const hint = r.stderr.match(/^MYSTASH_YOUTUBE_429 ([^\r\n]*)/m)?.[1] ?? r.stderr.match(/^Retry-After:\s*([^\r\n]+)/im)?.[1];
+        throw new YoutubeRateLimited(Date.now() + Math.max(1000,retryAfterMs(hint) ?? fallbackCooldownMs));
+      }
       throw new Error(`yt-dlp failed: ${r.stderr.slice(0, 300)}`);
     }
 

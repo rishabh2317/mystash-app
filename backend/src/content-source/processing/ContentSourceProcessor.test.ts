@@ -1037,3 +1037,31 @@ it('invalid thumbnail metadata is not persisted and does not cause a retry/provi
     assert.equal(stored?.processingStatus, 'READY'); assert.equal(stored?.thumbnailUrl ?? null, null);
   }
 });
+
+it('keeps the same title finding and row ID while a throttled video waits and recovers', async () => {
+  const { YoutubeRateLimited } = await import('../../providers/video/youtubeCooldown');
+  let calls = 0;
+  const retryAt = Date.now()+300_000;
+  const harness = createHarness({video: async () => ({
+    ...videoResult({products:[TWO_PRODUCTS[0]!]}),
+    ...(calls++ === 0 ? {productsIncomplete:true,youtubeRetryAt:retryAt} : {}),
+  })});
+  const source = await insertQueued(harness.sources,'VIDEO');
+  const job = {contentSourceId:source.id,userImportId:IMPORT_A,traceId:TRACE};
+  await assert.rejects(harness.processor.process(job),e => e instanceof YoutubeRateLimited && e.retryAt===retryAt);
+  assert.equal((await harness.sources.findById(source.id))?.processingStatus,'PROCESSING');
+  const [partial] = await harness.sources.listProducts(source.id);
+  assert.equal(partial.name,TWO_PRODUCTS[0]!.name);
+  await harness.processor.process({...job,youtubeRecovery:true});
+  assert.equal((await harness.sources.findById(source.id))?.processingStatus,'READY');
+  assert.deepEqual((await harness.sources.listProducts(source.id)).map(p=>p.id),[partial.id]);
+});
+
+it('finishes an empty Find after the single delayed recovery is throttled again', async () => {
+  const harness = createHarness({video:async()=>({...videoResult({}),productsIncomplete:true,youtubeRetryAt:Date.now()+300_000})});
+  const source = await insertQueued(harness.sources,'VIDEO');
+  await harness.processor.process({contentSourceId:source.id,userImportId:IMPORT_A,traceId:TRACE,youtubeRecovery:true});
+  const stored = await harness.sources.findById(source.id);
+  assert.equal(stored?.processingStatus,'FAILED');
+  assert.match(stored?.failureReason ?? '',/YouTube temporarily limited/);
+});

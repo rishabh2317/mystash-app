@@ -82,7 +82,7 @@ export function createVideoExtractionAdapter(
           sortOrder: product.sortOrder,
         })),
         metadata: { title: extracted.metadata.title, thumbnailUrl: extracted.metadata.thumbnailUrl },
-        productsIncomplete: extracted.productsIncomplete,
+        productsIncomplete: extracted.productsIncomplete, youtubeRetryAt: extracted.youtubeRetryAt,
         cacheHit: extracted.cacheHit,
         empty: extracted.products.length === 0,
         finalStage: extracted.finalStage,

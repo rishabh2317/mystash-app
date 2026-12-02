@@ -22,6 +22,8 @@ WORKDIR /app
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json
+ENV MYSTASH_YOUTUBE_PYTHON=/opt/video-tools/bin/python
+COPY --chown=node:node config/youtube-download.py ./config/youtube-download.py
 COPY --chown=node:node config/shopping.json ./config/shopping.json
 USER node
 # Render injects PORT; index.ts already binds 0.0.0.0.
