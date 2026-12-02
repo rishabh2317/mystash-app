@@ -9,7 +9,12 @@ import { YtDlpVideoProvider } from './YtDlpVideoProvider';
 
 export const youtubeProbeJob = 'youtube-frame-probe';
 
-export async function probeYoutubeFrame() {
+export async function probeYoutubeFrame(initial = false) {
+  const redis = getBullmqCommandRedis();
+  if (initial && await redis.exists('find:youtube:probe:last')) return;
+  // A previous worker may claim the first scheduled job during a rolling deploy.
+  // Check once on the new worker as well, coalescing concurrent startup/scheduled checks.
+  if (!(await redis.set('find:youtube:probe:recent','1','PX',120_000,'NX'))) return;
   const started = Date.now();
   const videoId = process.env.FIND_YOUTUBE_PROBE_VIDEO_ID || 'T0A8OxmcY_U';
   if (!/^[\w-]{11}$/.test(videoId)) throw new Error('Invalid YouTube probe video ID');

@@ -145,7 +145,8 @@ export function startContentSourceProcessingWorker(
   worker.on('ready', () => {
     void getContentSourceProcessingQueue().upsertJobScheduler(youtubeProbeJob,{every:6*60*60_000},
       {name:youtubeProbeJob,data:{probe:true},opts:{attempts:1,removeOnComplete:8,removeOnFail:8}})
-      .catch(err => logger.error({err},'find.youtube.probe.schedule_failed'));
+      .then(() => withFreeTestExtractionSlot(() => probeYoutubeFrame(true)))
+      .catch(err => logger.error({err},'find.youtube.probe.setup_failed'));
     logger.info(
       { queue: CONTENT_SOURCE_QUEUE, running: worker.isRunning() },
       'content_source.worker.ready',
