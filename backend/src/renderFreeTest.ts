@@ -1,6 +1,6 @@
 /** Explicit $0 Render testing entrypoint. Never used by existing Mac services. */
 import 'dotenv/config';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { logger } from './logger';
 import { registeredFreeTestWorkers } from './workers/freeTestBudget';
 import { getBullmqCommandRedis } from './workers/redisConnection';
@@ -35,6 +35,10 @@ function containerMemory(): number | null {
 async function main() {
   if (!process.env.REDIS_URL) throw new Error('Dedicated test REDIS_URL required; never use Mac Redis');
   if (process.env.RENDER !== 'true') throw new Error('Render free-test entrypoint is restricted to Render');
+  const pushSecret = '/etc/secrets/expo-token';
+  if (process.env.NOTIFICATIONS_PUSH_ENABLED === 'true' && !process.env.EXPO_ACCESS_TOKEN && existsSync(pushSecret)) {
+    process.env.EXPO_ACCESS_TOKEN = readFileSync(pushSecret, 'utf8').trim();
+  }
   const { httpServer } = await import('./index');
   const admin = createSupabaseAdmin();
   const analyticsMaintenance = startAnalyticsMaintenance(admin);
