@@ -67,7 +67,7 @@
         "EXPO_PUBLIC_SHARE_SUGGESTIONS_ENABLED": "true",
         "EXPO_PUBLIC_SUPABASE_URL": "https://womdeohfpvzmhomgqwig.supabase.co",
         "EXPO_PUBLIC_FIND_MEASUREMENT_ENABLED": "true",
-        "MYSTASH_QA_FIREBASE_PROJECT_ID": "mystash-496009"
+        "MYSTASH_QA_FIREBASE_PROJECT_ID": "mystash-e0057"
       }
     },
     "universal-find-qa-core": {
@@ -78,7 +78,7 @@
         "EXPO_PUBLIC_SHARE_SUGGESTIONS_ENABLED": "true",
         "EXPO_PUBLIC_SUPABASE_URL": "https://womdeohfpvzmhomgqwig.supabase.co",
         "EXPO_PUBLIC_FIND_MEASUREMENT_ENABLED": "true",
-        "MYSTASH_QA_FIREBASE_PROJECT_ID": "mystash-496009",
+        "MYSTASH_QA_FIREBASE_PROJECT_ID": "mystash-e0057",
         "EXPO_PUBLIC_PUSH_ENABLED": "false"
       }
     },

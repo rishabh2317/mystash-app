@@ -14,7 +14,7 @@ jobs:
     env:
       CI: "1"
       EAS_BUILD_PROFILE: universal-find-qa
-      MYSTASH_QA_FIREBASE_PROJECT_ID: mystash-496009
+      MYSTASH_QA_FIREBASE_PROJECT_ID: mystash-e0057
       EXPO_PUBLIC_MYSTASH_INGEST_URL: https://mystash-free-test.onrender.com
       EXPO_PUBLIC_SUPABASE_URL: https://womdeohfpvzmhomgqwig.supabase.co
       EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
