@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { IllustratedEmptyState } from '@/components/status/IllustratedEmptyState';
 import { EMPTY_STATES } from '@/src/ui/emptyStates';
 import { ActionChoiceRow } from '@/components/ui/ActionChoiceRow';
@@ -119,18 +120,7 @@ export function PersonalProfile({
   ];
 
   const empty = (message: string) => (
-    <Text
-      style={{
-        color: tokens.color.textMuted,
-        marginTop: tokens.space.lg,
-        textAlign: 'center',
-        fontSize: tokens.fontSize.body,
-        lineHeight: tokens.lineHeight.body,
-        paddingHorizontal: chromeGutter,
-      }}
-    >
-      {message}
-    </Text>
+    <EmptyState title={message} />
   );
 
   const items = activeTab === 'collections' ? collections : saved;

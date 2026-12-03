@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
 import { FlatList, Text, useWindowDimensions, View } from 'react-native';
@@ -82,9 +83,7 @@ export function PersonalCollectionList({
       }}
       ListHeaderComponent={error ? <FailureState error={error} variant="inline" onRetry={onRetry} /> : null}
       ListEmptyComponent={
-        <Text style={{ color: tokens.color.textMuted, textAlign: 'center', marginTop: tokens.space.lg }}>
-          {empty}
-        </Text>
+        <EmptyState title={empty} />
       }
       ListFooterComponent={
         loadState === 'contentPaginating' ? (

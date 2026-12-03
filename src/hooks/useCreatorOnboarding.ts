@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { useAuth } from '@/contexts/AuthContext';
 import {

@@ -37,7 +37,7 @@ export function findActivityPreviews(detail:FindScreenDetail):FindActivityPrevie
     const key=row.placeId??row.id;
     if(placeKeys.has(key))continue;
     placeKeys.add(key);
-    places.push({key:`place:${row.id}`,kind:'place',title:row.name,imageUrl:null,placeId:row.resolution==='resolved'?row.placeId:null,photoLeadId:row.resolution==='resolved'?null:row.id,importId:detail.id,
+    places.push({key:`place:${row.id}`,kind:'place',title:row.name,imageUrl:detail.thumbnailUrl,placeId:row.resolution==='resolved'?row.placeId:null,photoLeadId:row.resolution==='resolved'?null:row.id,importId:detail.id,
       note:row.saved?'In My Stash':row.removed?'Removed from My Stash':row.resolution==='resolved'?'Place found':'Place to explore'});
     if(places.length>=3)break;
   }

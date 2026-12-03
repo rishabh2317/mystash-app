@@ -3,14 +3,15 @@ import UniformTypeIdentifiers
 
 final class ShareViewController: UIViewController, UITextViewDelegate {
   private var url: String?
-  private var selectedKind: String?
+  private var saving = false
+  private var checks: [UILabel] = [], symbols: [UILabel] = []
   private var choiceButtons: [UIButton] = []
   private var palette: [String: String] = [:]
   private var glyphs: [String: Int] = [:]
   private var bodyFont = UIFont.preferredFont(forTextStyle: .body)
   private var chipFont = UIFont.preferredFont(forTextStyle: .caption1)
   private let message = UILabel(), note = UITextView(), save = UIButton(type: .system), cancel = UIButton(type: .system)
-  private let placeholder = UILabel(), counter = UILabel()
+  private let placeholder = UILabel()
   private func color(_ key: String) -> UIColor {
     guard let value = palette[key] else { return .label }
     if value.hasPrefix("rgba(") {
@@ -28,11 +29,12 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
     super.viewDidLoad()
     let themeURL = Bundle.main.url(forResource: "share-theme", withExtension: "json")
     let themes = themeURL.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
-    let mode = themes["defaultMode"] as? String ?? "titanium"
+    let group = Bundle.main.object(forInfoDictionaryKey: "MystashShareAppGroup") as? String
+    let mode = group.flatMap { UserDefaults(suiteName: $0)?.string(forKey: "themeMode") } ?? themes["defaultMode"] as? String ?? "titanium"
     let theme = themes[mode] as? [String: Any] ?? [:]
     palette = theme["color"] as? [String: String] ?? [:]; glyphs = themes["icons"] as? [String: Int] ?? [:]
     let sizes = theme["fontSize"] as? [String: Double] ?? [:], space = theme["space"] as? [String: Double] ?? [:]
-    let radii = theme["radius"] as? [String: Double] ?? [:], stroke = theme["stroke"] as? [String: Double] ?? [:]
+    let radii = theme["radius"] as? [String: Double] ?? [:]
     func gap(_ key: String) -> CGFloat { CGFloat(space[key] ?? 0) }
     func font(_ role: String, face: String = "Inter-Regular") -> UIFont {
       UIFontMetrics(forTextStyle: role == "headline" ? .headline : .body).scaledFont(for: UIFont(name: face, size: CGFloat(sizes[role] ?? 15)) ?? .preferredFont(forTextStyle: .body))
@@ -49,7 +51,7 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
       return result
     }
     overrideUserInterfaceStyle = mode == "titanium" ? .light : .dark
-    view.backgroundColor = color("text").withAlphaComponent(0.55)
+    view.backgroundColor = UIColor.black.withAlphaComponent(0.55)
     let scroll = UIScrollView(); scroll.translatesAutoresizingMaskIntoConstraints = false; scroll.keyboardDismissMode = .interactive
     view.addSubview(scroll)
     NSLayoutConstraint.activate([scroll.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor),
@@ -62,110 +64,135 @@ final class ShareViewController: UIViewController, UITextViewDelegate {
     let preferredHeight = viewport.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor)
     preferredHeight.priority = .defaultLow; preferredHeight.isActive = true
     let card = UIStackView(); card.axis = .vertical; card.spacing = gap("sm"); card.translatesAutoresizingMaskIntoConstraints = false
-    card.isLayoutMarginsRelativeArrangement = true; card.layoutMargins = UIEdgeInsets(top: gap("lg"), left: gap("lg"), bottom: gap("lg"), right: gap("lg"))
-    card.backgroundColor = color("canvas"); card.layer.cornerRadius = CGFloat(radii["xxl"] ?? 22)
+    card.isLayoutMarginsRelativeArrangement = true
+    card.layer.cornerRadius = CGFloat(radii["xxl"] ?? 22)
+    card.layoutMargins = UIEdgeInsets(top: 8, left: 16, bottom: 12, right: 16)
+    card.backgroundColor = color("sheet")
+    card.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner]
+    card.layer.cornerCurve = .continuous
     viewport.addSubview(card)
-    let center = card.centerYAnchor.constraint(equalTo: viewport.centerYAnchor); center.priority = .defaultHigh
-    let preferredWidth = card.widthAnchor.constraint(equalTo: viewport.widthAnchor, constant: -2 * gap("lg")); preferredWidth.priority = .defaultHigh
-    NSLayoutConstraint.activate([card.centerXAnchor.constraint(equalTo: viewport.centerXAnchor), center, preferredWidth,
-      card.widthAnchor.constraint(lessThanOrEqualToConstant: gap("xxl") * 8), card.leadingAnchor.constraint(greaterThanOrEqualTo: viewport.leadingAnchor, constant: gap("lg")),
-      card.topAnchor.constraint(greaterThanOrEqualTo: viewport.topAnchor, constant: gap("lg")), card.bottomAnchor.constraint(lessThanOrEqualTo: viewport.bottomAnchor, constant: -gap("lg"))])
-    let brandRow = UIStackView(); brandRow.alignment = .center; brandRow.axis = .vertical
-    let badge = UIView(); badge.backgroundColor = color("primary"); badge.layer.cornerRadius = CGFloat(radii["lg"] ?? 16)
-    let mark = icon("layers-outline", foreground: color("onPrimary")); mark.translatesAutoresizingMaskIntoConstraints = false; badge.addSubview(mark)
-    NSLayoutConstraint.activate([badge.widthAnchor.constraint(equalToConstant: gap("xxl")), badge.heightAnchor.constraint(equalTo: badge.widthAnchor), mark.centerXAnchor.constraint(equalTo: badge.centerXAnchor), mark.centerYAnchor.constraint(equalTo: badge.centerYAnchor)])
-    brandRow.addArrangedSubview(badge); card.addArrangedSubview(brandRow)
-    let title = label("Save to Mystash", role: "headline"); title.font = font("headline", face: "Inter-Bold"); title.textAlignment = .center; title.accessibilityTraits.insert(.header)
-    card.addArrangedSubview(title)
-    message.text = "Preparing your link…"; message.numberOfLines = 0; message.font = bodyFont; message.textColor = color("textMuted"); message.textAlignment = .center; message.adjustsFontForContentSizeCategory = true
-    card.addArrangedSubview(message)
-    let minimum = CGFloat(theme["minimumHitTarget"] as? Double ?? 44)
-    let choices = UIStackView(); choices.axis = .horizontal; choices.distribution = .fillEqually; choices.spacing = gap("xs")
-    for (index, name) in ["Product", "Place", "Both"].enumerated() {
-      let button = UIButton(type: .custom); button.tag = index; button.accessibilityLabel = name
-      button.layer.cornerRadius = CGFloat(radii["lg"] ?? 16); button.layer.borderWidth = CGFloat(stroke["thin"] ?? 1)
-      button.heightAnchor.constraint(greaterThanOrEqualToConstant: minimum).isActive = true
-      button.addTarget(self, action: #selector(selectChoice(_:)), for: .touchUpInside)
-      choiceButtons.append(button); choices.addArrangedSubview(button)
-    }
-    refreshChoices()
-    let noteBox = UIStackView(); noteBox.axis = .vertical; noteBox.backgroundColor = color("surface")
-    noteBox.layer.cornerRadius = CGFloat(radii["lg"] ?? 16); noteBox.layer.borderColor = color("border").cgColor; noteBox.layer.borderWidth = CGFloat(stroke["thin"] ?? 1)
-    let input = UIView(); note.translatesAutoresizingMaskIntoConstraints = false; placeholder.translatesAutoresizingMaskIntoConstraints = false
-    input.addSubview(note); input.addSubview(placeholder)
-    note.delegate = self; note.font = bodyFont; note.textColor = color("text"); note.backgroundColor = .clear; note.adjustsFontForContentSizeCategory = true
-    note.textContainerInset = UIEdgeInsets(top: gap("sm"), left: gap("xs"), bottom: gap("xs"), right: gap("xs")); note.autocorrectionType = .no
-    note.accessibilityLabel = "Add context, optional, up to 280 characters"
-    placeholder.text = "Add context (optional)"; placeholder.font = bodyFont; placeholder.textColor = color("textMuted"); placeholder.isAccessibilityElement = false
-    NSLayoutConstraint.activate([note.leadingAnchor.constraint(equalTo: input.leadingAnchor), note.trailingAnchor.constraint(equalTo: input.trailingAnchor), note.topAnchor.constraint(equalTo: input.topAnchor), note.bottomAnchor.constraint(equalTo: input.bottomAnchor),
-      input.heightAnchor.constraint(equalToConstant: gap("xxl") + gap("lg")), placeholder.leadingAnchor.constraint(equalTo: input.leadingAnchor, constant: gap("sm")), placeholder.topAnchor.constraint(equalTo: input.topAnchor, constant: gap("sm")), placeholder.trailingAnchor.constraint(lessThanOrEqualTo: input.trailingAnchor, constant: -gap("sm"))])
-    noteBox.addArrangedSubview(input)
-    let divider = UIView(); divider.backgroundColor = color("divider"); divider.heightAnchor.constraint(equalToConstant: CGFloat(stroke["hairline"] ?? 1)).isActive = true; noteBox.addArrangedSubview(divider)
-    let footer = UIStackView(); footer.axis = .horizontal; footer.spacing = gap("xs"); footer.alignment = .top
-    footer.isLayoutMarginsRelativeArrangement = true; footer.layoutMargins = UIEdgeInsets(top: gap("xs"), left: gap("sm"), bottom: gap("xs"), right: gap("sm"))
-    footer.addArrangedSubview(label("e.g. looking for the laptop, not the desk", role: "micro", muted: true))
-    counter.text = "0/280"; counter.font = font("micro"); counter.textColor = color("textMuted"); counter.setContentCompressionResistancePriority(.required, for: .horizontal); footer.addArrangedSubview(counter); noteBox.addArrangedSubview(footer)
-    if Bundle.main.object(forInfoDictionaryKey: "MystashShareIntentEnabled") as? Bool == true {
-      card.setCustomSpacing(gap("lg"), after: message); card.addArrangedSubview(choices); card.setCustomSpacing(gap("md"), after: choices); card.addArrangedSubview(noteBox)
-    }
-    let notice = UIStackView(); notice.axis = .horizontal; notice.spacing = gap("xs"); notice.alignment = .center
-    notice.isLayoutMarginsRelativeArrangement = true; notice.layoutMargins = UIEdgeInsets(top: gap("sm"), left: gap("sm"), bottom: gap("sm"), right: gap("sm"))
-    notice.backgroundColor = color("surfaceSubtle"); notice.layer.cornerRadius = CGFloat(radii["lg"] ?? 16)
-    let info = icon("information-circle-outline", foreground: color("textMuted")); info.widthAnchor.constraint(equalToConstant: gap("lg")).isActive = true
-    notice.addArrangedSubview(info); notice.addArrangedSubview(label("Runs in the background — you can continue browsing while Mystash finds results.", role: "caption", muted: true)); card.addArrangedSubview(notice)
-    for (button, name, primary) in [(save, "Save", true), (cancel, "Cancel", false)] {
-      button.setTitle(name, for: .normal); button.titleLabel?.font = font("title", face: "Inter-SemiBold"); button.titleLabel?.adjustsFontForContentSizeCategory = true
-      button.backgroundColor = color(primary ? "primary" : "surface"); button.setTitleColor(color(primary ? "onPrimary" : "text"), for: .normal)
-      button.layer.cornerRadius = CGFloat(radii["lg"] ?? 16); button.layer.borderColor = color("border").cgColor; button.layer.borderWidth = primary ? 0 : CGFloat(stroke["thin"] ?? 1)
-      button.heightAnchor.constraint(greaterThanOrEqualToConstant: minimum + gap("xs")).isActive = true; card.addArrangedSubview(button)
-    }
-    card.setCustomSpacing(gap("lg"), after: notice)
-    save.isEnabled = false; save.alpha = 0.5; save.addTarget(self, action: #selector(saveLink), for: .touchUpInside)
+    NSLayoutConstraint.activate([card.leadingAnchor.constraint(equalTo: viewport.leadingAnchor),
+      card.trailingAnchor.constraint(equalTo: viewport.trailingAnchor), card.bottomAnchor.constraint(equalTo: viewport.bottomAnchor),
+      card.topAnchor.constraint(greaterThanOrEqualTo: viewport.topAnchor)])
+    // Continue the sheet color through the home indicator when the keyboard is closed.
+    let foot = UIView(); foot.backgroundColor = color("sheet"); foot.translatesAutoresizingMaskIntoConstraints = false
+    view.insertSubview(foot, belowSubview: scroll)
+    NSLayoutConstraint.activate([foot.leadingAnchor.constraint(equalTo: scroll.leadingAnchor), foot.trailingAnchor.constraint(equalTo: scroll.trailingAnchor),
+      foot.topAnchor.constraint(equalTo: scroll.bottomAnchor), foot.bottomAnchor.constraint(equalTo: view.bottomAnchor)])
+
+    let grabberRow = UIStackView(); grabberRow.axis = .vertical; grabberRow.alignment = .center
+    let grabber = UIView(); grabber.backgroundColor = color("textMuted").withAlphaComponent(0.45); grabber.layer.cornerRadius = 2
+    grabber.widthAnchor.constraint(equalToConstant: 38).isActive = true; grabber.heightAnchor.constraint(equalToConstant: 4).isActive = true
+    grabberRow.addArrangedSubview(grabber); card.addArrangedSubview(grabberRow)
+    let header = UIStackView(); header.axis = .horizontal; header.spacing = 10; header.alignment = .center
+    let badge = UIImageView(image: UIImage(named: "share-icon")); badge.layer.cornerRadius = 10; badge.clipsToBounds = true
+    badge.widthAnchor.constraint(equalToConstant: 32).isActive = true; badge.heightAnchor.constraint(equalTo: badge.widthAnchor).isActive = true
+    let title = label("Save to Mystash"); title.font = font("title", face: "Inter-Bold"); title.accessibilityTraits.insert(.header)
+    cancel.setImage(UIImage(systemName: "xmark"), for: .normal); cancel.tintColor = color("text"); cancel.accessibilityLabel = "Close"
+    cancel.widthAnchor.constraint(equalToConstant: 44).isActive = true; cancel.heightAnchor.constraint(equalToConstant: 44).isActive = true
     cancel.addTarget(self, action: #selector(close), for: .touchUpInside)
-    loadSharedLink()
+    [badge,title,cancel].forEach(header.addArrangedSubview); card.addArrangedSubview(header)
+    let choices = UIStackView(); choices.spacing = 10
+    let tileRow = UIStackView(); tileRow.axis = .vertical; tileRow.alignment = .center; tileRow.addArrangedSubview(choices)
+    for (index, name) in ["Products", "Places"].enumerated() {
+      let button = UIButton(type: .custom); button.accessibilityLabel = name; button.isSelected = true
+      button.layer.cornerRadius = 14; button.layer.cornerCurve = .continuous; button.layer.borderWidth = 1
+      button.widthAnchor.constraint(equalToConstant: 88).isActive = true; button.heightAnchor.constraint(equalTo: button.widthAnchor).isActive = true
+      let stack = UIStackView(); stack.axis = .vertical; stack.alignment = .center; stack.spacing = 4
+      stack.translatesAutoresizingMaskIntoConstraints = false; stack.isUserInteractionEnabled = false; stack.accessibilityElementsHidden = true
+      let symbol = icon(index == 0 ? "cube-outline" : "location-outline", foreground: color("selectionInk"))
+      symbol.font = UIFont(name: "Ionicons", size: 25)
+      let caption = label(name, role: "caption"); caption.font = chipFont
+      stack.addArrangedSubview(symbol); stack.addArrangedSubview(caption); button.addSubview(stack)
+      let check = icon("checkmark", foreground: color("selectionInk")); check.font = UIFont(name: "Ionicons", size: 17)
+      check.translatesAutoresizingMaskIntoConstraints = false; button.addSubview(check)
+      NSLayoutConstraint.activate([stack.centerXAnchor.constraint(equalTo: button.centerXAnchor),
+        stack.centerYAnchor.constraint(equalTo: button.centerYAnchor),
+        stack.widthAnchor.constraint(lessThanOrEqualTo: button.widthAnchor, constant: -4),
+        check.topAnchor.constraint(equalTo: button.topAnchor, constant: 4), check.trailingAnchor.constraint(equalTo: button.trailingAnchor, constant: -5)])
+      button.addTarget(self, action: #selector(selectChoice(_:)), for: .touchUpInside)
+      choiceButtons.append(button); checks.append(check); symbols.append(symbol); choices.addArrangedSubview(button)
+    }
+    card.addArrangedSubview(tileRow)
+    note.delegate = self; note.font = bodyFont; note.textColor = color("text"); note.backgroundColor = color("sheet")
+    note.adjustsFontForContentSizeCategory = true; note.layer.borderWidth = 1; note.layer.borderColor = color("border").cgColor
+    note.layer.cornerRadius = 10; note.textContainerInset = UIEdgeInsets(top: 12,left: 8,bottom: 8,right: 8)
+    note.accessibilityLabel = "Add a note (optional)"; note.heightAnchor.constraint(equalToConstant: 46).isActive = true
+    placeholder.text = note.accessibilityLabel; placeholder.textColor = color("textMuted"); placeholder.font = bodyFont
+    placeholder.isAccessibilityElement = false; placeholder.translatesAutoresizingMaskIntoConstraints = false
+    note.addSubview(placeholder)
+    NSLayoutConstraint.activate([placeholder.topAnchor.constraint(equalTo: note.topAnchor, constant: 12),
+      placeholder.leadingAnchor.constraint(equalTo: note.leadingAnchor, constant: 13)])
+    card.addArrangedSubview(note)
+    message.numberOfLines = 0; message.font = chipFont; message.textColor = color("danger"); message.isHidden = true
+    card.addArrangedSubview(message)
+    save.setTitle("Save", for: .normal); save.titleLabel?.font = font("title", face: "Inter-SemiBold")
+    save.backgroundColor = color("saveFill"); save.setTitleColor(color("saveInk"), for: .normal); save.layer.cornerRadius = 12
+    save.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
+    save.addTarget(self, action: #selector(saveLink), for: .touchUpInside); card.addArrangedSubview(save)
+    refreshChoices(); loadSharedLink()
+  }
+  private var selectedKind: String? {
+    guard choiceButtons.count == 2 else { return nil }
+    switch (choiceButtons[0].isSelected,choiceButtons[1].isSelected) {
+    case (true,true): return "both"
+    case (true,false): return "product"
+    case (false,true): return "place"
+    default: return nil
+    }
   }
   @objc private func selectChoice(_ sender: UIButton) {
-    let kind = ["product", "place", "both"][sender.tag]; selectedKind = selectedKind == kind ? nil : kind; refreshChoices()
+    guard !saving else { return }; sender.isSelected.toggle(); refreshChoices()
   }
   private func refreshChoices() {
-    for button in choiceButtons {
-      let selected = selectedKind == ["product", "place", "both"][button.tag]
-      let foreground = color(selected ? "onPrimary" : "text")
-      button.isSelected = selected; button.backgroundColor = color(selected ? "primary" : "surface"); button.layer.borderColor = color(selected ? "primary" : "border").cgColor
-      let names = button.tag == 0 ? ["cube-outline"] : button.tag == 1 ? ["location-outline"] : ["cube-outline", "location-outline"]
-      let title = NSMutableAttributedString(string: names.map(glyph).joined(), attributes: [.font: UIFont(name: "Ionicons", size: chipFont.pointSize + 5) ?? chipFont, .foregroundColor: foreground])
-      title.append(NSAttributedString(string: " " + ["Product", "Place", "Both"][button.tag], attributes: [.font: chipFont, .foregroundColor: foreground]))
-      button.setAttributedTitle(title, for: .normal); button.accessibilityValue = selected ? "Selected" : "Not selected"
+    for (i,button) in choiceButtons.enumerated() {
+      let selected = button.isSelected
+      button.backgroundColor = color(selected ? "selectionFill" : "surface")
+      button.layer.borderColor = color(selected ? "selectionInk" : "border").cgColor
+      checks[i].isHidden = !selected; symbols[i].textColor = color(selected ? "selectionInk" : "textMuted")
+      button.accessibilityTraits = selected ? [.button,.selected] : [.button]
+      button.isEnabled = !saving
     }
+    save.isEnabled = url != nil && selectedKind != nil && !saving
+    save.alpha = save.isEnabled || saving ? 1 : 0.45
+    cancel.isEnabled = !saving; note.isEditable = !saving
   }
   private func loadSharedLink() {
     let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
-    guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) || $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }) else { message.text = "That share does not contain a web link."; return }
+    guard let provider = providers.first(where: { $0.hasItemConformingToTypeIdentifier(UTType.url.identifier) || $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) }) else { message.isHidden = false; message.text = "That share does not contain a web link."; return }
     let type = provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) ? UTType.url.identifier : UTType.plainText.identifier
     provider.loadItem(forTypeIdentifier: type, options: nil) { value, _ in
       let raw = (value as? URL)?.absoluteString ?? (value as? String) ?? (value as? NSAttributedString)?.string ?? (value as? Data).flatMap { String(data: $0, encoding: .utf8) } ?? ""
       let parsed = Self.validatedURL(raw)
-      DispatchQueue.main.async { self.url = parsed; self.save.isEnabled = parsed != nil; self.save.alpha = parsed == nil ? 0.5 : 1
-        self.message.text = parsed == nil ? "That share does not contain a supported web link." : "Mystash will find products and places in the background." }
+      DispatchQueue.main.async {
+        self.url = parsed; self.refreshChoices()
+        self.message.text = "That share does not contain a supported web link."; self.message.isHidden = parsed != nil
+      }
     }
   }
-  func textViewDidChange(_ textView: UITextView) { placeholder.isHidden = !textView.text.isEmpty; counter.text = "\(textView.text.unicodeScalars.count)/280" }
+  func textViewDidChange(_ textView: UITextView) { placeholder.isHidden = !textView.text.isEmpty }
   func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
     guard let r = Range(range, in: textView.text) else { return false }
     return textView.text.replacingCharacters(in: r, with: text).unicodeScalars.count <= 280
   }
   @objc private func saveLink() {
-    guard let url else { return }; save.isEnabled = false; save.setTitle("Saving…", for: .normal); cancel.isEnabled = false
-    let kind = selectedKind
+    guard !saving, let url, let kind = selectedKind else { return }
+    saving = true; view.endEditing(true); refreshChoices(); save.setTitle("Saving…", for: .normal); message.isHidden = true
     let text = note.text.trimmingCharacters(in: .whitespacesAndNewlines)
-    let intent: [String: Any]? = kind != nil || !text.isEmpty ? ["kind": kind as Any? ?? NSNull(), "note": text.isEmpty ? NSNull() : text as Any] : nil
+    let intent: [String: Any] = ["kind": kind, "note": text.isEmpty ? NSNull() : text as Any]
     DispatchQueue.global(qos: .userInitiated).async {
       do {
         try ShareCore.shared.capture(url: url, intent: intent)
         try? ShareCore.shared.deliver()
-        DispatchQueue.main.async { self.message.text = "Saved on this device — pending upload"; UIAccessibility.post(notification: .announcement, argument: self.message.text)
-          self.extensionContext?.completeRequest(returningItems: nil) }
-      } catch { DispatchQueue.main.async { self.message.text = "Could not save. Keep this link and try again."; self.save.isEnabled = true; self.save.setTitle("Save", for: .normal); self.cancel.isEnabled = true } }
+        DispatchQueue.main.async {
+          self.save.setTitle("Saved to Mystash", for: .normal)
+          UIAccessibility.post(notification: .announcement, argument: "Saved to Mystash")
+          DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { self.extensionContext?.completeRequest(returningItems: nil) }
+        }
+      } catch { DispatchQueue.main.async {
+        self.saving = false; self.refreshChoices(); self.message.text = "Couldn’t save. Try again."; self.message.isHidden = false
+        self.save.setTitle("Save", for: .normal); UIAccessibility.post(notification: .announcement, argument: self.message.text)
+      } }
     }
   }
   @objc private func close() { extensionContext?.completeRequest(returningItems: nil) }

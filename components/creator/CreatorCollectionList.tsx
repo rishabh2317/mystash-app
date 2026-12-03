@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
 import {
@@ -79,7 +80,7 @@ export function CreatorCollectionList({
       contentContainerStyle={styles.content}
       ListHeaderComponent={<>{ListHeaderComponent}{error ? <FailureState error={error} variant="inline" onRetry={onRetry} /> : null}</>}
       ListEmptyComponent={
-        <Text style={[styles.message, { color: muted, marginTop: 24 }]}>{emptyMessage}</Text>
+        <EmptyState title={emptyMessage} />
       }
       ListFooterComponent={
         loadingMore ? <ActivityIndicator style={{ marginVertical: 16 }} color={text} /> : null

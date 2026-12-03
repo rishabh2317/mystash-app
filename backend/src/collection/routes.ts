@@ -1,3 +1,4 @@
+import { hiddenCreators } from '../user/profileVisibility';
 import type { Express, Request, Response } from 'express';
 import { optionalVerifiedUserId, requireAuthUser } from '../auth/requireAuth';
 import { createSupabaseAdmin } from '../supabase';
@@ -145,6 +146,10 @@ export function registerCollectionRoutes(app: Express): void {
         typeof req.query.cursor === 'string' ? req.query.cursor : null;
       const admin = createSupabaseAdmin();
       const svc = createCollectionService(admin);
+      if ((await hiddenCreators(await optionalUserId(req))).has(creatorId)) {
+        res.status(404).json({ error: 'Creator not found' });
+        return;
+      }
       const result = await svc.listPublishedPublicByCreator(creatorId, {
         limit: limitRaw,
         cursor,
@@ -173,6 +178,10 @@ export function registerCollectionRoutes(app: Express): void {
         typeof req.query.cursor === 'string' ? req.query.cursor : null;
       const admin = createSupabaseAdmin();
       const svc = createCollectionService(admin);
+      if ((await hiddenCreators(await optionalUserId(req))).has(creatorId)) {
+        res.status(404).json({ error: 'Creator not found' });
+        return;
+      }
       const result = await svc.listPublishedProductsByCreator(creatorId, {
         limit: limitRaw,
         cursor,
@@ -193,7 +202,7 @@ export function registerCollectionRoutes(app: Express): void {
         return;
       }
       const userId = await optionalUserId(req);
-      if (!svc.canRead(agg.collection, userId)) {
+      if (!svc.canRead(agg.collection, userId) || (await hiddenCreators(userId)).has(agg.collection.creatorId)) {
         res.status(404).json({ error: 'Collection not found' });
         return;
       }
@@ -213,7 +222,7 @@ export function registerCollectionRoutes(app: Express): void {
         return;
       }
       const userId = await optionalUserId(req);
-      if (!svc.canRead(agg.collection, userId)) {
+      if (!svc.canRead(agg.collection, userId) || (await hiddenCreators(userId)).has(agg.collection.creatorId)) {
         res.status(404).json({ error: 'Collection not found' });
         return;
       }

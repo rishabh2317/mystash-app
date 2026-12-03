@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { useAuth } from '@/contexts/AuthContext';
 import type { Video } from '@/src/mocks/videos';

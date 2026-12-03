@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
+import {UserService} from '../user/UserService';
 import {mkdtempSync, mkdirSync, writeFileSync, rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {registerPublicStashWeb,withPublicFavicon} from './web';
 
-test('static homepage is independent of Stash availability and preserves public routing', async () => {
+test('static homepage is independent of Stash availability and preserves public routing', async (t) => {
  const directory=mkdtempSync(join(tmpdir(),'mystash-home-'));
  const keys=['PUBLIC_STASH_WEB_DIR','PUBLIC_STASH_ENABLED','SUPABASE_URL','SUPABASE_SERVICE_ROLE_KEY','MYSTASH_ANDROID_APP_LINK_FINGERPRINTS','MYSTASH_APPLE_TEAM_ID'] as const;
  const previous=Object.fromEntries(keys.map(key=>[key,process.env[key]]));
@@ -29,6 +30,16 @@ test('static homepage is independent of Stash availability and preserves public 
   await new Promise<void>(resolve=>server.once('listening',resolve));
   const address=server.address();assert.ok(address&&typeof address!=='string');
   const origin=`http://127.0.0.1:${address.port}`;
+  t.mock.method(UserService.prototype,'getPublicProfile',async (handle:string)=>handle==='alice' ? {username:'alice',displayName:'Alice & Co',bio:'<private markup>'}:null);
+  t.mock.method(UserService.prototype,'resolveUsernameRedirect',async (handle:string)=>handle==='old-alice'?'alice':null);
+  const profile=await fetch(origin+'/creator/alice');
+  assert.equal(profile.status,200);
+  const profileHtml=await profile.text();
+  assert.match(profileHtml,/Alice &amp; Co/);
+  assert.match(profileHtml,/href="mystash:\/\/creator\/alice"/);
+  assert.match(profileHtml,/&lt;private markup&gt;/);
+  assert.equal((await fetch(origin+'/creator/missing')).status,404);
+  assert.equal((await fetch(origin+'/creator/old-alice',{redirect:'manual'})).headers.get('location'),'/creator/alice');
   const home=await fetch(origin);assert.equal(home.status,200);assert.match(await home.text(),/Homepage fixture/);
   assert.match(home.headers.get('cache-control')??'',/max-age=300/);
   assert.equal((await fetch(`${origin}/home/style.css`)).status,200);

@@ -124,17 +124,17 @@ for (const mode of ['titanium', 'nebula']) for (const reduce of [false, true]) {
   tokens = theme.getThemeTokens(mode); reducedMotion = reduce;
   refs = []; states = []; animations.length = 0;
   let button = render(false);
-  assert.deepEqual(renderedGradients, [theme.FILTER_CHIP_DEPTH[mode].raisedRim, theme.FILTER_CHIP_DEPTH[mode].raisedBlend, theme.FILTER_CHIP_DEPTH[mode].raisedFace]);
+  assert.deepEqual(renderedGradients, theme.FILTER_CHIP_DEPTH[mode].raisedRims);
   button.onPressIn(); button = render(false);
-  assert.deepEqual(renderedGradients, [theme.FILTER_CHIP_DEPTH[mode].pressedRim, theme.FILTER_CHIP_DEPTH[mode].pressedBlend, theme.FILTER_CHIP_DEPTH[mode].pressedFace]);
+  assert.deepEqual(renderedGradients, theme.FILTER_CHIP_DEPTH[mode].pressedRims);
   button.onPressOut(); render(false);
   button = render(true);
   assert.equal(button.accessibilityState.selected, true);
-  assert.deepEqual(renderedGradients, [theme.FILTER_CHIP_DEPTH[mode].pressedRim, theme.FILTER_CHIP_DEPTH[mode].pressedBlend, theme.FILTER_CHIP_DEPTH[mode].pressedFace]);
+  assert.deepEqual(renderedGradients, theme.FILTER_CHIP_DEPTH[mode].pressedRims);
   render(false); // selection can move between siblings without native ownership leakage
   assert.equal(render(false, true).disabled, true);
   if (reduce) assert.equal(animations.length, 0);
-  else assert.deepEqual(animations.slice(0, 2), [true, false]);
+  else assert.ok(animations.length > 0 && animations.every(Boolean));
   checks += 6;
 }
 const { FindStatusProgress } = loadComponent(path.join(root, 'components/find/FindStatusProgress.tsx'));

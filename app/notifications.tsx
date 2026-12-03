@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { useFailureNotice } from '@/src/ui/useFailureNotice';
 import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
@@ -181,7 +182,7 @@ export default function NotificationsScreen() {
         )}
         renderItem={({ item }) => <NotificationRow item={item} onPress={() => onOpen(item)} />}
         ListEmptyComponent={
-          <CenteredMessage title={NOTIFICATIONS_COPY.emptyTitle} body={NOTIFICATIONS_COPY.emptyBody} />
+          <EmptyState icon="notifications-outline" title={NOTIFICATIONS_COPY.emptyTitle} body={NOTIFICATIONS_COPY.emptyBody} />
         }
         ListFooterComponent={
           moreError ? <FailureState error={moreError} variant="inline" onRetry={()=>void loadMore()} /> : loadState === 'contentPaginating' ? (

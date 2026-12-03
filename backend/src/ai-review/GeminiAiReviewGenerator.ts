@@ -10,6 +10,7 @@ export type GeminiReviewGenerateResult =
   | {
       ok: false;
       code:
+        | 'billing_unavailable'
         | 'config_missing'
         | 'api_error'
         | 'empty_response'
@@ -58,6 +59,7 @@ function classifyGeminiHttpError(err: GeminiApiError): {
   code: Extract<GeminiReviewGenerateResult, { ok: false }>['code'];
   message: string;
 } {
+  if (err.status === 402) return { code: 'billing_unavailable', message: 'AI Review is temporarily unavailable. Please try again later.' };
   const lower = err.message.toLowerCase();
   if (
     err.status === 404 ||

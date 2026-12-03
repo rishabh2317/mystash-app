@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -82,7 +83,6 @@ export default function CreatorAnalyticsScreen() {
   const geometry = useMemo(() => trendGeometry(report?.series.map(d => d.values[metric]) ?? []), [report, metric]);
   const refreshReport = () => setRefresh(n => n + 1);
   const signed = (n: number) => `${n > 0 ? '+' : ''}${reportCount(n)}`;
-  const hasObservations = report && Object.values(report.current.values).some(n => n !== null && n > 0);
   const rangeEnd = report ? new Date(Date.parse(`${report.current.end}T00:00:00Z`) - 86400000).toISOString().slice(0, 10) : '';
 
   return (
@@ -93,7 +93,6 @@ export default function CreatorAnalyticsScreen() {
         contentContainerStyle={{ padding: tokens.space.lg, paddingTop: tokens.space.sm, paddingBottom: tokens.space.xxl + insets.bottom, gap: tokens.space.lg }}>
         <View style={{ gap: tokens.space.sm }}>
           <Text style={typeStyle(tokens, 'identityTitle')}>Your creator insights</Text>
-          <Text style={typeStyle(tokens, 'bodyMuted')}>See how people open and save your public collections, and try their shopping links.</Text>
         </View>
         <View accessibilityRole="tablist" style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.xs }}>
           {RANGES.map(preset => (
@@ -120,17 +119,11 @@ export default function CreatorAnalyticsScreen() {
                   <Text style={typeStyle(tokens, 'tileTitle')}>{utcDateLabel(report.current.start)} – {utcDateLabel(rangeEnd)}</Text>
                   <Text style={typeStyle(tokens, 'tileMeta')}>{report.refreshedAt ? `Updated ${new Date(report.refreshedAt).toLocaleString()}` : 'New activity will appear here'}</Text>
                 </View>
-                <View style={[...card, { backgroundColor: tokens.color.surfaceSubtle }]}>
-                  <Text style={typeStyle(tokens, 'tileTitle')}>{report.stale ? 'Updates delayed' : report.current.coveredDays < days ? 'Limited data' : 'Recorded activity'}</Text>
-                  <Text style={typeStyle(tokens, 'bodyMuted')}>These counts include people who allowed activity measurement. They count actions, not unique people. A dash means data is unavailable.</Text>
-                  {report.provisional && <Text style={typeStyle(tokens, 'tileMeta')}>Recent activity may take a little time to appear.</Text>}
-                  {!hasObservations && <Text style={typeStyle(tokens, 'bodyMuted')}>{report.current.coveredDays === days ? 'No recorded activity in this range.' : 'Not enough recorded activity in this range yet.'}</Text>}
-                </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm }}>
                   {HEADLINES.map(name => <View key={name} style={[...card, { width: twoColumns ? '48%' : '100%', flexGrow: 1 }]}>
                     <Text style={typeStyle(tokens, 'tileMeta')}>{METRIC_LABELS[name]}</Text>
                     <Text style={typeStyle(tokens, 'identityTitle')}>{reportCount(report.current.values[name])}</Text>
-                    <Text style={typeStyle(tokens, 'tileMeta')}>{report.changes[name] === null ? 'Not enough data to compare' : `${signed(report.changes[name]!)}% vs previous ${days} days`}</Text>
+                    {report.changes[name] !== null && <Text style={typeStyle(tokens, 'tileMeta')}>{signed(report.changes[name]!)}% vs previous {days} days</Text>}
                   </View>)}
                 </View>
                 <View style={card}>
@@ -154,42 +147,36 @@ export default function CreatorAnalyticsScreen() {
                     <Text style={typeStyle(tokens, 'tileMeta')}>0 · {utcDateLabel(report.current.start)}</Text>
                     <Text style={typeStyle(tokens, 'tileMeta')}>{utcDateLabel(rangeEnd)}</Text>
                   </View>
-                  <Text style={typeStyle(tokens, 'tileMeta')}>Missing data appears as gaps in the chart.</Text>
                 </View>
                 <View style={card}>
                   <Text style={typeStyle(tokens, 'sectionTitle')}>Audience & engagement</Text>
                   {(['followers_added', 'followers_removed', 'saves_added', 'saves_removed', 'collection_shares', 'likes_added', 'likes_removed', 'profile_opens', 'collection_impressions', 'product_impressions'] as CreatorMetric[]).map(name =>
                     <View key={name} style={styles.statRow}><Text style={[typeStyle(tokens, 'bodyMuted'), { flex: 1 }]}>{METRIC_LABELS[name]}</Text><Text style={typeStyle(tokens, 'tileTitle')}>{reportCount(report.current.values[name])}</Text></View>)}
-                  <Text style={typeStyle(tokens, 'tileMeta')}>Shopping link requests are attempts to open merchant pages, not confirmed purchases. An impression means an item was shown.</Text>
                 </View>
                 <View style={{ gap: tokens.space.sm }}>
                   <Text style={typeStyle(tokens, 'sectionTitle')}>Top collections</Text>
-                  <Text style={typeStyle(tokens, 'tileMeta')}>Ranked by collection opens, then shopping link requests and saves.</Text>
                   {report.topCollections.length ? report.topCollections.map(c => <Pressable key={c.id} accessibilityRole="button"
                     onPress={() => router.push(collectionTilePressPath(c.id,{collections:report.topCollections.map(item=>({collectionId:item.id,heroThumbnailUrl:item.thumbnail_url}))}))} style={[...card, styles.contentRow]}>
                     {c.thumbnail_url ? <Image source={{ uri: c.thumbnail_url }} style={styles.thumb} contentFit="cover" /> : <View style={[styles.thumb, { backgroundColor: tokens.color.surfaceSubtle }]} />}
                     <View style={{ flex: 1, gap: tokens.space.xs }}><Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={2}>{c.title?.trim() || 'Collection'}</Text>
                       <Text style={typeStyle(tokens, 'tileMeta')}>{reportCount(c.opens)} opens · {reportCount(c.saves)} saves · {reportCount(c.requests)} shopping link requests</Text></View>
-                  </Pressable>) : <View style={card}><Text style={typeStyle(tokens, 'bodyMuted')}>No collection opens, saves or shopping link requests recorded in this range.</Text></View>}
+                  </Pressable>) : <EmptyState title="No collection activity in this range" />}
                 </View>
                 <View style={{ gap: tokens.space.sm }}>
                   <Text style={typeStyle(tokens, 'sectionTitle')}>Top products</Text>
-                  <Text style={typeStyle(tokens, 'tileMeta')}>From your public collections. Ranked by shopping link requests, then impressions.</Text>
                   {report.topProducts.length ? report.topProducts.map(p => <View key={`${p.namespace}:${p.id}`} style={[...card, styles.contentRow]}>
                     {p.thumbnail_url ? <Image source={{ uri: p.thumbnail_url }} style={styles.productThumb} contentFit="contain" /> : <View style={[styles.productThumb, { backgroundColor: tokens.color.surfaceSubtle }]} />}
                     <View style={{ flex: 1, gap: tokens.space.xs }}><Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={2}>{p.title}</Text>
                       <Text style={typeStyle(tokens, 'tileMeta')}>{reportCount(p.impressions)} impressions · {reportCount(p.requests)} shopping link requests</Text></View>
-                  </View>) : <View style={card}><Text style={typeStyle(tokens, 'bodyMuted')}>No product activity recorded in this range.</Text></View>}
+                  </View>) : <EmptyState title="No product activity in this range" />}
                 </View>
                 <View style={card}>
                   <Text style={typeStyle(tokens, 'sectionTitle')}>Current totals</Text>
-                  <Text style={typeStyle(tokens, 'tileMeta')}>These totals are current, so the date filter does not change them.</Text>
                   <View style={styles.statRow}><Text style={typeStyle(tokens, 'bodyMuted')}>Followers</Text><Text style={typeStyle(tokens, 'tileTitle')}>{reportCount(totals?.totals.followers ?? null)}</Text></View>
                   <View style={styles.statRow}><Text style={typeStyle(tokens, 'bodyMuted')}>Collection saves</Text><Text style={typeStyle(tokens, 'tileTitle')}>{reportCount(totals?.totals.saves ?? null)}</Text></View>
                   {(!currentTotals || currentTotals.owner !== ownerId || currentTotals.revision !== refresh) && <Text style={typeStyle(tokens, 'tileMeta')}>Loading current totals…</Text>}
                   {currentTotals?.owner === ownerId && currentTotals?.revision === refresh && !totals && <Text style={typeStyle(tokens, 'tileMeta')}>Current totals unavailable. Pull to refresh to retry.</Text>}
                 </View>
-                <Text style={typeStyle(tokens, 'tileMeta')}>Insights cover your public, published collections. Comparisons appear when enough data is available.</Text>
               </> : null}
       </ScrollView>
       <CreatorDateRangePicker visible={choosingDates} value={custom} onCancel={() => setChoosingDates(false)}

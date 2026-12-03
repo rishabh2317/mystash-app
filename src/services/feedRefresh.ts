@@ -1,17 +1,18 @@
 /** Bump when the home feed should refetch (e.g. after publish). Subscribers run on the JS thread. */
-const listeners = new Set<() => void>();
+type ReloadReason = 'content' | 'visibility';
+const listeners = new Set<(reason: ReloadReason) => void>();
 
-export function requestFeedReload(): void {
+export function requestFeedReload(reason: ReloadReason = 'content'): void {
   listeners.forEach((fn) => {
     try {
-      fn();
+      fn(reason);
     } catch {
       /* ignore */
     }
   });
 }
 
-export function subscribeFeedReload(fn: () => void): () => void {
+export function subscribeFeedReload(fn: (reason: ReloadReason) => void): () => void {
   listeners.add(fn);
   return () => {
     listeners.delete(fn);

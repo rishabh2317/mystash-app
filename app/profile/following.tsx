@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useState } from 'react';
@@ -46,9 +47,7 @@ export default function PersonalFollowingScreen() {
         ) : error ? (
           <FailureState error={error} onRetry={()=>setRetryVersion(n=>n+1)} />
         ) : count === 0 ? (
-          <Text style={{ color: tokens.color.textMuted, textAlign: 'center' }}>
-            {PERSONAL_PROFILE_COPY.emptyFollowing}
-          </Text>
+          <EmptyState icon="people-outline" title={PERSONAL_PROFILE_COPY.emptyFollowing} />
         ) : (
           <Text style={{ color: tokens.color.textMuted, textAlign: 'center', lineHeight: 22 }}>
             {`You're following ${count} ${count === 1 ? 'person' : 'people'}.\n${PERSONAL_PROFILE_COPY.followingUnavailable}`}

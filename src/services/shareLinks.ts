@@ -1,4 +1,4 @@
-import { Share } from 'react-native';
+import { Platform, Share } from 'react-native';
 import * as Linking from 'expo-linking';
 
 import { recordCollectionShare, recordCreatorShare } from '@/src/services/engagementApi';
@@ -15,7 +15,7 @@ export function buildCollectionShareUrl(collectionId: string): string {
 }
 
 export function buildCreatorShareUrl(username: string): string {
-  return Linking.createURL(creatorPath(username));
+  return `https://mystash.in${creatorPath(username)}`;
 }
 
 /**
@@ -63,8 +63,8 @@ export async function shareCreatorProfile(input: {
   const url = buildCreatorShareUrl(handle);
   const title = input.displayName?.trim() || `@${handle}`;
   const result = await Share.share({
-    message: `${title} on Mystash\n${url}`,
-    url,
+    message: Platform.OS === 'ios' ? `${title} on Mystash` : `${title} on Mystash\n${url}`,
+    ...(Platform.OS === 'ios' ? {url} : {}),
     title: `${title} on Mystash`,
   });
   if (result.action !== Share.sharedAction) return;

@@ -1,9 +1,12 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
-import { Alert, FlatList, Linking, Pressable, View, useWindowDimensions } from 'react-native';
+import { FlatList, Linking, Pressable, View, useWindowDimensions } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PrivateFindImage } from '@/components/find/PrivateFindImage';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { FeedProductSheet } from '@/components/feed/FeedProductSheet';
 import { PlaceCard } from '@/components/place/PlaceCard';
@@ -21,7 +24,7 @@ import { findDetailPath, findSourceLabel, safeFindUrl } from '@/src/ui/find';
 import { productPagePath } from '@/src/ui/productPage';
 import { placesColumnCount } from '@/src/ui/stashPlaces';
 import { placeSourcePreview } from '@/src/ui/placeSourceVideo';
-import { groupSourceRows, mergeSourceResults, sourcePlaceModel, sourceProductId, sourceProductModel, sourceResultKey,
+import { groupSourceRows, mergeSourceResults, sourcePlaceModel, privateSourceId, sourceProductId, sourceProductModel, sourceResultKey,
   type SourceProduct } from '@/src/ui/stashSourceResults';
 import { typeStyle } from '@/src/theme/typography';
 import type { PlaceSourceVideo, PlaceStashItem } from '@/src/types/placeStash';
@@ -63,12 +66,14 @@ export default function StashSourceScreen() {
         setState(previous => ({ ...previous, items: mergeSourceResults(previous.items, page.items),
           cursor: page.nextCursor, more: false, moreError: false }));
       } else {
-        const detail = await findApi.detail(id, owner).catch(() => null);
+        void findApi.detail(id, owner).then(detail=>{
+          if (token===generation.current && ownerRef.current===owner) setState(previous=>({...previous,source:detail}));
+        }).catch(()=>{});
         if (token !== generation.current || ownerRef.current !== owner) return;
-        setState({ owner, id, items: page.items, cursor: page.nextCursor, source: detail ?? (same ? before.source : null),
+        setState({ owner, id, items: page.items, cursor: page.nextCursor, source: same ? before.source : null,
           places: same ? before.places : [], loaded: true, loading: false, refreshing: false, more: false, error: false, moreError: false });
         // Places enrichment is optional. Show source results immediately even when the Stash listing is slow or offline.
-        if ((detail?.outcome.savedPlaces ?? page.items.filter(row => row.kind === 'place').length) > 0)
+        if (page.items.some(row => row.kind === 'place'))
           void fetchAllPlaces(() => token === generation.current && ownerRef.current === owner).then(result => {
             if (token === generation.current && ownerRef.current === owner)
               setState(previous => previous.owner === owner && previous.id === id ? { ...previous, places: result.items } : previous);
@@ -88,14 +93,15 @@ export default function StashSourceScreen() {
   }, [owner, id, load, invalidate]));
 
   const visible = state.owner === owner && state.id === id ? state : empty(owner, id);
-  const productCount = visible.source?.outcome.savedProducts ?? (visible.cursor ? null : visible.items.filter(row => row.kind === 'product').length);
-  const placeCount = visible.source?.outcome.savedPlaces ?? (visible.cursor ? null : visible.items.filter(row => row.kind === 'place').length);
+  const productCount = visible.cursor ? visible.source?.outcome.savedProducts ?? null : visible.items.filter(row => row.kind === 'product').length;
+  const placeCount = visible.cursor ? visible.source?.outcome.savedPlaces ?? null : visible.items.filter(row => row.kind === 'place').length;
   const rows = useMemo(() => groupSourceRows(visible.items, columns, productCount, placeCount), [columns, placeCount, productCount, visible.items]);
   const remove = (row: FindSourceResult) => Alert.alert('Remove from My Stash?', 'The discovery will remain in Find history.', [
     { text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => { void (async () => {
       if (!owner || ownerRef.current !== owner) return;
       try {
         if (row.kind === 'place') await findApi.removeResult(id, 'places', row.result.id);
+        else if (privateSourceId(row)) await findApi.removeFinding(privateSourceId(row)!);
         else if ('candidateKey' in row.result) await findApi.removeSavedSuggestion(id, row.result.sourceProductId, row.result.candidateKey, row.result.identityKey);
         else await findApi.removeResult(id, 'products', row.result.id, row.result.identityKey ?? undefined);
         if (ownerRef.current !== owner) return;
@@ -106,6 +112,8 @@ export default function StashSourceScreen() {
     })(); } },
   ]);
   const openProduct = (row: SourceProduct) => {
+    const finding = privateSourceId(row);
+    if (finding) { router.push({pathname:'/stash/private-product/[productId]',params:{productId:finding}}); return; }
     const productId = sourceProductId(row);
     router.push((productId ? productPagePath(productId, { contentSourceId: visible.source?.contentSourceId, userImportId: id }) : findDetailPath(id)) as Href);
   };
@@ -144,7 +152,7 @@ export default function StashSourceScreen() {
       </View>}
       ListEmptyComponent={visible.loading && !visible.loaded ? <Text style={typeStyle(tokens, 'bodyMuted')}>Loading saved items…</Text>
         : visible.error ? <FailureState error={visible.error} onRetry={()=>void load()} />
-          : <Text style={typeStyle(tokens, 'bodyMuted')}>No saved items remain from this Find.</Text>}
+          : <EmptyState icon="bag-outline" title="No saved items remain from this Find." />}
       ListFooterComponent={visible.moreError ? <View accessibilityRole='alert' style={{ gap: tokens.space.xs }}><Text style={typeStyle(tokens, 'bodyMuted')}>Couldn’t load more results.</Text><ActionButton label='Try loading more' variant='quiet' onPress={() => void load(true)} /></View>
         : visible.cursor ? <ActionButton label={visible.more ? 'Loading…' : 'Load more results'} disabled={visible.more} onPress={() => void load(true)} variant='quiet' /> : null}
       renderItem={({ item: row }) => row.kind === 'heading'
@@ -152,10 +160,12 @@ export default function StashSourceScreen() {
         : <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space.sm }}>
           {row.items.map(item => <View key={sourceResultKey(item)} style={{ flex: 1, minWidth: 0, position: 'relative' }}>
             {item.kind === 'product' ? (() => { const model = sourceProductModel(item, cart?.items ?? []); return model ?
-              <ProductCard product={model} variant='related' showIndexPrice onPress={() => openProduct(item)}
+              <ProductCard product={model} variant='related'
+                relatedImage={privateSourceId(item) ? <PrivateFindImage id={model.id} productId={model.id} savedFinding style={{width:'100%',aspectRatio:1}}/> : undefined}
+                buyLabel={privateSourceId(item) ? 'Shopping options' : undefined} showIndexPrice onPress={() => openProduct(item)}
                 onRemove={() => remove(item)} onOpenSource={sourceVideo ? openSource : undefined}
-                onBuy={() => setShopping({ id: model.id, name: model.title, image: model.heroImage ?? '', price: model.price ?? '' })} /> : null; })()
-              : <PlaceCard item={{ ...sourcePlaceModel(item, id, visible.places), ...(sourceVideo ? { sourceVideo } : {}) }} onSearch={onPlaceSearch}
+                onBuy={() => privateSourceId(item) ? openProduct(item) : setShopping({ id: model.id, name: model.title, image: model.heroImage ?? '', price: model.price ?? '' })} /> : null; })()
+              : <PlaceCard importId={id} leadId={item.result.id} item={{ ...sourcePlaceModel(item, id, visible.places), ...(sourceVideo ? { sourceVideo } : {}) }} onSearch={onPlaceSearch}
                 onRemove={() => remove(item)} onOpenSource={(source, sources) => setSelectedSources(sources?.length ? sources : [source])} />}
           </View>)}
           {row.items.length < columns ? <View style={{ flex: 1 }} /> : null}

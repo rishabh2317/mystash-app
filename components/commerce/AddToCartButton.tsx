@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { useCartOptional } from '@/contexts/CartContext';
 import { useThemeMode } from '@/contexts/ThemeContext';

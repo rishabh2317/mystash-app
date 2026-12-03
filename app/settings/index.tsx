@@ -3,15 +3,13 @@ import { useFailureNotice } from '@/src/ui/useFailureNotice';
 import { AnalyticsPrivacyControls } from '@/src/analytics/PrivacyControls';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActionSheetIOS,
+import { ActionSheetIOS,
   ActivityIndicator,
-  Alert,
   Platform,
   ScrollView,
   StyleSheet,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { SettingsIdentityHeader } from '@/components/settings/SettingsIdentityHeader';
 import { SettingsRow } from '@/components/settings/SettingsRow';
@@ -446,6 +444,8 @@ export default function SettingsScreen() {
 
         <AnalyticsPrivacyControls />
         <SettingsSection title={SETTINGS_COPY.account}>
+          <SettingsRow variant="navigation" icon="hand-left-outline" title="Blocked accounts"
+            onPress={() => router.push('/settings/blocked-accounts' as Href)} />
           <SettingsRow variant="navigation" icon="shield-checkmark-outline" title={SETTINGS_COPY.privacy}
             onPress={() => router.push('/settings/privacy' as Href)} />
           <SettingsRow

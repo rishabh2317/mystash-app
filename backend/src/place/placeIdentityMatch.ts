@@ -1,5 +1,5 @@
 import { normalizedPlaceAddress } from './placeMentionDedupe';
-import { isGeographyOnly } from './placeClassification';
+import { foldPlace, foldLocation, isGeographyOnly } from './placeClassification';
 import { normalizeProductIdentityTokens } from '../product-intelligence/normalizer/ProductIdentityCanonicalizer';
 import { NON_DISTINCTIVE_PLACE_NAMES, type PlaceMentionFields } from './placeMaySearch';
 import { placeNameStem } from './placeNameIsSpecific';
@@ -62,13 +62,14 @@ function categoryConflicts(
   const right = categoryTokens(candidateCategory);
   if (left.length === 0 || right.length === 0) return false;
   const leftSet = new Set(left);
+  if (leftSet.has('landmark') && right.some(token => ['attraction','worship','temple','monument','historical','museum'].includes(token))) return false;
   return right.every((token) => !leftSet.has(token));
 }
 
 function fieldConflicts(stated: string | null | undefined, candidateField: string | null | undefined): boolean {
-  const expected = tokens(stated);
+  const expected = tokens(foldLocation(stated));
   if (expected.length === 0) return false;
-  const actual = tokens(candidateField);
+  const actual = tokens(foldLocation(candidateField));
   if (actual.length === 0) return false;
   const actualSet = new Set(actual);
   return expected.every((token) => !actualSet.has(token));
@@ -96,7 +97,7 @@ function locationConflicts(hypothesis: PlaceMentionFields, candidate: PlaceSearc
   const branch=typeof hypothesis.evidence?.branch==='string'?hypothesis.evidence.branch:null;
   if(branch && (!candidate.formattedAddress&&!candidate.locality || fieldConflicts(branch,candidate.formattedAddress??candidate.locality)))return true;
   return (
-    !aliasMatch('locality') && fieldConflicts(hypothesis.locality, candidate.locality ?? candidate.formattedAddress) ||
+    !aliasMatch('locality') && fieldConflicts(hypothesis.locality, [candidate.locality,candidate.formattedAddress].filter(Boolean).join(' ')) ||
     !aliasMatch('city') && fieldConflicts(hypothesis.city, candidate.city ?? candidate.formattedAddress) ||
     !aliasMatch('region') && fieldConflicts(hypothesis.region, candidate.region ?? candidate.formattedAddress) ||
     !aliasMatch('country') && fieldConflicts(hypothesis.country, candidate.country ?? candidate.formattedAddress)
@@ -117,14 +118,37 @@ export function matchPlaceIdentity(
     if (!candidate.providerPlaceId.trim() || isGeographyOnly(candidate)) continue;
     if (!unique.has(candidate.providerPlaceId)) unique.set(candidate.providerPlaceId, candidate);
   }
-  const named = [...unique.values()].filter((candidate) => nameCompatible(hypothesis.name, candidate.name));
+  // City-scoped official name, documented by the Amritsar district tourism office:
+  // https://amritsar.nic.in/tourist-place/sri-harmandir-sahib/
+  const officialName = foldLocation(hypothesis.city) === 'amritsar' && foldPlace(hypothesis.name) === 'golden temple'
+    ? 'sri harmandir sahib' : null;
+  const aliases = Array.isArray(hypothesis.evidence?.aliases)
+    ? hypothesis.evidence.aliases.filter((alias): alias is string => typeof alias === 'string') : [];
+  const named = [...unique.values()].filter(candidate => officialName
+    ? foldPlace(candidate.name) === officialName
+    : nameCompatible(hypothesis.name,candidate.name) || aliases.some(alias=>foldPlace(alias)===foldPlace(candidate.name)));
   if (named.length === 0) return { outcome: 'unresolved', reason: 'no_results' };
 
-  const categoryOk = named.filter((candidate) => !categoryConflicts(hypothesis.category, candidate.category));
+  const categoryOk = named.filter((candidate) => !categoryConflicts(hypothesis.category, [candidate.category,...(candidate.types ?? [])].filter(Boolean).join(' ').replace(/_/g,' ')));
   if (categoryOk.length === 0) return { outcome: 'unresolved', reason: 'category_conflict' };
 
   const locationOk = categoryOk.filter((candidate) => !locationConflicts(hypothesis, candidate));
   if (locationOk.length === 0) return { outcome: 'unresolved', reason: 'locality_conflict' };
-  if (locationOk.length > 1) return { outcome: 'unresolved', reason: 'ambiguous' };
+  if (locationOk.length > 1) {
+    if (NON_DISTINCTIVE_PLACE_NAMES.has(foldPlace(hypothesis.name)) && !hypothesis.mentionedAddress && !hypothesis.evidence?.branch) return {outcome:'unresolved',reason:'ambiguous'};
+    const evidenceScore = (candidate: PlaceSearchCandidate) => {
+      const location = ['locality','city','region','country'] as const;
+      const address = ' ' + foldLocation(candidate.formattedAddress) + ' ';
+      const agrees = location.filter(key => {
+        const expected = foldLocation(hypothesis[key]);
+        return expected && (foldLocation(candidate[key]) === expected || address.includes(' ' + expected + ' '));
+      });
+      return agrees.length && foldPlace(candidate.name).replace(/^the /,'') === foldPlace(hypothesis.name).replace(/^the /,'')
+        ? agrees.length : 0;
+    };
+    const ranked = locationOk.map(candidate => ({candidate, score:evidenceScore(candidate)})).sort((a,b)=>b.score-a.score);
+    if (ranked[0].score > ranked[1].score) return {outcome:'resolved',providerPlaceId:ranked[0].candidate.providerPlaceId};
+    return { outcome: 'unresolved', reason: 'ambiguous' };
+  }
   return { outcome: 'resolved', providerPlaceId: locationOk[0]!.providerPlaceId };
 }

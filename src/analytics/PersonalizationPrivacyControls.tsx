@@ -1,6 +1,7 @@
 import {useFailureNotice} from '@/src/ui/useFailureNotice';
 import React, {useCallback,useEffect,useRef,useState,useSyncExternalStore} from 'react';
-import {Alert,AppState,View} from 'react-native';
+import { AppState,View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import {SettingsSection} from '@/components/settings/SettingsSection';
 import {SettingsRow} from '@/components/settings/SettingsRow';
 import {ActionButton} from '@/components/ui/ActionButton';

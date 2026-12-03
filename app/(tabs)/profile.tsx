@@ -5,14 +5,12 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
+import { ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
 import { StatusBlock } from '@/components/status/StatusBlock';

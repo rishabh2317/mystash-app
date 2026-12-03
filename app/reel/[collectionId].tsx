@@ -24,14 +24,12 @@ import type { Product } from '@/src/mocks/videos';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
+import { ActivityIndicator,
   Pressable,
   StyleSheet,
   Text,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 export default function ReelHost() {
   const params = useLocalSearchParams<{ collectionId?: string; session?: string }>();

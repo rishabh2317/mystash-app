@@ -1,3 +1,4 @@
+import {createUserService} from '../user/factory';
 import express,{type Express,type Request,type Response} from 'express';
 import {readFileSync,existsSync} from 'node:fs';
 import {resolve} from 'node:path';
@@ -35,7 +36,22 @@ export function registerPublicStashWeb(app:Express){
  });
  app.get('/.well-known/apple-app-site-association',(_req,res)=>{
   const team=process.env.MYSTASH_APPLE_TEAM_ID;if(!team||!/^[A-Z0-9]{10}$/.test(team)){res.status(404).json({error:'Association not configured'});return;}
-  res.json({applinks:{apps:[],details:[{appID:`${team}.com.anonymous.Mystash`,paths:['/stash/*']}]}});
+  res.json({applinks:{apps:[],details:[{appID:`${team}.com.anonymous.Mystash`,paths:['/stash/*','/creator/*']}]}});
+ });
+ app.get('/creator/:username',async(req,res)=>{
+  res.set('Cache-Control','private, no-store').set('X-Robots-Tag','noindex');
+  try {
+   const users=createUserService(createSupabaseAdmin());
+   const profile=await users.getPublicProfile(req.params.username);
+   if(!profile){
+    const current=await users.resolveUsernameRedirect(req.params.username);
+    if(current){res.redirect(302,'/creator/'+encodeURIComponent(current));return;}
+    res.status(404).type('text').send('Profile unavailable');return;
+   }
+   const handle=escapeHtml(profile.username),title=escapeHtml(profile.displayName || '@'+profile.username);
+   const deepLink='mystash://creator/'+encodeURIComponent(profile.username);
+   res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} on Mystash</title><meta property="og:title" content="${title} on Mystash"><link rel="icon" href="/home/media/favicon-orb.png"><link rel="stylesheet" href="/home/site-theme.css"><link rel="stylesheet" href="/home/style.css"></head><body><main class="wrap"><header class="nav"><a class="wordmark" href="/"><img class="brand-mark" src="/home/media/favicon-orb.png" width="40" height="40" alt="">mystash</a></header><h1>${title}</h1><p>@${handle}</p>${profile.bio ? '<p>'+escapeHtml(profile.bio)+'</p>' : ''}<a class="button light" href="${escapeHtml(deepLink)}">Open profile in Mystash</a></main></body></html>`);
+  } catch {res.status(503).type('text').send('Couldn’t load this profile. Please try again.');}
  });
  app.get('/auth/callback',(_req,res)=>{res.set('Cache-Control','private, no-store').set('Referrer-Policy','no-referrer');if(!existsSync(entry)||!publicStashEnabled()){res.status(404).send('Unavailable');return;}res.type('html').send(withPublicFavicon(readFileSync(entry,'utf8')));});
  app.get('/public-stash-share.png',(_req,res)=>res.sendFile(resolve(directory,'public-stash-share.png')));

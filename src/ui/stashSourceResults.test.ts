@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { FindSourceResult } from '@/src/services/findClient';
 import type { CartLine } from '@/src/services/cartLineMap';
 import type { PlaceStashItem } from '@/src/types/placeStash';
-import { groupSourceRows, mergeSourceResults, sourcePlaceModel, sourceProductId, sourceProductModel, sourceResultKey } from './stashSourceResults';
+import { groupSourceRows, mergeSourceResults, sourcePlaceModel, privateSourceId, sourceProductId, sourceProductModel, sourceResultKey } from './stashSourceResults';
 
 const product = (n: number): FindSourceResult => ({ kind: 'product', result: { id: `source-${n}`, identityKey: `c:catalog-${n}`,
   title: `Product ${n}`, imageUrl: `https://fixture.invalid/${n}.jpg`, catalogProductId: `catalog-${n}`, discoveredProductId: null,
@@ -58,4 +58,13 @@ test('an unresolved source never acquires another canonical photo through a stal
   const row=place(1);if(row.kind!=='place')throw Error('Fixture');row.result.resolution='unresolved';
   const unrelated={kind:'resolved',id:'canonical-place-1',name:'Other place',category:null,localityLabel:null,formattedAddress:null,image:null,destination:{kind:'google_search',query:'other',url:'https://example.invalid'}} as PlaceStashItem;
   assert.equal(sourcePlaceModel(row,'import-1',[unrelated]).kind,'unresolved');
+});
+
+test('privately saved discoveries render and route by source product id without a catalog identity',()=>{
+  const row:Extract<FindSourceResult,{kind:'product'}>={kind:'product',result:{id:'private-id',title:'Video product',
+    privateSaved:true,identityKey:null,catalogProductId:null,discoveredProductId:null,imageUrl:null,
+    matchKind:'possible',saved:false,removed:false}};
+  assert.equal(privateSourceId(row),'private-id');
+  assert.equal(sourceProductModel(row,[])?.id,'private-id');
+  assert.equal(sourceProductId(row),null);
 });

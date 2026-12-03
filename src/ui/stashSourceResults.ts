@@ -41,6 +41,10 @@ export function groupSourceRows(items: FindSourceResult[], columns: 1 | 2, produ
   return rows;
 }
 
+export function privateSourceId(row: SourceProduct): string | null {
+  return 'id' in row.result && row.result.privateSaved && !row.result.identityKey ? row.result.id : null;
+}
+
 export function sourceProductId(row: SourceProduct): string | null {
   return ('catalogProductId' in row.result ? row.result.catalogProductId ?? row.result.discoveredProductId : null)
     ?? findIdentityProductId(row.result.identityKey ?? '');
@@ -48,7 +52,7 @@ export function sourceProductId(row: SourceProduct): string | null {
 
 /** Cart already carries Stash's full catalog projection; extracted data remains the fallback. */
 export function sourceProductModel(row: SourceProduct, cartItems: CartLine[]): CatalogProductViewModel | null {
-  const id = sourceProductId(row);
+  const id = privateSourceId(row) ?? sourceProductId(row);
   if (!id) return null;
   const saved = cartItems.find(item => item.productId === id);
   if (saved?.product) return saved.product;

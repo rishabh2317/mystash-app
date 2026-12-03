@@ -54,10 +54,27 @@ export function registerUserRoutes(app: Express): void {
 
   app.get('/users/by-username/:username', async (req, res) => {
     try {
-      const svc = createUserService(createSupabaseAdmin());
+      const db = createSupabaseAdmin();
+      const svc = createUserService(db);
+      res.set('Cache-Control', 'private, no-store');
       const username = String(req.params.username ?? '');
       const profile = await svc.getPublicProfile(username);
       if (profile) {
+        if (req.headers.authorization) {
+          const viewer = await requireAuthUser(req, res, { requireVerifiedEmail: false });
+          if (!viewer) return;
+          const { data, error } = await db.from('profile_blocks').select('blocker')
+            .or(`and(blocker.eq.${viewer.id},target.eq.${profile.id}),and(blocker.eq.${profile.id},target.eq.${viewer.id})`);
+          if (error) throw error;
+          if (data.some(row => row.blocker === viewer.id)) {
+            res.status(403).json({ code: 'PROFILE_BLOCKED', target: profile.id });
+            return;
+          }
+          if (data.length) {
+            res.status(404).json({ error: 'User not found' });
+            return;
+          }
+        }
         res.json({ user: profile });
         return;
       }

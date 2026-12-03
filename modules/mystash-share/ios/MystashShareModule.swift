@@ -4,6 +4,11 @@ import UIKit
 public class MystashShareModule: Module {
   public func definition() -> ModuleDefinition {
     Name("MystashShare")
+    AsyncFunction("setThemeMode") { (mode: String) in
+      if ["titanium","nebula"].contains(mode), let group = Bundle.main.object(forInfoDictionaryKey: "MystashShareAppGroup") as? String {
+        UserDefaults(suiteName: group)?.set(mode, forKey: "themeMode")
+      }
+    }
     AsyncFunction("captureCapabilities") { ["version": 1, "urls": true, "images": true] as [String: Any] }
     AsyncFunction("enqueueUrl") { (url: String, owner: String) in try ShareCore.shared.enqueueUrl(url,owner) }
     AsyncFunction("enqueueImage") { (uri: String, origin: String, owner: String) in try ShareCore.shared.enqueueImage(uri,origin,owner) }

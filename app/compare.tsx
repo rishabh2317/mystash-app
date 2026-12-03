@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -175,7 +176,7 @@ export default function CompareScreen() {
               />
               {searching ? <ActivityIndicator color={tokens.color.accent} /> : null}
               {!searching && query.trim() && hits.length === 0 ? (
-                <Text style={{ color: tokens.color.textMuted }}>{COMPARE_COPY.emptySearch}</Text>
+                <EmptyState icon="search-outline" title={COMPARE_COPY.emptySearch} />
               ) : null}
               {hits.map((product) => (
                 <ProductCard

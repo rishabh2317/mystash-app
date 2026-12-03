@@ -9,6 +9,9 @@ class MystashShareModule : Module() {
   private fun context() = appContext.reactContext ?: error("Share context unavailable")
   override fun definition() = ModuleDefinition {
     Name("MystashShare")
+    AsyncFunction("setThemeMode") { mode: String ->
+      if (mode in listOf("titanium","nebula")) context().getSharedPreferences("share-ui", 0).edit().putString("mode", mode).apply()
+    }
     AsyncFunction("captureCapabilities") { mapOf("version" to 1, "urls" to true, "images" to true) }
     AsyncFunction("enqueueUrl") { url: String, owner: String ->
       val record = ShareStore.enqueueUrl(context(),url,owner)

@@ -1,6 +1,7 @@
 import {Ionicons} from '@expo/vector-icons';
 import React,{useState} from 'react';
-import {View,Alert} from 'react-native';
+import { View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import {Text} from '@/components/ui/Text';
 import {OverflowMenu} from '@/components/chrome/OverflowMenu';
 import {useThemeMode} from '@/contexts/ThemeContext';

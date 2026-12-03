@@ -21,6 +21,7 @@ export const PRODUCT_AI_REVIEW_QUEUE = 'product-ai-review';
 export type ProductAiReviewJobData = {
   productId: string;
   evidenceHash: string;
+  claimTime?: string;
   refresh?: boolean;
   traceId?: string;
 };
@@ -48,7 +49,7 @@ export async function enqueueProductAiReview(data: ProductAiReviewJobData): Prom
   }
   const q = getProductAiReviewQueue();
   await withTimeout(
-    q.add('generate', data, { jobId: `ai-review-${data.productId}` }),
+    q.add('generate', data, { jobId: data.claimTime ? `ai-review-${data.productId}-${Date.parse(data.claimTime)}` : `ai-review-${data.productId}` }),
     5_000,
     'ai_review.enqueue',
   );
@@ -60,9 +61,9 @@ export function createProductAiReviewService(admin: SupabaseClient): ProductAiRe
   const repo = new SupabaseProductAiReviewRepository(admin);
   const generator = createGeminiAiReviewGenerator();
 
-  const enqueue = async (productId: string, evidenceHash: string, options?: { refresh?: boolean }) => {
+  const enqueue = async (productId: string, evidenceHash: string, options?: { refresh?: boolean; claimTime?: string }) => {
     try {
-      await enqueueProductAiReview({ productId, evidenceHash, refresh: options?.refresh });
+      await enqueueProductAiReview({ productId, evidenceHash, ...options });
     } catch (e) {
       if ((e as Error).message === REDIS_UNAVAILABLE_ENQUEUE_ERROR) {
         const svc = new ProductAiReviewService(catalog, repo, generator, async () => undefined, discovered);

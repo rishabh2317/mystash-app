@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -103,10 +104,7 @@ export default function AnalyticsScreen() {
         ) : analyticsLoading && !analytics ? (
           <ActivityIndicator color={tokens.color.primary} />
         ) : analytics && empty ? (
-          <View style={{ gap: tokens.space.sm, paddingTop: tokens.space.lg }}>
-            <Text style={typeStyle(tokens, 'identityTitle')}>{ANALYTICS_COPY.emptyTitle}</Text>
-            <Text style={typeStyle(tokens, 'bodyMuted')}>{ANALYTICS_COPY.emptyBody}</Text>
-          </View>
+          <EmptyState icon="stats-chart-outline" title={ANALYTICS_COPY.emptyTitle} body={ANALYTICS_COPY.emptyBody} />
         ) : analytics ? (
           <>
             <View style={{ gap: tokens.space.xs }}>
@@ -115,7 +113,6 @@ export default function AnalyticsScreen() {
                 {formatAnalyticsCount(analytics.totals.views)}
               </Text>
               <Text style={typeStyle(tokens, 'bodyMuted')}>{ANALYTICS_COPY.headlineViews}</Text>
-              <Text style={typeStyle(tokens, 'tileMeta')}>{ANALYTICS_COPY.definitionHint}</Text>
             </View>
 
             <View style={{ flexDirection: 'row', gap: tokens.space.md }}>

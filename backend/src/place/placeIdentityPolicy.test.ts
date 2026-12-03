@@ -47,7 +47,7 @@ test('source-grounded aliases require branch agreement and can preserve Bangalor
 test('provider administrative types cannot become canonical cards; natural features remain eligible',async()=>{
   let calls=0;const repo=new InMemoryPlaceRepository();
   const resolver=new PlaceResolver(repo,{name:'google',async search(){calls++;return {ok:true,candidates:mapGooglePlacesTextSearchBody({places:[{id:'city',displayName:{text:'Bangalore'},types:['locality','political']}]})};}});
-  const result=await resolver.resolveMentions({contentSourceId:'source',imports:[{id:'import',userId:'owner'}],mentions:[mention('Bangalore')]});
+  const result=await resolver.resolveMentions({contentSourceId:'source',imports:[{id:'import',userId:'owner'}],mentions:[mention('Unknown City Name')]});
   assert.equal(calls,1);assert.equal(result.discarded,1);assert.equal((await repo.listHypotheses('source')).length,0);
   assert.equal(matchPlaceIdentity({name:'Nandi Hills'},[{providerPlaceId:'hill',name:'Nandi Hills',types:['natural_feature','political']}]).outcome,'resolved');
 });
@@ -77,4 +77,21 @@ test('a same-name provider hit cannot resolve onto another street or branch numb
   assert.equal(matchPlaceIdentity(venue,[{providerPlaceId:'wrong-number',name:'Social',city:'Bangalore',formattedAddress:'13 King Road, Bangalore',types:['restaurant']}]).outcome,'unresolved');
   assert.equal(matchPlaceIdentity(venue,[{providerPlaceId:'wrong-street',name:'Social',city:'Bangalore',formattedAddress:'12 Queen Road, Bangalore',types:['restaurant']}]).outcome,'unresolved');
   assert.equal(matchPlaceIdentity(venue,[{providerPlaceId:'correct',name:'Social',city:'Bangalore',formattedAddress:'12, King Rd., Bangalore',types:['restaurant']}]).outcome,'resolved');
+});
+
+test('same-source geography, sparse café duplicate, and alternate Google categories from recent Finds',()=>{
+  assert.equal(classifyPlace({name:'Bengaluru',evidence:{entityKind:'venue'}}),'geography');
+  const cafe=mention('Hole in the Wall Cafe',{city:'Bangalore',category:'Cafe'});
+  const sparse=mention('Hole in the wall cafe');
+  assert.equal(dedupePlaceMentions([sparse,cafe])[0].city,'Bangalore');
+  assert.equal(dedupePlaceMentions([sparse,cafe]).length,1);
+  assert.equal(dedupePlaceMentions([sparse,{...cafe,locality:'East'},{...cafe,locality:'West'}]).length,3);
+  assert.deepEqual(matchPlaceIdentity(cafe,[
+    {name:'The Hole In The Wall Cafe Kammanahalli',city:'Bengaluru',providerPlaceId:'branch',types:['cafe']},
+    {name:'The Hole In The Wall Cafe',city:'Bengaluru',providerPlaceId:'venue',types:['cafe']},
+  ]),{outcome:'resolved',providerPlaceId:'venue'});
+  assert.deepEqual(matchPlaceIdentity({name:'Golden Temple',category:'landmark',city:'Amritsar'},[
+    {name:'Golden temple',city:'Amritsar',providerPlaceId:'secondary',types:['place_of_worship']},
+    {name:'Sri Harmandir Sahib',city:'Amritsar',providerPlaceId:'historic',types:['historical_landmark','tourist_attraction']},
+  ]),{outcome:'resolved',providerPlaceId:'historic'});
 });

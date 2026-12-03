@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { IllustratedEmptyState } from '@/components/status/IllustratedEmptyState';
 import { EMPTY_STATES } from '@/src/ui/emptyStates';
 import { FailureState } from '@/components/status/FailureState';
@@ -35,7 +36,9 @@ export function FindDashboard({ state,activity,activityOwner,activityBusy,activi
     </View>:null}
     {state.error&&signedIn?<FailureState error={state.error} variant="inline" onRetry={onRefresh}/>:null}
     {loading?<View accessibilityLabel="Loading your Finds" style={{gap:tokens.space.md}}>{[1,2,3].map(key=><SkeletonBlock key={key} height={100} radius={tokens.radius.xxl}/>)}</View>:!signedIn?<IllustratedEmptyState {...EMPTY_STATES.find} onAction={onSignIn} onSecondaryAction={onExplore}/>:<>
-      {!items.length&&!state.error?<View style={{gap:tokens.space.sm,padding:tokens.space.md,borderRadius:tokens.radius.lg,backgroundColor:tokens.color.surfaceSubtle}}><Text style={typeStyle(tokens,'sectionTitle')}>{source!=='all'?'No finds from this source':!state.counts?.all?'Your next find starts here':'No finds in this view'}</Text><Text style={typeStyle(tokens,'bodyMuted')}>{!state.counts?.all?'Paste a Reel, Short, or web link. We’ll find products and places in the background.':'Pull down to refresh.'}</Text>{!state.counts?.all&&source==='all'?<ActionButton wrapLabel minTouchHeight={48} label="Paste a URL" onPress={onCapture}/>:null}</View>:null}
+      {!items.length && !state.error ? <EmptyState icon="sparkles-outline"
+        title={source !== 'all' ? 'No finds from this source' : !state.counts?.all ? 'Your next find starts here' : 'No finds in this view'}
+        body={source !== 'all' || state.counts?.all ? 'Try another filter to see more finds.' : 'Paste a link or add a photo to find products and places.'} /> : null}
     </>}
   </View>;
   return <FlatList style={{flex:1}} data={signedIn&&!loading?items:[]} keyExtractor={item=>item.id} ListHeaderComponent={header} contentContainerStyle={{flexGrow:1,justifyContent:!signedIn&&!loading?'center':undefined,padding:tokens.space.md,paddingBottom:tokens.space.xl,gap:tokens.space.sm}} refreshing={state.refreshing} onRefresh={onRefresh} onEndReached={()=>{if(state.cursor&&!state.moreError&&!state.loadingMore)onLoadMore();}} onEndReachedThreshold={0.35}

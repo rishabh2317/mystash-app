@@ -1,3 +1,5 @@
+import { subscribeFeedReload } from '@/src/services/feedRefresh';
+import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
@@ -163,7 +165,7 @@ export default function SearchScreen() {
   const sessionRef = useRef(session), inputRef = useRef(input), queryEpoch = useRef(0);
   const tabRequestRef = useRef<Record<SearchEntityType, number>>({ collection: 0, creator: 0, product: 0 });
   const busyRef = useRef<Record<SearchEntityType, boolean>>({ collection: false, creator: false, product: false });
-  const previousOwnerRef = useRef(user?.id ?? null);
+  const previousOwnerRef = useRef(`${user?.id ?? 'guest'}:0`);
   const measurementRef=useRef<Record<SearchEntityType,{requestId:string|null;results:{id:string;entityType:string}[]}>>({
     collection:{requestId:null,results:[]},creator:{requestId:null,results:[]},product:{requestId:null,results:[]}});
   const prevPathRef = useRef<string | null>(null);
@@ -182,16 +184,26 @@ export default function SearchScreen() {
   const resultCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP * (resultColumns - 1)) / resultColumns;
   const railGap = tokens.space.sm;
 
+  const [visibilityRevision, setVisibilityRevision] = useState(0);
+  const discoverGeneration = useRef(0);
+  useEffect(() => subscribeFeedReload(reason => {
+    if (reason === 'visibility') setVisibilityRevision(value => value + 1);
+  }), []);
+
   const loadDiscover = useCallback(async () => {
+    const generation = ++discoverGeneration.current;
     setDiscoverLoading(true);
     try {
       const videos = await fetchVideos();
+      if (generation !== discoverGeneration.current) return;
       setDiscoverReels(videosToExploreCollections(videos));
       // Progressive paint: sync shelves first, then replace with hydrated data.
       setDiscover(buildSearchDiscoverLanding(videos));
       setDiscoverLoading(false);
-      setDiscover(await loadSearchDiscoverLanding(videos));
+      const hydrated = await loadSearchDiscoverLanding(videos);
+      if (generation === discoverGeneration.current) setDiscover(hydrated);
     } catch {
+      if (generation !== discoverGeneration.current) return;
       setDiscover(EMPTY_DISCOVER);
       setDiscoverReels([]);
       setDiscoverLoading(false);
@@ -199,8 +211,10 @@ export default function SearchScreen() {
   }, []);
 
   useEffect(() => {
+    setDiscover(EMPTY_DISCOVER);
+    setDiscoverReels([]);
     void loadDiscover();
-  }, [loadDiscover]);
+  }, [loadDiscover, visibilityRevision, user?.id]);
 
   const replaceQuery = useCallback((value: string) => {
     const query = value.trim();
@@ -299,7 +313,7 @@ export default function SearchScreen() {
   }, [debouncedQuery, selectedCategory, runSearch]);
 
   useEffect(() => {
-    const owner = user?.id ?? null;
+    const owner = `${user?.id ?? 'guest'}:${visibilityRevision}`;
     if (previousOwnerRef.current === owner) return;
     previousOwnerRef.current = owner;
     queryEpoch.current++;
@@ -310,7 +324,7 @@ export default function SearchScreen() {
     setSelectedCategory('collection');
     setSuggestions([]);
     if (query) void runSearch(query, 'collection');
-  }, [user?.id, runSearch]);
+  }, [user?.id, runSearch, visibilityRevision]);
 
   useEffect(() => {
     const q = input.trim();
@@ -335,7 +349,7 @@ export default function SearchScreen() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [input, user?.id]);
+  }, [input, user?.id, visibilityRevision]);
 
   const emitClick = useCallback(
     (entityType: 'collection' | 'creator' | 'product', id: string) => {
@@ -754,10 +768,7 @@ export default function SearchScreen() {
           }
           if (item.kind === 'landing_empty') {
             return (
-              <View style={[styles.landing, { gap: tokens.space.xs }]}>
-                <Text style={typeStyle(tokens, 'sectionTitle')}>Discover</Text>
-                <Text style={typeStyle(tokens, 'bodyMuted')}>{SEARCH_DISCOVER_COPY.emptyHint}</Text>
-              </View>
+              <EmptyState icon="compass-outline" title="Discover" body={SEARCH_DISCOVER_COPY.emptyHint} />
             );
           }
           if (item.kind === 'banner') {
@@ -789,7 +800,7 @@ export default function SearchScreen() {
             return <SearchMoreSkeleton entityType={selectedCategory} />;
           }
           if (item.kind === 'status') {
-            return item.action ? <FailureState error={item.text} variant="inline" onRetry={item.action} /> : <View style={styles.statusBlock}><Text style={[typeStyle(tokens,'bodyMuted'),{textAlign:'center'}]}>{item.text}</Text></View>;
+            return item.action ? <FailureState error={item.text} variant="inline" onRetry={item.action} /> : <EmptyState icon="search-outline" title={item.text} body="Try another name or keyword." />;
           }
           if (item.kind === 'collection_row') {
             return <View style={{ flexDirection: 'row', gap: GRID_GAP }}>

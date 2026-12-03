@@ -3,7 +3,8 @@ import { FailureState } from '@/components/status/FailureState';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { CollectionPageHeader } from '@/components/collection/CollectionPageHeader';
 import { CollectionPageSkeleton } from '@/components/collection/CollectionPageSkeleton';

@@ -85,14 +85,12 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import {
-  Alert,
-  FlatList,
+import { FlatList,
   Pressable,
   StyleSheet,
   TextInput,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { WebView } from 'react-native-webview';
 
 const MAX_MANUAL_LINKS = 5;

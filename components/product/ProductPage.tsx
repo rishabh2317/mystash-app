@@ -2,16 +2,14 @@ import {findApi} from '@/src/services/findApi';
 import { useMeasuredOpen } from '@/src/analytics/hooks';
 import { useRouter, type Href } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
+import { ActivityIndicator,
   Linking,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions,
-} from 'react-native';
+  useWindowDimensions } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { PlaceSourceVideoModal } from '@/components/place/PlaceSourceVideoModal';
 import { placeSourcePreview } from '@/src/ui/placeSourceVideo';
 import type { PlaceSourceVideo } from '@/src/types/placeStash';

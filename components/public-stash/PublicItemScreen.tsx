@@ -1,6 +1,8 @@
+import {usePublicStashRefresh} from '@/src/public-stash/usePublicStashRefresh';
 import {PublicAppActions} from './PublicAppActions';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import {View,Pressable,ScrollView,TextInput,Linking,AppState,Alert,Platform} from 'react-native';
+import { View,Pressable,ScrollView,TextInput,Linking,Platform } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import {useLocalSearchParams,useRouter,type Href,useFocusEffect} from 'expo-router';
 import {TopBar} from '@/components/chrome/TopBar';
 import {Text} from '@/components/ui/Text';
@@ -37,7 +39,7 @@ export default function PublicItemScreen(){
   }catch(e){if(ticket===generation.current){setPage(null);setPlace(null);setError(e);}}
  },[base,country,preview,kind,user?.id,scope,locale]);
  useFocusEffect(useCallback(()=>{setPage(null);setPlace(null);setSaved(false);void load();return()=>{generation.current++;};},[load]));
- useEffect(()=>{const sub=AppState.addEventListener('change',state=>{if(state==='active')void load();});const onVisible=()=>{if(typeof document!=='undefined'&&document.visibilityState==='visible')void load();};if(typeof document!=='undefined')document.addEventListener('visibilitychange',onVisible);if(typeof window!=='undefined')window.addEventListener('pageshow',onVisible);return()=>{sub.remove();if(typeof document!=='undefined')document.removeEventListener('visibilitychange',onVisible);if(typeof window!=='undefined')window.removeEventListener('pageshow',onVisible);};},[load]);
+ usePublicStashRefresh(load);
  useStashMeasurement(page||place?stash:undefined,kind,id,namespace==='place'?undefined:namespace,preview);
  const save=useCallback(async()=>{if(saved||saving||preview)return;
   if(!user){router.push(`/stash/${stash}/sign-in?kind=${kind}&namespace=${namespace}&itemId=${id}` as Href);return;}

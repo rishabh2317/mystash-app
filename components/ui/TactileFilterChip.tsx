@@ -3,7 +3,7 @@ import { Animated, Easing, Pressable, StyleSheet, View, type StyleProp, type Vie
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { FILTER_CHIP_DEPTH, filterChipAmbientChrome, stashFilterChipChrome } from '@/src/theme/tokens';
+import { FILTER_CHIP_DEPTH, stashFilterChipChrome } from '@/src/theme/tokens';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 
 type Props = {
@@ -27,49 +27,40 @@ export function TactileFilterChip({ selected, onPress, children, disabled, acces
   const [pressed, setPressed] = useState(false);
   const depth = FILTER_CHIP_DEPTH[tokens.mode];
   const motion = useRef(new Animated.Value(selected ? 1 : 0)).current;
-  const shadowMotion = useRef(new Animated.Value(selected ? 1 : 0)).current;
-
-  useEffect(() => {
-    motion.stopAnimation();
-    shadowMotion.stopAnimation();
-    const down = selected || pressed;
-    if (reduceMotion) { motion.setValue(down ? 1 : 0); shadowMotion.setValue(down ? 1 : 0); return; }
-    Animated.timing(motion, { toValue: down ? 1 : 0, duration: 130,
-      easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
-    Animated.timing(shadowMotion, { toValue: down ? 1 : 0, duration: 130,
-      easing: Easing.out(Easing.cubic), useNativeDriver: false }).start();
-  }, [motion, shadowMotion, selected, pressed, reduceMotion]);
 
   const depressed = selected || pressed;
-  // Keep native transform and JS shadow graphs on separate Animated.Views.
-  // Promoting a shared style graph to native also promotes shadowMotion; the
-  // subsequent JS timing then throws on Android/iOS during screen mount.
-  return <Animated.View onLayout={onLayout} style={[filterChipAmbientChrome(tokens, depressed), containerStyle,
-    { opacity: disabled ? 0.55 : 1,
-      transform: [
-      { translateY: motion.interpolate({ inputRange: [0, 1], outputRange: [0, 1] }) },
-      { scale: motion.interpolate({ inputRange: [0, 1], outputRange: [1, 0.987] }) },
-    ] }]}>
-    <Animated.View style={[stashFilterChipChrome(tokens, depressed), {
-      flexGrow: 1,
-      shadowOpacity: shadowMotion.interpolate({ inputRange: [0, 1], outputRange: [depth.shadowOpacity, depth.pressedShadowOpacity] }),
-    }]}>
+  useEffect(() => {
+    motion.stopAnimation();
+    if (reduceMotion) {
+      motion.setValue(0);
+      return;
+    }
+    Animated.timing(motion, { toValue: depressed ? 1 : 0, duration: 110,
+      easing: Easing.out(Easing.cubic), useNativeDriver: true }).start();
+  }, [motion, depressed, reduceMotion]);
+
+  const rims = depressed ? depth.pressedRims : depth.raisedRims;
+  // A deeper top bevel makes the pressed face look inset. At rest the bevel
+  // sits along the lower lip. Fixed insets keep wide chips as flat as short ones.
+  const inset = (layer: number): ViewStyle => ({
+    position: 'absolute', borderRadius: tokens.radius.pill,
+    left: layer * 0.5, right: layer * 0.5,
+    top: layer * (depressed ? 0.85 : 0.35),
+    bottom: layer * (depressed ? 0.45 : 0.6),
+  });
+  return <Animated.View onLayout={onLayout} style={[containerStyle, stashFilterChipChrome(tokens, depressed), {
+    opacity: disabled ? 0.55 : 1,
+    transform: [{ translateY: motion.interpolate({ inputRange: [0, 1], outputRange: [0, 0.75] }) }],
+  }]}>
       <Pressable disabled={disabled} onPress={onPress} accessibilityRole={accessibilityRole}
         accessibilityLabel={accessibilityLabel} accessibilityState={{ ...accessibilityState, selected, disabled }}
         onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
         style={[{ flexGrow: 1, borderRadius: tokens.radius.pill, overflow: 'hidden' }, contentStyle]}>
-        <LinearGradient pointerEvents="none" colors={depressed ? depth.pressedRim : depth.raisedRim}
-          locations={[0, 0.5, 1]} style={[StyleSheet.absoluteFill, { borderRadius: tokens.radius.pill }]}>
-          <LinearGradient colors={depressed ? depth.pressedBlend : depth.raisedBlend}
-            locations={[0, 0.5, 1]} style={{ position: 'absolute', top: 0.75, left: 0.75, right: 0.75, bottom: 0.75,
-              borderRadius: tokens.radius.pill }} />
-          <LinearGradient colors={depressed ? depth.pressedFace : depth.raisedFace}
-            locations={[0, 0.5, 1]} style={{ position: 'absolute', top: depressed ? 2.5 : 1.5,
-              left: depressed ? 2.5 : 1.5, right: depressed ? 2.5 : 1.5, bottom: depressed ? 2.5 : 1.5,
-              borderRadius: tokens.radius.pill }} />
-        </LinearGradient>
+        <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
+          {rims.map((colors, layer) => <LinearGradient key={layer} colors={colors} style={inset(layer)} />)}
+          <View style={[inset(rims.length), { backgroundColor: depressed ? depth.pressed : depth.raised }]} />
+        </View>
         {children}
       </Pressable>
-    </Animated.View>
   </Animated.View>;
 }

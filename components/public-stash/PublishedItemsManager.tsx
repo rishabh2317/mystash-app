@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -85,7 +86,7 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
         {loadPlaces ? <ActivityIndicator accessibilityLabel="Loading saved Places" color={colors.sageText} /> : null}
         {tab === 'places' && placeResult?.failed ? <ManagementButton label="Retry loading Place details" outline onPress={() => { setPlaceResult(null); setAttempt(value => value + 1); }} /> : null}
       </View>}
-      ListEmptyComponent={<Text style={muted}>No saved {noun.toLowerCase()} yet.</Text>}
+      ListEmptyComponent={<EmptyState title={`No saved ${noun.toLowerCase()} yet`} />}
       renderItem={({ item }) => {
         const product = tab === 'products' ? productIndex.get(item.membershipId) : undefined;
         const place = tab === 'places' ? placeIndex.get(item.membershipId) : undefined;

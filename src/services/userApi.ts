@@ -2,6 +2,10 @@ import type { CreatorStatus, CreatorViewModel } from '@/src/types/creator';
 import { mapPublicUserToCreatorViewModel } from '@/src/mappers/creatorMapper';
 import { supabase } from '@/src/services/supabase';
 
+export class BlockedProfileError extends Error {
+  constructor(readonly target: string) { super('Profile blocked'); }
+}
+
 export class UserApiError extends Error {
   constructor(
     message: string,
@@ -245,12 +249,18 @@ export async function fetchPublicCreatorByUsername(
     throw new UserApiError('Username is required', 400);
   }
 
+  const { data: { session } } = await supabase.auth.getSession();
   const res = await fetch(`${apiBase()}/users/by-username/${encodeURIComponent(handle)}`, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: { Accept: 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
     redirect: 'manual',
   });
 
+  if (res.status === 403) {
+    const body = await res.json().catch(() => ({}));
+    if (body.code === 'PROFILE_BLOCKED' && typeof body.target === 'string') throw new BlockedProfileError(body.target);
+    throw new UserApiError('Profile unavailable', 403);
+  }
   if (res.status === 301) {
     const body = (await res.json().catch(() => ({}))) as { redirect_to_username?: string };
     const next = body.redirect_to_username?.trim();

@@ -30,7 +30,7 @@ function configureXcode(project, bundle) {
       }
       const group = project.findPBXGroupKey({ name: NAME });
       const phase = project.pbxResourcesBuildPhaseObj(existing[0]);
-      for (const file of ['Inter-Bold.ttf', 'Ionicons.ttf']) {
+      for (const file of ['Inter-Bold.ttf', 'Ionicons.ttf', 'share-icon.png']) {
         if (!phase.files.some(ref => ref.comment?.replace(/"/g, '') === `${file} in Resources`)) {
           project.addResourceFile(`${NAME}/${file}`, { target: existing[0] }, group);
         }
@@ -43,7 +43,7 @@ function configureXcode(project, bundle) {
     project.addBuildPhase([], 'PBXSourcesBuildPhase', 'Sources', target.uuid);
     project.addBuildPhase([], 'PBXResourcesBuildPhase', 'Resources', target.uuid);
     for (const file of ['ShareCore.swift', 'ShareViewController.swift']) project.addSourceFile(`${NAME}/${file}`, { target: target.uuid }, groupEntry.uuid);
-    for (const file of ['share-theme.json', 'Inter-Regular.ttf', 'Inter-SemiBold.ttf', 'Inter-Bold.ttf', 'Ionicons.ttf']) project.addResourceFile(`${NAME}/${file}`, { target: target.uuid }, groupEntry.uuid);
+    for (const file of ['share-theme.json', 'Inter-Regular.ttf', 'Inter-SemiBold.ttf', 'Inter-Bold.ttf', 'Ionicons.ttf', 'share-icon.png']) project.addResourceFile(`${NAME}/${file}`, { target: target.uuid }, groupEntry.uuid);
     const configs = project.pbxXCBuildConfigurationSection();
     const targetConfig = project.pbxXCConfigurationList()[target.pbxNativeTarget.buildConfigurationList];
     const team = project.getFirstTarget().firstTarget.buildConfigurationList;
@@ -90,7 +90,7 @@ function withNativeShare(config) {
     const theme = shareTheme(root).titanium;
     fs.mkdirSync(path.join(base, 'res/values'), { recursive: true });
     fs.writeFileSync(path.join(base, 'res/values/mystash-share.xml'),
-      `<resources><string name="mystash_share_enabled">${enabled}</string><string name="mystash_share_intent_enabled">${process.env.EXPO_PUBLIC_SHARE_INTENT_ENABLED === 'true'}</string><string name="mystash_share_canvas">${theme.color.canvas}</string></resources>`);
+      `<resources><string name="mystash_share_enabled">${enabled}</string><string name="mystash_share_canvas">${theme.color.canvas}</string></resources>`);
     return mod;
   }]);
   config = withXcodeProject(config, mod => {
@@ -103,6 +103,7 @@ function withNativeShare(config) {
     if (!enabled) return mod;
     const dir = path.join(mod.modRequest.platformProjectRoot, NAME);
     copyResources(mod.modRequest.projectRoot, dir);
+    fs.copyFileSync(path.join(mod.modRequest.projectRoot, 'assets/images/icon.png'), path.join(dir, 'share-icon.png'));
     for (const file of ['ShareCore.swift', 'ShareViewController.swift']) fs.copyFileSync(path.join(__dirname, '../modules/mystash-share/ios', file), path.join(dir, file));
     fs.writeFileSync(path.join(dir, `${NAME}.entitlements`), plist.build({ 'com.apple.security.application-groups': [group], 'keychain-access-groups': [keychain] }));
     fs.writeFileSync(path.join(dir, `${NAME}-Info.plist`), plist.build({
@@ -110,7 +111,6 @@ function withNativeShare(config) {
       CFBundleIdentifier: '$(PRODUCT_BUNDLE_IDENTIFIER)', CFBundlePackageType: 'XPC!',
       CFBundleShortVersionString: '$(MARKETING_VERSION)', CFBundleVersion: '$(CURRENT_PROJECT_VERSION)',
       MystashShareAppGroup: group, MystashShareKeychainGroup: keychain,
-      MystashShareIntentEnabled: process.env.EXPO_PUBLIC_SHARE_INTENT_ENABLED === 'true',
       UIAppFonts: ['Inter-Regular.ttf', 'Inter-SemiBold.ttf', 'Inter-Bold.ttf', 'Ionicons.ttf'],
       NSExtension: { NSExtensionPointIdentifier: 'com.apple.share-services', NSExtensionPrincipalClass: '$(PRODUCT_MODULE_NAME).ShareViewController',
         NSExtensionAttributes: { NSExtensionActivationRule: { NSExtensionActivationSupportsText: true, NSExtensionActivationSupportsWebURLWithMaxCount: 1 } } },

@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useState } from 'react';
@@ -47,9 +48,7 @@ export default function PersonalFollowersScreen() {
         ) : error ? (
           <FailureState error={error} onRetry={()=>setRetryVersion(n=>n+1)} />
         ) : count === 0 ? (
-          <Text style={{ color: tokens.color.textMuted, textAlign: 'center' }}>
-            {PERSONAL_PROFILE_COPY.emptyFollowers}
-          </Text>
+          <EmptyState icon="people-outline" title={PERSONAL_PROFILE_COPY.emptyFollowers} />
         ) : (
           <Text style={{ color: tokens.color.textMuted, textAlign: 'center', lineHeight: 22 }}>
             {`${formatEngagementCount(count ?? 0)} ${count === 1 ? 'follower' : 'followers'}.\n${PERSONAL_PROFILE_COPY.followersUnavailable}`}

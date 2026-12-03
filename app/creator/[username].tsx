@@ -1,17 +1,20 @@
+import { requestFeedReload } from '@/src/services/feedRefresh';
+import { BlockedProfileError } from '@/src/services/userApi';
+import { supabase } from '@/src/services/supabase';
+import { EmptyState } from '@/components/status/EmptyState';
+import { ProfileReportSheet } from '@/components/creator/ProfileReportSheet';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import { useMeasuredOpen } from '@/src/analytics/hooks';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Alert,
-  Pressable,
+import { Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { OverflowMenu } from '@/components/chrome/OverflowMenu';
 import { TopBar } from '@/components/chrome/TopBar';
@@ -80,6 +83,10 @@ export default function CreatorProfileScreen() {
   const [productsCursor, setProductsCursor] = useState<string | null>(null);
   const [productsLoaded, setProductsLoaded] = useState(false);
 
+  const [blockedTarget, setBlockedTarget] = useState<string | null>(null);
+  const [reportOpen, setReportOpen] = useState(false);
+  const changingBlock = useRef(false);
+  const [blockPending, setBlockPending] = useState(false);
   const [followPending, setFollowPending] = useState(false);
 
   const onAddToCart = useProductAddToCartHandler();
@@ -88,13 +95,15 @@ export default function CreatorProfileScreen() {
 
   const loadProfile = useCallback(async (username: string) => {
     const gen = ++loadGen.current;
-    const keep = retainLoadedContent(resourceIdentity(username), loadedIdentityRef.current);
+    const keep = retainLoadedContent(resourceIdentity(`${user?.id ?? 'guest'}:${username}`), loadedIdentityRef.current);
     if (!keep) {
       setCreator(null);
       loadedIdentityRef.current = null;
       setCollections([]);
       setProducts([]);
     }
+    setBlockedTarget(null);
+    setReportOpen(false);
     setProfileLoading(true);
     setProfileError(null);
     setNotFound(false);
@@ -105,7 +114,7 @@ export default function CreatorProfileScreen() {
     try {
       const profile = await fetchPublicCreatorByUsername(username);
       if (gen !== loadGen.current) return;
-      loadedIdentityRef.current = resourceIdentity(username);
+      loadedIdentityRef.current = resourceIdentity(`${user?.id ?? 'guest'}:${username}`);
       setCreator(profile);
       setProfileLoading(false);
 
@@ -120,12 +129,19 @@ export default function CreatorProfileScreen() {
       }
     } catch (e) {
       if (gen !== loadGen.current) return;
+      if (e instanceof BlockedProfileError) {
+        setCreator(null);
+        setBlockedTarget(e.target);
+        setProfileLoading(false);
+        return;
+      }
       if (e instanceof UserApiError && e.statusCode === 301 && e.redirectToUsername) {
         router.replace(`/creator/${encodeURIComponent(e.redirectToUsername)}`);
         return;
       }
       setProfileLoading(false);
       if (e instanceof UserApiError && e.statusCode === 404) {
+        setCreator(null);
         setNotFound(true);
         setProfileError(null);
       } else {
@@ -315,6 +331,32 @@ export default function CreatorProfileScreen() {
     void loadProducts(creator.userId);
   }, [activeTab, creator, loadCollections, loadProducts]);
 
+  async function changeBlock(target: string, blocked: boolean) {
+    if (changingBlock.current) return;
+    changingBlock.current = true;
+    setBlockPending(true);
+    const generation = loadGen.current;
+    try {
+      const { error } = await supabase.rpc('set_profile_block', { p_target: target, p_blocked: blocked });
+      if (error) throw error;
+      requestFeedReload('visibility');
+      if (generation !== loadGen.current) return;
+      if (blocked) {
+        setCreator(null);
+        setBlockedTarget(target);
+        setCollections([]);
+        setProducts([]);
+      } else if (usernameParam) {
+        await loadProfile(usernameParam);
+      }
+    } catch {
+      Alert.alert('Couldn’t update block', 'Please try again.');
+    } finally {
+      changingBlock.current = false;
+      setBlockPending(false);
+    }
+  }
+
   const text = tokens.color.text;
   const muted = tokens.color.textMuted;
   const bg = [...pageCanvasGradient(tokens), tokens.color.canvas] as const;
@@ -328,7 +370,7 @@ export default function CreatorProfileScreen() {
         showBack
         showBag={false}
         trailing={
-          creator && !isSelf ? (
+          creator && !isSelf && !blockPending ? (
             <OverflowMenu
               accessibilityLabel="More profile actions"
               orientation="vertical"
@@ -339,7 +381,8 @@ export default function CreatorProfileScreen() {
                   label: 'Report',
                   icon: 'flag-outline',
                   onPress: () => {
-                    Alert.alert('Report', 'Reporting will be available soon.');
+                    if (user) setReportOpen(true);
+                    else router.push('/(tabs)/profile');
                   },
                 },
                 {
@@ -348,7 +391,11 @@ export default function CreatorProfileScreen() {
                   icon: 'hand-left-outline',
                   destructive: true,
                   onPress: () => {
-                    Alert.alert('Block', 'Blocking will be available soon.');
+                    if (!user) { router.push('/(tabs)/profile'); return; }
+                    Alert.alert(`Block @${creator.username}?`, 'Your follows will be removed. Your profiles and collections will be hidden from each other while signed in.', [
+                      { text: 'Cancel', style: 'cancel' },
+                      { text: 'Block', style: 'destructive', onPress: () => void changeBlock(creator.userId, true) },
+                    ]);
                   },
                 },
               ]}
@@ -357,7 +404,11 @@ export default function CreatorProfileScreen() {
         }
       />
 
-      {resolveContentLoadState({
+      {reportOpen && creator && user && <ProfileReportSheet target={creator.userId} username={creator.username}
+        onClose={() => setReportOpen(false)} onSent={() => { setReportOpen(false); Alert.alert('Report received', 'Thank you for letting us know.'); }} />}
+      {blockedTarget ? <EmptyState icon="hand-left-outline" title="Profile blocked"
+        body="You can unblock this account at any time." action={blockPending ? 'Unblocking…' : 'Unblock account'}
+        onAction={() => void changeBlock(blockedTarget, false)} /> : resolveContentLoadState({
         hasContent: hasDetailContent(creator != null),
         fetching: profileLoading,
         error: Boolean(profileError),

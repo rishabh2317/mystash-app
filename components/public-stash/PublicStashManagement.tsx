@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
@@ -126,6 +127,11 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
   const metric = (key: 'views' | 'saves') => insights?.enabled && !insightsError
     ? (insights.metrics[key] ?? 0).toLocaleString() : '—';
 
+  function openPreview(publicId:string) {
+    setScreen('closed');
+    router.push({pathname:'/stash/[publicId]',params:{publicId,preview:'1'}});
+  }
+
   function performance() {
     return <View style={{ gap: tokens.space.xs, width: '100%' }}>
       <View style={[styles.metrics, {
@@ -184,12 +190,12 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
                   {performance()}
                   <View style={[styles.actions, stack && styles.stacked]}>
                     <View style={stack ? undefined : { flex: 1 }}><ManagementButton label="Preview" icon="play-outline" outline disabled={saving}
-                      onPress={() => { setScreen('closed'); router.push(`/stash/${settings.publicId}` as Href); }} /></View>
+                      onPress={() => openPreview(settings.publicId)} /></View>
                     <View style={stack ? undefined : { flex: 1 }}><ManagementButton label="Share Link" icon="share-outline" disabled={saving}
                       onPress={() => { void sharePublicStash(settings.publicId); }} /></View>
                   </View>
                 </> : <View style={{ width: '100%', marginTop: 10 }}><ManagementButton label={saving ? 'Enabling…' : 'Go Live'} icon="globe-outline"
-                  onPress={changeVisibility} busy={saving} /></View>}
+                  onPress={changeVisibility} busy={saving} /><ManagementButton label="Preview" icon="play-outline" outline disabled={saving} onPress={() => openPreview(settings.publicId)} /></View>}
               </View>
               {error ? <Text accessibilityRole="alert" style={{ color: tokens.color.danger }}>{error}</Text> : null}
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => { setError(null); setScreen('items'); }} style={[card, styles.row, { padding: tokens.space.sm, gap: tokens.space.sm }]}>

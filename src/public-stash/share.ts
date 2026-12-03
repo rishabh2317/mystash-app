@@ -1,4 +1,5 @@
-import {Alert,Platform,Share} from 'react-native';
+import { Platform,Share } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import * as Clipboard from 'expo-clipboard';
 import {publicStashUrl} from '@/src/services/publicStashApi';
 export async function sharePublicStash(id:string){

@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from '@react-navigation/native';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
@@ -349,7 +350,7 @@ export function CollectionScreen({
         <View style={sectionGap}>
           <SectionHeader title={productsSectionTitle(products.length)} />
           {products.length === 0 ? (
-            <Text style={mutedStyle}>No products in this collection yet.</Text>
+            <EmptyState icon="bag-outline" title="No products in this collection yet" />
           ) : (
             <View style={{ gap: tokens.space.sm }}>
               {products.map((product) => {

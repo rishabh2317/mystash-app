@@ -1,15 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import {
-  Alert,
-  Dimensions,
+import { Dimensions,
   Modal,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
   TouchableOpacity,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';

@@ -107,6 +107,7 @@ export type SearchFilters = {
 };
 
 export type SearchQueryInput = {
+  hiddenCreators?: ReadonlySet<string>;
   q: string;
   /** Optional result lane; retrieval must be scoped before candidate ranking. */
   entityType?: SearchEntityType;

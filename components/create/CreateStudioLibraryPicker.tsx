@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useCallback, useState } from 'react';
@@ -59,9 +60,7 @@ export function CreateStudioLibraryPicker({ selectedUrl, onSelect, appearance = 
     <View style={{ gap: tokens.space.xs }}>
       {error ? <FailureState error={error} variant="inline" onRetry={()=>void load()} /> : null}
       {items.length === 0 ? (
-        <Text style={typeStyle(tokens, 'caption')}>
-          {CREATE_COPY.libraryEmpty}
-        </Text>
+        <EmptyState title={CREATE_COPY.libraryEmpty} />
       ) : (
         items.slice(0, 12).map((item) => (
           <LibraryRow

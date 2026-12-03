@@ -607,64 +607,53 @@ export function findOrbPalette(tokens: ThemeTokens) {
 }
 
 /** Filter controls have their own depth, separate from information cards. */
+// Each stop spans only the rounded perimeter. The label sits on an opaque face.
 export const FILTER_CHIP_DEPTH = {
   titanium: {
-    raised: '#FAFAFA', pressed: '#E5E5E5',
-    raisedRim: ['#FFFFFF', '#F5F5F5', '#DEDEDE'],
-    pressedRim: ['#C9C9C9', '#DFDFDF', '#FAFAFA'],
-    raisedBlend: ['#FFFFFF', '#FAFAFA', '#EFEFEF'],
-    pressedBlend: ['#D5D5D5', '#E3E3E3', '#F0F0F0'],
-    raisedFace: ['#FFFFFF', '#FCFCFC', '#F6F6F6'],
-    pressedFace: ['#E0E0E0', '#E7E7E7', '#EBEBEB'],
-    raisedEdge: 'rgba(0,0,0,0.09)', pressedEdge: 'rgba(0,0,0,0.14)',
-    upperLight: 'rgba(255,255,255,0.96)', innerShade: 'rgba(0,0,0,0.10)',
-    lowerLight: 'rgba(255,255,255,0.78)', shadowOpacity: 0.10, pressedShadowOpacity: 0.015,
-    ambientOpacity: 0.055, pressedAmbientOpacity: 0.025,
+    raised: '#FCFCFB', pressed: '#E8E7E5',
+    raisedRims: [
+      ['#FFFFFF', '#EAE9E8', '#B8B7B6'],
+      ['#FFFFFF', '#F3F2F1', '#CCCBC9'],
+      ['#FCFCFB', '#F8F8F7', '#DEDDDC'],
+      ['#FCFCFB', '#FAFAF9', '#EFEEED'],
+    ],
+    pressedRims: [
+      ['#AEADAB', '#C8C7C5', '#F7F6F5'],
+      ['#C3C2BF', '#D3D2CF', '#DAD9D7'],
+      ['#D4D3D0', '#DDDCDA', '#DEDDDB'],
+      ['#E0DFDD', '#E4E3E1', '#E3E2E0'],
+    ],
+    shadowOpacity: 0.18,
   },
   nebula: {
-    raised: '#1C1C1E', pressed: '#414145',
-    raisedRim: ['#49494D', '#28282B', '#0C0C0E'],
-    pressedRim: ['#101013', '#67676C', '#85858B'],
-    raisedBlend: ['#353539', '#27272A', '#18181B'],
-    pressedBlend: ['#28282C', '#55555B', '#68686E'],
-    raisedFace: ['#29292C', '#232326', '#1E1E21'],
-    pressedFace: ['#343438', '#414145', '#48484C'],
-    raisedEdge: 'rgba(255,255,255,0.17)', pressedEdge: 'rgba(255,255,255,0.35)',
-    upperLight: 'rgba(255,255,255,0.20)', innerShade: 'rgba(0,0,0,0.30)',
-    lowerLight: 'rgba(255,255,255,0.10)', shadowOpacity: 0.30, pressedShadowOpacity: 0.04,
-    ambientOpacity: 0.16, pressedAmbientOpacity: 0.08,
+    raised: '#262629', pressed: '#454549',
+    raisedRims: [
+      ['#505055', '#323236', '#0E0E10'],
+      ['#404045', '#2F2F32', '#161619'],
+      ['#323236', '#2A2A2D', '#1C1C20'],
+      ['#2B2B2E', '#28282B', '#222225'],
+    ],
+    pressedRims: [
+      ['#141417', '#27272A', '#626268'],
+      ['#252529', '#313136', '#4E4E53'],
+      ['#323237', '#3B3B40', '#48484D'],
+      ['#3D3D42', '#414146', '#46464A'],
+    ],
+    shadowOpacity: 0.34,
   },
 } as const;
 
-/** Soft ambient depth around the capsule; contact shadow stays on a separate surface. */
-export function filterChipAmbientChrome(tokens: ThemeTokens, selected: boolean) {
-  const depth = FILTER_CHIP_DEPTH[tokens.mode];
-  return {
-    backgroundColor: selected ? depth.pressed : depth.raised,
-    borderRadius: tokens.radius.pill,
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: selected ? depth.pressedAmbientOpacity : depth.ambientOpacity,
-    shadowRadius: 6,
-    elevation: 1,
-  };
-}
-
-/** Contact shadow below the raised face, reduced while the control is depressed. */
 export function stashFilterChipChrome(tokens: ThemeTokens, selected: boolean) {
   const depth = FILTER_CHIP_DEPTH[tokens.mode];
   return {
     backgroundColor: selected ? depth.pressed : depth.raised,
-    borderColor: selected ? depth.pressedEdge : depth.raisedEdge,
-    // The nested, clipped gradients draw the curved rim; native per-edge borders
-    // produce flat seams on Android capsules.
     borderWidth: 0,
     borderRadius: tokens.radius.pill,
     shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: selected ? depth.pressedShadowOpacity : depth.shadowOpacity,
-    shadowRadius: 4,
-    elevation: selected ? 0 : 2,
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: selected ? 0 : depth.shadowOpacity,
+    shadowRadius: 1.25,
+    elevation: selected ? 0 : 1,
   };
 }
 

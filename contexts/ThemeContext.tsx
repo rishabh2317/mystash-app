@@ -1,6 +1,7 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { Extrapolate, interpolate, useSharedValue, withTiming, useDerivedValue } from 'react-native-reanimated';
 
+import NativeShare from '@/modules/mystash-share';
 import { DEFAULT_THEME_MODE, getThemeTokens, type ThemeModeName, type ThemeTokens } from '@/src/theme/tokens';
 
 export type ThemeMode = ThemeModeName;
@@ -27,6 +28,8 @@ export function ThemeModeProvider({ children, initialMode = DEFAULT_THEME_MODE, 
   colorOverrides?: Partial<ThemeTokens['color']>;
 }) {
   const [mode, setMode] = useState<ThemeMode>(initialMode);
+
+  useEffect(() => { void NativeShare?.setThemeMode?.(mode).catch(() => undefined); }, [mode]);
 
   const transitionProgress = useSharedValue(1);
   const fromLight = useSharedValue(mode === 'titanium' ? 1 : 0);

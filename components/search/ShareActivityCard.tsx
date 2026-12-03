@@ -4,15 +4,13 @@ import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import React, { useState } from 'react';
 import { ShareImportDetails } from './ShareImportDetails';
-import {
-  ActivityIndicator,
-  Alert,
+import { ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { useThemeMode } from '@/contexts/ThemeContext';

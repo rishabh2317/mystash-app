@@ -62,7 +62,7 @@ export async function listCreatorCollections(
 
   const res = await fetch(`${apiBase()}/collections?${params.toString()}`, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: await collectionHeaders(),
   });
 
   if (!res.ok) {
@@ -97,7 +97,7 @@ export async function listCreatorProducts(
 
   const res = await fetch(`${apiBase()}/collections/products?${params.toString()}`, {
     method: 'GET',
-    headers: { Accept: 'application/json' },
+    headers: await collectionHeaders(),
   });
 
   if (!res.ok) {

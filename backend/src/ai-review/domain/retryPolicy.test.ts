@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { GeminiReviewGenerator } from '../GeminiAiReviewGenerator';
+import { createGeminiAiReviewGenerator, type GeminiReviewGenerator } from '../GeminiAiReviewGenerator';
 import {
   TRANSIENT_MAX_ATTEMPTS,
   OUTPUT_MAX_ATTEMPTS,
@@ -42,6 +42,18 @@ const identity = productIdentityFromCatalog({
 } as CatalogProduct);
 
 describe('retryPolicy', () => {
+  it('classifies a Gemini 402 as billing unavailable and calls the provider only once', async t => {
+    const previous=process.env.GEMINI_API_KEY;
+    process.env.GEMINI_API_KEY='test-key';
+    t.after(()=>{if(previous===undefined) delete process.env.GEMINI_API_KEY; else process.env.GEMINI_API_KEY=previous;});
+    const fetchMock=t.mock.method(globalThis,'fetch',async()=>Response.json({
+      error:{status:'RESOURCE_EXHAUSTED',message:'Your prepayment credits are depleted.'},
+    },{status:402}));
+    const result=await executeGenerationWithRetries(createGeminiAiReviewGenerator(),identity,async()=>{});
+    assert.equal(result.ok ? null : result.code,'billing_unavailable');
+    assert.equal(fetchMock.mock.callCount(),1);
+  });
+
   it('retries transient failures up to 3 attempts', async () => {
     let calls = 0;
     const generator: GeminiReviewGenerator = {

@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { useAuth } from '@/contexts/AuthContext';
 import { CreatorOnboardingPanel } from '@/components/creator/CreatorOnboardingPanel';
 import { CreateInlineNotice } from '@/components/create/CreateInlineNotice';
@@ -80,15 +81,13 @@ import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
+import { ActivityIndicator,
   Pressable,
   ScrollView,
   StyleSheet,
   TextInput,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 type SelectedVideo = {
   sourceUrl: string;
@@ -827,10 +826,7 @@ export default function CreateSubmitScreen() {
                 extracting,
                 extractedCount: extractedProducts.length,
               }) ? (
-              <View style={[styles.emptyProducts, { backgroundColor: tokens.color.surfaceSubtle, borderRadius: tokens.radius.md, padding: tokens.space.md, gap: tokens.space.sm }]}>
-                <Ionicons name="cube-outline" size={22} color={tokens.color.textMuted} />
-                <Text style={[typeStyle(tokens, 'caption'), { flex: 1 }]}>{CREATE_COPY.editorNoProductsBody}</Text>
-              </View>
+              <EmptyState icon="cube-outline" title={CREATE_COPY.editorNoProductsTitle} body={CREATE_COPY.editorNoProductsBody} />
             ) : null}
 
             {formError && studioStageExpanded('products', activeStep) ? (
@@ -1007,7 +1003,7 @@ export default function CreateSubmitScreen() {
             {draftsLoading ? (
               <ActivityIndicator color={tokens.color.primary} />
             ) : segmentedDrafts.isEmpty ? (
-              <Text style={[typeStyle(tokens, 'caption'), { fontFamily: tokens.fontFamily.medium }]}>{CREATE_COPY.continueEmpty}</Text>
+              <EmptyState title={CREATE_COPY.continueEmpty} />
             ) : (
               <>
                 {segmentedDrafts.continueCreating.map((row) =>
@@ -1142,7 +1138,6 @@ function createStudioStyles(tokens: ReturnType<typeof useThemeTokens>) { return 
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   rowAction: { minHeight: 44, justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, paddingLeft: tokens.space.sm },
   productAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: tokens.space.xxs },
-  emptyProducts: { flexDirection: 'row', alignItems: 'center' },
   dividerRow: { flexDirection: 'row', alignItems: 'center' },
   divider: { flex: 1, height: StyleSheet.hairlineWidth },
   draftsIntro: { flexDirection: 'row', alignItems: 'center' },

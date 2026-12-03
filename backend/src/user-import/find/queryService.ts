@@ -4,7 +4,7 @@ import {discoveryDestination} from '../../shopping/discoveryDestination';
 import {resolveCountryCode} from '../../merchant-pricing/country';
 import {SupabaseUserRepository} from '../../user/SupabaseUserRepository';
 import {isGeographyOnly} from '../../place/placeClassification';
-import {samePlaceMention,type PlaceMentionIdentity} from '../../place/placeMentionDedupe';
+import {sourceRefinements,samePlaceMention,type PlaceMentionIdentity} from '../../place/placeMentionDedupe';
 import type {FindPlace} from './contract';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { ShareError, uuid } from '../share/contracts';
@@ -73,7 +73,7 @@ export class FindQueryService {
     if (query.cursor !== undefined) {
       if (typeof query.cursor !== 'string' || query.cursor.length > 200) throw new ShareError('invalid_cursor');
       try { const parsed = JSON.parse(Buffer.from(query.cursor,'base64url').toString());
-        if (!parsed || typeof parsed.key !== 'string' || !/^(?:place:[0-9a-f-]{36}|product:[cd]:[0-9a-f-]{36})$/.test(parsed.key)) throw Error();
+        if (!parsed || typeof parsed.key !== 'string' || !/^(?:place:[0-9a-f-]{36}|product:[cdf]:[0-9a-f-]{36})$/.test(parsed.key)) throw Error();
         after = parsed.key;
       } catch { throw new ShareError('invalid_cursor'); }
     }
@@ -155,10 +155,11 @@ export class FindQueryService {
       if(error)throw new ShareError('find_unavailable',503);
       for(const row of data??[])metadata.set(row.id,{...row,name:row.extracted_name,mentionedAddress:row.mentioned_address});
     }
+    const refinements=sourceRefinements(rows.filter(r=>!r.placeId),r=>metadata.get(r.id)??r);
     const out:FindPlace[]=[];
     for(const row of rows) {
       const fields=metadata.get(row.id)??row;
-      if(isGeographyOnly(fields))continue;
+      if(isGeographyOnly(fields) || (refinements.has(row) && refinements.get(row)!==row))continue;
       if(out.some(other=>row.placeId?other.placeId===row.placeId:!other.placeId&&samePlaceMention(metadata.get(other.id)??other,fields)))continue;
       out.push(row);
     }

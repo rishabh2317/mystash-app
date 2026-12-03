@@ -44,7 +44,7 @@ export type FindPage = { items: FindItem[]; nextCursor: string | null; counts: F
 export type FindBatch = { items: FindItem[]; unavailableIds: string[] };
 export type FindSavedKind = 'all' | 'product' | 'place';
 export type FindSourceSummary = { id: string; createdAt: string; title: string | null; sourceType: FindItem['sourceType'];
-  savedProducts: number; savedPlaces: number; images: (string | null)[] };
+  savedProducts: number; savedPlaces: number; youtubeId?: string | null; images: (string | null)[] };
 export type FindSourceSummaryPage = { items: FindSourceSummary[]; nextCursor: string | null };
 export type FindSourceResult = { kind: 'product'; result: FindProduct | FindSavedSuggestion } | { kind: 'place'; result: FindPlace };
 export type FindSourceResultPage = { items: FindSourceResult[]; nextCursor: string | null };

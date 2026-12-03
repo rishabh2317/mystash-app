@@ -9,7 +9,7 @@ import {
   fetchCollectionById,
   listCreatorProducts,
 } from '@/src/services/collectionApi';
-import { fetchPublicCreatorByUsername } from '@/src/services/userApi';
+import { BlockedProfileError, fetchPublicCreatorByUsername, UserApiError } from '@/src/services/userApi';
 import type { CollectionViewModel } from '@/src/types/collection';
 import {
   buildCreatorProductShelfSeeds,
@@ -78,8 +78,8 @@ async function hydrateOneCreatorShelf(seed: CreatorShelfSeed): Promise<CreatorPr
       creatorId = creator.userId;
       displayName = creator.displayName?.trim() || `@${creator.username}`;
       followers = Math.max(0, creator.followersCount ?? 0);
-    } catch {
-      /* keep seed identity */
+    } catch (error) {
+      if (error instanceof BlockedProfileError || (error instanceof UserApiError && error.statusCode === 404)) return null;
     }
   }
 

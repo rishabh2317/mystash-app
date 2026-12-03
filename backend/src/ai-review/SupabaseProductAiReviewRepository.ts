@@ -135,9 +135,12 @@ export class SupabaseProductAiReviewRepository implements ProductAiReviewReposit
         updated_at: ts,
       })
       .eq('product_id', productId)
+      .eq('status', existing.status)
+      .eq('updated_at', existing.updatedAt)
       .select('*')
-      .single();
+      .maybeSingle();
     if (error) throw new Error(error.message);
+    if (!data) return {claimed:false,record:await this.findByProductId(productId)};
     return { claimed: true, record: mapRow(data as Row) };
   }
 

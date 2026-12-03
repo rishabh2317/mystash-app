@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -10,7 +11,6 @@ import { normalizedPlaceCategory } from '@/src/ui/placeCategories';
 import { StashCategoryCard } from '@/components/commerce/StashCategoryCard';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { outlineCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import type { PlaceSourceVideo, PlaceStashItem } from '@/src/types/placeStash';
 import { buildPlacesHome, placesColumnCount, STASH_PLACES_COPY, placeStashItemKey, type PlaceCategoryShelf } from '@/src/ui/stashPlaces';
@@ -102,13 +102,7 @@ export function StashPlacesContent({ renderPublication, items, status, error, re
   const empty = initialLoading ? <View accessible accessibilityLabel="Loading places" accessibilityRole="progressbar"
     accessibilityState={{ busy: true }} style={{ flexDirection: 'row', gap: tokens.space.sm }}>
     {Array.from({ length: columns }, (_, index) => <View key={index} style={styles.cell}><PlaceCardSkeleton /></View>)}
-  </View> : failed ? notice(false) : <View style={[styles.empty, outlineCardChrome(tokens), {
-    padding: tokens.space.lg, borderRadius: tokens.radius.lg, gap: tokens.space.sm,
-  }]}>
-    <Ionicons accessible={false} name="location-outline" size={28} color={tokens.color.textMuted} />
-    <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>{STASH_PLACES_COPY.empty}</Text>
-    <Text style={[typeStyle(tokens, 'bodyMuted'), { textAlign: 'center' }]}>{STASH_PLACES_COPY.emptyHint}</Text>
-  </View>;
+  </View> : failed ? notice(false) : <EmptyState icon="location-outline" title={STASH_PLACES_COPY.empty} body={STASH_PLACES_COPY.emptyHint} />;
 
   return <>
     <FlatList
@@ -150,5 +144,4 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, width: '100%', maxWidth: 680, alignSelf: 'center' },
   titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },
   notice: { borderWidth: StyleSheet.hairlineWidth },
-  empty: { borderWidth: StyleSheet.hairlineWidth, alignItems: 'center' },
 });

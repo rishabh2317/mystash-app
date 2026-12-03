@@ -249,6 +249,11 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             sql(f"SELECT private_product_finding_save('{owner}','{imported}','{candidate}',true);")
             detail=json.loads(sql(f"SELECT find_detail('{owner}','{imported}');"))
             row=next(p for p in detail['products'] if p['id']==candidate)
+            sql((root / 'supabase/migrations/20261203140000_find_stash_source_memberships.sql').read_text())
+            results = json.loads(sql(f"SELECT find_source_results('{owner}','{imported}',50)"))
+            assert any(r['kind']=='product' and r['result']['id']==candidate and r['result']['privateSaved'] for r in results['items'])
+            summaries = json.loads(sql(f"SELECT find_source_summaries('{owner}','product',50)"))
+            assert any(r['id']==imported for r in summaries['items'])
             assert row['privateSaved'] and row['privateFinding']
             assert detail['outcome']['savedProducts']==before+1
             sql(f"SELECT private_product_finding_remove('{owner}','{candidate}');")

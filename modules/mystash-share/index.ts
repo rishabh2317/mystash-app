@@ -4,6 +4,7 @@ export type NativePendingShare = { id: string; url: string; owner: string | null
   createdAt: number; intent?: NativeShareIntent; importId?: string };
 export type ShareSession = { accountId: string; accessToken: string; expiresAt: number; apiBase: string };
 export type ShareNativeModule = {
+  setThemeMode?(mode: 'titanium' | 'nebula'): Promise<void>;
   syncSession(session: ShareSession | null): Promise<void>;
   listPending(expectedAccountId: string | null): Promise<NativePendingShare[]>;
   claim(id: string, expectedAccountId: string): Promise<void>;

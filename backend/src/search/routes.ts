@@ -1,3 +1,4 @@
+import { hiddenCreators } from '../user/profileVisibility';
 import { createSupabaseAdmin } from '../supabase';
 import { recordSearchResponse } from '../analytics/serverEvents';
 import type { Express, Request, Response } from 'express';
@@ -67,6 +68,7 @@ export function registerSearchRoutes(app: Express): void {
       }
 
       const result = await search.search({
+        hiddenCreators: await hiddenCreators(userId),
         q,
         userId,
         presentation,
@@ -93,7 +95,7 @@ export function registerSearchRoutes(app: Express): void {
       const q = String(req.query.q ?? '');
       const userId = await optionalUserId(req);
       const limit = req.query.limit ? Number(req.query.limit) : undefined;
-      const result = await search.autocomplete({ q, userId, limit });
+      const result = await search.autocomplete({ q, userId, limit, hiddenCreators: await hiddenCreators(userId) });
       res.json(result);
     } catch (e) {
       sendError(res, e);

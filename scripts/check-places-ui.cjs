@@ -206,7 +206,7 @@ try {
         const styles = captured.views.map((p) => nativeWeb.StyleSheet.flatten(p.style) ?? {});
         assert.ok(styles.some((s) => s.aspectRatio === PRODUCT_CARD_LAYOUT.relatedMediaAspect));
         assert.ok(styles.some((s) => s.padding === PRODUCT_CARD_LAYOUT.relatedInset));
-        const search = captured.actions.find((p) => p.accessibilityLabel === 'Search on Google, Potato Head Beach Club');
+        const search = captured.actions.find((p) => p.accessibilityLabel === 'Search Google, Potato Head Beach Club');
         const source = captured.actions.find((p) => p.accessibilityLabel === 'Source video, Potato Head Beach Club');
         const remove = captured.actions.find(p => p.accessibilityLabel === 'Remove Potato Head Beach Club from My Stash');
         assert.ok(search && source && remove);
@@ -216,12 +216,12 @@ try {
         assert.ok(sourceStyle.height + 2 * source.hitSlop >= 44);
         for (const action of [search]) {
           const style = nativeWeb.StyleSheet.flatten(action.style({ pressed: false }));
-          assert.ok(style.minHeight >= 44); assert.equal(style.maxWidth, '100%');
+          assert.ok(style.minHeight >= 44); assert.equal(style.width, '100%');
         }
         assert.ok(html.includes('Seminyak') && html.includes('Place photo, Potato Head Beach Club'));
         assert.equal(observations.length, 0, 'render does not send an event');
         allowObservations = true;
-        search.onPress(); let stopped=0; source.onPress({ stopPropagation() { stopped++; } }); remove.onPress({ stopPropagation() { stopped++; } });
+        search.onPress({ stopPropagation() {} }); let stopped=0; source.onPress({ stopPropagation() { stopped++; } }); remove.onPress({ stopPropagation() { stopped++; } });
         assert.equal(stopped,2); assert.deepEqual(removed,[item.id]);
         allowObservations = false;
         assert.deepEqual(searched, [destination.url]); assert.deepEqual(opened, [item.sourceVideo]);

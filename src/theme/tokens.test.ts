@@ -34,7 +34,7 @@ describe('theme tokens', () => {
       assert.ok(contrast(colors.icon, colors.surface) >= 3);
       assert.ok(contrast(getThemeTokens(mode).color.text, colors.surface) >= 4.5);
     }
-    assert.ok(contrast(FILTER_CHIP_DEPTH.nebula.pressedFace[1], FILTER_CHIP_DEPTH.nebula.raisedFace[1]) >= 1.5);
+    assert.ok(contrast(FILTER_CHIP_DEPTH.nebula.pressed, FILTER_CHIP_DEPTH.nebula.raised) >= 1.5);
   });
 
   it('exposes the same semantic keys for Titanium and Nebula', () => {

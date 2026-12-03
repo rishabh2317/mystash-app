@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { Alert } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { useRouter } from 'expo-router';
 
 import { useAuth } from '@/contexts/AuthContext';

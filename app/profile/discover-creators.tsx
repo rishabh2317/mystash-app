@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -87,9 +88,7 @@ export default function DiscoverCreatorsScreen() {
         </SkeletonStack>
       ) : items.length === 0 ? (
         <View style={styles.centered}>
-          <Text style={[typeStyle(tokens, 'bodyMuted'), { textAlign: 'center' }]}>
-            No creators to discover yet. Check back as the feed grows.
-          </Text>
+          <EmptyState icon="people-outline" title="No creators to discover yet" />
         </View>
       ) : (
         <FlatList

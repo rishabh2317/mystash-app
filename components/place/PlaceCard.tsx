@@ -17,6 +17,8 @@ import { CardActionButton } from '@/components/ui/CardActionButton';
 
 type Props = {
   item: PlaceStashItem;
+  importId?:string;
+  leadId?:string;
   media?: React.ReactNode;
   mediaOverlay?:React.ReactNode;
   onPress?:()=>void;
@@ -27,7 +29,7 @@ type Props = {
 };
 
 /** Product discovery-card geometry; no invented venue photos or destinations. */
-export function PlaceCard({ item, media, mediaOverlay, onPress, publicRead=false, onSearch, onOpenSource, onRemove }: Props) {
+export function PlaceCard({ item, importId, leadId, media, mediaOverlay, onPress, publicRead=false, onSearch, onOpenSource, onRemove }: Props) {
   const entityType=item.kind==='resolved'?'place':'place_save';
   const exposureRef=useQualifiedExposure('place.impression',entityType,publicRead?undefined:item.id);
   const { tokens } = useThemeMode();
@@ -41,7 +43,7 @@ export function PlaceCard({ item, media, mediaOverlay, onPress, publicRead=false
       borderRadius: tokens.radius.lg, padding: PRODUCT_CARD_LAYOUT.relatedInset,
     }]}>
       {media ?? <PlaceImage placeId={item.kind==='resolved'?item.id:null}
-        leadId={item.kind==='unresolved'?item.sources?.[0]?.contentSourcePlaceId:null} name={view.name} style={StyleSheet.absoluteFill}>
+        sourcePreview={item.image?.kind==='source'||item.image?.kind==='frame'?item.image.url:item.sourceVideo?.thumbnailUrl} importId={importId} leadId={item.kind==='unresolved'?leadId ?? item.sources?.[0]?.contentSourcePlaceId:null} name={view.name} style={StyleSheet.absoluteFill}>
         {({ image, attribution }) => <>
           <View style={[styles.media, { borderRadius: tokens.radius.md, backgroundColor: tokens.color.surfaceSubtle }]}>
             {image}

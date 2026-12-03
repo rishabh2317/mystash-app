@@ -25,6 +25,11 @@ import type { SearchIndexPort } from './ports';
 import { emitSearchOps } from './observability';
 import { SearchTelemetryStore } from './telemetry';
 
+function visibleDocument(doc: SearchDocument, hidden?: ReadonlySet<string>): boolean {
+  if (!hidden?.size || doc.entityType === 'product') return true;
+  return !hidden.has(doc.entityType === 'creator' ? doc.id : doc.creator.creatorId);
+}
+
 export class SearchServiceError extends Error {
   constructor(
     message: string,
@@ -311,7 +316,7 @@ export class SearchService {
       if (fused.length > 0) degraded.push('popular_suggestions');
     }
 
-    const ranked = rankCandidates(fused, laneWeights, Date.now(), prepared.corrected);
+    const ranked = rankCandidates(fused.filter(hit => visibleDocument(hit.document, input.hiddenCreators)), laneWeights, Date.now(), prepared.corrected);
     const window = Math.min(ranked.length, Math.max(limit * 5, 50));
     const blended = blendResults(ranked, presentation, window, prepared.corrected);
     const latencyMs = Date.now() - started;
@@ -404,7 +409,7 @@ export class SearchService {
         lexical = await lexicalPage.call(this.index, { q: query, exact: query, entityType, filters, limit: headLimit });
         fallback = true;
       }
-      const ranked = rankCandidates(fuseHybridCandidates(lexical.candidates, vector), laneWeights, Date.now(), query);
+      const ranked = rankCandidates(fuseHybridCandidates(lexical.candidates, vector).filter(hit => visibleDocument(hit.document, input.hiddenCreators)), laneWeights, Date.now(), query);
       const ids = ranked.map(hit => hit.id);
       page = ranked.slice(0, limit).map(hit => toResultCard(hit, query));
       cursor = { v: 2, key, ids, pos: Math.min(limit, ids.length), after: lexical.after,
@@ -419,7 +424,7 @@ export class SearchService {
         const byId = new Map(docs.map(doc => [doc.id, doc]));
         page = ids.flatMap(id => {
           const doc = byId.get(id);
-          return doc ? [toResultCard({ entityType, id, document: doc,
+          return doc && visibleDocument(doc, input.hiddenCreators) ? [toResultCard({ entityType, id, document: doc,
             score: 0, lexicalScore: 0, vectorScore: 0 }, query)] : [];
         });
         cursor.pos += ids.length;
@@ -427,7 +432,7 @@ export class SearchService {
           const lexical = await lexicalPage.call(this.index, { q: cursor.fallback ? query : expanded,
             exact: query, entityType, filters, limit: limit - page.length,
             after: cursor.after, excludeIds: cursor.ids });
-          page.push(...lexical.candidates.map(hit => toResultCard({ ...hit, score: hit.score,
+          page.push(...lexical.candidates.filter(hit => visibleDocument(hit.document, input.hiddenCreators)).map(hit => toResultCard({ ...hit, score: hit.score,
             lexicalScore: hit.score, vectorScore: 0 }, query)));
           cursor.after = lexical.after;
           cursor.hasTail = lexical.hasMore;
@@ -435,7 +440,7 @@ export class SearchService {
       } else if (cursor.hasTail) {
         const lexical = await lexicalPage.call(this.index, { q: cursor.fallback ? query : expanded, exact: query,
           entityType, filters, limit, after: cursor.after, excludeIds: cursor.ids });
-        page = lexical.candidates.map(hit => toResultCard({ ...hit, score: hit.score,
+        page = lexical.candidates.filter(hit => visibleDocument(hit.document, input.hiddenCreators)).map(hit => toResultCard({ ...hit, score: hit.score,
           lexicalScore: hit.score, vectorScore: 0 }, query));
         cursor.after = lexical.after;
         cursor.hasTail = lexical.hasMore;
@@ -456,6 +461,7 @@ export class SearchService {
   }
 
   async autocomplete(params: {
+    hiddenCreators?: ReadonlySet<string>;
     q: string;
     userId?: string | null;
     limit?: number;
@@ -479,7 +485,14 @@ export class SearchService {
 
     if (q) {
       const hits = await this.index.autocomplete({ prefix: q, limit });
-      for (const h of hits) {
+      const visible = await Promise.all(hits.map(async hit => {
+        if (!params.hiddenCreators?.size || hit.entityType === 'product') return true;
+        if (hit.entityType === 'creator') return !params.hiddenCreators.has(hit.id);
+        const doc = await this.index.get(hit.entityType, hit.id);
+        return !!doc && visibleDocument(doc, params.hiddenCreators);
+      }));
+      for (const [i, h] of hits.entries()) {
+        if (!visible[i]) continue;
         suggestions.push({
           kind: h.entityType,
           text: h.text,

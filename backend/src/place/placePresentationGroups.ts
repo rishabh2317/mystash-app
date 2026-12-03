@@ -1,4 +1,4 @@
-import { samePlaceMention } from './placeMentionDedupe';
+import { sourceRefinements, samePlaceMention } from './placeMentionDedupe';
 import type { ContentSourcePlaceRecord, UserPlaceSaveRecord } from './domain/types';
 
 const LOCATION_FIELDS = ['locality', 'city', 'region', 'country', 'mentionedAddress'] as const;
@@ -62,6 +62,21 @@ export function placePresentationGroups(
   for(const cluster of exactClusters)if(cluster.length>1){
     const stable=[...cluster].sort((a,b)=>a.save.createdAt.localeCompare(b.save.createdAt)||a.save.id.localeCompare(b.save.id))[0];
     for(const {save} of cluster)groups.set(save.id,stable.save.id);
+  }
+  const bySource = new Map<string, typeof saves>();
+  for (const save of saves) {
+    if (save.placeId || !byId.has(save.contentSourcePlaceId ?? '')) continue;
+    const key = JSON.stringify([save.userId,save.contentSourceId]);
+    const list = bySource.get(key) ?? [];
+    list.push(save);
+    bySource.set(key,list);
+  }
+  for (const list of bySource.values()) {
+    const refinements = sourceRefinements(list,save=>{
+      const h=byId.get(save.contentSourcePlaceId!)!;
+      return {...h,name:h.extractedName};
+    });
+    for (const [save,best] of refinements) groups.set(save.id,best.id);
   }
   return groups;
 }

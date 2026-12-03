@@ -1,6 +1,7 @@
 import { FailureState } from '@/components/status/FailureState';
 import React,{useCallback,useRef,useState} from 'react';
-import {Alert,View} from 'react-native';
+import { View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import {useFocusEffect,useRouter,type Href} from 'expo-router';
 import {useAuth} from '@/contexts/AuthContext';
 import {useThemeMode} from '@/contexts/ThemeContext';

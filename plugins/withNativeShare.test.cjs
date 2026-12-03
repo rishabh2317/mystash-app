@@ -37,8 +37,10 @@ test('native sheet uses tokenized reference layout and preserves durable Save be
  assert.match(manifest,/Theme.Translucent.NoTitleBar/);
  assert.ok(kotlin.includes('themes.getString("defaultMode")'));assert.ok(swift.includes('themes["defaultMode"]'));
  for(const source of [kotlin,swift]){
-  for(const text of ['Add context (optional)','0/280','layers-outline','information-circle-outline','Saving…'])assert.ok(source.includes(text),text);
+  for(const text of ['Add a note (optional)','Products','Places','cube-outline','location-outline','checkmark','Saving…','Saved to Mystash'])assert.ok(source.includes(text),text);
  }
+ assert.match(kotlin,/LayoutParams\(dp\(88\.0\),dp\(88\.0\)\)/);
+ assert.ok(swift.includes('button.heightAnchor.constraint(equalTo: button.widthAnchor)'));
  assert.ok(kotlin.indexOf('ShareStore.capture(')<kotlin.indexOf('ShareDelivery.schedule('));
  assert.ok(kotlin.indexOf('ShareDelivery.schedule(')<kotlin.indexOf('Toast.makeText('));
  assert.ok(swift.indexOf('ShareCore.shared.capture(')<swift.indexOf('ShareCore.shared.deliver('));

@@ -39,6 +39,8 @@ import { CardActionButton } from '@/components/ui/CardActionButton';
 export type ProductCardVariant = 'compact' | 'standard' | 'collection' | 'related' | 'mini' | 'publicProfile';
 
 type Props = {
+  relatedImage?:React.ReactNode;
+  buyLabel?:string;
   mediaOverlay?: React.ReactNode;
   publicRead?: boolean;
   product: CatalogProductViewModel;
@@ -87,7 +89,7 @@ const RELATED_MEDIA_ASPECT = PRODUCT_CARD_LAYOUT.relatedMediaAspect;
 const MINI_MEDIA_ASPECT = PRODUCT_CARD_LAYOUT.miniMediaAspect;
 
 export function ProductCard({
-  mediaOverlay,
+  relatedImage, buyLabel, mediaOverlay,
   publicRead=false,
   product,
   onPress,
@@ -492,14 +494,14 @@ export function ProductCard({
               },
             ]}
           >
-            <ProductHeroImage
+            {relatedImage ?? <ProductHeroImage
               productId={product.id}
               allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
               alt={product.title}
               contentFit="cover"
               style={styles.relatedMedia}
-            />
+            />}
             {showAddToCart && !onRemove ? (
               <View style={[styles.relatedSave, { bottom: tokens.space.xs, right: tokens.space.xs }]}>
                 <AddToCartButton product={product} variant="icon" onAddToCart={onAddToCart} />
@@ -533,7 +535,7 @@ export function ProductCard({
           </View>
         </Pressable>
         {onBuy ? <View style={{ marginTop: tokens.space.xs }}>
-          <CardActionButton label="Buy now" icon="bag-handle-outline" accessibilityLabel={`Buy now, ${product.title}`} onPress={() => onBuy(product)} />
+          <CardActionButton label={buyLabel ?? "Buy now"} icon="bag-handle-outline" accessibilityLabel={`${buyLabel ?? "Buy now"}, ${product.title}`} onPress={() => onBuy(product)} />
         </View> : null}
       </View>
     );

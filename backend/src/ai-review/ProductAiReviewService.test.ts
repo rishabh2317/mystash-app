@@ -397,6 +397,23 @@ describe('ProductAiReviewService', () => {
     assert.equal((await reviewRepo.findByProductId('prod-1'))?.status, 'UNAVAILABLE');
   });
 
+  it('does not retry provider billing failures in a loop and reclaims a cached failure after cooldown', async t => {
+    t.mock.timers.enable({apis:['Date'],now:Date.now()});
+    let calls=0;
+    const {svc,reviewRepo}=serviceWithGenerator({async generate(){
+      calls++;
+      return {ok:false,code:'billing_unavailable',message:'AI Review is temporarily unavailable.'};
+    }});
+    await svc.runGeneration('prod-1',computeProductEvidenceHash(productIdentityFromCatalog(baseProduct())));
+    assert.equal(calls,1);
+    assert.equal((await reviewRepo.findByProductId('prod-1'))?.errorCode,'billing_unavailable');
+    const before=await svc.getAiReview('prod-1');
+    assert.equal(before.kind==='response' && before.body.status,'unavailable');
+    t.mock.timers.tick(3_600_001);
+    const after=await svc.getAiReview('prod-1');
+    assert.equal(after.kind==='response' && after.body.status,'generating');
+  });
+
   it('returns accurate retryEligible for failed initial generation', async () => {
     const { svc, reviewRepo } = serviceWithGenerator({
       async generate() {

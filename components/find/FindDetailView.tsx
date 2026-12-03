@@ -1,7 +1,9 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import {findApi} from '@/src/services/findApi';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
-import { ActivityIndicator, Alert, FlatList, Pressable, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { FindMerchantLinks } from './FindMerchantLinks';
 import { FindImage } from './FindImage';
@@ -80,7 +82,7 @@ export function FindDetailView(props: FindDetailViewProps) {
     {props.error || props.actionError ? <FailureState error={props.actionError ?? props.error} variant="inline" onRetry={props.onRefresh} /> : null}
     <Text accessibilityRole="header" style={typeStyle(tokens,'sectionTitle')}>Your finds</Text>
     {data.products.some(p=>p.matchKind==='possible' && !p.listingActions?.length) ? <Text style={typeStyle(tokens,'caption')}>{findSuggestionCounts(data,props.options).confirmed} confirmed products · {data.outcome.discoveryProducts??findSuggestionCounts(data,props.options).possible} {data.outcome.discoveryProducts?'search suggestions':'possible matches'}{props.optionsLoaded ? ` · ${findSuggestionCounts(data,props.options).styles} similar styles` : ''}{findSuggestionCounts(data,props.options).selected ? ` · ${findSuggestionCounts(data,props.options).selected} saved suggestions` : ''}</Text> : null}
-    {!rows.length ? <Text style={typeStyle(tokens,'bodyMuted')}>{data.outcome.extractionActive ? 'Results will appear as they become available.' : 'No products or places to show.'}</Text> : null}
+    {!rows.length ? (data.outcome.extractionActive ? <Text style={typeStyle(tokens,'bodyMuted')}>Results will appear as they become available.</Text> : <EmptyState icon="sparkles-outline" title="No products or places to show." />) : null}
   </View>;
   return <FlatList data={rows} keyExtractor={row => row.key} contentContainerStyle={{ padding: tokens.space.md, paddingBottom: tokens.space.xl, gap: tokens.space.sm }}
     keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag" automaticallyAdjustKeyboardInsets refreshing={props.refreshing} onRefresh={props.onRefresh} ListHeaderComponent={header}
@@ -107,7 +109,7 @@ export function FindDetailView(props: FindDetailViewProps) {
       const thumbnail=(() => { const thumbnail = !row.image && row.key.startsWith('product:') ? <PrivateFindImage id={data.id} productId={data.sourceType==='image'?undefined:row.key.slice('product:'.length)} style={{width:64,height:64,borderRadius:tokens.radius.md}} /> : safeFindUrl(row.image) ? <FindImage url={row.image} cacheKey={row.key} style={{width:64,height:64,borderRadius:tokens.radius.md}} /> : <View style={{width:64,height:64,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle,alignItems:'center',justifyContent:'center'}}><Ionicons name={row.key.startsWith('place:')?'location-outline':'cube-outline'} size={24} color={tokens.color.textMuted}/></View>; return row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title} image`} onPress={()=>props.onProduct(row.openProductId!)}>{thumbnail}</Pressable> : thumbnail; })();
       return <MeasuredFindResult row={row} style={{ ...outlineCardChrome(tokens), borderWidth: tokens.stroke.thin, borderRadius: tokens.radius.lg, padding: tokens.space.sm }}>
         <View style={{flexDirection:'row', gap:tokens.space.sm, alignItems:'center'}}>
-        {row.key.startsWith('place:') ? <PlaceImage placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>
+        {row.key.startsWith('place:') ? <PlaceImage sourcePreview={data.thumbnailUrl} placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>
           {({image,attribution})=>content(image,attribution)}
         </PlaceImage> : content(thumbnail)}
         </View>

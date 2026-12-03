@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useState } from 'react';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
@@ -148,9 +149,7 @@ export function CreatorProfile({
   const productRowStyle = [styles.row, { gap, marginBottom: gap }];
 
   const empty = (message: string) => (
-    <Text style={[typeStyle(tokens, 'bodyMuted'), { marginTop: tokens.space.lg, textAlign: 'center' }]}>
-      {message}
-    </Text>
+    <EmptyState title={message} />
   );
 
   const collectionLoad = resolveListLoadState({

@@ -156,8 +156,12 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    return subscribeFeedReload(() => {
-      void loadFromSupabase({ showFullScreenSpinner: false });
+    return subscribeFeedReload(reason => {
+      if (reason === 'visibility') {
+        videosRef.current = [];
+        setVideos([]);
+      }
+      void loadFromSupabase({ showFullScreenSpinner: reason === 'visibility' });
     });
   }, [loadFromSupabase]);
 

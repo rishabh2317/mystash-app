@@ -1,4 +1,4 @@
-import { Alert } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { supabase } from '@/src/services/supabase';
 import { PUSH_COPY } from '@/src/ui/notificationsInbox';

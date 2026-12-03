@@ -1,3 +1,4 @@
+import {hiddenCreators} from '../user/profileVisibility';
 import {logger} from '../logger';
 import {attributionLink} from '../place/photos/contract';
 import {getBullmqCommandRedis} from '../workers/redisConnection';
@@ -39,7 +40,19 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   if(!publicStashEnabled()){res.status(404).json({error:'Stash unavailable'});return;}
   if(!await publicStashRateAllowed(req)){res.status(429).json({error:'Please try again shortly'});return;}
-  const started=Date.now();try{await fn(req,res);}catch(e){fail(res,e);}finally{logger.info({route:req.route?.path,status:res.statusCode,durationMs:Date.now()-started},'public_stash.request');}
+  const started=Date.now();try{
+    if(req.params.publicId && req.headers.authorization){
+      const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:false});
+      if(!actor)return;
+      const hidden=await hiddenCreators(actor);
+      if(hidden.size){
+        const {data,error}=await db.from('public_stashes').select('user_id').eq('public_id',uuid(req.params.publicId)).maybeSingle();
+        if(error)throw error;
+        if(data && hidden.has(data.user_id))throw new StashError(404,'Stash unavailable');
+      }
+    }
+    await fn(req,res);
+  }catch(e){fail(res,e);}finally{logger.info({route:req.route?.path,status:res.statusCode,durationMs:Date.now()-started},'public_stash.request');}
  };
  const owner=async(req:Request,res:Response,max=120)=>{const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:true});if(actor&&!await rateKey(`actor:${actor}`,max)){res.status(429).json({error:'Please try again shortly'});return null;}return actor;};
  async function preview(req:Request,res:Response){if(req.query.preview!=='1')return null;return await owner(req,res);}

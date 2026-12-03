@@ -97,6 +97,22 @@ describe('SearchService V1', () => {
     return { svc, index, telemetry };
   }
 
+  it('excludes blocked creators and their collections from results, lanes and autocomplete', async () => {
+    const { svc } = await seeded();
+    const hiddenCreators = new Set(['creator-1']);
+    for (const entityType of [undefined, 'collection', 'creator'] as const) {
+      const result = await svc.search({ q: 'beach outfits', hiddenCreators, entityType });
+      const cards = [...result.results, ...Object.values(result.lanes ?? {}).flat()];
+      assert.ok(cards.every(card => card.id !== 'creator-1' && card.id !== 'col-beach'));
+    }
+    for (const q of ['tech', 'beach']) {
+      const { suggestions } = await svc.autocomplete({ q, hiddenCreators });
+      assert.ok(suggestions.every(item => item.id !== 'creator-1' && item.id !== 'col-beach'));
+    }
+    const visible = await svc.search({ q: 'travel gadgets', hiddenCreators });
+    assert.ok(visible.results.some(card => card.id === 'col-gadgets'));
+  });
+
   it('returns blended collection + creator + product results', async () => {
     const { svc } = await seeded();
     const res = await svc.search({ q: 'sony xm5', presentation: 'unified' });

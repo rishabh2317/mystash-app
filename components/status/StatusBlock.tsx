@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -34,6 +35,7 @@ export function StatusBlock({
   fill,
 }: Props) {
   const tokens = useThemeTokens();
+  if (kind === 'empty') return <EmptyState fill={fill} title={title || message} body={title ? message : undefined} action={actionLabel} onAction={onAction} />;
   if (kind === 'error') return <FailureState title={title} message={message} onRetry={onAction} actionLabel={actionLabel} fill={fill} />;
   const accent =
     kind === 'success'

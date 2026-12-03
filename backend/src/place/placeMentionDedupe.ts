@@ -1,4 +1,4 @@
-import { foldPlace, isGeographyOnly } from './placeClassification';
+import { foldLocation, foldPlace, isGeographyOnly } from './placeClassification';
 import type { ExtractedPlaceMention } from './parseReasonerPayload';
 
 /** Address normalization is deliberately conservative; never fuzzy-match venue names. */
@@ -42,5 +42,33 @@ export function dedupePlaceMentions(rows: ExtractedPlaceMention[]): ExtractedPla
     if(existing) {existing.sources=[...new Set([...existing.sources,...row.sources])];continue;}
     out.push({...row,sources:[...row.sources]});
   }
-  return out;
+  const refinements = sourceRefinements(out,row=>row);
+  for (const [row,best] of refinements) if (best !== row) best.sources=[...new Set([...best.sources,...row.sources])];
+  return out.filter(row=>!refinements.has(row)||refinements.get(row)===row);
+}
+
+// Multiple extraction passes on one source can return a bare venue and a more
+// specific mention. Compare the entire name group before collapsing any rows.
+export function sourceRefinements<T>(rows: T[], fields: (row:T)=>PlaceMentionIdentity): Map<T,T> {
+  const groups = new Map<string,T[]>(), result = new Map<T,T>();
+  for (const row of rows) {
+    const name = foldPlace(fields(row).name);
+    const group = groups.get(name) ?? [];
+    group.push(row);
+    groups.set(name,group);
+  }
+  for (const group of groups.values()) {
+    if (group.length < 2) continue;
+    const mentions = group.map(fields);
+    if (!mentions.some(m => !m.city)) continue;
+    const keys = ['mentionedAddress','locality','city','region','country'] as const;
+    const conflicting = keys.some(key => new Set(mentions.map(m =>
+      key === 'mentionedAddress' ? normalizedPlaceAddress(m[key]) : foldLocation(m[key])).filter(Boolean)).size > 1);
+    const branches = new Set(mentions.map(m => foldPlace(typeof m.evidence?.branch === 'string' ? m.evidence.branch : '')).filter(Boolean));
+    if (conflicting || branches.size > 1) continue;
+    const score = (m:PlaceMentionIdentity) => keys.filter(key=>m[key]).length;
+    const best = group.reduce((a,b)=>score(fields(a)) >= score(fields(b)) ? a : b);
+    for (const row of group) result.set(row,best);
+  }
+  return result;
 }

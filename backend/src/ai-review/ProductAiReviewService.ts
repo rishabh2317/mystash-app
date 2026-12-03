@@ -6,6 +6,7 @@ import { AiReviewGenerationExhaustedError } from './domain/generationErrors';
 import {
   AI_REVIEW_REFRESH_RETRY_BACKOFF_MS,
   isEvidenceFresh,
+  isGeneratingStale,
   isRefreshBackoffActive,
 } from './domain/freshness';
 import { executeGenerationWithRetries, isRetryEligibleApiReason, isTransientFailureCode } from './domain/retryPolicy';
@@ -20,6 +21,7 @@ import { productIdentityFromCatalog, productIdentityFromDiscovered } from './dom
 import { resolveAiReviewModel } from './domain/geminiModel';
 
 export type ProductAiReviewEnqueueOptions = {
+  claimTime?: string;
   refresh?: boolean;
 };
 
@@ -230,7 +232,7 @@ export class ProductAiReviewService {
       };
     }
 
-    if (cached?.status === 'GENERATING') {
+    if (cached?.status === 'GENERATING' && !isGeneratingStale(cached.updatedAt)) {
       logAiReviewEvent('ai_review.generating.in_progress', { productId: identity.productId });
       return {
         kind: 'response',
@@ -255,7 +257,9 @@ export class ProductAiReviewService {
       };
     }
 
-    if (cached?.status === 'FAILED') {
+    const canRecover = cached?.errorCode === 'billing_unavailable' || isRetryEligibleApiReason(cached?.errorCode);
+    const cooldown = cached?.errorCode === 'billing_unavailable' ? AI_REVIEW_REFRESH_RETRY_BACKOFF_MS : 60_000;
+    if (cached?.status === 'FAILED' && (!canRecover || Date.now() - Date.parse(cached.updatedAt) < cooldown)) {
       return {
         kind: 'response',
         httpStatus: 200,
@@ -281,7 +285,9 @@ export class ProductAiReviewService {
       evidenceHash,
       deduplicated: false,
     });
-    void this.scheduleGeneration(identity.productId, evidenceHash).catch(() => undefined);
+    void this.scheduleGeneration(identity.productId, evidenceHash, {claimTime:claim.record?.updatedAt}).catch(error => {
+      logAiReviewEvent('ai_review.enqueue.failed', {productId:identity.productId, message:error instanceof Error ? error.message : 'enqueue failed'});
+    });
     return { kind: 'response', httpStatus: 200, body: generatingResponse(identity.productId) };
   }
 

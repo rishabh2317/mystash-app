@@ -1,10 +1,8 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import React from 'react';
-import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 
-import { ActionButton } from '@/components/ui/ActionButton';
-import { Text } from '@/components/ui/Text';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { typeStyle } from '@/src/theme/typography';
 import { BAG_COPY } from '@/src/ui/contracts';
 
 const HERO = require('../../assets/images/my_stash_empty_state.png');
@@ -35,38 +33,14 @@ export function StashSignedOutState({ onSignIn }: Props) {
         },
       ]}
     >
-      <Image
+      <EmptyState title={BAG_COPY.signInTitle} body={BAG_COPY.signInBody}
+        action="Sign in" onAction={onSignIn} artwork={<Image
         source={HERO}
         resizeMode="contain"
         accessibilityIgnoresInvertColors
         importantForAccessibility="no"
         style={{ width: '100%', height: heroHeight }}
-      />
-      <View
-        style={{
-          gap: tokens.space.sm,
-          alignItems: 'center',
-          paddingHorizontal: tokens.space.xs,
-        }}
-      >
-        <Text
-          style={{
-            color: tokens.color.text,
-            fontSize: tokens.fontSize.headline,
-            lineHeight: tokens.lineHeight.headline,
-            fontFamily: tokens.fontFamily.extraBold,
-            textAlign: 'center',
-          }}
-        >
-          {BAG_COPY.signInTitle}
-        </Text>
-        <Text style={[typeStyle(tokens, 'bodyMuted'), { textAlign: 'center' }]}>
-          {BAG_COPY.signInBody}
-        </Text>
-      </View>
-      <View style={{ alignSelf: 'stretch', marginTop: tokens.space.xs }}>
-        <ActionButton variant="filled" label="Sign in" onPress={onSignIn} />
-      </View>
+      />} />
     </ScrollView>
   );
 }

@@ -15,6 +15,7 @@ import { useEffect } from 'react';
 import 'react-native-reanimated';
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { AppAlertHost } from '@/components/chrome/AppAlertHost';
 import { FeedbackHost } from '@/components/chrome/FeedbackAnchor';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CaptureDeliveryLifecycle } from '@/components/find/CaptureDeliveryLifecycle';
@@ -86,6 +87,7 @@ export default function RootLayout() {
                     <Stack.Screen name="creator/[username]" options={{ headerShown: false }} />
                   </Stack>
                   <PushNotificationsHost />
+                  <AppAlertHost />
                   <StatusBar style="auto" />
                 </ThemeProvider>
               </FeedbackHost>

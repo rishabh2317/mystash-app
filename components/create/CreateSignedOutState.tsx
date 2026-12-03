@@ -1,10 +1,8 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import React from 'react';
-import { Image, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, ScrollView, StyleSheet, useWindowDimensions } from 'react-native';
 
-import { ActionButton } from '@/components/ui/ActionButton';
-import { Text } from '@/components/ui/Text';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { typeStyle } from '@/src/theme/typography';
 import { CREATE_COPY } from '@/src/ui/createCopy';
 
 const HERO = require('../../assets/images/creator_studio_signed_out_hero.png');
@@ -35,38 +33,14 @@ export function CreateSignedOutState({ onGoToProfile }: Props) {
         },
       ]}
     >
-      <Image
+      <EmptyState title={CREATE_COPY.signInTitle} body={CREATE_COPY.signInBody}
+        action="Go to Profile" onAction={onGoToProfile} artwork={<Image
         source={HERO}
         resizeMode="contain"
         accessibilityIgnoresInvertColors
         importantForAccessibility="no"
         style={{ width: '100%', height: heroHeight }}
-      />
-      <View
-        style={{
-          gap: tokens.space.sm,
-          alignItems: 'center',
-          paddingHorizontal: tokens.space.xs,
-        }}
-      >
-        <Text
-          style={{
-            color: tokens.color.text,
-            fontSize: tokens.fontSize.headline,
-            lineHeight: tokens.lineHeight.headline,
-            fontFamily: tokens.fontFamily.extraBold,
-            textAlign: 'center',
-          }}
-        >
-          {CREATE_COPY.signInTitle}
-        </Text>
-        <Text style={[typeStyle(tokens, 'bodyMuted'), { textAlign: 'center' }]}>
-          {CREATE_COPY.signInBody}
-        </Text>
-      </View>
-      <View style={{ alignSelf: 'stretch', marginTop: tokens.space.xs }}>
-        <ActionButton variant="filled" label="Go to Profile" onPress={onGoToProfile} />
-      </View>
+      />} />
     </ScrollView>
   );
 }

@@ -4,7 +4,7 @@
     "slug": "Mystash",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/icon.png",
+    "icon": "./assets/images/mystash-launcher.png",
     "scheme": "mystash",
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
@@ -20,10 +20,9 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/android-icon-foreground.png",
-        "backgroundImage": "./assets/images/android-icon-background.png",
-        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+        "backgroundColor": "#151529",
+        "foregroundImage": "./assets/images/mystash-launcher-foreground.png",
+        "monochromeImage": "./assets/images/mystash-launcher-monochrome.png"
       },
       "edgeToEdgeEnabled": true,
       "predictiveBackGestureEnabled": false,
@@ -84,7 +83,7 @@
       [
         "expo-notifications",
         {
-          "color": "#E6F4FE"
+          "color": "#151529"
         }
       ]
     ],

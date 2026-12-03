@@ -2,7 +2,7 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <application>
     <activity android:name="expo.modules.mystashshare.ShareActivity" android:exported="false"
-      android:excludeFromRecents="true" android:taskAffinity="" android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
+      android:configChanges="orientation|screenSize|keyboardHidden" android:excludeFromRecents="true" android:taskAffinity="" android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
       android:theme="@android:style/Theme.Translucent.NoTitleBar" />
   </application>
 </manifest>

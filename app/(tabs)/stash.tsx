@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import {PrivateProductFindingCard, usePrivateProductFindings} from '@/components/commerce/PrivateProductFindings';
 import type { PrivateFinding } from '@/backend/src/user-import/find/contract';
 import {usePublicStashOwner} from '@/src/public-stash/usePublicStashOwner';
@@ -7,16 +8,14 @@ import { createPlacesRequestScope } from '@/src/ui/placesRequestScope';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
+import { ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   useWindowDimensions,
-  View,
-} from 'react-native';
+  View } from 'react-native';
+import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
 import { ProductCard } from '@/components/commerce/ProductCard';
@@ -362,38 +361,8 @@ export default function StashScreen() {
 
     if (stashProducts.length === 0 && !looking) {
       return (
-        <View style={styles.center}>
-          <Text
-            style={{
-              color: tokens.color.text,
-              fontFamily: tokens.fontFamily.bold,
-              fontSize: tokens.fontSize.headline,
-              lineHeight: tokens.lineHeight.headline,
-              textAlign: 'center',
-            }}
-          >
-            {BAG_COPY.empty}
-          </Text>
-          <Text
-            style={{
-              color: tokens.color.textMuted,
-              fontFamily: tokens.fontFamily.regular,
-              fontSize: tokens.fontSize.body,
-              lineHeight: tokens.lineHeight.body,
-              textAlign: 'center',
-            }}
-          >
-            {BAG_COPY.emptyHint}
-          </Text>
-          <Pressable
-            style={[styles.cta, { backgroundColor: tokens.color.primary, borderRadius: tokens.radius.lg }]}
-            onPress={() => router.replace('/(tabs)')}
-          >
-            <Text style={{ color: tokens.color.onPrimary, fontFamily: tokens.fontFamily.bold }}>
-              {BAG_COPY.continueDiscovering}
-            </Text>
-          </Pressable>
-        </View>
+        <View style={{ paddingHorizontal: GUTTER }}><EmptyState icon="bag-outline" title={BAG_COPY.empty}
+          body={BAG_COPY.emptyHint} action={BAG_COPY.continueDiscovering} onAction={() => router.replace('/(tabs)')} /></View>
       );
     }
 

@@ -1,3 +1,4 @@
+import { EmptyState } from '@/components/status/EmptyState';
 import { useRouter, type Href } from 'expo-router';
 import React, { useCallback } from 'react';
 import { View } from 'react-native';
@@ -68,10 +69,7 @@ export function YourActivitySection({ items, loading, onRefresh, presentation = 
           />
         ))
       ) : (
-        <View style={{ gap: tokens.space.xxs, paddingVertical: tokens.space.xs }}>
-          <Text style={typeStyle(tokens, 'tileTitle')}>{SHARE_ACTIVITY_COPY.empty}</Text>
-          <Text style={typeStyle(tokens, 'tileMeta')}>{SHARE_ACTIVITY_COPY.emptyHint}</Text>
-        </View>
+        <EmptyState icon="time-outline" title={SHARE_ACTIVITY_COPY.empty} body={SHARE_ACTIVITY_COPY.emptyHint} />
       )}
     </View>
   );
