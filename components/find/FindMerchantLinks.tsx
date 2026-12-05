@@ -1,3 +1,4 @@
+import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -20,6 +21,7 @@ export function FindMerchantLinks({ listings, title, onOpen }: {
     <View style={{ marginTop: tokens.space.sm, paddingTop: tokens.space.sm,
       borderTopWidth: tokens.stroke.thin, borderColor: tokens.color.divider }}>
       <Text style={typeStyle(tokens, 'tileMeta')}>Where to shop</Text>
+      <MerchantBadges sources={listings.map(listing => listing.merchant)} />
       {listings.map(listing => (
         <Pressable key={listing.id} accessibilityRole="link"
           accessibilityLabel={`${listing.label} at ${listing.merchant}, ${title}. ${listing.qualification}`}

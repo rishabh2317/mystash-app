@@ -1,6 +1,7 @@
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
-import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useRouter, type Href } from 'expo-router';
 import { TopBar } from '@/components/chrome/TopBar';

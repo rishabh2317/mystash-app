@@ -2,6 +2,8 @@ import type { createFindClient, FindCounts, FindItem, FindSourceFilter } from '@
 import { findNeedsRefresh } from '@/src/services/findClient';
 import { findHistoryMerge, type FindViewFilter } from '@/src/ui/find';
 
+import { receivedFindItem, type FindReceipt } from '../services/findActivityEvents';
+
 type Api = Pick<ReturnType<typeof createFindClient>, 'list' | 'batch' | 'refreshLoaded'>;
 export type FindHistoryState = { owner: string | null; filter: FindViewFilter; source: FindSourceFilter; items: FindItem[]; counts: FindCounts | null;
   loaded: boolean; refreshing: boolean; loadingMore: boolean; cursor: string | null; error: string | null; moreError: string | null };
@@ -9,6 +11,7 @@ const empty = (owner: string | null, filter: FindViewFilter, source: FindSourceF
 /** One foreground reader. Cursor ownership and epochs fence filter, navigation and account races. */
 export function createFindHistoryController(api: Api, timers: { schedule(fn: () => void, ms: number): unknown; cancel(handle: unknown): void }) {
   let state = empty(null, 'completed'), active = false, epoch = 0, revision = 0, busy = false, pageBusy = false, expanded = false;
+  let queuedRefresh = false;
   let timer: unknown = null;
   const listeners = new Set<() => void>();
   const publish = (patch: Partial<FindHistoryState>) => { state = { ...state, ...patch }; listeners.forEach(fn => fn()); };
@@ -21,12 +24,13 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
     if (loadedWork || globalWork || state.error) timer = timers.schedule(() => { timer = null; void refresh(false); }, loadedWork ? 5000 : 20000);
   };
   async function refresh(full = true) {
-    if (!active || !state.owner || busy) return;
+    if (!active || !state.owner) return;
+    if (busy) { queuedRefresh = true; return; }
     busy = true; const token = epoch, owner = state.owner; revision++; pageBusy = false;
     clear(); publish({ refreshing: state.loaded, loadingMore: false });
     try {
       let updated = state.items, gone: string[] = [];
-      if (updated.length && full) {
+      if (expanded && updated.length && full) {
         const rows: FindItem[] = [];
         for (let offset = 0; offset < updated.length; offset += 100) {
           const result = await api.batch(updated.slice(offset, offset+100).map(item => item.id), owner);
@@ -34,7 +38,7 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
           rows.push(...result.items); gone.push(...result.unavailableIds);
         }
         updated = rows;
-      } else if (updated.length) updated = await api.refreshLoaded(updated, owner);
+      } else if (expanded && updated.length) updated = await api.refreshLoaded(updated, owner);
       if (!current(token)) return;
       const head = await api.list({ filter: state.filter, source: state.source, limit: 20 });
       if (!current(token)) return;
@@ -44,7 +48,14 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
     } catch {
       if (current(token)) publish({ loaded: true, error: 'Couldn’t refresh your Finds. Check your connection and try again.' });
     } finally {
-      if (current(token)) { busy = false; publish({ refreshing: false }); arm(); }
+      if (current(token)) {
+        busy = false;
+        publish({ refreshing: false });
+        if (queuedRefresh) {
+          queuedRefresh = false;
+          void refresh();
+        } else arm();
+      }
     }
   }
   return {
@@ -55,15 +66,27 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
       // Counts cover every status for one owner/source, so a status switch does
       // not invalidate them. Never carry them across accounts or source scopes.
       const counts = owner && state.owner === owner && state.source === source ? state.counts : null;
-      epoch++; revision++; clear(); busy = false; pageBusy = false; expanded = false;
+      epoch++; revision++; queuedRefresh = false; clear(); busy = false; pageBusy = false; expanded = false;
       state = { ...empty(owner, filter, source), counts }; publish({});
       if (active) void refresh();
     },
     setActive(value: boolean) {
       if (active === value) return;
-      active = value; epoch++; revision++; busy = false; pageBusy = false; clear();
+      active = value; epoch++; revision++; queuedRefresh = false; busy = false; pageBusy = false; clear();
       publish({ refreshing: false, loadingMore: false });
       if (active) void refresh();
+    },
+    received(receipt: FindReceipt) {
+      if (!active || receipt.owner !== state.owner) return;
+      const item = receivedFindItem(receipt);
+      if (receipt.created && (state.source === 'all' || state.source === item.sourceType) &&
+          (state.filter === 'all' || state.filter === 'processing') && !state.items.some(row => row.id === item.id)) {
+        // The in-flight head predates this receipt. Fence it before showing the new row.
+        epoch++; revision++; busy = false; queuedRefresh = false; pageBusy = false;
+        publish({ items: [item, ...state.items], loaded: true, error: null, loadingMore: false,
+          counts: state.counts && { ...state.counts, all: state.counts.all + 1, processing: state.counts.processing + 1 } });
+      }
+      void refresh(false);
     },
     refresh,
     async loadMore() {

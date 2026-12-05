@@ -3,6 +3,7 @@
 export type ProductPageOfferAction = 'buy' | 'listing' | 'none';
 
 export type ProductPageOffer = {
+  merchantDomain?: string;
   findAction?: {findId:string;productId:string;country:string};
   variant?: { status: 'matching' | 'unconfirmed' | 'alternative'; label: string };
   id: string;

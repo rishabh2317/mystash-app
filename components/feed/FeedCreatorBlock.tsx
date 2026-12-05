@@ -1,14 +1,8 @@
 import React, { useState } from 'react';
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type NativeSyntheticEvent,
-  type TextLayoutEventData,
-} from 'react-native';
+import { Pressable, StyleSheet, View, type NativeSyntheticEvent, type TextLayoutEventData } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { FollowControl } from '@/components/engagement/FollowControl';
 import { ContentPlayChip } from '@/components/ui/ContentPlayChip';

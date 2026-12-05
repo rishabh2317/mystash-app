@@ -1,3 +1,4 @@
+import {notifyFindReceived} from './findActivityEvents';
 import Constants, { ExecutionEnvironment } from 'expo-constants';
 import { CryptoDigestAlgorithm, digest, randomUUID } from 'expo-crypto';
 import NativeShare from '@/modules/mystash-share';
@@ -57,6 +58,7 @@ export async function submitExpoGoImage(base64: string, origin: PendingImage['or
   };
   if (!sameOwner()) throw Error('Account changed.');
   let receipt = await transport.initialize(row);
+  const newUpload = !receipt.importId;
   if (!receipt.importId) {
     if (!sameOwner()) throw Error('Account changed.');
     await transport.upload(row, receipt, base64);
@@ -64,6 +66,7 @@ export async function submitExpoGoImage(base64: string, origin: PendingImage['or
     receipt = await transport.complete(receipt.uploadId, owner);
   }
   if (!sameOwner() || !receipt.importId) throw Error('Image acceptance was not confirmed.');
+  notifyFindReceived({owner,id:receipt.importId,sourceType:'image',created:newUpload && receipt.state==='accepted'});
   notifyPendingShares();
   return { id: receipt.importId, submitted: true as const };
 }

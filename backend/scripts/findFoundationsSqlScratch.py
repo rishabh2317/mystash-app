@@ -261,6 +261,19 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             print('PASS integrated Find projection, private save state and saved-history counters')
             sql((root / 'supabase/migrations/20261129120000_find_merchant_actions.sql').read_text())
             sql((root / 'supabase/migrations/20261130130000_find_auto_save_listings.sql').read_text())
+            sql((root / 'supabase/migrations/20261205150000_stash_provider_previews.sql').read_text())
+            sql(f"SELECT private_product_finding_save('{owner}','{imported}','{candidate}',true);")
+            sql(f"""INSERT INTO find_offer_decisions(product_id,country,policy,expectation,actions,status,reason)
+              VALUES('{candidate}','IN',1,'{{}}',jsonb_build_array(jsonb_build_object('merchant','bigbasket.com','expiresAt',now()+interval '1 hour'),
+              jsonb_build_object('merchant','expired.example','expiresAt',now()-interval '1 hour')),'ready','fixture')""")
+            expected = [{'merchant':'bigbasket.com','country':'IN'}]
+            private = json.loads(sql(f"SELECT private_product_findings_read('{owner}')"))
+            assert next(r for r in private if r['id']==candidate)['marketProviders']==expected
+            summaries = json.loads(sql(f"SELECT find_source_summaries('{owner}','product',50)"))
+            assert next(r for r in summaries['items'] if r['id']==imported)['marketProviders']==expected
+            sql(f"DELETE FROM find_offer_decisions WHERE product_id='{candidate}'")
+            sql(f"SELECT private_product_finding_remove('{owner}','{candidate}');")
+            print('PASS source and private cards project active merchant identities')
             replay = subprocess.run(['node','--import','tsx','--test','--test-name-pattern=Find replay grounded-name-(oziva|index-only)',
                                      'src/content-source/processing/ContentSourceResolutionService.test.ts'],
                                     cwd=root/'backend',env={**env,'FIND_TEST_PG_SOCKET':str(work)},capture_output=True,text=True,timeout=60)

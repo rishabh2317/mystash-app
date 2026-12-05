@@ -44,6 +44,7 @@ export type CartProductProjection = {
   title: string;
   brand: string | null;
   merchant: string | null;
+  merchantProviders?: string[];
   heroImage: string | null;
   galleryImages: string[];
   description: string | null;

@@ -3,7 +3,8 @@ import { IllustratedEmptyState } from '@/components/status/IllustratedEmptyState
 import { EMPTY_STATES } from '@/src/ui/emptyStates';
 import { ActionChoiceRow } from '@/components/ui/ActionChoiceRow';
 import React, { useState } from 'react';
-import { FlatList, LayoutAnimation, Platform, StyleSheet, Text, UIManager, useWindowDimensions, View } from 'react-native';
+import { FlatList, LayoutAnimation, Platform, StyleSheet, UIManager, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { CollectionTileSkeleton } from '@/components/collection/CollectionTileSkeleton';
 import { PublicCollectionTile } from '@/components/collection/PublicCollectionTile';

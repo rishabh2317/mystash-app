@@ -1,3 +1,4 @@
+import { notifyFindReceived } from './findActivityEvents';
 import type { PendingImage } from '../../modules/mystash-share';
 export type ImageReceipt = {uploadId:string;state:string;importId:string|null;upload?:{signedUrl:string;path:string}};
 export class CaptureDeliveryError extends Error {
@@ -33,6 +34,7 @@ export function createCaptureDelivery(store:ImageOutbox,api:ImageTransport,chang
         let receipt=await api.initialize(row);
         if(!current(account,token))return;
         await store.update(row.id,account,{uploadId:receipt.uploadId});
+        const newUpload = !receipt.importId && !row.uploadId;
         if(!receipt.importId){
           if(receipt.state!=='open')throw new CaptureDeliveryError(409,'image_busy');
           // Recover a successful upload whose completion acknowledgement was lost.
@@ -51,7 +53,10 @@ export function createCaptureDelivery(store:ImageOutbox,api:ImageTransport,chang
         if(!current(account,token))return;
         if(!receipt.importId)throw new CaptureDeliveryError(503,'image_receipt_unavailable');
         // Purge encrypted pixels only after durable acceptance; retain reconciliation metadata.
-        accepted=true;await store.update(row.id,account,{state:'accepted',importId:receipt.importId});changed();
+        accepted=true;await store.update(row.id,account,{state:'accepted',importId:receipt.importId});
+        if(!current(account,token))return;
+        notifyFindReceived({owner:account,id:receipt.importId,sourceType:'image',created:newUpload && receipt.state==='accepted'});
+        changed();
         if(await api.exists(receipt.importId,account)&&current(account,token)){await store.remove(row.id,account);changed();}
       }catch(error){
         if(!current(account,token))return;

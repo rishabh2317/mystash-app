@@ -1,5 +1,5 @@
 import type { createFindClient, FindItem } from '../services/findClient';
-import type { FindReceipt } from '../services/findActivityEvents';
+import { receivedFindItem, type FindReceipt } from '../services/findActivityEvents';
 
 type Api = Pick<ReturnType<typeof createFindClient>, 'list' | 'batch'>;
 export type FindActivityState = { owner: string | null; item: FindItem | null };
@@ -20,20 +20,20 @@ export function createFindActivityController(api: Api, timers: { schedule(fn: ()
     const token = epoch, owner = state.owner, displayed = state.item;
     try {
       // The head is read immediately, rather than behind refreshes of older rows.
-      const [processing, attention, completed, tracked] = await Promise.all([
-        api.list({ filter: 'processing', limit: 1 }),
+      const [processing, attention, latest, tracked] = await Promise.all([
+        displayed ? Promise.resolve(null) : api.list({ filter: 'processing', limit: 1 }),
         displayed ? Promise.resolve(null) : api.list({ filter: 'attention', limit: 1 }),
-        displayed ? Promise.resolve(null) : api.list({ filter: 'completed', limit: 1 }),
+        api.list({ filter: displayed ? 'all' : 'completed', limit: 1 }),
         displayed ? api.batch([displayed.id], owner) : Promise.resolve(null),
       ]);
-      if (!current(token) || [processing, attention, completed].some(page => page && page.ownerId !== owner)) return;
+      if (!current(token) || [processing, attention, latest].some(page => page && page.ownerId !== owner)) return;
       // A receipt arriving during this read wins over its stale snapshot.
       if (state.item?.id !== displayed?.id) { again = true; return; }
       const retained = tracked?.items[0] ?? null;
-      const newest = processing.items[0];
+      const newest = displayed ? latest.items[0] : processing?.items[0];
       // Older concurrent work must not replace the Find that just finished.
       const next = newest && (!retained || newest.id === retained.id || newest.createdAt > retained.createdAt)
-        ? newest : retained ?? newest ?? attention?.items[0] ?? completed?.items[0] ?? null;
+        ? newest : retained ?? newest ?? attention?.items[0] ?? latest.items[0] ?? null;
       publish(next);
     } catch {
       // Keep the last known state during a connection failure; never invent completion.
@@ -65,12 +65,8 @@ export function createFindActivityController(api: Api, timers: { schedule(fn: ()
       const token = epoch;
       // Only a newly accepted import has a known initial state. Duplicate links
       // are fetched by ID so a completed Find never flashes as processing.
-      if (receipt.created) {
-        let sourceType: FindItem['sourceType'] = 'web';
-        try { const host = new URL(receipt.sourceUrl).hostname; if (/(^|\.)instagram\.com$/.test(host)) sourceType = 'instagram'; else if (/(^|\.)(youtube\.com|youtu\.be)$/.test(host)) sourceType = 'youtube'; } catch { /* Shared text may contain the URL. */ }
-        publish({ id: receipt.id, createdAt: new Date().toISOString(), sourceUrl: null, sourceType, title: 'Link received', thumbnailUrl: null, contentSourceId: null,
-          intent: { kind: null, note: null, revision: 0 },
-          outcome: { version: 1, category: 'processing', result: 'pending', products: 'running', places: 'running', foundProducts: 0, foundPlaces: 0, resolvedPlaces: 0, unverifiedPlaces: 0, savedProducts: 0, savedPlaces: 0, stashSync: 'pending', canRetryExtraction: false, canRetrySaving: false, extractionActive: true, delayed: false, finishedAt: null } });
+      if (receipt.created && state.item?.id !== receipt.id) {
+        publish(receivedFindItem(receipt));
         void refresh();
       } else {
         void api.batch([receipt.id], receipt.owner).then(result => {

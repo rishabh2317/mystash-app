@@ -37,6 +37,7 @@ export function hydrateProductPage(raw: unknown): ProductPageView | null {
         ...(label && (status === 'matching' || status === 'unconfirmed' || status === 'alternative')
           ? { variant: { status, label } } : {}),
         merchant: asString(offer.merchant),
+        ...(typeof offer.merchantDomain === 'string' ? { merchantDomain: offer.merchantDomain } : {}),
         price: asString(offer.price),
         currency: asString(offer.currency),
         availability: asString(offer.availability),

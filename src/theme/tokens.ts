@@ -572,25 +572,10 @@ export function softCanvasGradient(tokens: ThemeTokens): readonly [string, strin
   return [tokens.color.canvasSoft, tokens.color.canvasSoftEnd];
 }
 /** Find capture actions: edit this palette to experiment without changing screens. */
-export const FIND_CAPTURE_ACTION_COLORS = {
-  titanium: {
-    surface: '#F0FAF6',
-    pressed: '#E0F3E9',
-    border: '#B5D8CC',
-    pressedBorder: '#4F9B85',
-    icon: '#237C68',
-  },
-  nebula: {
-    surface: '#0C2421',
-    pressed: '#12392F',
-    border: '#315E55',
-    pressedBorder: '#6AAD99',
-    icon: '#8BDDCB',
-  },
-} as const;
+export const FIND_ACTION_INK = { titanium: '#614578', nebula: '#D9C4EA' } as const;
 
 /** Orb depth relative to the capture accent; 0 keeps the accent, 1 is black.
- * Change FIND_CAPTURE_ACTION_COLORS[mode].icon to recolor both sets of actions.
+ * Change FIND_ACTION_INK[mode] to recolor both sets of actions.
  * Tune these shade weights separately to keep the orb richer than the tiles. */
 export const FIND_ORB_SHADE_MIX = {
   titanium: { highlight: 0, middle: 0.20, edge: 0.40 },
@@ -598,7 +583,7 @@ export const FIND_ORB_SHADE_MIX = {
 } as const;
 
 export function findOrbPalette(tokens: ThemeTokens) {
-  const accent = FIND_CAPTURE_ACTION_COLORS[tokens.mode].icon;
+  const accent = FIND_ACTION_INK[tokens.mode];
   const shade = (weight: number) => '#' + [1, 3, 5].map(offset =>
     Math.round(Number.parseInt(accent.slice(offset, offset + 2), 16) * (1 - weight))
       .toString(16).padStart(2, '0')).join('');
@@ -626,18 +611,18 @@ export const FILTER_CHIP_DEPTH = {
     shadowOpacity: 0.18,
   },
   nebula: {
-    raised: '#262629', pressed: '#454549',
+    raised: '#24212A', pressed: '#4C405B',
     raisedRims: [
-      ['#505055', '#323236', '#0E0E10'],
-      ['#404045', '#2F2F32', '#161619'],
-      ['#323236', '#2A2A2D', '#1C1C20'],
-      ['#2B2B2E', '#28282B', '#222225'],
+      ['#59535F', '#39343F', '#100E13'],
+      ['#46414C', '#312D36', '#161419'],
+      ['#36323B', '#2C2831', '#1C1920'],
+      ['#2A272F', '#26232C', '#211E25'],
     ],
     pressedRims: [
-      ['#141417', '#27272A', '#626268'],
-      ['#252529', '#313136', '#4E4E53'],
-      ['#323237', '#3B3B40', '#48484D'],
-      ['#3D3D42', '#414146', '#46464A'],
+      ['#241D2D', '#82718F', '#A794B9'],
+      ['#302638', '#655371', '#786682'],
+      ['#3B3046', '#554660', '#60506D'],
+      ['#45394F', '#4D405A', '#51455E'],
     ],
     shadowOpacity: 0.34,
   },
@@ -660,9 +645,9 @@ export function stashFilterChipChrome(tokens: ThemeTokens, selected: boolean) {
 /** Editorial surfaces for the owner’s Public Stash management flow. */
 export function publicStashManagementColors(tokens: ThemeTokens) {
   if (tokens.mode === 'nebula') return {
-    canvas: tokens.color.canvas, card: tokens.color.surfaceSubtle, ink: tokens.color.text,
-    muted: tokens.color.textMuted, cream: tokens.color.canvasSoft, inset: tokens.color.surfaceSubtle,
-    locked: tokens.color.canvasSoft, sage: '#477A52', sageText: '#BDE2C3',
+    canvas: tokens.color.canvas, card: '#302C35', ink: tokens.color.text,
+    muted: tokens.color.textMuted, cream: '#282322', inset: '#443A4E',
+    locked: '#211C29', sage: '#477A52', sageText: '#BDE2C3',
     sageTint: '#233A2A', neutralSwitch: '#646468', border: tokens.color.border,
     action: tokens.color.primary, onAction: tokens.color.onPrimary, thumb: '#FFFFFF',
   };

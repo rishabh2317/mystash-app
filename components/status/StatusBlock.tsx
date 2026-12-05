@@ -1,12 +1,7 @@
 import { EmptyState } from '@/components/status/EmptyState';
 import React from 'react';
-import {
-  ActivityIndicator,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import type { StatusKind } from '@/src/ui/contracts';

@@ -143,8 +143,8 @@ async function main(){
    const otherTab=render(AppTabBar);
    const idleTab=actions.find(action=>action['aria-label']==='Find');
    assert.equal(idleTab['aria-selected'],false);
-   assert.ok(!otherTab.includes('data:image/png;base64'));
-   assert.ok(otherTab.includes('✦') && otherTab.includes('>Find</'));
+   assert.ok(otherTab.includes('data:image/png;base64'), 'inactive Find shows the compact orb');
+   assert.equal((otherTab.match(/>Find<\//g)||[]).length,1);
    idleTab.onPress();assert.deepEqual(navigation.at(-1),['tab','find']);
    if(width===320&&scale===1)save(`navigation-search-${theme}-${os}`,otherTab);
    focusedTab='find';actions=[];render(Dashboard,{},true);
@@ -162,11 +162,12 @@ async function main(){
    assert.deepEqual(actions.filter(a=>[paste,gallery,camera].includes(a)),[paste,gallery,camera]);
    assert.ok(html.indexOf('All Finds') < html.indexOf('Paste a URL to Find'), 'capture row follows the Find list');
    for(const control of [paste,gallery,camera]){
-    const style=control.style({pressed:false}), pressed=control.style({pressed:true});
-    assert.equal(style.flex,1);assert.equal(style.minWidth,0);assert.ok(style.minHeight>=44);
-    assert.equal(style.borderRadius,18);assert.equal(style.borderColor,theme==='nebula'?tokens.color.border:'#DFCCC2');
-    assert.equal(style.backgroundColor,theme==='nebula'?tokens.color.surface:'#FBF2EC');
-    assert.ok(pressed.elevation<style.elevation&&pressed.opacity<style.opacity);
+    const style=web.StyleSheet.flatten(control.style);
+    assert.ok(style.minHeight>=44);
+    assert.equal(style.overflow,'hidden');
+    assert.equal(typeof control.onPressIn,'function');
+    assert.equal(typeof control.onPressOut,'function');
+    assert.equal(control.accessibilityState.selected,undefined);
    }
    gallery.onPress();camera.onPress();assert.deepEqual(apiCalls.slice(-2),[['imageCapture','gallery'],['imageCapture','camera']]);
    const beforeNavigation=navigation.length;

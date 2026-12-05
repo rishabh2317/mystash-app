@@ -16,7 +16,8 @@ import type {
 } from '@/src/ui/feedReelTypes';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 import React, { useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { getVideoUrlInfo, transformToEmbedUrl } from '../src/utils/videoUtils';
 import { FeedReelOverlay } from './feed/FeedReelOverlay';
 import { ReelActionStack } from './feed/ReelActionStack';

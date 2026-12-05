@@ -161,6 +161,7 @@ export function formatProductPrice(product: CatalogProductViewModel): string | n
 
 /** Buying-option row on Collection product cards (no client-side merchant URLs). */
 export type CollectionMerchantPreview = {
+  merchantDomain?: string;
   id: string;
   label: string;
   /** Formatted price when the offer provided one. */
@@ -217,6 +218,7 @@ export function collectionMerchantPreviewsFromOffers(
   offers: ReadonlyArray<{
     id: string;
     merchant: string | null;
+    merchantDomain?: string;
     price?: string | null;
     currency?: string | null;
     action?: string | null;
@@ -230,10 +232,10 @@ export function collectionMerchantPreviewsFromOffers(
     const priceLabel = formatOfferPrice(offer.price, offer.currency);
     if (!label && !priceLabel) continue;
     const display = label || COLLECTION_SECTION_COPY.shopOption;
-    const key = `${display.toLowerCase()}|${priceLabel ?? ''}`;
+    const key = `${offer.merchantDomain ?? display.toLowerCase()}|${priceLabel ?? ''}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ id: offer.id, label: display, priceLabel });
+    out.push({ id: offer.id, label: display, priceLabel, ...(offer.merchantDomain ? { merchantDomain: offer.merchantDomain } : {}) });
   }
   return out;
 }

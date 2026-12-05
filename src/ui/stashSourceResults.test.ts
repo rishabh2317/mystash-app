@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { FindSourceResult } from '@/src/services/findClient';
 import type { CartLine } from '@/src/services/cartLineMap';
 import type { PlaceStashItem } from '@/src/types/placeStash';
-import { groupSourceRows, mergeSourceResults, sourcePlaceModel, privateSourceId, sourceProductId, sourceProductModel, sourceResultKey } from './stashSourceResults';
+import { groupSourceRows, mergeSourceResults, sourcePlaceModel, privateSourceId, sourceProductId, sourceProductModel, sourceResultKey, stashCapturePreviewId } from './stashSourceResults';
 
 const product = (n: number): FindSourceResult => ({ kind: 'product', result: { id: `source-${n}`, identityKey: `c:catalog-${n}`,
   title: `Product ${n}`, imageUrl: `https://fixture.invalid/${n}.jpg`, catalogProductId: `catalog-${n}`, discoveredProductId: null,
@@ -67,4 +67,17 @@ test('privately saved discoveries render and route by source product id without 
   assert.equal(privateSourceId(row),'private-id');
   assert.equal(sourceProductModel(row,[])?.id,'private-id');
   assert.equal(sourceProductId(row),null);
+});
+
+test('camera Find without a product image uses its own private thumbnail only on image sources', () => {
+  const row = product(1);
+  assert.ok(row.kind === 'product');
+  const model = sourceProductModel({ ...row, result: { ...row.result, imageUrl: null } }, []);
+  assert.ok(model);
+  const source = { id: 'camera-import', sourceType: 'image' };
+  assert.equal(stashCapturePreviewId(source, model), source.id);
+  assert.equal(stashCapturePreviewId(source, { ...model, heroImage: null }), source.id);
+  assert.equal(stashCapturePreviewId(source, { ...model, heroImage: 'https://shop.example/photo.jpg' }), null);
+  assert.equal(stashCapturePreviewId({ ...source, sourceType: 'youtube' }, model), null);
+  assert.equal(stashCapturePreviewId(null, model), null);
 });

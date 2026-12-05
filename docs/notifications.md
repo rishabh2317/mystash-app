@@ -161,7 +161,7 @@ dependent tables stubbed:
 
 Inbox only: no OS permission prompt, no push token, no `expo-notifications`.
 
-- `app/notifications.tsx`: sectioned list (Today / This week / Earlier),
+- `app/notifications/index.tsx`: sectioned list (Today / This week / Earlier),
   pull-to-refresh, cursor paging. Opening the screen marks loaded items seen;
   "Mark all read" is bounded by the newest loaded item, so a notification that
   arrives meanwhile stays unread.

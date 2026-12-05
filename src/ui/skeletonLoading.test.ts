@@ -52,7 +52,7 @@ describe('skeleton loading contracts', () => {
     const profile = read('app/(tabs)/profile.tsx');
     assert.match(profile, /ProfileHeaderSkeleton/);
 
-    const notifications = read('app/notifications.tsx');
+    const notifications = read('app/notifications/index.tsx');
     assert.match(notifications, /NotificationRowSkeleton/);
     assert.doesNotMatch(notifications, /ActivityIndicator/);
 
@@ -100,7 +100,7 @@ describe('skeleton loading contracts', () => {
     assert.match(stash, /status === 'error'/);
     assert.match(stash, /BAG_COPY\.loadError/);
 
-    const notifications = read('app/notifications.tsx');
+    const notifications = read('app/notifications/index.tsx');
     assert.match(notifications, /FailureState[^>]*onRetry/);
     assert.match(notifications, /loadFirst\('loading'\)/);
   });

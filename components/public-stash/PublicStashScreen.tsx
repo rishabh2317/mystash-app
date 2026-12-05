@@ -1,3 +1,4 @@
+import {OwnerPreviewBadge} from './OwnerPreviewBadge';
 import {usePublicStashRefresh} from '@/src/public-stash/usePublicStashRefresh';
 import { EmptyState } from '@/components/status/EmptyState';
 import {PublicAppActions} from './PublicAppActions';
@@ -38,10 +39,9 @@ export default function PublicStashScreen(){
  useStashMeasurement(page?.publicId,'stash',undefined,undefined,preview);
  const open=(item:StashItem)=>router.push((tab==='products'?`/stash/${id}/products/${item.namespace}/${item.id}`:`/stash/${id}/places/${item.id}`)+(preview?'?preview=1':'') as Href);
  return <View style={{flex:1,backgroundColor:tokens.color.canvas}}>
-  <TopBar mode="page" title="Public Stash" showBack showBag={false} trailing={page&&!preview?<Pressable accessibilityRole="button" accessibilityLabel="Share Public Stash" onPress={()=>void sharePublicStash(id)}><Text style={typeStyle(tokens,'link')}>Share</Text></Pressable>:undefined}/>
+  <TopBar mode="page" title="Public Stash" showBack showBag={false} trailing={page && preview ? <OwnerPreviewBadge/> : page&&!preview?<Pressable accessibilityRole="button" accessibilityLabel="Share Public Stash" onPress={()=>void sharePublicStash(id)}><Text style={typeStyle(tokens,'link')}>Share</Text></Pressable>:undefined}/>
   {error?<FailureState error={error} title="Stash unavailable" message="This Stash may be private or no longer available." onRetry={()=>void load()} fill/>:!page?<TextBlockSkeleton/>:<>
    <View style={{padding:16,gap:8,maxWidth:1100,width:'100%',alignSelf:'center'}}>
-    {preview?<Text style={typeStyle(tokens,'bodyMuted')}>Only you can see this preview</Text>:null}
     {page.curator.avatarUrl?<Image source={{uri:page.curator.avatarUrl}} style={{width:48,height:48,borderRadius:24}} accessibilityLabel={`@${page.curator.username}`}/>:null}
     <Text style={typeStyle(tokens,'sectionTitle')}>Curated by @{page.curator.username}</Text>
     <Text style={typeStyle(tokens,'bodyMuted')}>{page.counts.products} Products · {page.counts.places} Places</Text>

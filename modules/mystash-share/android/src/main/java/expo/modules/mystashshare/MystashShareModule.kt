@@ -9,6 +9,11 @@ class MystashShareModule : Module() {
   private fun context() = appContext.reactContext ?: error("Share context unavailable")
   override fun definition() = ModuleDefinition {
     Name("MystashShare")
+    Events("onFindAccepted")
+    OnStartObserving {
+      ShareDelivery.acceptedListener = { receipt -> sendEvent("onFindAccepted", receipt) }
+    }
+    OnStopObserving { ShareDelivery.acceptedListener = null }
     AsyncFunction("setThemeMode") { mode: String ->
       if (mode in listOf("titanium","nebula")) context().getSharedPreferences("share-ui", 0).edit().putString("mode", mode).apply()
     }

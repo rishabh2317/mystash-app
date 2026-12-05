@@ -1,5 +1,6 @@
 import React from 'react';
-import { StyleSheet, Switch, Text, View } from 'react-native';
+import { StyleSheet, Switch, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { outlineCardChrome } from '@/src/theme/tokens';

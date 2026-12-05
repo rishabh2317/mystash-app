@@ -1,7 +1,7 @@
 import { EmptyState } from '@/components/status/EmptyState';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useIsFocused } from '@react-navigation/native';
-import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
+import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -88,7 +88,7 @@ export function CollectionScreen({
 }: Props) {
   const router = useRouter();
   const { tokens } = useThemeMode();
-  const tabBarHeight = useBottomTabBarHeight();
+  const tabBarHeight = React.useContext(BottomTabBarHeightContext) ?? 0;
   const { width: screenWidth } = useWindowDimensions();
   const onAddToCart = useProductAddToCartHandler();
   const onBuy = useProductBuyHandler();

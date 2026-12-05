@@ -1,6 +1,7 @@
 import type { DiscoveredProductRecord } from '../discovered/domain/types';
 import type { CatalogProduct } from '../product-intelligence/domain/types';
 import { resolvePersistableCategory } from '../product-intelligence/domain/categoryTaxonomy';
+import { catalogShoppingSource, discoveredShoppingSource, isUnavailableAvailability, listStoredShoppingDestinations, type StoredShoppingSource } from '../shopping/storedDestinations';
 import type { CartProductProjection } from './domain/types';
 
 /**
@@ -17,6 +18,12 @@ export type DiscoveredCartPort = {
   getById(id: string): Promise<DiscoveredProductRecord | null>;
 };
 
+function providerHosts(source: StoredShoppingSource): string[] {
+  return [...new Set(listStoredShoppingDestinations(source)
+    .filter(destination => !isUnavailableAvailability(destination.availability))
+    .map(destination => new URL(destination.url).hostname))];
+}
+
 export function mapDiscoveredToCartProjection(
   product: DiscoveredProductRecord,
 ): CartProductProjection {
@@ -26,6 +33,7 @@ export function mapDiscoveredToCartProjection(
     title: product.name,
     brand: product.brand,
     merchant: product.merchant,
+    merchantProviders: providerHosts(discoveredShoppingSource(product)),
     heroImage: product.imageUrl,
     galleryImages: product.imageUrl ? [product.imageUrl] : [],
     description: null,
@@ -68,6 +76,7 @@ export function mapCatalogToCartProjection(product: CatalogProduct): CartProduct
     title: product.name,
     brand: product.brand,
     merchant: product.merchant,
+    merchantProviders: providerHosts(catalogShoppingSource(product)),
     heroImage: product.imageUrl,
     galleryImages: product.imageUrl ? [product.imageUrl] : [],
     description: product.description,

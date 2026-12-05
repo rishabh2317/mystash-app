@@ -1,6 +1,7 @@
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useRef, useState } from 'react';
-import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Keyboard, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 import { Ionicons } from '@expo/vector-icons';
 import { requireOptionalNativeModule } from 'expo-modules-core';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +23,7 @@ type Props = {
 };
 export function FindPasteSheet({visible,owner,authLoading,capture,onClose,onSignIn}:Props) {
   const {tokens}=useThemeMode(), insets=useSafeAreaInsets();
-  const inputRef=useRef<TextInput>(null), current=useRef({visible,owner,input:capture.input});
+  const inputRef=useRef<React.ComponentRef<typeof TextInput>>(null), current=useRef({visible,owner,input:capture.input});
   current.current={visible,owner,input:capture.input};
   const [pasteError,setPasteError]=useState<string|null>(null);
   const [androidKeyboardVisible,setAndroidKeyboardVisible]=useState(false);

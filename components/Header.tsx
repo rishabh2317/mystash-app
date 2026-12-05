@@ -1,3 +1,4 @@
+import { APP_FONT } from '@/src/theme/appFont';
 import React from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -154,7 +155,7 @@ const styles = StyleSheet.create({
   },
   brand: {
     fontSize: 20,
-    fontWeight: 'bold',
+    fontFamily: APP_FONT.bold,
     letterSpacing: 2,
   },
   titaniumBg: {

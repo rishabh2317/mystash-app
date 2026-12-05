@@ -2,7 +2,9 @@ import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useCallback, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
+import { TextInput } from '@/components/ui/TextInput';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { useThemeMode } from '@/contexts/ThemeContext';

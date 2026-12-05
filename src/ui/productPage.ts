@@ -199,6 +199,7 @@ export function catalogViewFromProductPage(page: ProductPageView): CatalogProduc
     title: page.title,
     brand: page.brand,
     merchant: page.merchant,
+    merchantProviders: page.offers.filter(o => o.action !== 'none').flatMap(o => o.merchantDomain ?? o.merchant ?? []),
     heroImage: page.heroImage,
     galleryImages: page.galleryImages,
     description: page.description,

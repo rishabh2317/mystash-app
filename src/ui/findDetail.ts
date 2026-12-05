@@ -39,7 +39,10 @@ export type FindDetailRow = { listingActions?:import('../../backend/src/user-imp
   candidate?: { sourceId: string; key: string } };
 export function findDetailRows(detail: FindScreenDetail, options: ReviewProduct[] = []): FindDetailRow[] {
   const rows: FindDetailRow[] = [], identities = new Set<string>();
-  for (const product of detail.products) {
+  // Stable partition before deduplication so a confirmed match wins a shared identity.
+  const exact = (product: FindScreenDetail['products'][number]) => Boolean(product.identityKey) && product.matchKind === 'exact';
+  const ordered = [...detail.products.filter(exact), ...detail.products.filter(product => !exact(product))];
+  for (const product of ordered) {
     if (product.identityKey && identities.has(product.identityKey)) continue;
     if (product.identityKey) identities.add(product.identityKey);
     const hasListings = Boolean(product.listingActions?.length);

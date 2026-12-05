@@ -207,7 +207,7 @@ describe('collection product card actions', () => {
     assert.doesNotMatch(header, /OverflowMenu/);
     assert.match(screen, /CollectionCuratorCredit/);
     assert.match(screen, /title="Shop"/);
-    assert.match(screen, /useBottomTabBarHeight/);
+    assert.match(screen, /useContext\(BottomTabBarHeightContext\) \?\? 0/);
     assert.doesNotMatch(screen, /overflowItems/);
     assert.doesNotMatch(screen, /View Bag/);
     assert.match(feed, /fontSize: tokens\.fontSize\.caption/);

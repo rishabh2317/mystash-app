@@ -19,7 +19,7 @@ export function appFontFamily(
   const w = String(weight ?? '400');
   if (w === '500') return APP_FONT.medium;
   if (w === '600') return APP_FONT.semibold;
-  if (w === '700') return APP_FONT.bold;
+  if (w === 'bold' || w === '700') return APP_FONT.bold;
   if (w === '800' || w === '900') return APP_FONT.extraBold;
   return APP_FONT.regular;
 }

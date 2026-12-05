@@ -123,6 +123,7 @@ export function draftProductToViewModel(
     title: draft.name,
     brand: draft.brand ?? null,
     merchant: draft.merchant ?? draft.provider ?? null,
+    merchantProviders: draft.merchantUrl ? [draft.merchantUrl] : undefined,
     heroImage: hero,
     galleryImages: hero ? [hero] : [],
     description: draft.description ?? null,

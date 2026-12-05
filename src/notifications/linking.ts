@@ -29,3 +29,10 @@ export function isAllowedNotificationLink(link: string | null | undefined): link
 export function resolveNotificationHref(link: string | null | undefined): string {
   return isAllowedNotificationLink(link) ? link : NOTIFICATIONS_HREF;
 }
+
+/** Keep notification destinations on the inbox stack, including screens normally owned by tabs. */
+export function notificationDestination(link: string | null | undefined): string {
+  const href = resolveNotificationHref(link);
+  if (href === NOTIFICATIONS_HREF) return href;
+  return NOTIFICATIONS_HREF + href.replace('/(tabs)/create/review?', '/review?');
+}

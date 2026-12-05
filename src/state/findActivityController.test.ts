@@ -12,7 +12,7 @@ function setup() {
   const controller = createFindActivityController({
     async list(options) {
       reads.push(options?.filter ?? 'all');
-      const items = rows.filter(row => row.outcome.category === options?.filter).slice(0, 1), ownerId = owner;
+      const items = rows.filter(row => options?.filter === 'all' || row.outcome.category === options?.filter).slice(0, 1), ownerId = owner;
       if (wait) await wait;
       return { items, ownerId, nextCursor: null, counts: { all: rows.length, processing: 0, completed: 0, attention: 0, saved: 0 } };
     },
@@ -76,5 +76,13 @@ test('an already captured link opens its real state instead of flashing as new p
   await flush();
   assert.equal(f.controller.getState().item?.id, existing.id);
   assert.equal(f.controller.getState().item?.outcome.category, 'completed');
+  f.controller.setActive(false);
+});
+
+test('a newly shared Find that finishes between reads replaces the old Activity card', async () => {
+  const f = setup(), old = findFixture(3), recent = findFixture(1);
+  f.rows([old]); f.controller.setActive(true); await flush();
+  f.rows([recent, old]); await f.controller.refresh();
+  assert.equal(f.controller.getState().item?.id, recent.id);
   f.controller.setActive(false);
 });

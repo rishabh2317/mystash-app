@@ -28,6 +28,9 @@ function item(value: unknown): FindItem {
   return { ...row, outcome: readFindOutcome(row.outcome) };
 }
 
+type MarketProvider = {country:string;merchant:string};
+type CountryReader = () => Promise<string>;
+
 export class FindQueryService {
   constructor(private readonly db: SupabaseClient) {}
   private async rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
@@ -39,6 +42,17 @@ export class FindQueryService {
     }
     if (data == null) throw new ShareError('find_unavailable', 503);
     return data as T;
+  }
+  private async providerCountry(userId:string, read?:CountryReader) {
+    if (read) return read();
+    const user = await new SupabaseUserRepository(this.db).getById(userId);
+    return resolveCountryCode({profile:user?.country,deviceLocale:typeof user?.extensions?.shoppingLocale==='string'?user.extensions.shoppingLocale:user?.language});
+  }
+  private async projectProviders<T>(userId:string, rows:(T & {marketProviders?:MarketProvider[]})[], read?:CountryReader) {
+    const country = rows.some(row => row.marketProviders?.length) ? await this.providerCountry(userId, read) : undefined;
+    return rows.map(({marketProviders,...row}) => ({
+      ...row, merchantProviders:[...new Set(marketProviders?.filter(p=>p.country===country).map(p=>p.merchant))],
+    }));
   }
   async list(userId: string, query: { cursor?: unknown; limit?: unknown; filter?: unknown; source?: unknown; savedKind?: unknown } = {}): Promise<FindPage> {
     const limit = query.limit === undefined ? 20 : Number(query.limit);
@@ -57,16 +71,18 @@ export class FindQueryService {
     });
     return { items: result.items.map(item), nextCursor: result.cursor ? Buffer.from(JSON.stringify(result.cursor)).toString('base64url') : null, counts: readFindCounts(result.counts) };
   }
-  async sourceSummaries(userId: string, query: { kind?: unknown; cursor?: unknown; limit?: unknown } = {}): Promise<FindSourceSummaryPage> {
+  async sourceSummaries(userId: string, query: { kind?: unknown; cursor?: unknown; limit?: unknown } = {}, country?:CountryReader): Promise<FindSourceSummaryPage> {
     const kind = query.kind ?? 'product', limit = query.limit === undefined ? 20 : Number(query.limit);
     if (kind !== 'product' && kind !== 'place') throw new ShareError('invalid_source_kind');
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new ShareError('invalid_limit');
     const after = parseHistoryCursor(query.cursor);
     const result = await this.rpc<{ items: FindSourceSummaryPage['items']; cursor: unknown }>('find_source_summaries', {
       p_user: userId,p_kind: kind,p_limit: limit,p_before: after?.created_at ?? null,p_before_id: after?.id ?? null });
-    return { items: result.items, nextCursor: result.cursor ? Buffer.from(JSON.stringify(result.cursor)).toString('base64url') : null };
+    const items = await this.projectProviders(userId,result.items,country);
+    for (const row of items) if (row.savedPlaces) row.merchantProviders.push('google.com');
+    return { items, nextCursor: result.cursor ? Buffer.from(JSON.stringify(result.cursor)).toString('base64url') : null };
   }
-  async sourceResults(userId: string, id: string, query: { cursor?: unknown; limit?: unknown } = {}): Promise<FindSourceResultPage> {
+  async sourceResults(userId: string, id: string, query: { cursor?: unknown; limit?: unknown } = {}, country?:CountryReader): Promise<FindSourceResultPage> {
     const limit = query.limit === undefined ? 20 : Number(query.limit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new ShareError('invalid_limit');
     let after: string | null = null;
@@ -79,6 +95,11 @@ export class FindQueryService {
     }
     const result = await this.rpc<{ items: FindSourceResultPage['items']; cursor: string | null }>('find_source_results', {
       p_user:userId,p_import:findId(id),p_limit:limit,p_after:after });
+    if (result.items.some(row=>row.kind==='product' && 'listingActions' in row.result && row.result.listingActions?.length)) {
+      const market = await this.providerCountry(userId,country);
+      for (const row of result.items) if (row.kind==='product' && 'listingActions' in row.result)
+        row.result.listingActions = row.result.listingActions?.filter(action=>action.country===market);
+    }
     const kept=new Set((await this.visiblePlaces(result.items.filter(r=>r.kind==='place').map(r=>r.result as FindPlace))).map(p=>p.id));
     return { items: result.items.filter(row=>row.kind!=='place'||kept.has(row.result.id)),nextCursor:result.cursor ? Buffer.from(JSON.stringify({key:result.cursor})).toString('base64url') : null };
   }
@@ -105,13 +126,14 @@ export class FindQueryService {
     if(!destination)throw new ShareError('shopping_unavailable',404);return {url:destination.url};
   }
   async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
-  async privateFindings(userId:string):Promise<PrivateFinding[]> {
+  async privateFindings(userId:string,country?:CountryReader):Promise<PrivateFinding[]> {
     const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
     if (!rows.length) return rows;
     const { data } = await this.db.from('private_product_findings').select('source_product_id,saved_at')
       .eq('user_id', userId).is('removed_at', null).abortSignal(AbortSignal.timeout(5_000));
     const timestamps = new Map(data?.map(row => [row.source_product_id, row.saved_at]));
-    return rows.map(row => ({ ...row, addedAt: timestamps.get(row.id) }));
+    const projected = await this.projectProviders(userId,rows,country);
+    return projected.map(row => ({ ...row, addedAt: timestamps.get(row.id) }));
   }
   async saveFinding(userId:string,importId:string,productId:string,saved:boolean) {
     return this.rpc('private_product_finding_save',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_saved:saved});

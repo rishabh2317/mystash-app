@@ -68,9 +68,8 @@ export function SettingsRow({
         <Text
           style={[typeStyle(tokens, 'body'), {
             color: titleColor,
-            fontFamily: tokens.fontFamily.semibold,
+            fontFamily: tokens.fontFamily.medium,
           }]}
-          numberOfLines={1}
         >
           {title}
         </Text>
@@ -79,7 +78,6 @@ export function SettingsRow({
             style={[typeStyle(tokens, 'caption'), {
               marginTop: 2,
             }]}
-            numberOfLines={2}
           >
             {subtitle}
           </Text>
@@ -93,7 +91,6 @@ export function SettingsRow({
             maxWidth: '42%',
             textAlign: 'right',
           }]}
-          numberOfLines={1}
         >
           {value}
         </Text>
@@ -154,6 +151,8 @@ export function SettingsRow({
         checked: variant === 'toggle' ? toggleValue : undefined,
       }}
       accessibilityLabel={accessibilityLabel ?? title}
+      accessibilityValue={value ? { text: value } : undefined}
+      accessibilityHint={subtitle ?? undefined}
       style={rowStyle}
     >
       {body}
@@ -165,6 +164,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
+    minHeight: 52,
   },
   copy: {
     flex: 1,

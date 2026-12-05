@@ -5,16 +5,8 @@ import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  FlatList,
-  Keyboard,
-  Pressable,
-  RefreshControl,
-  StyleSheet,
-  TextInput,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { FlatList, Keyboard, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 
 import { TopBar } from '@/components/chrome/TopBar';
 import { CollectionTile } from '@/components/collection/CollectionTile';

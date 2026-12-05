@@ -42,9 +42,8 @@ export default function FindScreen() {
     if(!pasteOpen || !ack || !user || captureOwner!==user.id) return;
     setPasteOpen(false);clearAck();
     showToast({tone:'info',title:ack.local?'Saved on this device — we’ll send it when connected.':ack.created?'Link received. Finding products and places…':'This link is already in your Finds.'});
-    if(!ack.local) router.setParams({filter:'all'});
-    void history.refresh();
-  },[pasteOpen,ack,captureOwner,clearAck,user,router,history,showToast]);
+    if(!ack.local && filter !== 'processing' && filter !== 'all') router.setParams({filter:'all'});
+  },[pasteOpen,ack,captureOwner,clearAck,user,router,filter,showToast]);
   useEffect(()=>{if(image.result?.queued)showToast({tone:'info',title:image.result.submitted?'Image received. Finding products and places…':'Image saved securely. We’ll send it when connected.'});},[image.result,showToast]);
   const openPaste=()=>{setPasteOpen(true);observeFind(user?.id??null,'find.capture_action_chosen',{origin:'url'});};
   const activity=activityReader.item;

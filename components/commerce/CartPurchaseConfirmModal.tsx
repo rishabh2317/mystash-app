@@ -1,5 +1,6 @@
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { BAG_COPY } from '@/src/ui/contracts';

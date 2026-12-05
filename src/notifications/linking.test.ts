@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 
 import { NOTIFICATION_TYPES, buildMaterializeRender } from '../../backend/src/notifications/domain/eventTypes';
 import { isAllowedDeepLink } from '../../backend/src/notifications/domain/deepLinks';
-import { NOTIFICATIONS_HREF, isAllowedNotificationLink, resolveNotificationHref } from './linking';
+import { NOTIFICATIONS_HREF, isAllowedNotificationLink, notificationDestination, resolveNotificationHref } from './linking';
 
 const ID = '3f2b8a5e-1c4d-4e6f-9a0b-1c2d3e4f5a6b';
 
@@ -41,4 +41,13 @@ describe('notification deep links on tap', () => {
       assert.equal(isAllowedNotificationLink(link), isAllowedDeepLink(link), link);
     }
   });
+});
+
+it('opens every allowed destination inside the inbox stack', () => {
+  for (const link of [`/find/${ID}`, `/collection/${ID}`, '/creator/ana.b', '/settings', '/analytics']) {
+    assert.equal(notificationDestination(link), '/notifications' + link);
+  }
+  assert.equal(notificationDestination(`/(tabs)/create/review?ingestId=${ID}`), `/notifications/review?ingestId=${ID}`);
+  assert.equal(notificationDestination('/settings/privacy'), NOTIFICATIONS_HREF);
+  assert.equal(notificationDestination('/notifications'), NOTIFICATIONS_HREF);
 });

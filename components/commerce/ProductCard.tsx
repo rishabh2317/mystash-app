@@ -1,3 +1,4 @@
+import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { PRODUCT_CARD_LAYOUT } from '@/src/ui/productCardLayout';
 import { useQualifiedExposure } from '@/src/analytics/hooks';
 import React, { useEffect } from 'react';
@@ -126,6 +127,9 @@ export function ProductCard({
   const showBuy = !!onBuy && canShop && !showAiReview;
   const showMerchantShortcut = !!onMerchantShortcut && canShop;
   const showActions = showAddToCart || showBuy || showAiReview;
+  const providers = <MerchantBadges sources={merchantPreviews?.length
+    ? merchantPreviews.map(offer => offer.merchantDomain ?? offer.label)
+    : product.merchantProviders ?? [product.merchant]} />;
   const isCompact = variant === 'compact';
 
   const openDetails = () => {
@@ -214,6 +218,7 @@ export function ProductCard({
             <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={2}>
               {product.title}
             </Text>
+            {providers}
           </Pressable>
         </View>
 
@@ -382,6 +387,7 @@ export function ProductCard({
           >
             {product.title}
           </Text>
+          {providers}
         </View>
       </Pressable>
     );
@@ -453,6 +459,7 @@ export function ProductCard({
             >
               {product.title}
             </Text>
+            {providers}
           </View>
         </Pressable>
       </View>
@@ -529,6 +536,7 @@ export function ProductCard({
             <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
               {product.title}
             </Text>
+            {providers}
             <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
               {priceLabel || ' '}
             </Text>
@@ -600,6 +608,7 @@ export function ProductCard({
           >
             {product.title}
           </Text>
+          {providers}
           {!isCompact ? (
             <View style={styles.metaRow}>
               <VerificationBadge status={product.verificationStatus} isLight={isLight} />

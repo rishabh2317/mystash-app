@@ -55,7 +55,10 @@ test('catalog shopping preserves discovered and similar identities without promo
   assert.equal(discovered.openProductId,'discovered-id');
   assert.equal(discovered.catalogProductId,null);
   detail.products[0]={...detail.products[0],identityKey:null,matchKind:'unable_to_identify'};
-  assert.equal(findDetailRows(detail)[0].openProductId,null);
+  const reordered = findDetailRows(detail);
+  assert.equal(reordered[0].key, `product:${detail.products[1].id}`);
+  assert.equal(reordered[1].key, `product:${detail.products[0].id}`);
+  assert.equal(reordered[1].openProductId,null);
 });
 
 test('possible matches and styles stay separate from confirmed counts and automatic membership',()=>{

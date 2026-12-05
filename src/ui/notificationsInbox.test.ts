@@ -128,7 +128,7 @@ describe('notifications Release A wiring', () => {
   });
 
   it('never prompts for OS notification permission in Release A', () => {
-    for (const file of ['app/notifications.tsx', 'contexts/NotificationsContext.tsx', 'app/(tabs)/profile.tsx']) {
+    for (const file of ['app/notifications/index.tsx', 'contexts/NotificationsContext.tsx', 'app/(tabs)/profile.tsx']) {
       const source = readFileSync(path.join(ROOT, file), 'utf8');
       assert.doesNotMatch(source, /expo-notifications|requestPermissionsAsync/, file);
     }

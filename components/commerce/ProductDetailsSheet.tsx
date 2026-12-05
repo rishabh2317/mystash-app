@@ -1,12 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Dimensions,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View } from 'react-native';
+import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { Image } from 'expo-image';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';

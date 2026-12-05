@@ -7,6 +7,7 @@ import { AppState } from 'react-native';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNotificationsContext } from '@/contexts/NotificationsContext';
 import { recordNotificationOpened } from '@/src/services/notificationsApi';
+import { NOTIFICATIONS_HREF } from './linking';
 import { parsePushData, pushTapTarget, RecentKeys } from './pushPolicy';
 import {
   clearPresentedNotifications,
@@ -91,7 +92,10 @@ export function PushNotificationsHost() {
           .catch(() => undefined)
           .finally(() => void refreshUnread());
       }
-      router.push(pushTapTarget(data, signedIn) as Href);
+      const target = pushTapTarget(data, signedIn);
+      if (signedIn && target !== NOTIFICATIONS_HREF) {
+        router.navigate({pathname:NOTIFICATIONS_HREF,params:{target,tap:key}});
+      } else router.navigate(target as Href);
       void notifications.clearLastNotificationResponseAsync().catch(() => undefined);
     };
     void notifications.getLastNotificationResponseAsync()

@@ -1,3 +1,4 @@
+import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import {findApi} from '@/src/services/findApi';
 import { useMeasuredOpen } from '@/src/analytics/hooks';
 import { useRouter, type Href } from 'expo-router';
@@ -350,6 +351,7 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
       {sections.offers ? (
         <View style={{ gap: tokens.space.sm }}>
           <Text style={typeStyle(tokens, 'sectionTitle')}>{PRODUCT_PAGE_COPY.offers}</Text>
+          <MerchantBadges sources={page.offers.filter(offer => offer.action !== 'none').map(offer => offer.merchantDomain ?? offer.merchant)} />
           {buyingSummary ? <Text style={typeStyle(tokens, 'bodyMuted')}>{buyingSummary}</Text> : null}
           {buyingFreshness ? <Text style={typeStyle(tokens, 'tileMeta')}>{buyingFreshness}</Text> : null}
 

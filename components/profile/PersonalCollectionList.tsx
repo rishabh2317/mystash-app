@@ -1,7 +1,8 @@
 import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
-import { FlatList, Text, useWindowDimensions, View } from 'react-native';
+import { FlatList, useWindowDimensions, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { CollectionTile, type CollectionTileVariant } from '@/components/collection/CollectionTile';
 import { CollectionTileSkeleton } from '@/components/collection/CollectionTileSkeleton';

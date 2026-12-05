@@ -28,16 +28,8 @@ import { feedItemLayout, nextFeedThumbnailUrl, preserveFeedIndex } from '@/src/u
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  Dimensions,
-  AppState,
-  FlatList,
-  RefreshControl,
-  StyleSheet,
-  Text,
-  View,
-  type ViewToken,
-} from 'react-native';
+import { Dimensions, AppState, FlatList, RefreshControl, StyleSheet, View, type ViewToken } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 const WINDOW_HEIGHT = Dimensions.get('window').height;
 

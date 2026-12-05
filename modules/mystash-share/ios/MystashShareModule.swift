@@ -1,9 +1,21 @@
 import ExpoModulesCore
 import UIKit
+import notify
 
 public class MystashShareModule: Module {
+  private var acceptanceToken: Int32?
   public func definition() -> ModuleDefinition {
     Name("MystashShare")
+    Events("onFindAccepted")
+    OnStartObserving {
+      var token: Int32 = 0
+      if notify_register_dispatch(ShareCore.acceptedNotification, &token, .main, { [weak self] _ in
+        self?.sendEvent("onFindAccepted", [:])
+      }) == NOTIFY_STATUS_OK { self.acceptanceToken = token }
+    }
+    OnStopObserving {
+      if let token = self.acceptanceToken { notify_cancel(token); self.acceptanceToken = nil }
+    }
     AsyncFunction("setThemeMode") { (mode: String) in
       if ["titanium","nebula"].contains(mode), let group = Bundle.main.object(forInfoDictionaryKey: "MystashShareAppGroup") as? String {
         UserDefaults(suiteName: group)?.set(mode, forKey: "themeMode")

@@ -1,5 +1,6 @@
 import React,{useEffect,useState} from 'react';
-import {View,TextInput,Pressable,ScrollView} from 'react-native';
+import { View, Pressable, ScrollView } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 import {useLocalSearchParams,useRouter,type Href} from 'expo-router';
 import {Text} from '@/components/ui/Text';
 import {TopBar} from '@/components/chrome/TopBar';

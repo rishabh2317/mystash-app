@@ -5,7 +5,7 @@ import { describe, it } from 'node:test';
 
 import {
   CARD_SURFACE_VARIANT,
-  FIND_CAPTURE_ACTION_COLORS,
+  FIND_ACTION_INK,
   FILTER_CHIP_DEPTH,
   OUTLINE_BORDER_VARIANT,
   TITANIUM_EXPERIMENT,
@@ -30,9 +30,9 @@ describe('theme tokens', () => {
     }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
     const contrast = (a: string, b: string) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
     for (const mode of ['titanium', 'nebula'] as const) {
-      const colors = FIND_CAPTURE_ACTION_COLORS[mode];
-      assert.ok(contrast(colors.icon, colors.surface) >= 3);
-      assert.ok(contrast(getThemeTokens(mode).color.text, colors.surface) >= 4.5);
+      const colors = FILTER_CHIP_DEPTH[mode];
+      assert.ok(contrast(FIND_ACTION_INK[mode], colors.raised) >= 3);
+      assert.ok(contrast(getThemeTokens(mode).color.text, colors.pressed) >= 4.5);
     }
     assert.ok(contrast(FILTER_CHIP_DEPTH.nebula.pressed, FILTER_CHIP_DEPTH.nebula.raised) >= 1.5);
   });

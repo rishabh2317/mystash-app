@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { TextInput, View } from 'react-native';
+import { View } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 import { Text } from '@/components/ui/Text';
 import { ActionChoiceRow } from '@/components/ui/ActionChoiceRow';
 import { ActionButton } from '@/components/ui/ActionButton';

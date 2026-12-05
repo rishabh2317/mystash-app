@@ -46,6 +46,7 @@ function mapProduct(raw: unknown, fallbackCatalogId: string): CatalogProductView
     catalogProductId,
     title,
     brand: typeof p.brand === 'string' ? p.brand : null,
+    merchantProviders: Array.isArray(p.merchantProviders) ? p.merchantProviders.filter((m): m is string => typeof m === 'string') : undefined,
     merchant: typeof p.merchant === 'string' ? p.merchant : null,
     heroImage: typeof p.heroImage === 'string' ? p.heroImage : null,
     galleryImages: Array.isArray(p.galleryImages)

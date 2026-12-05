@@ -1,3 +1,4 @@
+import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pressable, View } from 'react-native';
@@ -38,9 +39,9 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindIt
   useEffect(()=>{if(working&&!previousWork.current)setChoice({id:item.id,expanded:true});previousWork.current=working;},[working,item.id]);
   const expanded=findActivityExpanded(item,choice);
   const status=findDetailStatus(item);
-  const revision=findActivityRevision(item),hasResults=item.outcome.foundProducts+item.outcome.foundPlaces+item.outcome.savedProducts>0;
+  const revision=findActivityRevision(item),hasResults=item.outcome.foundProducts+item.outcome.foundPlaces+item.outcome.savedProducts+(item.outcome.discoveryProducts??0)>0;
   const completed=!working && item.outcome.category==='completed';
-  const searchOnly=completed && item.outcome.savedProducts===0 && !hasResults && (item.outcome.discoveryProducts ?? 0)>0;
+  const searchOnly=completed && item.outcome.savedProducts===0 && item.outcome.foundProducts+item.outcome.foundPlaces===0 && (item.outcome.discoveryProducts ?? 0)>0;
   const message=searchOnly ? 'Exact item unconfirmed. Open this Find to explore suggestions.' : status.message;
   const checks=findActivityProgress(item);
   const bothChecked=checks[0]==='Products: checked' && checks[1]==='Places: checked';
@@ -48,14 +49,14 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindIt
   if(!controllerRef.current)controllerRef.current=createFindActivityPreviewController(findApi);
   const controller=controllerRef.current;
   const preview=useSyncExternalStore(controller.subscribe,controller.getState,controller.getState);
-  useEffect(()=>{controller.configure(owner,item.id,revision,expanded,hasResults);},[controller,owner,item.id,revision,expanded,hasResults]);
+  useEffect(()=>{controller.configure(owner,item.id,revision,expanded || completed,hasResults);},[controller,owner,item.id,revision,expanded,completed,hasResults]);
   useEffect(()=>()=>controller.clear(),[controller]);
   const visiblePreview=preview.owner===owner&&preview.id===item.id&&preview.revision===revision;
   return <View style={{...outlineCardChrome(tokens),borderWidth:tokens.stroke.thin,borderRadius:tokens.radius.lg,padding:tokens.space.sm,gap:tokens.space.xs}}>
     <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm,minHeight:64}}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.title || findSourceLabel(item.sourceType)}`} onPress={onOpen} style={{width:80,height:64,borderRadius:tokens.radius.md,overflow:'hidden',backgroundColor:tokens.color.surfaceSubtle}}>{item.sourceType==='image'?<PrivateFindImage id={item.id} style={{width:'100%',height:'100%'}}/>:<FindImage url={item.thumbnailUrl} cacheKey={item.id} style={{width:'100%',height:'100%'}}/>}</Pressable>
       <Pressable accessibilityRole="button" accessibilityState={{expanded}} accessibilityLabel={`${item.title || findSourceLabel(item.sourceType)}. ${findResultLabel(item)}`} onPress={()=>setChoice({id:item.id,expanded:!expanded})} style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:tokens.space.xs,minHeight:64}}>
-      <View style={{flex:1,minWidth:0,gap:tokens.space.xxs}}><Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{item.title||findSourceLabel(item.sourceType)}</Text><Text numberOfLines={2} style={typeStyle(tokens,'tileMeta')}>{findResultLabel(item)}</Text><Text style={typeStyle(tokens,'tileMeta')}>{shareActivityRelativeTime(item.createdAt)}</Text></View>
+      <View style={{flex:1,minWidth:0,gap:tokens.space.xxs}}><Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{item.title||findSourceLabel(item.sourceType)}</Text><Text numberOfLines={2} style={typeStyle(tokens,'tileMeta')}>{findResultLabel(item)}</Text><Text style={typeStyle(tokens,'tileMeta')}>{shareActivityRelativeTime(item.createdAt)}</Text>{visiblePreview && <MerchantBadges sources={preview.providers ?? []}/>}</View>
       <Ionicons name={expanded?'chevron-up-outline':'chevron-down-outline'} size={18} color={tokens.color.textMuted}/>
       </Pressable>
     </View>

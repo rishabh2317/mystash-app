@@ -4,6 +4,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCartOptional } from '@/contexts/CartContext';
 import { useAuth } from '@/contexts/AuthContext';
 import { findApi } from '@/src/services/findApi';
+import { subscribeFindReceived } from '@/src/services/findActivityEvents';
 import { subscribePendingShares } from '@/src/services/nativeShare';
 import { createFindHistoryController } from '@/src/state/findHistoryController';
 import type { FindViewFilter } from '@/src/ui/find';
@@ -22,8 +23,9 @@ export function useFindHistory(filter: FindViewFilter, options: { supplemental?:
     controller.configure(owner, filter, source);
     controller.setActive(enabled && AppState.currentState === 'active');
     const app = AppState.addEventListener('change', value => controller.setActive(enabled && value === 'active'));
+    const receipts = subscribeFindReceived(controller.received);
     const pending = subscribePendingShares(() => { if (AppState.currentState === 'active') void controller.refresh(); });
-    return () => { app.remove(); pending(); controller.setActive(false); };
+    return () => { app.remove(); pending(); receipts(); controller.setActive(false); };
   }, [controller, owner, filter, source, enabled]));
   useFocusEffect(useCallback(()=>{if(!supplemental)observeFind(owner,'find.opened');},[owner,supplemental]));
   useEffect(() => {

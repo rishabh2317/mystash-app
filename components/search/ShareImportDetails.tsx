@@ -1,7 +1,8 @@
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useState } from 'react';
 import { Image } from 'expo-image';
-import { Pressable, TextInput, View } from 'react-native';
+import { Pressable, View } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 import { useRouter } from 'expo-router';
 import { useAuth } from '@/contexts/AuthContext';
 import { useThemeMode } from '@/contexts/ThemeContext';

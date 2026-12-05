@@ -147,3 +147,38 @@ test('durably queued URL acknowledgement remains distinct from server acceptance
   const controller=createFindCaptureController(async()=>{calls++;return{captureId:findFixture().id,created:true};});controller.configure('owner');controller.setActive(true);controller.setInput('https://example.com/product');
   await Promise.all([controller.submit(),controller.submit()]);assert.equal(calls,1);assert.equal(controller.getState().ack?.local,true);assert.equal(controller.getState().input,'');
 });
+
+test('an acceptance during an empty in-flight read immediately appears in Processing and survives the stale response', async () => {
+  const stale = deferred<FindOwnedPage>(), accepted = deferred<FindOwnedPage>();
+  let calls = 0;
+  const controller = createFindHistoryController({
+    list: async () => ++calls === 1 ? stale.promise : accepted.promise,
+    batch: async () => ({ items: [], unavailableIds: [] }), refreshLoaded: async rows => rows,
+  }, timers());
+  controller.configure('owner', 'processing', 'image');
+  controller.setActive(true);
+  const item = { ...findFixture(1, 'processing'), sourceType: 'image' as const };
+  controller.received({owner:'owner', id:item.id, sourceType:'image', created:true});
+  assert.equal(controller.getState().items[0].id, item.id);
+  stale.resolve(page([])); await flush();
+  assert.equal(controller.getState().items[0].id, item.id);
+  accepted.resolve(page([item])); await flush();
+  assert.deepEqual(controller.getState().items, [item]);
+  controller.setActive(false);
+});
+
+test('several native notifications during an idle history read trigger one follow-up read', async () => {
+  const stale = deferred<FindOwnedPage>();
+  const item = findFixture(1, 'processing');
+  let calls = 0;
+  const controller = createFindHistoryController({
+    list: async () => ++calls === 1 ? stale.promise : page([item]),
+    batch: async () => ({ items: [], unavailableIds: [] }), refreshLoaded: async rows => rows,
+  }, timers());
+  controller.configure('owner','processing'); controller.setActive(true);
+  void controller.refresh(); void controller.refresh();
+  stale.resolve(page([])); await flush();
+  assert.equal(calls, 2);
+  assert.deepEqual(controller.getState().items, [item]);
+  controller.setActive(false);
+});

@@ -143,7 +143,7 @@ let checks = 0;
 try {
   for(const theme of ['titanium','nebula'])for(const count of [1,2,3,4,5,6]){
     tokens=getThemeTokens(theme);captured=capture();
-    const source={id:`source-${count}`,createdAt:'2026-11-04T00:00:00Z',title:'Fixture capture',sourceType:'image',savedProducts:count-1,savedPlaces:1,images:['https://fixture.invalid/one.jpg',null,'https://fixture.invalid/three.jpg','https://fixture.invalid/four.jpg']};
+    const source={id:`source-${count}`,createdAt:'2026-11-04T00:00:00Z',title:'Fixture capture',sourceType:'web',savedProducts:count-1,savedPlaces:1,images:['https://fixture.invalid/one.jpg',null,'https://fixture.invalid/three.jpg','https://fixture.invalid/four.jpg']};
     const html=renderToStaticMarkup(React.createElement(StashSourceCard,{source,width:136,onPress(){}}));
     assert.ok(html.includes('Fixture capture'));
     assert.equal(html.includes(`+${count-3}`),count>4);
@@ -215,7 +215,7 @@ try {
         assert.ok(sourceStyle.width + 2 * source.hitSlop >= 44);
         assert.ok(sourceStyle.height + 2 * source.hitSlop >= 44);
         for (const action of [search]) {
-          const style = nativeWeb.StyleSheet.flatten(action.style({ pressed: false }));
+          const style = nativeWeb.StyleSheet.flatten(typeof action.style === 'function' ? action.style({ pressed: false }) : action.style);
           assert.ok(style.minHeight >= 44); assert.equal(style.width, '100%');
         }
         assert.ok(html.includes('Seminyak') && html.includes('Place photo, Potato Head Beach Club'));

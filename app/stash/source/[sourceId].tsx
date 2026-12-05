@@ -6,7 +6,7 @@ import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PrivateFindImage } from '@/components/find/PrivateFindImage';
+import { PrivateFindImage, PrivateFindPreview } from '@/components/find/PrivateFindImage';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { FeedProductSheet } from '@/components/feed/FeedProductSheet';
 import { PlaceCard } from '@/components/place/PlaceCard';
@@ -24,7 +24,7 @@ import { findDetailPath, findSourceLabel, safeFindUrl } from '@/src/ui/find';
 import { productPagePath } from '@/src/ui/productPage';
 import { placesColumnCount } from '@/src/ui/stashPlaces';
 import { placeSourcePreview } from '@/src/ui/placeSourceVideo';
-import { groupSourceRows, mergeSourceResults, sourcePlaceModel, privateSourceId, sourceProductId, sourceProductModel, sourceResultKey,
+import { groupSourceRows, mergeSourceResults, sourcePlaceModel, privateSourceId, sourceProductId, sourceProductModel, sourceResultKey, stashCapturePreviewId,
   type SourceProduct } from '@/src/ui/stashSourceResults';
 import { typeStyle } from '@/src/theme/typography';
 import type { PlaceSourceVideo, PlaceStashItem } from '@/src/types/placeStash';
@@ -138,7 +138,9 @@ export default function StashSourceScreen() {
       onRefresh={() => void load()} refreshing={visible.refreshing}
       onEndReached={() => { if (visible.cursor && !visible.more && !visible.moreError) void load(true); }} onEndReachedThreshold={0.35}
       ListHeaderComponent={<View style={{ gap: tokens.space.xs, paddingBottom: tokens.space.xs }}>
-        <Pressable disabled={!sourceUrl} accessibilityRole={sourceUrl ? 'button' : undefined}
+        {visible.source?.sourceType === 'image' ? <PrivateFindPreview id={id} compact>
+          <Text style={typeStyle(tokens, 'tileTitle')}>{sourceTitle}</Text>
+        </PrivateFindPreview> : <Pressable disabled={!sourceUrl} accessibilityRole={sourceUrl ? 'button' : undefined}
           accessibilityLabel={sourceVideo ? `Play source video, ${sourceTitle}` : sourceUrl ? `Open source, ${sourceTitle}` : sourceTitle}
           onPress={openSource} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44,
             padding: tokens.space.xs, gap: tokens.space.sm, borderRadius: tokens.radius.md, backgroundColor: tokens.color.surfaceSubtle }}>
@@ -147,7 +149,7 @@ export default function StashSourceScreen() {
             {sourceUrl ? <Text numberOfLines={1} style={typeStyle(tokens, 'tileMeta')}>{sourceUrl}</Text> : null}
           </View>
           {sourceUrl ? <Ionicons accessible={false} name={sourceVideo ? 'play-circle-outline' : 'open-outline'} size={24} color={tokens.color.textMuted} /> : null}
-        </Pressable>
+        </Pressable>}
         {visible.error && visible.items.length ? <View accessibilityRole='alert' style={{ gap: tokens.space.xs }}><Text style={typeStyle(tokens, 'bodyMuted')}>Couldn’t refresh. Your saved results are still here.</Text><ActionButton label='Try refreshing' variant='quiet' onPress={() => void load()} /></View> : null}
       </View>}
       ListEmptyComponent={visible.loading && !visible.loaded ? <Text style={typeStyle(tokens, 'bodyMuted')}>Loading saved items…</Text>
@@ -159,9 +161,11 @@ export default function StashSourceScreen() {
         ? <Text accessibilityRole='header' style={[typeStyle(tokens, 'tileTitle'), { marginTop: tokens.space.xs }]}>{row.label}{row.count === null ? '' : ` (${row.count})`}</Text>
         : <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space.sm }}>
           {row.items.map(item => <View key={sourceResultKey(item)} style={{ flex: 1, minWidth: 0, position: 'relative' }}>
-            {item.kind === 'product' ? (() => { const model = sourceProductModel(item, cart?.items ?? []); return model ?
+            {item.kind === 'product' ? (() => { const model = sourceProductModel(item, cart?.items ?? []);
+              const previewId = model && stashCapturePreviewId(visible.source, model);
+              return model ?
               <ProductCard product={model} variant='related'
-                relatedImage={privateSourceId(item) ? <PrivateFindImage id={model.id} productId={model.id} savedFinding style={{width:'100%',aspectRatio:1}}/> : undefined}
+                relatedImage={previewId ? <PrivateFindImage id={previewId} style={{width:'100%',aspectRatio:1}}/> : privateSourceId(item) ? <PrivateFindImage id={model.id} productId={model.id} savedFinding style={{width:'100%',aspectRatio:1}}/> : undefined}
                 buyLabel={privateSourceId(item) ? 'Shopping options' : undefined} showIndexPrice onPress={() => openProduct(item)}
                 onRemove={() => remove(item)} onOpenSource={sourceVideo ? openSource : undefined}
                 onBuy={() => privateSourceId(item) ? openProduct(item) : setShopping({ id: model.id, name: model.title, image: model.heroImage ?? '', price: model.price ?? '' })} /> : null; })()

@@ -7,13 +7,10 @@ import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import { useMeasuredOpen } from '@/src/analytics/hooks';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { useLocalSearchParams, usePathname, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { OverflowMenu } from '@/components/chrome/OverflowMenu';
@@ -56,6 +53,7 @@ import type { CreatorViewModel } from '@/src/types/creator';
 
 export default function CreatorProfileScreen() {
   const router = useRouter();
+  const creatorRoute = usePathname().startsWith('/notifications/') ? '/notifications/creator' : '/creator';
   const { tokens, isLight } = useThemeMode();
   const { user } = useAuth();
   const params = useLocalSearchParams<{ username?: string | string[]; tab?: string | string[] }>();
@@ -136,7 +134,7 @@ export default function CreatorProfileScreen() {
         return;
       }
       if (e instanceof UserApiError && e.statusCode === 301 && e.redirectToUsername) {
-        router.replace(`/creator/${encodeURIComponent(e.redirectToUsername)}`);
+        router.replace(`${creatorRoute}/${encodeURIComponent(e.redirectToUsername)}` as Href);
         return;
       }
       setProfileLoading(false);
@@ -148,7 +146,7 @@ export default function CreatorProfileScreen() {
         setProfileError(apiFailureMessage(e));
       }
     }
-  }, [router, tabParam, user]);
+  }, [creatorRoute, router, tabParam, user]);
 
   const loadCollections = useCallback(
     async (creatorId: string, cursor?: string | null, append = false) => {

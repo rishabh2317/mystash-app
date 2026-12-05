@@ -5,17 +5,13 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator,
-  Pressable,
-  StyleSheet,
-  Text,
-  View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
 import { StatusBlock } from '@/components/status/StatusBlock';
 import { CollectionTileSkeleton } from '@/components/collection/CollectionTileSkeleton';
-import { EditProfileSheet } from '@/components/profile/EditProfileSheet';
 import { PersonalProfile } from '@/components/profile/PersonalProfile';
 import { ProfileAuthForm, type ProfileAuthStep } from '@/components/profile/ProfileAuthForm';
 import { ProfileHeaderSkeleton } from '@/components/profile/ProfileHeaderSkeleton';
@@ -46,7 +42,7 @@ import { reconcilePublicCollectionCount } from '@/src/ui/publicCreatorProfile';
 import { pageCanvasGradient } from '@/src/theme/tokens';
 import { AUTH_COPY } from '@/src/auth/authErrors';
 import { MIN_PASSWORD_LENGTH, passwordMeetsPolicy } from '@/src/auth/passwordPolicy';
-import { ensureMe, updateMyProfile } from '@/src/services/userApi';
+import { ensureMe } from '@/src/services/userApi';
 import { maybePromptForPush } from '@/src/notifications/permissionPrompt';
 import type { CollectionViewModel } from '@/src/types/collection';
 import type { CreatorViewModel } from '@/src/types/creator';
@@ -87,7 +83,7 @@ export default function ProfileScreen() {
 
   const [creator, setCreator] = useState<CreatorViewModel | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
-  const {showFailure,clearFailure,notice:failureNotice}=useFailureNotice(user?.id);
+  const {showFailure,clearFailure,error:authFailure,notice:failureNotice}=useFailureNotice(user?.id);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const [collections, setCollections] = useState<CollectionViewModel[]>([]);
@@ -97,8 +93,6 @@ export default function ProfileScreen() {
   const [saved, setSaved] = useState<CollectionViewModel[]>([]);
   const [savedLoading, setSavedLoading] = useState(false);
 
-  const [editVisible, setEditVisible] = useState(false);
-  const [editPending, setEditPending] = useState(false);
   const loadGen = useRef(0);
   const profileOwner = useRef<string | null>(null);
 
@@ -275,25 +269,6 @@ export default function ProfileScreen() {
     }
   }, [creator]);
 
-  const onSaveProfile = useCallback(
-    async (patch: { displayName: string; bio: string }) => {
-      setEditPending(true);
-      try {
-        const next = await updateMyProfile({
-          displayName: patch.displayName || null,
-          bio: patch.bio || null,
-        });
-        setCreator(next);
-        setEditVisible(false);
-      } catch (e) {
-        showFailure(e);
-      } finally {
-        setEditPending(false);
-      }
-    },
-    [showFailure],
-  );
-
   const onSubmitAuth = async () => {
     if (!email.trim() || !password.trim()) {
       Alert.alert('Missing fields', 'Email and password are required.');
@@ -413,7 +388,9 @@ export default function ProfileScreen() {
           showBack={authStep === 'form'}
           onBack={() => setAuthStep('welcome')}
         />
-        {failureNotice}
+        {authFailure === AUTH_COPY.invalidCredentials ? <FailureState error={authFailure} variant="inline"
+          title="Couldn’t sign in" message="Check your email and password, or reset your password."
+          actionLabel="Reset password" onRetry={() => router.push('/auth/forgot-password' as Href)}/> : failureNotice}
         <ProfileAuthForm
           step={authStep}
           onOpenMode={(mode) => {
@@ -477,7 +454,7 @@ export default function ProfileScreen() {
         }
       />
 
-      {!editVisible ? failureNotice : null}
+      {failureNotice}
       {profileError && creator ? <FailureState error={profileError} variant="inline" onRetry={()=>void loadProfile()} /> : null}
       {profileLoading && !creator ? (
         <View style={{ paddingTop: tokens.space.md, gap: tokens.space.md }}>
@@ -502,7 +479,7 @@ export default function ProfileScreen() {
           saved={saved}
           collectionsLoading={collectionsLoading}
           savedLoading={savedLoading}
-          onEditPress={() => {clearFailure();setEditVisible(true);}}
+          onEditPress={() => {clearFailure();router.push('/settings/edit-profile');}}
           onSharePress={() => void onSharePress()}
           onPressCollection={onPressCollection}
           onPressStat={(id) => router.push(`/profile/${id}` as Href)}
@@ -511,16 +488,7 @@ export default function ProfileScreen() {
         />
       ) : null}
 
-      {creator ? (
-        <EditProfileSheet
-          visible={editVisible}
-          creator={creator}
-          pending={editPending}
-          feedback={failureNotice}
-          onClose={() => setEditVisible(false)}
-          onSave={(patch) => void onSaveProfile(patch)}
-        />
-      ) : null}
+
     </View>
   );
 }

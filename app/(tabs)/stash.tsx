@@ -18,6 +18,8 @@ import { ActivityIndicator,
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
+import { PrivateFindImage } from '@/components/find/PrivateFindImage';
+import { stashCapturePreviewId } from '@/src/ui/stashSourceResults';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { CartPurchaseConfirmModal } from '@/components/commerce/CartPurchaseConfirmModal';
 import { StashRecentProducts } from '@/components/commerce/StashRecentProducts';
@@ -294,11 +296,13 @@ export default function StashScreen() {
           </View>;
           const share = shares.find(source => source.importId === item.userImportId && source.contentSourceId === item.contentSourceId);
           const ownedSource = productSources && productSources.owner === user?.id ? productSources.items.find(source => source.id === item.userImportId && source.contentSourceId === item.contentSourceId) : null;
+          const previewId = stashCapturePreviewId(ownedSource ?? null, item.product);
           const url = ownedSource?.sourceUrl ?? share?.sourceUrl;
           const source = url && placeSourcePreview({ url, thumbnailUrl: item.imageUrl })
             ? { url, thumbnailUrl: item.imageUrl } : null;
           return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
             <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item)}
+              relatedImage={previewId ? <PrivateFindImage id={previewId} style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
               mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicOwner.settings?.products.find(p=>p.membershipId===item.cartItemId)} />}
               onRemove={() => onRemove(item)} onOpenSource={source ? () => setSelectedSources([source]) : undefined}
               onBuy={() => setShopping({ id: item.productId, name: item.title, image: item.imageUrl ?? '', price: item.product.price ?? '' })} />

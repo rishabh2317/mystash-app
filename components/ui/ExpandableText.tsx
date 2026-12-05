@@ -1,14 +1,6 @@
 import React, { useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-  type StyleProp,
-  type TextLayoutEventData,
-  type NativeSyntheticEvent,
-  type TextStyle,
-} from 'react-native';
+import { Pressable, StyleSheet, View, type StyleProp, type TextLayoutEventData, type NativeSyntheticEvent, type TextStyle } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';

@@ -1,6 +1,7 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -26,6 +27,8 @@ type Props = {
    */
   bare?: boolean;
   size?: number;
+  trigger?: React.ReactNode;
+  disabled?: boolean;
 };
 
 const CONTROL_SIZE = 40;
@@ -40,6 +43,7 @@ export function OverflowMenu({
   orientation = 'horizontal',
   bare = true,
   size = CONTROL_SIZE,
+  trigger, disabled = false,
 }: Props) {
   const { tokens } = useThemeMode();
   const insets = useSafeAreaInsets();
@@ -52,11 +56,12 @@ export function OverflowMenu({
         onPress={event => {event.stopPropagation();setOpen(true);}}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel}
-        accessibilityState={{ expanded: open }}
+        disabled={disabled}
+        accessibilityState={{ expanded: open, disabled }}
         hitSlop={hitSlopToMinTarget(size)}
         style={({ pressed }) => [
           styles.control,
-          {width:size,height:size},
+          trigger ? {width:'auto', minWidth:44, height:44} : {width:size,height:size},
           bare
             ? null
             : {
@@ -68,11 +73,11 @@ export function OverflowMenu({
           },
         ]}
       >
-        <Ionicons
+        {trigger ?? <Ionicons
           name={orientation === 'vertical' ? 'ellipsis-vertical' : 'ellipsis-horizontal'}
           size={size < CONTROL_SIZE ? 18 : 22}
           color={tokens.color.icon}
-        />
+        />}
       </Pressable>
 
       <Modal

@@ -39,6 +39,8 @@ class ShareDelivery(c: Context, params: WorkerParameters) : Worker(c, params) {
             if (reply.optJSONObject("intent")?.optString("state") == "conflict") {
               ShareStore.save(c, record.put("state", "intent_conflict").put("importId", reply.getString("importId")))
             } else ShareStore.discard(c, record.getString("id"), owner)
+            acceptedListener?.invoke(mapOf("owner" to owner, "id" to reply.getString("importId"),
+              "sourceUrl" to record.getString("url"), "created" to (reply.optBoolean("created") && !reply.optBoolean("replayed"))))
           } else if (code == 401 || code == 403) {
             ShareStore.save(c, record.put("state", "needs_auth"))
             return Result.success() // Session bridge will resume; never refresh credentials here.
@@ -57,6 +59,7 @@ class ShareDelivery(c: Context, params: WorkerParameters) : Worker(c, params) {
     return if (deferred) Result.retry() else Result.success()
   }
   companion object {
+    @Volatile var acceptedListener: ((Map<String, Any>) -> Unit)? = null
     fun schedule(c: Context) {
       val work = OneTimeWorkRequest.Builder(ShareDelivery::class.java)
         .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())

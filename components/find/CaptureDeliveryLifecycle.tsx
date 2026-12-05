@@ -1,3 +1,5 @@
+import NativeShare from '@/modules/mystash-share';
+import {notifyFindReceived} from '@/src/services/findActivityEvents';
 import {useEffect} from 'react';
 import {AppState} from 'react-native';
 import {useAuth} from '@/contexts/AuthContext';
@@ -8,6 +10,16 @@ export function CaptureDeliveryLifecycle(){
   const {session}=useAuth();
   useEffect(()=>{
     let disposed=false,timer:ReturnType<typeof setTimeout>|undefined,lastURLs='',synced=false,cycle=0;
+    const accepted = session && NativeShare?.addListener?.('onFindAccepted', event => {
+      if (disposed || AppState.currentState !== 'active') return;
+      if (event.owner && event.owner !== session.user.id) return;
+      if (event.id && event.owner) {
+        notifyFindReceived({owner:event.owner,id:event.id,sourceUrl:event.sourceUrl,created:event.created === true});
+      } else {
+        // The iOS extension wakes the app without sharing private data across processes.
+        notifyPendingShares();
+      }
+    });
     const stop=()=>{cycle++;captureDelivery.configure(null);if(timer)clearTimeout(timer);};
     async function tick(){
       if(disposed||AppState.currentState!=='active'||!session)return;
@@ -24,7 +36,7 @@ export function CaptureDeliveryLifecycle(){
       finally{if(!disposed&&token===cycle&&AppState.currentState==='active')timer=setTimeout(()=>void tick(),15000);}
     }
     const app=AppState.addEventListener('change',value=>{stop();synced=false;if(value==='active')void tick();});
-    void tick();return()=>{disposed=true;stop();app.remove();};
+    void tick();return()=>{disposed=true;accepted?.remove();stop();app.remove();};
   },[session]);
   return null;
 }

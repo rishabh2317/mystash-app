@@ -1,7 +1,8 @@
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs, usePathname } from 'expo-router';
 import React, { useMemo } from 'react';
-import { Platform, StyleSheet, Text, View } from 'react-native';
+import { Image, Platform, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { HapticTab } from '@/components/haptic-tab';
@@ -151,8 +152,8 @@ export function AppTabBar() {
               <FindOrb />
             </HapticTab>
           ) : <HapticTab {...props} />,
-          tabBarIcon: ({ color }) => (
-            <Ionicons name={APP_TAB_ITEMS[2].icon} size={APP_TAB_ICON_SIZE} color={color} />
+          tabBarIcon: () => (
+            <Image accessible={false} source={require('../../public/home/media/favicon-orb.png')} resizeMode="contain" style={{width: 28, height: 28}} />
           ),
         }}
       />

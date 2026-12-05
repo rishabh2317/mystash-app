@@ -194,7 +194,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
                     <View style={stack ? undefined : { flex: 1 }}><ManagementButton label="Share Link" icon="share-outline" disabled={saving}
                       onPress={() => { void sharePublicStash(settings.publicId); }} /></View>
                   </View>
-                </> : <View style={{ width: '100%', marginTop: 10 }}><ManagementButton label={saving ? 'Enabling…' : 'Go Live'} icon="globe-outline"
+                </> : <View style={{ width: '100%', marginTop: 10, gap: 16 }}><ManagementButton label={saving ? 'Enabling…' : 'Go Live'} icon="globe-outline"
                   onPress={changeVisibility} busy={saving} /><ManagementButton label="Preview" icon="play-outline" outline disabled={saving} onPress={() => openPreview(settings.publicId)} /></View>}
               </View>
               {error ? <Text accessibilityRole="alert" style={{ color: tokens.color.danger }}>{error}</Text> : null}
@@ -241,7 +241,7 @@ function HeroArtwork({ live }: { live: boolean }) {
       };
       return live ? <Image key={position} source={artwork[position + 1]} contentFit="cover"
         style={[tile, { borderWidth: 3, borderColor: colors.card, backgroundColor: colors.inset }]} /> :
-        <View key={position} style={[tile, styles.lockTile, { backgroundColor: position ? colors.inset : colors.card }]}>
+        <View key={position} style={[tile, styles.lockTile, { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: position ? colors.inset : colors.card }]}>
           {!position ? <Ionicons name="lock-closed" size={size * 0.48} color={colors.muted} /> : null}
         </View>;
     })}
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   hero: { alignItems: 'center' },
   badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, paddingVertical: 8, gap: 8 },
   center: { textAlign: 'center', alignSelf: 'stretch' },
-  actions: { flexDirection: 'row', gap: 10, width: '100%' },
+  actions: { flexDirection: 'row', gap: 16, width: '100%' },
   stacked: { flexDirection: 'column' },
   metrics: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth },
   metric: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' },

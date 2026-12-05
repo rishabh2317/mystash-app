@@ -1,3 +1,4 @@
+import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import React, { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
@@ -48,6 +49,7 @@ export function PrivateProductFindingCard({ finding }: { finding: PrivateFinding
       <View style={{ paddingTop: tokens.space.xs, paddingHorizontal: 2, gap: 2 }}>
         <Text numberOfLines={1} style={typeStyle(tokens, 'tileTitle')}>{finding.title}</Text>
         <Text numberOfLines={1} style={typeStyle(tokens, 'tileMeta')}>Saved privately</Text>
+        <MerchantBadges sources={finding.merchantProviders ?? []}/>
       </View>
     </Pressable>
   );

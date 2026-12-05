@@ -1,7 +1,9 @@
+import {OwnerPreviewBadge} from './OwnerPreviewBadge';
 import {usePublicStashRefresh} from '@/src/public-stash/usePublicStashRefresh';
 import {PublicAppActions} from './PublicAppActions';
 import React,{useCallback,useEffect,useMemo,useRef,useState} from 'react';
-import { View,Pressable,ScrollView,TextInput,Linking,Platform } from 'react-native';
+import { View, Pressable, ScrollView, Linking, Platform } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 import {useLocalSearchParams,useRouter,type Href,useFocusEffect} from 'expo-router';
 import {TopBar} from '@/components/chrome/TopBar';
@@ -50,8 +52,7 @@ export default function PublicItemScreen(){
  }catch(e){Alert.alert('Shopping',e instanceof Error?e.message:'Link unavailable');}},[base,country,locale,router]);
  const actions=useMemo(()=>({onSave:()=>void save(),onShop:shop,saved,canSave:!preview}),[save,shop,saved,preview]);
  const title=kind==='product'?'Product':'Place';
- return <View style={{flex:1,backgroundColor:tokens.color.canvas}}><TopBar mode="page" title={title} showBack showBag={false}/>
-  {preview?<Text style={[typeStyle(tokens,'bodyMuted'),{padding:16}]}>Only you can see this preview</Text>:null}
+ return <View style={{flex:1,backgroundColor:tokens.color.canvas}}><TopBar mode="page" title={title} showBack showBag={false} trailing={preview && (page || place) ? <OwnerPreviewBadge/> : undefined}/>
   {error?<FailureState error={error} title="Item unavailable" onRetry={()=>void load()} fill/>:kind==='product'?page?<>
    <View style={{padding:16,flexDirection:'row',alignItems:'center',gap:12}}><Text style={typeStyle(tokens,'bodyMuted')}>Shopping country</Text><TextInput value={inputCountry} maxLength={2} autoCapitalize="characters" accessibilityLabel="Shopping country code" onChangeText={setInputCountry} style={{color:tokens.color.text,borderColor:tokens.color.divider,borderWidth:1,padding:8,width:56,minWidth:56}}/><Pressable accessibilityRole="button" onPress={()=>{if(/^[a-z]{2}$/i.test(inputCountry)){const next=inputCountry.toUpperCase();setCountryChoice({owner:visitor,country:next});void AsyncStorage.setItem(`mystash.publicStash.country.${visitor}`,next).catch(()=>{});}}}><Text style={typeStyle(tokens,'link')}>Apply</Text></Pressable></View>
    <ProductPage page={page} publicActions={actions}/>

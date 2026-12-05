@@ -80,3 +80,19 @@ test('permissions support limited photo access, denial, permanent denial, cancel
   picked=false;assert.equal(await selectCapture('gallery',ports),null);sameOwner=false;await assert.rejects(()=>selectCapture('gallery',ports));
   assert.equal(calls.filter(c=>c==='queue').length,1);
 });
+
+test('image acceptance emits its durable import ID before history reconciliation', async () => {
+  const { subscribeFindReceived } = await import('./findActivityEvents');
+  const f = setup();
+  const receipts: string[] = [];
+  const unsubscribe = subscribeFindReceived(event => {
+    assert.equal(event.owner, owner); assert.equal(event.sourceType, 'image'); assert.equal(event.created, true);
+    receipts.push(event.id);
+  });
+  try {
+    f.api.exists = async () => { assert.deepEqual(receipts, [importId]); return true; };
+    const delivery = f.delivery(); delivery.configure(owner); await delivery.pump();
+    assert.deepEqual(receipts, [importId]);
+    assert.equal(f.rows.size, 0);
+  } finally { unsubscribe(); }
+});

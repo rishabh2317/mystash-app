@@ -1,6 +1,7 @@
 import React from 'react';
 import { Image } from 'expo-image';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 import type { CreatorViewModel } from '@/src/types/creator';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { outlineCardChrome } from '@/src/theme/tokens';

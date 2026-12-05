@@ -2,11 +2,13 @@ import Foundation
 import CryptoKit
 import Security
 import Darwin
+import notify
 
 enum ShareFailure: Error { case storage, authentication, invalid, capacity }
 
 /** Shared by the extension and app; never imports React/Expo or logs payloads. */
 final class ShareCore: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate {
+  static let acceptedNotification = "com.mystash.share.accepted"
   static let shared = ShareCore()
   private var backgroundFinished: [String: () -> Void] = [:]
   private var restoredSessions: [String: URLSession] = [:]
@@ -294,6 +296,7 @@ final class ShareCore: NSObject, URLSessionDataDelegate, URLSessionTaskDelegate 
           if (reply?["intent"] as? [String: Any])?["state"] as? String == "conflict" {
             record["state"] = "intent_conflict"; record["importId"] = imported; try write("\(id).share", record)
           } else { try FileManager.default.removeItem(at: directory().appendingPathComponent("\(id).share")) }
+          notify_post(Self.acceptedNotification)
         } else {
           record["leaseUntil"] = 0
           let attempts = (record["attempts"] as? Int ?? 0) + 1; record["attempts"] = attempts

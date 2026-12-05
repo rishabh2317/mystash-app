@@ -3,7 +3,7 @@ import { useFailureNotice } from '@/src/ui/useFailureNotice';
 import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useRouter, type Href } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
@@ -19,7 +19,7 @@ import { Text } from '@/components/ui/Text';
 import { useAuth } from '@/contexts/AuthContext';
 import { useNotificationsContext } from '@/contexts/NotificationsContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { NOTIFICATIONS_HREF, resolveNotificationHref } from '@/src/notifications/linking';
+import { NOTIFICATIONS_HREF, notificationDestination } from '@/src/notifications/linking';
 import {
   listNotifications,
   markNotificationsRead,
@@ -44,6 +44,15 @@ type LoadState = 'idle' | 'loading' | 'refreshing' | 'more' | 'error';
 
 export default function NotificationsScreen() {
   const router = useRouter();
+  const { target, tap } = useLocalSearchParams<{ target?: string; tap?: string }>();
+  const handledTap = useRef<string | null>(null);
+  useFocusEffect(useCallback(() => {
+    if (!tap || handledTap.current === tap) return;
+    handledTap.current = tap;
+    const destination = notificationDestination(target);
+    router.setParams({ target: '', tap: '' });
+    if (destination !== NOTIFICATIONS_HREF) router.push(destination as Href);
+  }, [router, target, tap]));
   const { tokens } = useThemeMode();
   const { user, loading: authLoading } = useAuth();
   const { enabled, unread, setUnread, refreshUnread } = useNotificationsContext();
@@ -110,7 +119,7 @@ export default function NotificationsScreen() {
       void recordNotificationOpened(item.id)
         .catch(() => undefined)
         .finally(() => void refreshUnread());
-      const href = resolveNotificationHref(item.deepLink);
+      const href = notificationDestination(item.deepLink);
       if (href !== NOTIFICATIONS_HREF) router.push(href as Href);
     },
     [refreshUnread, router, setUnread, unread.unread],

@@ -29,6 +29,7 @@ export function FindDashboard({ state,activity,activityOwner,activityBusy,activi
     {id:'attention',label:'Needs Attention',icon:'alert-circle-outline',count:state.counts?.attention??null}];
   const sources: {id:FindSourceFilter;label:string}[]=[{id:'all',label:'All'},{id:'image',label:'Images'},{id:'youtube',label:'YouTube'},{id:'instagram',label:'Instagram'},{id:'web',label:'Web'}];
   const header=<View style={{gap:tokens.space.md}}>
+    <Text style={typeStyle(tokens,'bodyMuted')}>Share a link or photo to find products and places, then follow your results here.</Text>
     {signedIn&&activity?<View style={{gap:tokens.space.sm}}><Text accessibilityRole="header" style={typeStyle(tokens,'sectionTitle')}>Your Activity</Text><FindActivity key={`${activityOwner}:${activity.id}`} owner={activityOwner} item={activity} onOpen={()=>onOpen(activity.id)} onRetry={onRetryActivity} busy={activityBusy} error={activityError}/></View>:null}
     {signedIn?<View style={{gap:tokens.space.xs}}><View style={{flexDirection:'row',alignItems:'center'}}><Text accessibilityRole="header" style={[typeStyle(tokens,'sectionTitle'),{flex:1}]}>All Finds</Text>{state.filter!=='all'?<Pressable accessibilityRole="button" onPress={()=>onFilter('all')} style={{minHeight:44,justifyContent:'center'}}><Text style={typeStyle(tokens,'link')}>All captures</Text></Pressable>:null}</View>
       <FindFilterBar filters={filters} selected={state.filter} onSelect={onFilter}/>

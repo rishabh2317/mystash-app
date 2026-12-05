@@ -1,6 +1,7 @@
 import { useRouter, type Href } from 'expo-router';
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { ProductHeroImage } from '@/components/commerce/ProductHeroImage';
 import { ActionButton } from '@/components/ui/ActionButton';

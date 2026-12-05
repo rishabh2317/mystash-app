@@ -55,6 +55,12 @@ export default function SettingsScreen() {
   const [connected, setConnected] = useState<ConnectedAccountsSnapshot | null>(null);
   const [connectedBusy, setConnectedBusy] = useState(false);
 
+  type SettingsGroup = 'preferences' | 'creator' | 'account';
+  const [expandedGroup, setExpandedGroup] = useState<SettingsGroup | null>(null);
+  const toggleGroup = (group: SettingsGroup) => {
+    setExpandedGroup(current => current === group ? null : group);
+  };
+
   const refreshConnected = async () => {
     if (!user) {
       setConnected(null);
@@ -309,154 +315,129 @@ export default function SettingsScreen() {
           onEditProfile={() => router.push('/settings/edit-profile')}
         />
 
-        <SettingsSection title={SETTINGS_COPY.profile}>
-          <SettingsRow
-            variant="value"
-            icon="at-outline"
-            title={SETTINGS_COPY.username}
-            subtitle={SETTINGS_COPY.usernameHint}
-            value={`@${profileHandle}`}
-          />
-          <SettingsRow
-            variant="value"
-            icon="mail-outline"
-            title={SETTINGS_COPY.email}
-            value={user.email ?? me?.emailMirrored ?? 'N/A'}
-          />
-          <SettingsRow
-            variant="navigation"
-            icon="create-outline"
-            title={SETTINGS_COPY.editProfile}
-            subtitle={SETTINGS_COPY.displayNameHint}
-            onPress={() => router.push('/settings/edit-profile')}
-          />
-          <SettingsRow
-            variant="navigation"
-            icon="globe-outline"
-            title={SETTINGS_COPY.publicProfile}
-            value={SETTINGS_COPY.publicProfileValue}
-            onPress={() => router.push(`/creator/${encodeURIComponent(profileHandle)}`)}
-          />
-        </SettingsSection>
-
-        <SettingsSection title={SETTINGS_COPY.creator}>
-          <SettingsRow
-            variant={me?.creatorStatus === 'ACTIVE' ? 'navigation' : 'highlighted'}
-            icon="sparkles-outline"
-            title={curateCopy.title}
-            subtitle={curateCopy.subtitle}
-            value={settingsCreatorStatusLabel(me?.creatorStatus)}
-            disabled={me?.creatorStatus === 'SUSPENDED'}
-            onPress={onCreatorPress}
-          />
-          {showAnalytics ? (
-            <SettingsRow
-              variant="navigation"
-              icon="stats-chart-outline"
-              title={SETTINGS_COPY.analytics}
-              subtitle={SETTINGS_COPY.analyticsHint}
-              onPress={() => router.push('/analytics')}
-            />
-          ) : null}
-          {showYouTube || showInstagram ? (
-            <>
-              {showYouTube ? (
+        <View style={{ gap: tokens.space.sm }}>
+          <SettingsSection title={SETTINGS_COPY.preferences}
+            disclosure={{ icon: 'options-outline', expanded: expandedGroup === 'preferences', onPress: () => toggleGroup('preferences') }}>
+            {notifications.enabled ? (
                 <SettingsRow
                   variant="navigation"
-                  icon="logo-youtube"
-                  title={SETTINGS_COPY.connectedYouTube}
-                  value={
-                    connectedBusy
-                      ? 'Updating…'
-                      : providerStatusLabel(
-                          youtubeAccount,
-                          connected?.providers.youtube.linkingEnabled ?? false,
-                        )
-                  }
-                  onPress={() => onConnectedProviderPress('youtube')}
+                  icon="notifications-outline"
+                  title={NOTIFICATIONS_COPY.settingsRow}
+                  value={unreadBadgeLabel(notifications.unread) || null}
+                  onPress={() => router.push(NOTIFICATIONS_HREF)}
                 />
-              ) : null}
-              {showInstagram ? (
+            ) : null}
+            {notifications.enabled ? (
                 <SettingsRow
                   variant="navigation"
-                  icon="logo-instagram"
-                  title={SETTINGS_COPY.connectedInstagram}
-                  value={
-                    connectedBusy
-                      ? 'Updating…'
-                      : providerStatusLabel(
-                          instagramAccount,
-                          connected?.providers.instagram.linkingEnabled ?? false,
-                        )
-                  }
-                  onPress={() => onConnectedProviderPress('instagram')}
+                  icon="options-outline"
+                  title={NOTIFICATIONS_COPY.prefsRow}
+                  onPress={() => router.push('/settings/notifications')}
                 />
-              ) : null}
-            </>
-          ) : null}
-        </SettingsSection>
-
-        <SettingsSection title={SETTINGS_COPY.preferences}>
-          {notifications.enabled ? (
-            <>
+            ) : null}
+            {push.supported && push.permission ? (
               <SettingsRow
                 variant="navigation"
-                icon="notifications-outline"
-                title={NOTIFICATIONS_COPY.settingsRow}
-                subtitle={NOTIFICATIONS_COPY.settingsRowHint}
-                value={unreadBadgeLabel(notifications.unread) || null}
-                onPress={() => router.push(NOTIFICATIONS_HREF)}
+                icon="phone-portrait-outline"
+                title={PUSH_COPY.settingsRow}
+                value={pushSettingsValue(push.permission)}
+                onPress={push.onPress}
               />
-              <SettingsRow
-                variant="navigation"
-                icon="options-outline"
-                title={NOTIFICATIONS_COPY.prefsRow}
-                subtitle={NOTIFICATIONS_COPY.prefsRowHint}
-                onPress={() => router.push('/settings/notifications')}
-              />
-            </>
-          ) : null}
-          {push.supported && push.permission ? (
+            ) : null}
+            <SettingsRow
+              variant="toggle"
+              icon="color-palette-outline"
+              title={SETTINGS_COPY.appearance}
+              value={settingsAppearanceValue(isLight)}
+              toggleValue={!isLight}
+              onToggle={() => toggleTheme()}
+            />
             <SettingsRow
               variant="navigation"
-              icon="phone-portrait-outline"
-              title={PUSH_COPY.settingsRow}
-              value={pushSettingsValue(push.permission)}
-              onPress={push.onPress}
+              icon="flag-outline"
+              title={SETTINGS_COPY.shoppingCountry}
+              value={countryBusy ? 'Updating…' : shoppingCountryValue}
+              onPress={onPickShoppingCountry}
             />
-          ) : null}
-          <SettingsRow
-            variant="toggle"
-            icon="color-palette-outline"
-            title={SETTINGS_COPY.appearance}
-            value={settingsAppearanceValue(isLight)}
-            toggleValue={!isLight}
-            onToggle={() => toggleTheme()}
-          />
-          <SettingsRow
-            variant="navigation"
-            icon="flag-outline"
-            title={SETTINGS_COPY.shoppingCountry}
-            value={countryBusy ? 'Updating…' : shoppingCountryValue}
-            onPress={onPickShoppingCountry}
-          />
-        </SettingsSection>
+          </SettingsSection>
 
-        <AnalyticsPrivacyControls />
-        <SettingsSection title={SETTINGS_COPY.account}>
-          <SettingsRow variant="navigation" icon="hand-left-outline" title="Blocked accounts"
-            onPress={() => router.push('/settings/blocked-accounts' as Href)} />
-          <SettingsRow variant="navigation" icon="shield-checkmark-outline" title={SETTINGS_COPY.privacy}
-            onPress={() => router.push('/settings/privacy' as Href)} />
-          <SettingsRow
-            variant="destructive"
-            icon="log-out-outline"
-            title={SETTINGS_COPY.signOut}
-            onPress={() => {
-              void signOut().catch(error => showFailure(error));
-            }}
-          />
-        </SettingsSection>
+          <SettingsSection title={SETTINGS_COPY.creator}
+            disclosure={{ icon: 'sparkles-outline', expanded: expandedGroup === 'creator', onPress: () => toggleGroup('creator') }}>
+            <SettingsRow
+              variant={me?.creatorStatus === 'ACTIVE' ? 'navigation' : 'highlighted'}
+              icon="sparkles-outline"
+              title={curateCopy.title}
+              subtitle={curateCopy.subtitle}
+              value={settingsCreatorStatusLabel(me?.creatorStatus)}
+              disabled={me?.creatorStatus === 'SUSPENDED'}
+              onPress={onCreatorPress}
+            />
+            {showAnalytics ? (
+              <SettingsRow
+                variant="navigation"
+                icon="stats-chart-outline"
+                title={SETTINGS_COPY.analytics}
+                onPress={() => router.push('/analytics')}
+              />
+            ) : null}
+            {showYouTube || showInstagram ? (
+              <>
+                {showYouTube ? (
+                  <SettingsRow
+                    variant="navigation"
+                    icon="logo-youtube"
+                    title={SETTINGS_COPY.connectedYouTube}
+                    value={
+                      connectedBusy
+                        ? 'Updating…'
+                        : providerStatusLabel(
+                            youtubeAccount,
+                            connected?.providers.youtube.linkingEnabled ?? false,
+                          )
+                    }
+                    onPress={() => onConnectedProviderPress('youtube')}
+                  />
+                ) : null}
+                {showInstagram ? (
+                  <SettingsRow
+                    variant="navigation"
+                    icon="logo-instagram"
+                    title={SETTINGS_COPY.connectedInstagram}
+                    value={
+                      connectedBusy
+                        ? 'Updating…'
+                        : providerStatusLabel(
+                            instagramAccount,
+                            connected?.providers.instagram.linkingEnabled ?? false,
+                          )
+                    }
+                    onPress={() => onConnectedProviderPress('instagram')}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </SettingsSection>
+
+          <SettingsSection title={SETTINGS_COPY.account}
+            disclosure={{ icon: 'person-circle-outline', expanded: expandedGroup === 'account', onPress: () => toggleGroup('account') }}>
+            <SettingsRow
+              variant="navigation"
+              icon="globe-outline"
+              title={SETTINGS_COPY.publicProfile}
+              onPress={() => router.push(`/creator/${encodeURIComponent(profileHandle)}`)}
+            />
+            <SettingsRow variant="navigation" icon="options-outline" title="Privacy & data"
+              onPress={() => router.push('/settings/data-preferences' as Href)} />
+            <SettingsRow
+              variant="destructive"
+              icon="log-out-outline"
+              title={SETTINGS_COPY.signOut}
+              onPress={() => {
+                void signOut().catch(error => showFailure(error));
+              }}
+            />
+          </SettingsSection>
+        </View>
       </ScrollView>
     </View>
   );

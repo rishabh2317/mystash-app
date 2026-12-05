@@ -1,6 +1,8 @@
+import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { ProductHeroImage } from '@/components/commerce/ProductHeroImage';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -125,6 +127,7 @@ export function BagItemCard({
           >
             {item.title}
           </Text>
+          <MerchantBadges sources={item.product.merchantProviders ?? [item.product.merchant]} />
           {item.priceLabel ? (
             <Text
               style={{

@@ -82,7 +82,7 @@ export default function PublicItemEditorial(){
  </div>{saveState?.scope===scope&&saveState.error?<p className="stash-detail-error" role="alert">{saveState.error}</p>:null}{shopState?.scope===scope&&shopState.error?<p className="stash-detail-error" role="alert">{shopState.error}</p>:null}<span className="stash-detail-sr" role="status">{saved?'Saved to your Stash':''}</span></>;
  return <main className="public-stash-web stash-item-web" aria-label={kind==='product'?'Product details':'Place details'}><div className="editorial-page-top"><a href="/" aria-label="Mystash home"><img src="/home/media/favicon-orb.png" alt=""/>mystash</a><a className="stash-back-link" href={collection} onClick={event=>navigate(event,collection)}>← Back to Stash</a></div>
   <article className="stash-detail-sheet" aria-busy={!current}>
-   {preview?<p className="stash-preview-notice">Only you can see this preview</p>:null}
+   {preview?<p className="stash-preview-notice">Private preview</p>:null}
    {current?.error?<div className="editorial-empty" role="alert"><h1>Find unavailable</h1><p>{current.error}</p><button type="button" onClick={()=>void load()}>Try again</button></div>:!page&&!place?<div className="editorial-loading" role="status"><span/>Gathering the details…</div>:<>
     <div className="stash-detail-main">
      {page?<ProductGallery key={`${scope}:${page.productId}`} page={page}/>:place?<div className="stash-detail-place-photo"><PublicPhoto key={scope} stash={stash} preview={preview} item={{id,title:place.name,city:place.city,country:place.country}} href={maps||collection} navigate={maps?()=>{}:navigate}/></div>:null}

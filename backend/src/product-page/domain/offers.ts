@@ -17,6 +17,7 @@ export function projectPageOffers(
       id: dest.offerId,
       ...(dest.variant ? { variant: dest.variant } : {}),
       merchant: dest.merchant,
+      merchantDomain: new URL(dest.url).hostname,
       price: dest.price,
       currency: dest.currency,
       availability: userFacingAvailability(dest.availability),

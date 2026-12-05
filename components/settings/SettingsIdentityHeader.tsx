@@ -30,29 +30,24 @@ export function SettingsIdentityHeader({
   const name = displayName?.trim() || 'Your profile';
 
   return (
-    <View style={[styles.row, { gap: tokens.space.md, paddingVertical: tokens.space.xs }]}>
-      <Pressable
-        onPress={onEditProfile}
-        accessibilityRole="button"
-        accessibilityLabel={SETTINGS_COPY.changePhoto}
-        style={styles.avatarHit}
-      >
-        {avatarUrl ? (
-          <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
-        ) : (
-          <View
-            style={[
-              styles.avatar,
-              styles.fallback,
-              { backgroundColor: tokens.color.surfaceSubtle },
-            ]}
-          >
-            <Text style={typeStyle(tokens, 'sectionTitle')}>
-              {name.slice(0, 1).toUpperCase()}
-            </Text>
-          </View>
-        )}
-      </Pressable>
+    <Pressable onPress={onEditProfile} accessibilityRole="button"
+      accessibilityLabel={`${SETTINGS_COPY.editProfile}, ${name}, ${handle}, ${email ?? ''}`}
+      style={({ pressed }) => [styles.row, { gap: tokens.space.md, paddingVertical: tokens.space.xs, opacity: pressed ? 0.75 : 1 }]}>
+      {avatarUrl ? (
+        <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
+      ) : (
+        <View
+          style={[
+            styles.avatar,
+            styles.fallback,
+            { backgroundColor: tokens.color.surfaceSubtle },
+          ]}
+        >
+          <Text style={typeStyle(tokens, 'sectionTitle')}>
+            {name.slice(0, 1).toUpperCase()}
+          </Text>
+        </View>
+      )}
       <View style={[styles.copy, { gap: 2 }]}>
         <Text style={typeStyle(tokens, 'identityTitle')} numberOfLines={1}>
           {name}
@@ -63,12 +58,13 @@ export function SettingsIdentityHeader({
           </Text>
         ) : null}
         {email ? (
-          <Text style={typeStyle(tokens, 'bodyMuted')} numberOfLines={1}>
+          <Text style={typeStyle(tokens, 'caption')}>
             {email}
           </Text>
         ) : null}
       </View>
-    </View>
+      <Text style={typeStyle(tokens, 'link')}>{SETTINGS_COPY.editProfile}</Text>
+    </Pressable>
   );
 }
 
@@ -76,9 +72,6 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  avatarHit: {
-    flexShrink: 0,
   },
   avatar: {
     width: AVATAR_SIZE,

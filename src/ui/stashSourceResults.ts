@@ -41,6 +41,15 @@ export function groupSourceRows(items: FindSourceResult[], columns: 1 | 2, produ
   return rows;
 }
 
+export function stashCapturePreviewId(
+  source: { id: string; sourceType: string } | null,
+  product: CatalogProductViewModel,
+): string | null {
+  if (source?.sourceType !== 'image') return null;
+  const image = product.heroImage || product.galleryImages[0];
+  return !image || image === CATALOG_IMAGE_PLACEHOLDER ? source.id : null;
+}
+
 export function privateSourceId(row: SourceProduct): string | null {
   return 'id' in row.result && row.result.privateSaved && !row.result.identityKey ? row.result.id : null;
 }
@@ -55,10 +64,11 @@ export function sourceProductModel(row: SourceProduct, cartItems: CartLine[]): C
   const id = privateSourceId(row) ?? sourceProductId(row);
   if (!id) return null;
   const saved = cartItems.find(item => item.productId === id);
-  if (saved?.product) return saved.product;
+  const merchantProviders = 'listingActions' in row.result ? row.result.listingActions?.map(a => a.merchant) : undefined;
+  if (saved?.product) return merchantProviders?.length ? { ...saved.product, merchantProviders } : saved.product;
   return {
     id, catalogProductId: 'catalogProductId' in row.result ? row.result.catalogProductId : row.result.identityKey?.startsWith('c:') ? id : null,
-    title: row.result.title, brand: null, merchant: null,
+    title: row.result.title, brand: null, merchant: null, merchantProviders,
     heroImage: row.result.imageUrl ?? CATALOG_IMAGE_PLACEHOLDER, galleryImages: [],
     description: null, shortDescription: null, specifications: {}, verificationStatus: 'UNRESOLVED',
     availability: null, price: null, currency: null, lastVerifiedAt: null,

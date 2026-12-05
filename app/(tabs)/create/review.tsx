@@ -85,11 +85,8 @@ import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { FlatList,
-  Pressable,
-  StyleSheet,
-  TextInput,
-  View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, View } from 'react-native';
+import { TextInput } from '@/components/ui/TextInput';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { WebView } from 'react-native-webview';
 

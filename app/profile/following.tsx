@@ -2,7 +2,8 @@ import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+import { Text } from '@/components/ui/Text';
 
 import { TopBar } from '@/components/chrome/TopBar';
 import { TextBlockSkeleton } from '@/components/status/TextBlockSkeleton';
