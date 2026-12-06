@@ -1,9 +1,10 @@
 import { FailureState } from '@/components/status/FailureState';
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import { Keyboard, KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useRouter, type Href } from 'expo-router';
+import { useRouter, useLocalSearchParams, type Href } from 'expo-router';
 import { TopBar } from '@/components/chrome/TopBar';
 import { Text } from '@/components/ui/Text';
 import { ActionButton } from '@/components/ui/ActionButton';
@@ -22,6 +23,16 @@ export default function FindCaptureScreen() {
   const capture = useFindCapture();
   const image=useFindImageCapture();
   const { input: visibleInput,error,busy,ack: accepted } = capture;
+  const { start } = useLocalSearchParams<{ start?: string }>();
+  const focused = useIsFocused();
+  const pickerStarted = useRef(false);
+  useEffect(() => {
+    if (start !== 'photo' && start !== 'camera') { pickerStarted.current = false; return; }
+    if (!focused || !user || !image.supported || pickerStarted.current) return;
+    pickerStarted.current = true;
+    router.setParams({ start: undefined });
+    void image.capture(start === 'camera' ? 'camera' : 'gallery');
+  }, [focused, start, user, image.supported, image.capture, router]);
   const submit = () => { Keyboard.dismiss(); void capture.submit(); };
   return <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft, paddingLeft: insets.left, paddingRight: insets.right }}>
     <TopBar mode="page" title="Capture a Find" showBack onBack={() => {if(visibleInput.trim()&&!accepted&&!busy)observeFind(user?.id??null,'find.capture_cancelled',{origin:'url'});if(router.canGoBack())router.back();else router.replace(FIND_ROUTES.home as Href);}} />
@@ -45,7 +56,7 @@ export default function FindCaptureScreen() {
           <ActionButton wrapLabel minTouchHeight={48} label={accepted.local?'View your Finds':'Open Find'} onPress={() => router.replace((accepted.local?FIND_ROUTES.home:findDetailPath(accepted.id)) as Href)} />
           <ActionButton wrapLabel minTouchHeight={48} label="Capture another link" variant="quiet" onPress={capture.clearAck} />
         </View> : <>
-          <TextInput accessibilityLabel="Link to capture" placeholder="Paste a URL or shared text" placeholderTextColor={tokens.color.textMuted} value={visibleInput} editable={!busy}
+          <TextInput autoFocus={start === 'link'} accessibilityLabel="Link to capture" placeholder="Paste a URL or shared text" placeholderTextColor={tokens.color.textMuted} value={visibleInput} editable={!busy}
             onChangeText={capture.setInput} autoCorrect={false} autoCapitalize="none" autoComplete="off" keyboardType="url" returnKeyType="go" maxLength={8192}
             onSubmitEditing={() => { void submit(); }} style={{ minHeight: 56, padding: tokens.space.md, borderRadius: tokens.radius.xl, borderWidth: tokens.stroke.thin, borderColor: error ? tokens.color.danger : tokens.color.border,
               backgroundColor: tokens.color.surface, color: tokens.color.text, fontFamily: tokens.fontFamily.regular, fontSize: tokens.fontSize.body }} />

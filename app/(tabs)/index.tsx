@@ -1,3 +1,9 @@
+import { spaceInk } from '@/components/welcome/Scenes';
+import { welcomeDestination } from '@/components/welcome/destination';
+import { useAuth } from '@/contexts/AuthContext';
+import { useRouter } from 'expo-router';
+import { Welcome } from '@/components/welcome/Welcome';
+import { useFirstLaunch } from '@/components/welcome/FirstLaunch';
 import { CollectionExposure } from '@/src/analytics/CollectionExposure';
 import { TopBar } from '@/components/chrome/TopBar';
 import { FeedProductSheet } from '@/components/feed/FeedProductSheet';
@@ -34,6 +40,18 @@ import { Text } from '@/components/ui/Text';
 const WINDOW_HEIGHT = Dimensions.get('window').height;
 
 export default function HomeScreen() {
+  const router = useRouter();
+  const { user } = useAuth();
+  const { phase, finish } = useFirstLaunch();
+  if (phase === 'checking') return <View style={{flex:1,backgroundColor:spaceInk}} />;
+  if (phase === 'welcome') return <Welcome onFinish={destination => {
+    finish();
+    if (destination !== 'watch') router.navigate(welcomeDestination(destination, Boolean(user)));
+  }} />;
+  return <WatchFeed />;
+}
+
+function WatchFeed() {
   const { tokens } = useThemeMode();
   const isFocused = useIsFocused();
   const [isForeground, setIsForeground] = useState(AppState.currentState === 'active');

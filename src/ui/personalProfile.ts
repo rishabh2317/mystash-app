@@ -26,8 +26,8 @@ export const PERSONAL_PROFILE_COPY = {
 } as const;
 
 export const PERSONAL_PROFILE_TABS = [
-  { id: 'collections', label: 'Collections' },
   { id: 'saved', label: 'Saved' },
+  { id: 'collections', label: 'Collections' },
 ] as const;
 
 export type PersonalProfileTab = (typeof PERSONAL_PROFILE_TABS)[number]['id'];

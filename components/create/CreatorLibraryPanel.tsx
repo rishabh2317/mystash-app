@@ -180,7 +180,7 @@ export function CreatorLibraryPanel(props: { connectedAccountId: string }) {
       </View>
       {error ? <FailureState error={error} variant="inline" onRetry={()=>void load()} /> : null}
       {items.length === 0 ? (
-        <EmptyState title={CREATE_COPY.libraryEmpty} />
+        snapshot && !error ? <EmptyState compact icon="videocam-outline" title={CREATE_COPY.libraryEmpty} body={CREATE_COPY.libraryEmptyHint} /> : null
       ) : (
         items.slice(0, 8).map((item) => (
           <View key={item.membershipId} style={{ gap: 6 }}>

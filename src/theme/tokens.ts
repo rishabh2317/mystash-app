@@ -237,7 +237,7 @@ const SHARED_TYPE = {
     body: 15,
     bodyStrong: 15,
     title: 16,
-    section: 17,
+    section: 14,
     display: 20,
     headline: 22,
   },
@@ -248,7 +248,7 @@ const SHARED_TYPE = {
     body: 22,
     bodyStrong: 22,
     title: 22,
-    section: 24,
+    section: 20,
     display: 26,
     headline: 28,
   },
@@ -572,6 +572,7 @@ export function softCanvasGradient(tokens: ThemeTokens): readonly [string, strin
   return [tokens.color.canvasSoft, tokens.color.canvasSoftEnd];
 }
 /** Find capture actions: edit this palette to experiment without changing screens. */
+export const FIND_ACTION_TINT = { titanium: 'rgba(120,76,216,0.065)', nebula: 'rgba(171,133,255,0.10)' } as const;
 export const FIND_ACTION_INK = { titanium: '#614578', nebula: '#D9C4EA' } as const;
 
 /** Orb depth relative to the capture accent; 0 keeps the accent, 1 is black.

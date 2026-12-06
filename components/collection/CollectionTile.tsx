@@ -241,12 +241,7 @@ export function CollectionTile({
         </View>
         <View style={{ paddingHorizontal: tokens.space.xs, paddingVertical: tokens.space.xxs, gap: 4 }}>
           <Text
-            style={{
-              color: tokens.color.text,
-              fontSize: tokens.fontSize.bodyStrong,
-              lineHeight: tokens.lineHeight.bodyStrong,
-              fontWeight: tokens.fontWeight.bold,
-            }}
+            style={typeStyle(tokens, 'cardTitleLarge')}
             numberOfLines={1}
           >
             {personalCollectionTitle(collection)}
@@ -321,7 +316,7 @@ export function CollectionTile({
             </Text>
           </View>
         </View>
-        <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={2}>
+        <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={2}>
           {personalCollectionTitle(collection)}
         </Text>
       </Pressable>
@@ -393,7 +388,7 @@ export function CollectionTile({
             gap: 2,
           }}
         >
-          <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
+          <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={1}>
             {title}
           </Text>
           <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
@@ -442,7 +437,7 @@ export function CollectionTile({
         </View>
       </View>
       <View style={styles.body}>
-        <Text style={[styles.title, { color: tokens.color.text }]} numberOfLines={2}>
+        <Text style={typeStyle(tokens, 'cardTitleLarge')} numberOfLines={2}>
           {title}
         </Text>
         <Text style={[styles.meta, { color: tokens.color.textMuted }]} numberOfLines={1}>
@@ -489,10 +484,6 @@ const styles = StyleSheet.create({
   body: {
     padding: 10,
     gap: 2,
-  },
-  title: {
-    fontSize: 14,
-    fontWeight: '700',
   },
   meta: {
     fontSize: 12,

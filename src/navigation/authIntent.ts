@@ -13,7 +13,8 @@ export const AUTH_INTENT_SAVE_COLLECTION = 'SAVE_COLLECTION' as const;
 export type AuthIntentAction =
   | typeof AUTH_INTENT_ADD_TO_CART
   | typeof AUTH_INTENT_FOLLOW_CREATOR
-  | typeof AUTH_INTENT_SAVE_COLLECTION;
+  | typeof AUTH_INTENT_SAVE_COLLECTION
+  | 'FIND_LINK' | 'FIND_PHOTO' | 'FIND_CAMERA';
 
 export type AddToCartAuthIntent = {
   intent: typeof AUTH_INTENT_ADD_TO_CART;
@@ -35,7 +36,8 @@ export type SaveCollectionAuthIntent = {
 export type AuthIntent =
   | AddToCartAuthIntent
   | FollowCreatorAuthIntent
-  | SaveCollectionAuthIntent;
+  | SaveCollectionAuthIntent
+  | { intent: 'FIND_LINK' | 'FIND_PHOTO' | 'FIND_CAMERA' };
 
 /** Expo Router / deep-link params that may carry an auth intent. */
 export type ProfileAuthIntentParams = {
@@ -144,6 +146,8 @@ export function parseSaveCollectionIntent(
 }
 
 export function parseAuthIntent(params: ProfileAuthIntentParams): AuthIntent | null {
+  const intent = firstParam(params.intent);
+  if (intent === 'FIND_LINK' || intent === 'FIND_PHOTO' || intent === 'FIND_CAMERA') return { intent };
   return (
     parseAddToCartIntent(params) ??
     parseFollowCreatorIntent(params) ??
@@ -251,6 +255,10 @@ export function appendAuthIntentToRedirectUrl(
       `&collectionId=${encodeURIComponent(validated.collectionId)}` +
       hash
     );
+  }
+
+  if (validated.intent !== AUTH_INTENT_FOLLOW_CREATOR) {
+    return beforeHash + sep + 'intent=' + validated.intent + hash;
   }
 
   let url =

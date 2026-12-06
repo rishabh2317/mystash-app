@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, ScrollView, useWindowDimensions, View } from 'react-native';
+import { Linking, ScrollView, View } from 'react-native';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -14,6 +14,11 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { findApi } from '@/src/services/findApi';
 import { typeStyle } from '@/src/theme/typography';
+import { ProductIdentity } from '@/components/product/ProductIdentity';
+import { FindMerchantLinks } from '@/components/find/FindMerchantLinks';
+import { CardActionButton } from '@/components/ui/CardActionButton';
+import { FindImage } from '@/components/find/FindImage';
+import { savedFindShopping, type SavedShopping } from '@/src/ui/savedFindShopping';
 import { safeFindUrl } from '@/src/ui/find';
 
 export default function PrivateProductDetail() {
@@ -26,7 +31,6 @@ function SavedFind({ productId, signedIn, authLoading }: { productId: string; si
   const router = useRouter();
   const { tokens } = useThemeMode();
   const insets = useSafeAreaInsets();
-  const { height, width } = useWindowDimensions();
   const [item, setItem] = useState<PrivateFinding | null>(null);
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading');
   const [attempt, setAttempt] = useState(0);
@@ -49,15 +53,27 @@ function SavedFind({ productId, signedIn, authLoading }: { productId: string; si
     return () => { current = false; };
   }, [signedIn, productId, attempt]);
 
+  const [shopping, setShopping] = useState<SavedShopping | 'error' | null>(null);
+  const [shopAttempt, setShopAttempt] = useState(0);
+  useEffect(() => {
+    if (!item) return;
+    let current = true;
+    setShopping(null);
+    void savedFindShopping(item, findApi).then(value => {
+      if (current) setShopping(value);
+    }).catch(() => { if (current) setShopping('error'); });
+    return () => { current = false; };
+  }, [item, shopAttempt]);
+
   function goBack() {
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)/stash');
   }
 
-  async function openShopping() {
+  async function openShopping(resolve: () => Promise<string> | string) {
     setPending('shop');
     try {
-      const destination = safeFindUrl((await findApi.findingShopping(productId)).url);
+      const destination = safeFindUrl(await resolve());
       if (!active.current) return;
       if (!destination) throw new Error('Missing destination');
       await Linking.openURL(destination);
@@ -93,18 +109,25 @@ function SavedFind({ productId, signedIn, authLoading }: { productId: string; si
         id: 'remove', label: 'Remove from My Stash', icon: 'trash-outline', destructive: true, onPress: confirmRemoval,
       }]} />
     ) : null} />
-    <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 640, alignSelf: 'center', padding: tokens.space.md, paddingBottom: insets.bottom + tokens.space.lg, gap: tokens.space.md }}>
+    <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 640, alignSelf: 'center', padding: tokens.space.md, paddingBottom: insets.bottom + tokens.space.lg, gap: tokens.space.xl }}>
       {item ? <>
-        <PrivateFindImage id={item.id} productId={item.id} savedFinding style={{ width: '100%', height: Math.min(300, width * 0.72, height * 0.36), borderRadius: tokens.radius.lg, overflow: 'hidden' }} />
-        <View style={{ gap: tokens.space.xs }}>
-          {item.brand ? <Text style={typeStyle(tokens, 'identityBrand')}>{item.brand}</Text> : null}
-          <Text accessibilityRole="header" style={typeStyle(tokens, 'identityTitle')}>{item.title}</Text>
-          <Text style={typeStyle(tokens, 'caption')}>Private · Saved from Find</Text>
-        </View>
-        <View style={{ alignItems: 'flex-start', gap: tokens.space.sm, paddingVertical: tokens.space.md, borderTopWidth: tokens.stroke.thin, borderColor: tokens.color.divider }}>
-          <Text style={typeStyle(tokens, 'bodyMuted')}>Exact product unconfirmed. Check the details at the store.</Text>
-          <ActionButton label="Explore shopping options" leadingIcon="search-outline" wrapLabel minTouchHeight={44} pending={pending === 'shop'} disabled={!!pending} onPress={() => void openShopping()} />
-        </View>
+        <ProductIdentity title={item.title} brand={item.brand} renderImage={style => item.imageUrl
+          ? <FindImage url={item.imageUrl} cacheKey={item.id} style={style} />
+          : <PrivateFindImage id={item.id} productId={item.id} savedFinding style={style} />}>
+          <Text style={typeStyle(tokens, 'tileMeta')}>Private · Saved from Find</Text>
+          <Text style={typeStyle(tokens, 'bodyMuted')}>Exact product unconfirmed</Text>
+        </ProductIdentity>
+        {shopping && shopping !== 'error' && shopping.kind === 'listings' ? (
+          <FindMerchantLinks title={item.title} listings={shopping.listings} disabled={!!pending} onOpen={listing =>
+            void openShopping(async () => (await findApi.resolveListing(shopping.importId, item.id, listing.id, listing.country)).url)} />
+        ) : <View style={{ gap: tokens.space.sm }}>
+          <Text style={typeStyle(tokens, 'sectionTitle')}>{shopping && shopping !== 'error' && shopping.kind === 'store' ? 'Where to shop' : 'Shopping options'}</Text>
+          {shopping === 'error' ? <CardActionButton label="Retry shopping options" icon="refresh-outline" accessibilityLabel="Retry shopping options" onPress={() => setShopAttempt(n => n + 1)} />
+            : !shopping ? <Text style={typeStyle(tokens, 'tileMeta')}>Checking shopping options…</Text>
+            : <CardActionButton label={shopping.kind === 'store' ? 'View listing · ' + shopping.label : shopping.label}
+                sources={[shopping.url]} icon="search-outline" accessibilityLabel={shopping.label + ', ' + item.title}
+                disabled={!!pending} onPress={() => void openShopping(() => shopping.url)} />}
+        </View>}
         {item.observation?.attributes.length ? <View style={{ gap: tokens.space.sm }}>
           <Text style={typeStyle(tokens, 'sectionTitle')}>Product details</Text>
           {item.observation.attributes.map(({ attribute, value }, index) => (

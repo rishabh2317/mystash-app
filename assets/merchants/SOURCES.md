@@ -2,7 +2,7 @@
 
 The app bundles 48-pixel artwork for compact provider badges. Provider domains and aliases are in `src/ui/merchantDomains.ts`.
 
-Monochrome marks are from [Simple Icons](https://github.com/simple-icons/simple-icons), via `@iconify-json/simple-icons@1.2.105`. The Google mark is from [SVG Logos](https://github.com/gilbarbara/logos), via `@iconify-json/logos@1.2.21`. [Individual icon licenses and trademark terms](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) apply.
+Brand silhouettes are from [Simple Icons](https://github.com/simple-icons/simple-icons), via `@iconify-json/simple-icons@1.2.105`. Colors use the Simple Icons brand palette where available. Full-color symbols (including Google Maps, Google Play, Instagram, and Shopify) are from [SVG Logos](https://github.com/gilbarbara/logos), via `@iconify-json/logos@1.2.21`. [Individual icon licenses and trademark terms](https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md) apply.
 
 The following marks came directly from the merchant's public website icon.
 

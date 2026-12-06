@@ -11,7 +11,7 @@ const outcome = projectFindOutcome({ foundProducts: 0, foundPlaces: 0, resolvedP
 function fixture(data: unknown, error: unknown = null) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const db = { rpc(name: string, args: Record<string, unknown>) { calls.push({ name, args });
-    return { abortSignal: async (signal: AbortSignal) => { assert.ok(signal); return { data, error }; } }; } } as unknown as SupabaseClient;
+    return { abortSignal: async (signal: AbortSignal) => { assert.ok(signal); return { data: typeof data === 'function' ? data(name) : data, error }; } }; } } as unknown as SupabaseClient;
   return { service: new FindQueryService(db), calls };
 }
 test('list retains PostgreSQL microseconds and uses full-history database counts', async () => {
@@ -78,4 +78,17 @@ test('detail/actions bind owner, Find and result IDs, and safely classify storag
   for (const [code, status] of [['P0002',404],['23514',409],['55P03',503]] as const) {
     await assert.rejects(fixture(null, { code }).service.detail(id, other), (e: unknown) => e instanceof ShareError && e.status === status);
   }
+});
+
+test('history pages and polling include merchants for discovery-only finds in one market-scoped batch', async () => {
+  const counts = { all: 2, processing: 0, completed: 2, attention: 0, saved: 0 };
+  const rows = [id, other].map(key => ({id:key, contentSourceId:key, outcome:{...outcome, discoveryProducts:1}}));
+  const f = fixture((name:string) => name === 'find_history_merchants'
+    ? { [id]:['flipkart.com','amazon.in'], [other]:['puma.com'] } : {items:rows, counts});
+  for (const result of [await f.service.list(id, {}, async ()=>'IN'), await f.service.batch(id, [id,other], async ()=>'IN')]) {
+    assert.deepEqual(result.items.map(row=>row.merchantProviders), [['flipkart.com','amazon.in'],['puma.com']]);
+  }
+  const enrichments = f.calls.filter(call=>call.name==='find_history_merchants');
+  assert.equal(enrichments.length,2);
+  for (const call of enrichments) assert.deepEqual(call.args,{p_user:id,p_ids:[id,other],p_country:'IN'});
 });

@@ -96,7 +96,7 @@ export function DiscoverCreatorSuggestionCard({
         ]}
       >
         {avatar}
-        <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
+        <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={1}>
           {handle}
         </Text>
         {followedByLabel ? (
@@ -143,7 +143,7 @@ export function DiscoverCreatorSuggestionCard({
       <View style={[styles.detailHeader, { gap: tokens.space.sm }]}>
         {avatar}
         <View style={styles.detailIdentity}>
-          <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
+          <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={1}>
             {handle}
           </Text>
           <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>

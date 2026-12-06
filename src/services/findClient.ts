@@ -48,7 +48,9 @@ export function createFindClient(deps: {
   async function batch(ids: string[], expectedOwner?: string): Promise<FindBatch> {
     if (!ids.length) return { items: [], unavailableIds: [] };
     if (ids.length > 100) throw new FindApiError('Too many Finds in one refresh.', 400);
-    const result = await request<FindBatch>('/batch', 'POST', { ids }, expectedOwner), requested = new Set(ids);
+    const session = await owner(expectedOwner);
+    const country = deps.shoppingCountry?.(session.userId);
+    const result = await request<FindBatch>(country ? `/batch?country=${encodeURIComponent(country)}` : '/batch', 'POST', { ids }, session.userId), requested = new Set(ids);
     if (!Array.isArray(result.items) || !Array.isArray(result.unavailableIds)
       || result.items.some(item => !requested.has(item.id)) || result.unavailableIds.some(id => !requested.has(id))) throw new FindApiError('Incompatible Find batch response.', 503);
     const returned = new Set(result.items.map(item => item.id)), unavailable = new Set(result.unavailableIds);
@@ -63,11 +65,19 @@ export function createFindClient(deps: {
       if (options.source && options.source !== 'all') query.set('source', options.source);
       if (options.savedKind && options.savedKind !== 'all') query.set('savedKind', options.savedKind);
       const session = await owner();
+      const country = deps.shoppingCountry?.(session.userId);
+      if (country) query.set('country', country);
       const result = await request<FindPage>(`?${query}`, 'GET', undefined, session.userId);
       return { ...result, ownerId: session.userId, items: result.items.map(readItem), counts: readFindCounts(result.counts) };
     },
     resolveListing:(id:string,productId:string,actionId:string,country:string)=>request<{url:string}>(`/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/listing?country=${encodeURIComponent(country)}`,'POST',{actionId}),
-    findingShopping:(productId:string)=>request<{url:string}>(`/private-products/${encodeURIComponent(productId)}/shopping`,'POST',{}),
+    async findingShopping(productId: string) {
+      const session = await owner();
+      const country = deps.shoppingCountry?.(session.userId);
+      const query = country ? '?country=' + encodeURIComponent(country) : '';
+      return request<import('../../backend/src/user-import/find/contract').SavedFindingDestinations>(
+        `/private-products/${encodeURIComponent(productId)}/shopping${query}`, 'POST', {}, session.userId);
+    },
     removeFinding:(productId:string)=>request(`/private-products/${encodeURIComponent(productId)}`,'DELETE'),
     privateFindings:()=>request<import('../../backend/src/user-import/find/contract').PrivateFinding[]>('/private-products'),
     saveFinding:(id:string,productId:string,saved:boolean)=>request(`/${encodeURIComponent(id)}/private-products/${encodeURIComponent(productId)}`,'POST',{saved}),

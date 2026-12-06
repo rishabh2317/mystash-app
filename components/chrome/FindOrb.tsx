@@ -1,18 +1,24 @@
 import { LinearGradient } from 'expo-linear-gradient';
-import React from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import React, { useEffect } from 'react';
+import { Image, StyleSheet } from 'react-native';
+import Animated, { Easing, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withTiming } from 'react-native-reanimated';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { typeStyle } from '@/src/theme/typography';
 
 const sphereArtwork = require('@/components/find/mystash-find-sphere.png');
-
 /** Visual only. The surrounding tab button owns taps and accessibility. */
 export function FindOrb() {
   const { tokens } = useThemeMode();
+  const reducedMotion = useReducedMotion();
+  const scale = useSharedValue(reducedMotion ? 1 : 0.55);
+  const entranceStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  useEffect(() => {
+    scale.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
+  }, [scale]);
   return (
-    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
-      style={styles.frame}>
+    <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+      style={[styles.frame, entranceStyle]}>
       <Image accessible={false} resizeMode="contain" source={sphereArtwork} style={styles.artwork} />
       {/* Cover the small wordmark in the PNG so there is one readable label. */}
       <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
@@ -23,7 +29,7 @@ export function FindOrb() {
           color: tokens.immersive.text, lineHeight: tokens.lineHeight.caption,
           transform: [{ translateY: -tokens.lineHeight.caption / 2 }],
         }]}>Find</Text>
-    </View>
+    </Animated.View>
   );
 }
 

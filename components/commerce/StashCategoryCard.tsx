@@ -148,7 +148,7 @@ export function StashCategoryCard<T extends CategorySummary>({ category, onPress
           },
         ]}
       >
-        <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
+        <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={1}>
           {category.title}
         </Text>
         <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>

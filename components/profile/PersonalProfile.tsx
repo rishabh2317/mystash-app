@@ -65,7 +65,7 @@ export function PersonalProfile({
 }: Props) {
   const { tokens } = useThemeMode();
   const { width: screenWidth } = useWindowDimensions();
-  const [activeTab, setActiveTab] = useState<PersonalProfileTab>('collections');
+  const [activeTab, setActiveTab] = useState<PersonalProfileTab>(PERSONAL_PROFILE_TABS[0].id);
   const [discoverExpanded, setDiscoverExpanded] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const discover = useDiscoverCreators({

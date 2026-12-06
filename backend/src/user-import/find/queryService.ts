@@ -1,5 +1,5 @@
 import {logger} from '../../logger';
-import type {PrivateFinding} from './contract';
+import type {PrivateFinding, SavedFindingDestinations, SavedMerchantListing} from './contract';
 import {discoveryDestination} from '../../shopping/discoveryDestination';
 import {resolveCountryCode} from '../../merchant-pricing/country';
 import {SupabaseUserRepository} from '../../user/SupabaseUserRepository';
@@ -54,7 +54,26 @@ export class FindQueryService {
       ...row, merchantProviders:[...new Set(marketProviders?.filter(p=>p.country===country).map(p=>p.merchant))],
     }));
   }
-  async list(userId: string, query: { cursor?: unknown; limit?: unknown; filter?: unknown; source?: unknown; savedKind?: unknown } = {}): Promise<FindPage> {
+  private async historyItems(userId: string, rows: unknown[], country?: CountryReader): Promise<FindItem[]> {
+    const items = rows.map(item);
+    const importIds = items.filter(row => row.contentSourceId && (row.outcome.foundProducts + row.outcome.savedProducts + (row.outcome.discoveryProducts ?? 0)) > 0).map(row => row.id);
+    let merchants: Record<string, string[]> = {};
+    if (importIds.length) {
+      try {
+        merchants = await this.rpc('find_history_merchants', {
+          p_user: userId, p_ids: importIds, p_country: await this.providerCountry(userId, country),
+        });
+      } catch {
+        logger.warn({event:'find.history.merchant_preview_unavailable'}, 'Merchant preview unavailable');
+      }
+    }
+    return items.map(row => {
+      const providers = new Set(merchants[row.id]);
+      if (row.outcome.savedPlaces > 0) providers.add('google.com');
+      return {...row, merchantProviders: [...providers]};
+    });
+  }
+  async list(userId: string, query: { cursor?: unknown; limit?: unknown; filter?: unknown; source?: unknown; savedKind?: unknown } = {}, country?: CountryReader): Promise<FindPage> {
     const limit = query.limit === undefined ? 20 : Number(query.limit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 50 || (query.limit !== undefined && typeof query.limit !== 'string' && typeof query.limit !== 'number')) throw new ShareError('invalid_limit');
     const filter = query.filter ?? 'all';
@@ -69,7 +88,7 @@ export class FindQueryService {
       p_user: userId, ...(scoped ? { p_source: source ?? 'all', ...(savedKind !== 'all' ? { p_saved_kind: savedKind } : {}) } : { p_mode: 'list' }),
       p_limit: limit, p_filter: filter, p_before: after?.created_at ?? null, p_before_id: after?.id ?? null,
     });
-    return { items: result.items.map(item), nextCursor: result.cursor ? Buffer.from(JSON.stringify(result.cursor)).toString('base64url') : null, counts: readFindCounts(result.counts) };
+    return { items: await this.historyItems(userId, result.items, country), nextCursor: result.cursor ? Buffer.from(JSON.stringify(result.cursor)).toString('base64url') : null, counts: readFindCounts(result.counts) };
   }
   async sourceSummaries(userId: string, query: { kind?: unknown; cursor?: unknown; limit?: unknown } = {}, country?:CountryReader): Promise<FindSourceSummaryPage> {
     const kind = query.kind ?? 'product', limit = query.limit === undefined ? 20 : Number(query.limit);
@@ -112,18 +131,17 @@ export class FindQueryService {
     if(!data?.url) throw new ShareError('listing_not_found',404);
     return {url:data.url};
   }
-  async findingShopping(userId:string,productId:string):Promise<{url:string}>{
-    const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
-    const row = rows.find(r => r.id === findId(productId));
-    if(!row)throw new ShareError('finding_not_found',404);
-    const user=await new SupabaseUserRepository(this.db).getById(userId);
-    const country=resolveCountryCode({profile:user?.country,deviceLocale:typeof user?.extensions?.shoppingLocale==='string'?user.extensions.shoppingLocale:user?.language});
-    const {data,error}=await this.db.rpc('find_saved_merchant_action',{p_user:userId,p_product:row.id,p_country:country})
-      .abortSignal(AbortSignal.timeout(5000));
-    if(error) throw new ShareError('shopping_unavailable',503);
-    if(data?.url) return {url:data.url};
-    const destination=discoveryDestination({name:row.title,brand:row.brand,country});
-    if(!destination)throw new ShareError('shopping_unavailable',404);return {url:destination.url};
+  async findingShopping(userId: string, productId: string, readCountry?: CountryReader): Promise<SavedFindingDestinations> {
+    const country = await this.providerCountry(userId, readCountry);
+    const { data, error } = await this.db.rpc('find_saved_shopping_options', {
+      p_user: userId, p_product: findId(productId), p_country: country,
+    }).abortSignal(AbortSignal.timeout(5000));
+    if (error) throw new ShareError('shopping_unavailable', 503);
+    if (!data) throw new ShareError('finding_not_found', 404);
+    const listings: SavedMerchantListing[] = data.listings;
+    const url = listings[0]?.url ?? discoveryDestination({ name: data.title, brand: data.brand, country })?.url;
+    if (!url) throw new ShareError('shopping_unavailable', 404);
+    return { url, listings };
   }
   async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
   async privateFindings(userId:string,country?:CountryReader):Promise<PrivateFinding[]> {
@@ -141,10 +159,10 @@ export class FindQueryService {
   async counts(userId: string): Promise<FindCounts> {
     return readFindCounts((await this.rpc<{ counts: FindCounts }>('find_query', { p_user: userId, p_mode: 'counts' })).counts);
   }
-  async batch(userId: string, value: unknown): Promise<FindBatch> {
+  async batch(userId: string, value: unknown, country?: CountryReader): Promise<FindBatch> {
     const ids = findBatchIds(value);
     const result = await this.rpc<{ items: unknown[] }>('find_query', { p_user: userId, p_mode: 'batch', p_ids: ids });
-    const items = result.items.map(item), found = new Set(items.map(row => row.id));
+    const items = await this.historyItems(userId, result.items, country), found = new Set(items.map(row => row.id));
     return { items, unavailableIds: ids.filter(id => !found.has(id)) };
   }
   async detail(userId: string, id: string, country?: string | (()=>Promise<string>)): Promise<FindDetail> {

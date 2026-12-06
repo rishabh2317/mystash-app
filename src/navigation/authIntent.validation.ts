@@ -154,6 +154,12 @@ function run() {
     'mystash://auth/callback',
   );
 
+  for (const intent of ['FIND_LINK', 'FIND_PHOTO', 'FIND_CAMERA'] as const) {
+    assert.deepEqual(buildProfileHrefAfterAuth({ intent }).params, { intent });
+    assert.equal(appendAuthIntentToRedirectUrl('mystash://auth/callback', { intent }),
+      'mystash://auth/callback?intent=' + intent);
+  }
+
   console.log('authIntent validation checks passed');
 }
 

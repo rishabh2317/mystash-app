@@ -1,3 +1,4 @@
+import { NotificationBell } from '@/components/chrome/NotificationBell';
 import { SignedOutSettings } from '@/components/settings/SignedOutSettings';
 import { useFailureNotice } from '@/src/ui/useFailureNotice';
 import { AnalyticsPrivacyControls } from '@/src/analytics/PrivacyControls';
@@ -39,8 +40,8 @@ import {
 } from '@/src/ui/settingsHub';
 import { useUnreadNotifications } from '@/src/hooks/useUnreadNotifications';
 import { NOTIFICATIONS_HREF } from '@/src/notifications/linking';
-import { usePushPermission } from '@/src/hooks/usePushPermission';
-import { NOTIFICATIONS_COPY, PUSH_COPY, pushSettingsValue, unreadBadgeLabel } from '@/src/ui/notificationsInbox';
+import { PushPermissionRow } from '@/components/settings/PushPermissionRow';
+import { NOTIFICATIONS_COPY, unreadBadgeLabel } from '@/src/ui/notificationsInbox';
 
 export default function SettingsScreen() {
   const router = useRouter();
@@ -49,7 +50,6 @@ export default function SettingsScreen() {
   const {showFailure,notice:failureNotice}=useFailureNotice(user?.id);
   const { snapshot, setManualCountry, enableAutomaticLocation, refresh } = useCommerceCountry();
   const notifications = useUnreadNotifications();
-  const push = usePushPermission();
   const [me, setMe] = useState<UserSettingsViewModel | null>(null);
   const [countryBusy, setCountryBusy] = useState(false);
   const [connected, setConnected] = useState<ConnectedAccountsSnapshot | null>(null);
@@ -318,47 +318,42 @@ export default function SettingsScreen() {
         <View style={{ gap: tokens.space.sm }}>
           <SettingsSection title={SETTINGS_COPY.preferences}
             disclosure={{ icon: 'options-outline', expanded: expandedGroup === 'preferences', onPress: () => toggleGroup('preferences') }}>
-            {notifications.enabled ? (
-                <SettingsRow
-                  variant="navigation"
-                  icon="notifications-outline"
-                  title={NOTIFICATIONS_COPY.settingsRow}
-                  value={unreadBadgeLabel(notifications.unread) || null}
-                  onPress={() => router.push(NOTIFICATIONS_HREF)}
-                />
-            ) : null}
-            {notifications.enabled ? (
-                <SettingsRow
-                  variant="navigation"
-                  icon="options-outline"
-                  title={NOTIFICATIONS_COPY.prefsRow}
-                  onPress={() => router.push('/settings/notifications')}
-                />
-            ) : null}
-            {push.supported && push.permission ? (
+            <SettingsSection title="General">
+              {notifications.enabled ? (
+                  <SettingsRow
+                    variant="navigation"
+                    leadingIcon={<NotificationBell unread={notifications.unread.unread} />}
+                    title={NOTIFICATIONS_COPY.settingsRow}
+                    value={unreadBadgeLabel(notifications.unread) || null}
+                    onPress={() => router.push(NOTIFICATIONS_HREF)}
+                  />
+              ) : null}
+              {notifications.enabled ? (
+                  <SettingsRow
+                    variant="navigation"
+                    icon="toggle-outline"
+                    title={NOTIFICATIONS_COPY.prefsRow}
+                    onPress={() => router.push('/settings/notifications')}
+                  />
+              ) : null}
+              <PushPermissionRow />
+              <SettingsRow
+                variant="toggle"
+                icon="color-palette-outline"
+                title={SETTINGS_COPY.appearance}
+                value={settingsAppearanceValue(isLight)}
+                toggleValue={!isLight}
+                onToggle={() => toggleTheme()}
+              />
               <SettingsRow
                 variant="navigation"
-                icon="phone-portrait-outline"
-                title={PUSH_COPY.settingsRow}
-                value={pushSettingsValue(push.permission)}
-                onPress={push.onPress}
+                icon="flag-outline"
+                title={SETTINGS_COPY.shoppingCountry}
+                value={countryBusy ? 'Updating…' : shoppingCountryValue}
+                onPress={onPickShoppingCountry}
               />
-            ) : null}
-            <SettingsRow
-              variant="toggle"
-              icon="color-palette-outline"
-              title={SETTINGS_COPY.appearance}
-              value={settingsAppearanceValue(isLight)}
-              toggleValue={!isLight}
-              onToggle={() => toggleTheme()}
-            />
-            <SettingsRow
-              variant="navigation"
-              icon="flag-outline"
-              title={SETTINGS_COPY.shoppingCountry}
-              value={countryBusy ? 'Updating…' : shoppingCountryValue}
-              onPress={onPickShoppingCountry}
-            />
+            </SettingsSection>
+            <AnalyticsPrivacyControls />
           </SettingsSection>
 
           <SettingsSection title={SETTINGS_COPY.creator}
@@ -420,6 +415,14 @@ export default function SettingsScreen() {
 
           <SettingsSection title={SETTINGS_COPY.account}
             disclosure={{ icon: 'person-circle-outline', expanded: expandedGroup === 'account', onPress: () => toggleGroup('account') }}>
+            <SettingsRow variant="value" icon="at-outline" title={SETTINGS_COPY.username} value={`@${profileHandle}`} />
+            <SettingsRow variant="value" icon="mail-outline" title={SETTINGS_COPY.email} value={user.email ?? me?.emailMirrored} />
+            <SettingsRow variant="navigation" icon="create-outline" title={SETTINGS_COPY.editProfile}
+              onPress={() => router.push('/settings/edit-profile')} />
+            <SettingsRow variant="navigation" icon="hand-left-outline" title="Blocked accounts"
+              onPress={() => router.push('/settings/blocked-accounts' as Href)} />
+            <SettingsRow variant="navigation" icon="shield-checkmark-outline" title={SETTINGS_COPY.privacy}
+              onPress={() => router.push('/settings/privacy' as Href)} />
             <SettingsRow
               variant="navigation"
               icon="globe-outline"

@@ -1,0 +1,19 @@
+import React from 'react';
+import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, View } from 'react-native';
+import { useThemeMode } from '@/contexts/ThemeContext';
+
+export function NotificationBell({ unread }: { unread: number }) {
+  const { tokens } = useThemeMode();
+  return (
+    <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.icon}>
+      <Ionicons name="notifications-outline" size={23} color={tokens.color.text} />
+      {unread > 0 && <View style={[styles.dot, { backgroundColor: tokens.color.success }]} />}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  icon: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  dot: { position: 'absolute', top: 2, right: 2, width: 7, height: 7, borderRadius: 4 },
+});

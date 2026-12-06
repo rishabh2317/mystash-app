@@ -1,7 +1,7 @@
 import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import React from 'react';
-import { Pressable, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { View } from 'react-native';
+import { MerchantLinkButton } from '@/components/commerce/MerchantLinkButton';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { typeStyle } from '@/src/theme/typography';
@@ -9,8 +9,9 @@ import type { FindDetailRow } from '@/src/ui/findDetail';
 
 type Listing = NonNullable<FindDetailRow['listingActions']>[number];
 
-export function FindMerchantLinks({ listings, title, onOpen }: {
+export function FindMerchantLinks({ listings, title, onOpen, disabled }: {
   listings: Listing[];
+  disabled?: boolean;
   title: string;
   onOpen(listing: Listing): void;
 }) {
@@ -23,17 +24,15 @@ export function FindMerchantLinks({ listings, title, onOpen }: {
       <Text style={typeStyle(tokens, 'tileMeta')}>Where to shop</Text>
       <MerchantBadges sources={listings.map(listing => listing.merchant)} />
       {listings.map(listing => (
-        <Pressable key={listing.id} accessibilityRole="link"
-          accessibilityLabel={`${listing.label} at ${listing.merchant}, ${title}. ${listing.qualification}`}
-          onPress={() => onOpen(listing)}
-          style={({ pressed }) => ({ minHeight: 44, flexDirection: 'row', alignItems: 'center',
-            gap: tokens.space.sm, opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
+        <View key={listing.id} style={{ minHeight: 46, flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm }}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={[typeStyle(tokens, 'tileTitle'), { color: tokens.color.accent }]}>{listing.merchant}</Text>
             {!oneNote && <Text style={typeStyle(tokens, 'tileMeta')}>{listing.qualification}</Text>}
           </View>
-          <Ionicons accessible={false} name="open-outline" size={16} color={tokens.color.accent} />
-        </Pressable>
+          <MerchantLinkButton label="View" disabled={disabled}
+            accessibilityLabel={`${listing.label} at ${listing.merchant}, ${title}. ${listing.qualification}`}
+            onPress={() => onOpen(listing)} />
+        </View>
       ))}
       {oneNote && Boolean(sharedNote) && <Text style={typeStyle(tokens, 'tileMeta')}>{sharedNote}</Text>}
     </View>

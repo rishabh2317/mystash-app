@@ -2,7 +2,7 @@ import React from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
-import { ActionButton } from '@/components/ui/ActionButton';
+import { CompactActionButton } from '@/components/ui/CompactActionButton';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { typeStyle } from '@/src/theme/typography';
 import { apiFailure } from '@/src/ui/apiFailure';
@@ -30,14 +30,30 @@ export function FailureState({ error, title, message, onRetry, actionLabel = 'Tr
     ? {surface:'#29221F', edge:'#665043', badge:'#3D3029'}
     : {surface:'#FFF9F4', edge:'#E5CCB9', badge:'#F8EBDD'};
   const icon = failure.kind === 'connection' ? 'cloud-offline-outline' : failure.kind === 'session' || failure.kind === 'permission' ? 'lock-closed-outline' : failure.kind === 'timeout' || failure.kind === 'rateLimit' ? 'time-outline' : 'alert-circle-outline';
-  return <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ ...(fill ? { flex: 1, justifyContent: 'center' as const } : {}), padding: inline ? tokens.space.sm : tokens.space.lg, gap: tokens.space.sm, alignItems: inline ? 'stretch' : 'center', ...(inline ? { borderWidth: tokens.stroke.thin, borderColor: notice.edge, borderRadius: tokens.radius.lg, backgroundColor: notice.surface } : {}) }}>
-    <View style={{ flexDirection: inline ? 'row' : 'column', alignItems: inline ? 'flex-start' : 'center', gap: tokens.space.sm, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
-      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{ padding: tokens.space.sm, borderRadius: tokens.radius.pill, backgroundColor: immersive ? tokens.immersive.control : notice.badge }}><Ionicons name={icon} size={inline ? 19 : 24} color={immersive ? muted : tokens.color.warning} /></View>
-      <View style={{ flexShrink: 1, flex: inline ? 1 : undefined, width: inline ? undefined : '100%', minWidth: 0, gap: tokens.space.xs }}>
-        <Text accessibilityRole="header" style={[typeStyle(tokens, 'tileTitle'), { color: text, textAlign: inline ? 'left' : 'center' }]}>{standardTitle ? failure.title : title ?? failure.title}</Text>
-        <Text style={[typeStyle(tokens, 'bodyMuted'), { color: muted, textAlign: inline ? 'left' : 'center' }]}>{known || !message ? failure.message : apiFailure(message).message}</Text>
+  return (
+    <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{
+      ...(fill ? { flex: 1, justifyContent: 'center' } : {}),
+      padding: inline ? tokens.space.sm : tokens.space.lg,
+      ...(inline ? { borderWidth: tokens.stroke.thin, borderColor: notice.edge, borderRadius: tokens.radius.lg, backgroundColor: notice.surface } : {}),
+    }}>
+      <View style={{ flexDirection: inline ? 'row' : 'column', alignItems: inline ? 'flex-start' : 'center',
+        gap: tokens.space.xs, width: '100%', maxWidth: 420, alignSelf: 'center' }}>
+        <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{
+          padding: tokens.space.xxs, borderRadius: tokens.radius.pill, backgroundColor: immersive ? tokens.immersive.control : notice.badge,
+        }}>
+          <Ionicons name={icon} size={inline ? 18 : 24} color={immersive ? muted : tokens.color.warning} />
+        </View>
+        <View style={{ flex: inline ? 1 : undefined, width: inline ? undefined : '100%', minWidth: 0,
+          alignItems: inline ? 'flex-start' : 'center', gap: tokens.space.xxs }}>
+          <Text accessibilityRole="header" style={[typeStyle(tokens, 'tileTitle'), { color: text, textAlign: inline ? 'left' : 'center' }]}>
+            {standardTitle ? failure.title : title ?? failure.title}
+          </Text>
+          <Text style={[typeStyle(tokens, 'caption'), { color: muted, textAlign: inline ? 'left' : 'center' }]}>
+            {known || !message ? failure.message : apiFailure(message).message}
+          </Text>
+          {onRetry && <View style={{ maxWidth: '100%' }}><CompactActionButton label={actionLabel} onPress={onRetry} pending={pending} /></View>}
+        </View>
       </View>
     </View>
-    {onRetry ? <View style={{ maxWidth: '100%', alignSelf: inline ? 'flex-start' : 'center' }}><ActionButton label={actionLabel} onPress={onRetry} pending={pending} variant="secondary" wrapLabel minTouchHeight={48} /></View> : null}
-  </View>;
+  );
 }

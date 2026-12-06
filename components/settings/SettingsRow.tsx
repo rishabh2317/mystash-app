@@ -16,6 +16,7 @@ export type SettingsRowVariant =
   | 'destructive';
 
 type Props = {
+  leadingIcon?: React.ReactElement;
   icon?: React.ComponentProps<typeof Ionicons>['name'];
   title: string;
   subtitle?: string | null;
@@ -36,6 +37,7 @@ const ICON_SIZE = 20;
  */
 export function SettingsRow({
   icon,
+  leadingIcon,
   title,
   subtitle,
   value,
@@ -63,7 +65,7 @@ export function SettingsRow({
 
   const body = (
     <>
-      {icon ? <Ionicons name={icon} size={ICON_SIZE} color={iconColor} /> : null}
+      {leadingIcon ?? (icon ? <Ionicons name={icon} size={ICON_SIZE} color={iconColor} /> : null)}
       <View style={styles.copy}>
         <Text
           style={[typeStyle(tokens, 'body'), {

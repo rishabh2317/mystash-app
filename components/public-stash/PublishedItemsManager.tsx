@@ -101,7 +101,7 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
         const rowContent = <>
           {thumbnail}
           <View style={{ flex: 1, minWidth: 0, gap: tokens.space.xxs / 2 }}>
-            <Text numberOfLines={1} style={strong}>{title}</Text>
+            <Text numberOfLines={1} style={[typeStyle(tokens, 'cardTitle'), {color:colors.ink}]}>{title}</Text>
             {detail ? <Text numberOfLines={1} style={muted}>{detail}</Text> : null}
           </View>
         </>;

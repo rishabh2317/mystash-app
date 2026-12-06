@@ -16,7 +16,7 @@ type Props<Id extends string> = {
   onChange: (id: Id) => void;
 };
 
-/** Collections / Products (public) and Collections / Saved (personal). */
+/** Collections / Products (public) and Saved / Collections (personal). */
 export function ProfileContentTabs<Id extends string>({ tabs, active, onChange }: Props<Id>) {
   const { tokens } = useThemeMode();
 

@@ -28,7 +28,7 @@ export function readFindOutcome(value: unknown): FindOutcome {
   return r as FindOutcome;
 }
 
-export type FindItem = { id: string; createdAt: string; sourceUrl: string | null; sourceType: 'instagram' | 'youtube' | 'web' | 'image';
+export type FindItem = { merchantProviders?: string[]; id: string; createdAt: string; sourceUrl: string | null; sourceType: 'instagram' | 'youtube' | 'web' | 'image';
   captureOrigin?: 'camera' | 'gallery' | null;
   privateMedia?: {state:'available';original:string;thumbnail:string} | null;
   contentSourceId: string | null; title: string | null; thumbnailUrl: string | null; outcome: FindOutcome;
@@ -59,3 +59,6 @@ export function readFindCounts(value: unknown): FindCounts {
 }
 
 export type PrivateFinding={merchantProviders?:string[];id:string;addedAt?:string;importId:string|null;title:string;brand:string|null;imageUrl:string|null;sourceType:string;observation:import('../../product-observation/contract').ProductObservation|null};
+
+export type SavedMerchantListing = { id: string; merchant: string; url: string; qualification: string | null };
+export type SavedFindingDestinations = { url: string; listings: SavedMerchantListing[] };

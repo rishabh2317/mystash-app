@@ -1,3 +1,4 @@
+import { CardActionButton } from '@/components/ui/CardActionButton';
 import { EmptyState } from '@/components/status/EmptyState';
 import {findApi} from '@/src/services/findApi';
 import { FailureState } from '@/components/status/FailureState';
@@ -91,7 +92,7 @@ export function FindDetailView(props: FindDetailViewProps) {
       const saving = finding !== null && pending === `finding:${finding.id}`;
       const discovery = props.onDiscovery && row.discovery;
       const content=(thumbnail:React.ReactNode,attribution?:React.ReactNode)=><>{thumbnail}
-      <View style={{flex:1,minWidth:0,alignItems:'flex-start'}}>{row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title}`} onPress={()=>props.onProduct(row.openProductId!)} style={{alignSelf:'stretch'}}><Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{row.title}</Text></Pressable> : <Text numberOfLines={2} style={typeStyle(tokens,'tileTitle')}>{row.title}</Text>}{row.matchLabel ? <Text style={typeStyle(tokens,'caption')}>{row.matchLabel}</Text> : null}{row.subtitle ? <Text style={typeStyle(tokens,'caption')}>{row.subtitle}</Text> : null}{attribution}
+      <View style={{flex:1,minWidth:0,alignItems:'flex-start'}}>{row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title}`} onPress={()=>props.onProduct(row.openProductId!)} style={{alignSelf:'stretch'}}><Text numberOfLines={2} style={typeStyle(tokens,'cardTitle')}>{row.title}</Text></Pressable> : <Text numberOfLines={2} style={typeStyle(tokens,'cardTitle')}>{row.title}</Text>}{row.matchLabel ? <Text style={typeStyle(tokens,'caption')}>{row.matchLabel}</Text> : null}{row.subtitle ? <Text style={typeStyle(tokens,'caption')}>{row.subtitle}</Text> : null}{attribution}
         {finding && row.saved && (
               <View accessible accessibilityLabel={`${row.title} saved privately to My Stash`}
                 accessibilityLiveRegion="polite" style={{ flexDirection: 'row',
@@ -127,7 +128,10 @@ export function FindDetailView(props: FindDetailViewProps) {
           <View style={{ marginTop: tokens.space.sm, borderTopWidth: tokens.stroke.thin,
             borderTopColor: tokens.color.border, paddingTop: tokens.space.xxs, flexDirection: 'row',
             flexWrap: 'wrap', alignItems: 'center', columnGap: tokens.space.sm }}>
-            {discovery && <FindCardAction icon="search-outline" label={discovery.label}
+            {discovery?.kind === 'google_search' ? (
+              <CardActionButton compact icon="search-outline" label={discovery.label} sources={[discovery.url]}
+                accessibilityLabel={`${discovery.label}, ${row.title}`} onPress={() => props.onDiscovery?.(discovery.url)} />
+            ) : discovery && <FindCardAction icon="search-outline" label={discovery.label}
               accessibilityLabel={`${discovery.label}, ${row.title}`} onPress={() => props.onDiscovery?.(discovery.url)} />}
             {finding && !row.removed && !row.saved && (
               <Pressable accessibilityRole="button" accessibilityLabel={`Add ${row.title} privately to My Stash`}

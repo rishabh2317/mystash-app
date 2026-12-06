@@ -8,7 +8,8 @@ import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 
 type Props = {
   selected?: boolean;
-  shape?: 'pill' | 'tile';
+  shape?: 'pill' | 'tile' | 'rectangle';
+  faceTint?: string;
   onPress: React.ComponentProps<typeof Pressable>['onPress'];
   children: React.ReactNode;
   disabled?: boolean;
@@ -22,7 +23,7 @@ type Props = {
 };
 
 /** One tactile surface for equal-width groups and horizontal filter rails. */
-export function TactileFilterChip({ selected, shape = 'pill', onPress, children, disabled, accessibilityRole = 'button', accessibilityLabel,
+export function TactileFilterChip({ selected, shape = 'pill', faceTint, onPress, children, disabled, accessibilityRole = 'button', accessibilityLabel,
   accessibilityHint, accessibilityState, onLayout, containerStyle, contentStyle }: Props) {
   const { tokens } = useThemeMode();
   const reduceMotion = usePrefersReducedMotion();
@@ -31,7 +32,7 @@ export function TactileFilterChip({ selected, shape = 'pill', onPress, children,
   const motion = useRef(new Animated.Value(selected ? 1 : 0)).current;
 
   const depressed = Boolean(selected || pressed);
-  const radius = shape === 'tile' ? tokens.radius.lg : tokens.radius.pill;
+  const radius = shape === 'rectangle' ? tokens.radius.md : shape === 'tile' ? tokens.radius.lg : tokens.radius.pill;
   useEffect(() => {
     motion.stopAnimation();
     if (reduceMotion) {
@@ -62,6 +63,7 @@ export function TactileFilterChip({ selected, shape = 'pill', onPress, children,
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
           {rims.map((colors, layer) => <LinearGradient key={layer} colors={colors} style={inset(layer)} />)}
           <View style={[inset(rims.length), { backgroundColor: depressed ? depth.pressed : depth.raised }]} />
+          {faceTint && <View style={[inset(rims.length), { backgroundColor: faceTint }]} />}
         </View>
         {children}
       </Pressable>

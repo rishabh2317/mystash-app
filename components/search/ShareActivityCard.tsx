@@ -131,7 +131,7 @@ export function ShareActivityCard({
         </View>
         <View style={[styles.body, refined && { gap: tokens.space.xxs }]}>
           <Text
-            style={refined ? typeStyle(tokens, 'tileTitle') : { color: tokens.color.text, fontSize: 14, fontWeight: '700' }}
+            style={typeStyle(tokens, 'cardTitle')}
             numberOfLines={1}
           >
             {item.title}

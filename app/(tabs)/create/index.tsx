@@ -594,9 +594,6 @@ export default function CreateSubmitScreen() {
             subhead={CREATE_COPY.videoStageSub}
             onPressHeader={() => scrollToStep('video')}
           >
-            <Text style={[typeStyle(tokens, 'tileTitle')]}>
-              {CREATE_COPY.addVideoFrom}
-            </Text>
             <View style={{ gap: tokens.space.xs }}>
               <Text style={[typeStyle(tokens, 'tileTitle')]}>
                 {CREATE_COPY.libraryStepTitle}

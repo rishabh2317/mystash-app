@@ -9,7 +9,7 @@ import { SettingsSection } from '@/components/settings/SettingsSection';
 import { Text } from '@/components/ui/Text';
 import { useAuth } from '@/contexts/AuthContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { usePushPermission } from '@/src/hooks/usePushPermission';
+import { PushPermissionRow } from '@/components/settings/PushPermissionRow';
 import { notificationsEnabled } from '@/src/notifications/linking';
 import {
   fetchNotificationSettings,
@@ -17,7 +17,7 @@ import {
   type NotificationSettings,
 } from '@/src/services/notificationsApi';
 import { createFieldColors } from '@/src/ui/createChrome';
-import { NOTIFICATIONS_COPY, PUSH_COPY, pushSettingsValue } from '@/src/ui/notificationsInbox';
+import { NOTIFICATIONS_COPY, PUSH_COPY } from '@/src/ui/notificationsInbox';
 import { typeStyle } from '@/src/theme/typography';
 
 function pairEnabled(
@@ -44,7 +44,6 @@ export default function NotificationSettingsScreen() {
   const { tokens } = useThemeMode();
   const { user } = useAuth();
   const {showFailure,notice:failureNotice,error:loadError}=useFailureNotice(user?.id);
-  const push = usePushPermission();
   const field = createFieldColors(tokens);
   const [settings, setSettings] = useState<NotificationSettings | null>(null);
   const [loading, setLoading] = useState(true);
@@ -267,17 +266,7 @@ export default function NotificationSettingsScreen() {
         ) : null}
       </SettingsSection>
 
-      {push.supported && push.permission ? (
-        <SettingsSection title={PUSH_COPY.settingsRow}>
-          <SettingsRow
-            variant="navigation"
-            icon="phone-portrait-outline"
-            title={PUSH_COPY.settingsRow}
-            value={pushSettingsValue(push.permission)}
-            onPress={push.onPress}
-          />
-        </SettingsSection>
-      ) : null}
+      <SettingsSection title={PUSH_COPY.settingsRow}><PushPermissionRow /></SettingsSection>
     </ScrollView>
   );
 }

@@ -18,6 +18,8 @@ export type TypeRole =
   | 'caption'
   | 'chromeTitle'
   | 'sectionTitle'
+  | 'cardTitle'
+  | 'cardTitleLarge'
   | 'tileTitle'
   | 'tileMeta'
   | 'tilePrice'
@@ -48,12 +50,17 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
       };
     case 'sectionTitle':
       return {
-        fontSize: tokens.fontSize.title,
-        lineHeight: tokens.lineHeight.title,
-        fontFamily: tokens.fontFamily.semibold,
+        fontSize: tokens.fontSize.section,
+        lineHeight: tokens.lineHeight.section,
+        fontFamily: tokens.fontFamily.medium,
         color: tokens.color.text,
         letterSpacing: -0.2,
       };
+    case 'cardTitle':
+      return { fontSize: 12.5, lineHeight: 18, fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
+    case 'cardTitleLarge':
+      return { fontSize: tokens.fontSize.section, lineHeight: tokens.lineHeight.section,
+        fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
     case 'tileTitle':
       return {
         fontSize: tokens.fontSize.caption,

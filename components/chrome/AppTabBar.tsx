@@ -1,11 +1,13 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Tabs, usePathname } from 'expo-router';
+import { PlatformPressable } from '@react-navigation/elements';
+import { Tabs } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HapticTab } from '@/components/haptic-tab';
+import { FIND_ACTION_INK } from '@/src/theme/tokens';
+import { HapticTab, TabPill } from '@/components/haptic-tab';
 import { FindOrb } from '@/components/chrome/FindOrb';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCartOptional } from '@/contexts/CartContext';
@@ -15,13 +17,13 @@ import {
   APP_TAB_ITEMS,
   bagBadgeCount,
   formatBagBadgeText,
-  isImmersiveTabRoute,
 } from '@/src/ui/chrome';
 
 /** Solid black Watch footer — always, regardless of theme mode. */
 const WATCH_TAB_BAR_BG = '#000000';
 /** Content row above safe-area — slightly taller for premium spacing. */
 const TAB_BAR_CONTENT_HEIGHT = 56;
+const SELECTED_ICON_SURFACE = { titanium: '#EEE8F7', nebula: '#332A41' } as const;
 
 function StashTabIcon({ color }: { color: string }) {
   const { tokens } = useThemeMode();
@@ -56,22 +58,17 @@ function StashTabIcon({ color }: { color: string }) {
  * Watch (feed) keeps a solid black footer; every other screen matches TopBar
  * chrome (`canvasSoft`) so scaffold + header + footer read as one surface.
  */
-export function AppTabBar() {
+export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) {
   const insets = useSafeAreaInsets();
   const { tokens } = useThemeMode();
-  const pathname = usePathname();
-  const watchFeed = isImmersiveTabRoute(pathname);
-  const findScreen = pathname === '/find' || pathname.startsWith('/find/');
   const bottomInset = Math.max(insets.bottom, tokens.space.xs);
   /** Same chrome token as page TopBar — not a separate white/grey strip. */
   const pageChrome = tokens.color.canvasSoft;
 
   const screenOptions = useMemo(
     () => ({
-      tabBarActiveTintColor: watchFeed ? tokens.immersive.text : tokens.color.text,
-      tabBarInactiveTintColor: watchFeed
-        ? tokens.immersive.tabInactive
-        : tokens.color.tabInactive,
+      tabBarActiveTintColor: tokens.color.text,
+      tabBarInactiveTintColor: tokens.color.tabInactive,
       tabBarLabelStyle: {
         fontSize: tokens.fontSize.micro,
         lineHeight: tokens.lineHeight.micro,
@@ -82,16 +79,14 @@ export function AppTabBar() {
       tabBarIconStyle: {
         marginTop: 2,
       },
-      tabBarItemStyle: findScreen ? { paddingTop: tokens.space.sm } : undefined,
       tabBarStyle: {
-        position: watchFeed ? ('absolute' as const) : ('relative' as const),
-        backgroundColor: watchFeed ? WATCH_TAB_BAR_BG : pageChrome,
+        backgroundColor: pageChrome,
         borderTopWidth: 0,
         borderTopColor: 'transparent',
         elevation: 0,
         shadowOpacity: 0,
         shadowColor: 'transparent',
-        height: (findScreen ? tokens.space.xxl + tokens.space.lg : TAB_BAR_CONTENT_HEIGHT) + bottomInset,
+        height: TAB_BAR_CONTENT_HEIGHT + bottomInset,
         paddingTop: tokens.space.xs,
         paddingBottom: bottomInset,
         ...Platform.select({
@@ -101,27 +96,35 @@ export function AppTabBar() {
       },
       headerShown: false,
       tabBarHideOnKeyboard: true,
-      tabBarButton: HapticTab,
+      tabBarButton: (props: React.ComponentProps<typeof HapticTab>) => <HapticTab {...props} />,
     }),
     [
       bottomInset,
-      findScreen,
       pageChrome,
       tokens.color.tabInactive,
       tokens.color.text,
       tokens.fontFamily.medium,
       tokens.fontSize.micro,
       tokens.fontWeight.regular,
-      tokens.immersive.tabInactive,
-      tokens.immersive.text,
       tokens.lineHeight.micro,
       tokens.space.xs,
-      tokens.space.lg,
-      tokens.space.sm,
-      tokens.space.xxl,
-      watchFeed,
     ],
   );
+
+  function renderTabIcon(index: 0 | 1 | 3 | 4, focused: boolean, tint: string) {
+    const footerMode = index === 0 ? 'nebula' : tokens.mode;
+    const color = focused ? FIND_ACTION_INK[footerMode] : tint;
+    return (
+      <View style={styles.iconCapsule}>
+        <TabPill focused={focused} tint={SELECTED_ICON_SURFACE[footerMode]}/>
+        {index === 3 ? (
+          <StashTabIcon color={color} />
+        ) : (
+          <Ionicons name={APP_TAB_ITEMS[index].icon} size={APP_TAB_ICON_SIZE} color={color} />
+        )}
+      </View>
+    );
+  }
 
   return (
     <Tabs screenOptions={screenOptions}>
@@ -129,18 +132,17 @@ export function AppTabBar() {
         name={APP_TAB_ITEMS[0].name}
         options={{
           title: APP_TAB_ITEMS[0].title,
-          tabBarIcon: ({ color }) => (
-            <Ionicons name={APP_TAB_ITEMS[0].icon} size={APP_TAB_ICON_SIZE} color={color} />
-          ),
+          tabBarStyle: [screenOptions.tabBarStyle, { position: 'absolute', backgroundColor: WATCH_TAB_BAR_BG }, hideWatchBar && { display: 'none' }],
+          tabBarActiveTintColor: tokens.immersive.text,
+          tabBarInactiveTintColor: tokens.immersive.tabInactive,
+          tabBarIcon: ({ color, focused }) => renderTabIcon(0, focused, color),
         }}
       />
       <Tabs.Screen
         name={APP_TAB_ITEMS[1].name}
         options={{
           title: APP_TAB_ITEMS[1].title,
-          tabBarIcon: ({ color }) => (
-            <Ionicons name={APP_TAB_ITEMS[1].icon} size={APP_TAB_ICON_SIZE} color={color} />
-          ),
+          tabBarIcon: ({ color, focused }) => renderTabIcon(1, focused, color),
         }}
       />
       <Tabs.Screen
@@ -148,12 +150,12 @@ export function AppTabBar() {
         options={{
           title: APP_TAB_ITEMS[2].title,
           tabBarButton: (props) => props['aria-selected'] ? (
-            <HapticTab {...props} style={[props.style, styles.findTabButton]}>
+            <PlatformPressable {...props} android_ripple={{color:'transparent'}} style={[props.style, styles.findTabButton]}>
               <FindOrb />
-            </HapticTab>
-          ) : <HapticTab {...props} />,
+            </PlatformPressable>
+          ) : <PlatformPressable {...props} android_ripple={{color:'transparent'}} />,
           tabBarIcon: () => (
-            <Image accessible={false} source={require('../../public/home/media/favicon-orb.png')} resizeMode="contain" style={{width: 28, height: 28}} />
+            <Image accessible={false} source={require('../../public/home/media/favicon-orb.png')} resizeMode="contain" style={{width: 36, height: 36}} />
           ),
         }}
       />
@@ -161,16 +163,14 @@ export function AppTabBar() {
         name={APP_TAB_ITEMS[3].name}
         options={{
           title: APP_TAB_ITEMS[3].title,
-          tabBarIcon: ({ color }) => <StashTabIcon color={color} />,
+          tabBarIcon: ({ color, focused }) => renderTabIcon(3, focused, color),
         }}
       />
       <Tabs.Screen
         name={APP_TAB_ITEMS[4].name}
         options={{
           title: APP_TAB_ITEMS[4].title,
-          tabBarIcon: ({ color }) => (
-            <Ionicons name={APP_TAB_ITEMS[4].icon} size={APP_TAB_ICON_SIZE} color={color} />
-          ),
+          tabBarIcon: ({ color, focused }) => renderTabIcon(4, focused, color),
         }}
       />
       <Tabs.Screen name="create" options={{ href: null, headerShown: false }} />
@@ -181,6 +181,13 @@ export function AppTabBar() {
 }
 
 const styles = StyleSheet.create({
+  iconCapsule: {
+    width: 42,
+    height: 28,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   findTabButton: { alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   stashIconWrap: {
     width: APP_TAB_ICON_SIZE + 8,

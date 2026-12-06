@@ -3,6 +3,8 @@ const fs=require('node:fs'),path=require('node:path'),Module=require('node:modul
 const {Buffer}=require('node:buffer');
 global.__DEV__=false;
 const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),web=require('react-native-web'),ts=require('typescript');
+const ionRoot=path.join(path.dirname(require.resolve('@expo/vector-icons/package.json')),'build/vendor/react-native-vector-icons');
+const ionCodepoints=require(path.join(ionRoot,'glyphmaps/Ionicons.json'));
 const root=path.dirname(require.resolve('../package.json')),cache=new Map(),output=process.env.FIND_RENDER_DIR;
 let tokens,platform='ios',dimensions={width:390,height:844,fontScale:1,scale:1},actions=[],images=[],lists=[],navigation=[],apiCalls=[],keyboardAvoiders=[],overrideStates=null,stateIndex=0,stateWrites=[],clipboardReads=0,clipboardSupported=true;
 let stashCart={items:[],itemCount:0,status:'ready',refresh:async()=>{},removeItem:async()=>{}};
@@ -16,20 +18,23 @@ const native={...web,Linking:{openURL:async url=>{apiCalls.push(['openURL',url])
 const router={push:value=>navigation.push(['push',value]),replace:value=>navigation.push(['replace',value]),back:()=>navigation.push(['back']),canGoBack:()=>false,setParams:value=>navigation.push(['params',value])};
 const glyphs={'sparkles-outline':'✦','play-outline':'▷','search-outline':'⌕','layers-outline':'▱','bag-handle-outline':'♧','person-outline':'♙','notifications-outline':'♧','chevron-forward-outline':'›','arrow-back':'‹','arrow-back-outline':'‹','link-outline':'↗','scan-outline':'▣','camera-outline':'◎','film-outline':'▣','logo-youtube':'▷','alert-circle-outline':'!','ellipse-outline':'◌','image-outline':'▧','cube-outline':'◇','location-outline':'⌾'};
 const api=new Proxy({}, {get:(_target,name)=>async(...args)=>{apiCalls.push([name,...args]);return name==='suggestions'?{products:[],places:[]}:{};}});
+const tabHaptics=[];
 let focusedTab='find';
-function Tabs(props){return React.createElement(web.View,{style:[props.screenOptions.tabBarStyle,{flexDirection:'row',alignItems:'stretch'}]},props.children);}
+function Tabs(props){return React.createElement(web.View,{style:[props.screenOptions.tabBarStyle,{flexDirection:'row',alignItems:'stretch'}]},React.Children.map(props.children,child=>React.isValidElement(child)?React.cloneElement(child,{defaultButton:props.screenOptions.tabBarButton}):child));}
 Tabs.Screen=function TabScreen(props){
  if(props.options.href===null)return null;
  const focused=props.name===focusedTab;
  const children=React.createElement(React.Fragment,null,props.options.tabBarIcon?.({color:tokens.color.text,focused}),React.createElement(web.Text,{style:{fontFamily:tokens.fontFamily.medium,fontSize:12,color:tokens.color.text}},props.options.title));
  const tabProps={'aria-selected':focused,'aria-label':props.options.title,accessibilityRole:'tab',style:{flex:1,minWidth:0},onPress:()=>navigation.push(['tab',props.name]),children};
- return props.options.tabBarButton?props.options.tabBarButton(tabProps):React.createElement(web.View,{...tabProps,onPress:undefined,style:{flex:1,minWidth:0,alignItems:'center',justifyContent:'center',gap:4}},children);
+ const button=props.options.tabBarButton??props.defaultButton;
+ return button?button(tabProps):React.createElement(web.View,{...tabProps,onPress:undefined,style:{flex:1,minWidth:0,alignItems:'center',justifyContent:'center',gap:4}},children);
 };
 function load(file){
  const filename=['.ts','.tsx'].map(ext=>file+ext).find(fs.existsSync)??file;
  if(cache.has(filename))return cache.get(filename).exports;
  const mod=new Module(filename,module);mod.filename=filename;cache.set(filename,mod);
  mod.require=id=>{
+  if(id.endsWith('.webp'))return {uri:'data:image/webp;base64,'+fs.readFileSync(path.resolve(path.dirname(filename),id)).toString('base64')};
   if(id.endsWith('.png')){
     const local=id.startsWith('@/')?path.join(root,id.slice(2)):path.resolve(path.dirname(filename),id);
     if(fs.existsSync(local)){const bytes=fs.readFileSync(local);return {uri:'data:image/png;base64,'+bytes.toString('base64'),width:bytes.readUInt32BE(16),height:bytes.readUInt32BE(20)};}
@@ -37,7 +42,7 @@ function load(file){
   }
   if(id==='react')return adapter;
   if(id==='react-native')return native;
-  if(id==='@/contexts/ThemeContext'||id==='@/src/theme/useThemeTokens')return{useThemeMode:()=>({tokens}),useThemeTokens:()=>tokens};
+  if(id==='@/contexts/ThemeContext'||id==='@/src/theme/useThemeTokens')return{useThemeMode:()=>({tokens,isLight:tokens.mode==='titanium'}),useThemeTokens:()=>tokens};
   if(id==='@/contexts/AuthContext')return{useAuth:()=>({user:signedIn?{id:'owner',email:'fixture@example.invalid'}:null,session:signedIn?{user:{id:'owner'},access_token:'FIXTURE_PRIVATE_TOKEN'}:null,loading:authLoading})};
   if(id==='@/contexts/CartContext')return{useCartOptional:()=>({itemCount:7,refresh:async()=>{}}),useCart:()=>stashCart};
   if(id==='@react-navigation/native')return{useFocusEffect(){},useIsFocused:()=>true};
@@ -67,20 +72,20 @@ function load(file){
   if(id==='@/components/feed/FeedProductSheet')return{FeedProductSheet:()=>null};
   if(id==='@/components/place/PlaceSourceVideoModal'||id==='./PlaceSourceVideoModal')return{PlaceSourceVideoModal:()=>null};
   if(id==='expo-linear-gradient')return{LinearGradient:props=>React.createElement(web.View,{pointerEvents:props.pointerEvents,style:[props.style,{backgroundImage:`linear-gradient(${props.start?.y===props.end?.y&&props.start?.x<props.end?.x?90:180}deg, ${props.colors.map((color,i)=>`${color} ${(props.locations?.[i]??i/(props.colors.length-1))*100}%`).join(', ')})`}]},props.children)};
-  if(id==='expo-haptics')return{impactAsync:async()=>{},notificationAsync:async()=>{},selectionAsync:async()=>{},ImpactFeedbackStyle:{Light:'light'},NotificationFeedbackType:{Success:'success'}};
+  if(id==='expo-haptics')return{impactAsync:async()=>{},notificationAsync:async()=>{},selectionAsync:async()=>{tabHaptics.push('selection');},performAndroidHapticsAsync:async type=>{tabHaptics.push(type);},AndroidHaptics:{Clock_Tick:'clock-tick'},ImpactFeedbackStyle:{Light:'light'},NotificationFeedbackType:{Success:'success'}};
   if(id==='@/src/services/placesApi')return{fetchAllPlaces:async()=>({items:[]})};
   if(id==='@/src/hooks/useDiscoverCreators')return{useDiscoverCreators:()=>({items:[],loading:false})};
   if(id==='@/components/profile/ProfileIdentityHeader')return{ProfileIdentityHeader:props=>React.createElement(web.View,null,props.statsSlot,props.action)};
   if(id==='@/components/profile/ProfileStatsStrip')return{ProfileStatsStrip:()=>null};
   if(id==='@/components/profile/DiscoverCreatorsSection')return{DiscoverCreatorsSection:()=>React.createElement(web.Text,null,'Discover creators fixture')};
   if(id==='@/components/collection/PublicCollectionTile')return{PublicCollectionTile:()=>null};
-  if(id==='@/components/haptic-tab')return{HapticTab:native.Pressable};
+  if(id==='@react-navigation/elements')return{PlatformPressable:native.Pressable};
   if(id==='react-native-safe-area-context')return{useSafeAreaInsets:()=>({top:platform==='ios'?47:24,bottom:platform==='ios'?34:24,left:0,right:0}),SafeAreaView:native.View};
   if(id==='expo-router')return{useRouter:()=>router,usePathname:()=>'/'+focusedTab,useLocalSearchParams:()=>params,useFocusEffect(){},Tabs,Redirect:props=>React.createElement(web.Text,null,`Redirect ${props.href}`),Stack:Object.assign(props=>React.createElement(web.View,null,props.children),{Screen:()=>null})};
-  if(id==='@expo/vector-icons')return{Ionicons:props=>React.createElement('span',{'aria-hidden':true,style:{fontSize:props.size,color:props.color,lineHeight:1}},glyphs[props.name]??'◇')};
+  if(id==='@expo/vector-icons')return{Ionicons:props=>React.createElement('span',{'aria-hidden':true,style:{fontSize:props.size,color:props.color,lineHeight:1,fontFamily:output?'Ionicons':undefined}},output?String.fromCodePoint(ionCodepoints[props.name]??0x25c7):(glyphs[props.name]??'◇'))};
   if(id==='react-native-svg'){const element=name=>function SvgElement(props){return React.createElement(name,props,props.children);};return{__esModule:true,default:element('svg'),Circle:element('circle'),Defs:element('defs'),RadialGradient:element('radialGradient'),Stop:element('stop')};}
   if(id==='expo-image')return{Image:props=>{images.push(props);const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#b7c8bd"/><stop offset="1" stop-color="#6b837c"/></linearGradient></defs><rect width="500" height="400" fill="url(#a)"/><circle cx="410" cy="82" r="45" fill="#f2dcc0"/><path d="M0 360L150 110L250 260L340 170L500 390V400H0" fill="#294840"/><path d="M150 110L183 167L143 152L112 174Z" fill="#eef0e8"/><text x="30" y="370" fill="#edf0e9" font-family="sans-serif" font-size="22">Offline visual fixture</text></svg>`;return React.createElement('img',{src:`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,alt:'',style:{width:'100%',height:'100%',objectFit:'cover',position:'absolute',inset:0}});}};
-  if(id==='react-native-reanimated')return{__esModule:true,default:{View:web.View},Easing:{inOut:x=>x,quad:()=>{}},useSharedValue:value=>({value}),useAnimatedStyle:()=>({}),withTiming:x=>x,withRepeat:x=>x};
+  if(id==='react-native-reanimated')return{__esModule:true,default:{View:web.View},useReducedMotion:()=>true,ReduceMotion:{System:"system"},Easing:{inOut:x=>x,out:x=>x,cubic:x=>x*x*x,quad:()=>{}},useSharedValue:value=>({value}),useAnimatedStyle:()=>({}),withTiming:x=>x,withRepeat:x=>x};
   if(id==='@/src/ui/usePrefersReducedMotion')return{usePrefersReducedMotion:()=>true};
   if(id.startsWith('@/'))return load(path.join(root,id.slice(2)));
   if(id.startsWith('.'))return load(path.resolve(path.dirname(filename),id));
@@ -106,12 +111,56 @@ const {findActivityPreviews}=load(path.join(root,'src/ui/findDashboard'));
 const baseHistory=()=>({owner:'owner',filter:'completed',source:'all',items:Array.from({length:8},(_,i)=>({...findFixture(i+1),thumbnailUrl:i<2?'https://fixture.invalid/preview.jpg':null})),counts:{all:1205,processing:10,completed:1190,attention:5,saved:900},loaded:true,refreshing:false,loadingMore:false,cursor:'more',error:null,moreError:null});
 function reset(){actions=[];images=[];lists=[];navigation=[];apiCalls=[];keyboardAvoiders=[];overrideStates=null;stateIndex=0;stateWrites=[];signedIn=true;authLoading=false;params={};history=baseHistory();detail={data:findDetailFixture(),loaded:true,refreshing:false,pending:null,error:null,actionError:null};capture={owner:'owner',input:'https://example.com/product',busy:false,error:null,ack:null};}
 function render(Component,props={},withTabs=false){stateIndex=0;return renderToStaticMarkup(React.createElement(web.View,{style:{width:dimensions.width,height:dimensions.height,backgroundColor:tokens.color.canvasSoft}},React.createElement(Component,props),withTabs?React.createElement(AppTabBar):null));}
-function save(name,body){if(!output)return;fs.mkdirSync(output,{recursive:true});const sheet=web.StyleSheet.getSheet();let fonts='';for(const [weight,face] of [['400','Regular'],['500','Medium'],['600','SemiBold'],['700','Bold']]){const font=path.join(root,`node_modules/@expo-google-fonts/inter/${weight}${face}/Inter_${weight}${face}.ttf`);if(fs.existsSync(font)){fs.copyFileSync(font,path.join(output,path.basename(font)));fonts+=`@font-face{font-family:Inter_${weight}${face};src:url(${path.basename(font)})}`;}}
+function save(name,body){if(!output || (process.env.WELCOME_RENDER_ONLY && !name.startsWith('welcome-')))return;fs.mkdirSync(output,{recursive:true});const sheet=web.StyleSheet.getSheet();fs.copyFileSync(path.join(ionRoot,'Fonts/Ionicons.ttf'),path.join(output,'Ionicons.ttf'));let fonts='@font-face{font-family:Ionicons;src:url(Ionicons.ttf)}';for(const [weight,face] of [['400','Regular'],['500','Medium'],['600','SemiBold'],['700','Bold']]){const font=path.join(root,`node_modules/@expo-google-fonts/inter/${weight}${face}/Inter_${weight}${face}.ttf`);if(fs.existsSync(font)){fs.copyFileSync(font,path.join(output,path.basename(font)));fonts+=`@font-face{font-family:Inter_${weight}${face};src:url(${path.basename(font)})}`;}}
  fs.writeFileSync(path.join(output,`${name}.html`),`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fonts}${sheet.textContent}html,body{margin:0;background:${tokens.color.canvasSoft};width:100%;height:100%}</style></head><body>${body}<script>document.fonts.ready.then(()=>{const w=document.documentElement.clientWidth;const overflow=[];for(const e of document.querySelectorAll('div,span,input')){const r=e.getBoundingClientRect();if(r.width>0&&(r.left< -1||r.right>w+1)&&getComputedStyle(e).position!=='absolute')overflow.push({tag:e.tagName,text:e.textContent.slice(0,32),left:r.left,right:r.right});}document.body.dataset.horizontalOverflow=JSON.stringify(overflow.slice(0,8));});</script></body></html>`);}
 let checks=0,transportOwner='owner';
 const oldFetch=global.fetch,oldAbort=global.AbortController;global.AbortController=require('abort-controller').AbortController;global.fetch=async()=>{throw Error('Live network forbidden');};
 async function main(){
  process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL='https://fixture.invalid';
+ const {Welcome}=load(path.join(root,'components/welcome/Welcome'));
+ const {SpaceSplash}=load(path.join(root,'components/welcome/Scenes'));
+ for(const theme of ['titanium','nebula'])for(const os of ['android','ios'])for(const width of [320,390]){
+  platform=os;native.Platform.OS=os;tokens=getThemeTokens(theme);
+  dimensions={width,height:width===320?640:844,fontScale:1,scale:1};
+  for(const progress of [0,0.6,1]){
+   const cover=render(SpaceSplash,{progress});
+   assert.ok(cover.includes('role="progressbar"'));
+   assert.ok(cover.includes(`aria-valuenow="${Math.round(progress*100)}"`));
+   checks+=2;
+  }
+  const {FindCard}=load(path.join(root,'components/find/FindCard'));
+  const video={...findFixture(),title:'A long video\nwith a second line',merchantProviders:['flipkart.com','www.flipkart.com','amazon.in']};
+  const card=render(FindCard,{item:video,onPress(){}});
+  assert.ok(card.includes('A long video with a second line'));
+  assert.ok(card.includes('Providers: flipkart.com, amazon.in'));
+  checks+=2;
+  if(output)save(`welcome-splash-${theme}-${os}-${width}`,render(SpaceSplash,{progress:1}));
+  for(const page of [0,1,2]){
+   reset();overrideStates=[page];const destinations=[];
+   const html=render(Welcome,{onFinish:destination=>destinations.push(destination)});
+   assert.ok(html.includes(`Page ${page+1} of 3`));
+   assert.ok(!html.includes('Opening Mystash'), 'Welcome pages must not replay the loading cover');
+   checks++;
+   if(page===0)assert.match(html,/Cover Drive 18 Pro/);
+   if(page===1){
+    for(const label of ['Sample prices','PUMA','Amazon','Flipkart','Lowest price','6,499']){
+     assert.ok(html.includes(label), `Stash price comparison includes ${label}`);
+     checks++;
+    }
+   }
+   const forward=actions.find(a=>a.accessibilityLabel===(page===2?'Start a Find':'Next page'));
+   forward.onPress();
+   if(page<2)assert.deepEqual(stateWrites.at(-1),{index:0,value:page+1});
+   else assert.deepEqual(destinations,['find']);
+   actions.find(a=>a.accessibilityLabel==='Previous page').onPress();
+   assert.equal(stateWrites.at(-1).value,Math.max(0,page-1));
+   forward.onLongPress();
+   assert.equal(destinations.at(-1),'find');
+   assert.equal(apiCalls.length,0);
+   if(output)save(`welcome-${page}-${theme}-${os}-${width}`,html);
+   checks+=5;
+  }
+ }
  for(const width of [320,390])for(const fontScale of [1,1.7]){
   reset(); platform='android';native.Platform.OS=platform;tokens=getThemeTokens('titanium');
   dimensions={width,height:844,fontScale,scale:1};
@@ -137,12 +186,19 @@ async function main(){
    const selectedTab=actions.find(action=>action['aria-label']==='Find');
    assert.equal(selectedTab['aria-selected'],true);
    assert.equal(selectedTab.accessibilityRole,'tab');
+   for(const name of ['Watch','Search','Find','Stash','Profile']){
+    tabHaptics.length=0;
+    actions.find(action=>action['aria-label']===name).onPressIn?.({});
+    assert.deepEqual(tabHaptics,name==='Find'?[]:[os==='ios'?'selection':'clock-tick']);
+    checks++;
+   }
    assert.ok(html.includes('data:image/png;base64'));
    assert.equal((html.match(/>Find<\//g)||[]).length,1,'tab shows a single readable wordmark');
    focusedTab='search';actions=[];
    const otherTab=render(AppTabBar);
    const idleTab=actions.find(action=>action['aria-label']==='Find');
    assert.equal(idleTab['aria-selected'],false);
+   tabHaptics.length=0;idleTab.onPressIn?.({});assert.deepEqual(tabHaptics,[]);checks++;
    assert.ok(otherTab.includes('data:image/png;base64'), 'inactive Find shows the compact orb');
    assert.equal((otherTab.match(/>Find<\//g)||[]).length,1);
    idleTab.onPress();assert.deepEqual(navigation.at(-1),['tab','find']);
@@ -171,10 +227,20 @@ async function main(){
    }
    gallery.onPress();camera.onPress();assert.deepEqual(apiCalls.slice(-2),[['imageCapture','gallery'],['imageCapture','camera']]);
    const beforeNavigation=navigation.length;
-   overrideStates=[{owner:'owner',source:'all'},false];actions=[];
+   overrideStates=[{owner:'owner',source:'all'},false,null,0];actions=[];
    const screenOnly=render(Dashboard);
    assert.ok(!actions.some(a=>a.accessibilityLabel==='Find'));
-   assert.ok(!screenOnly.includes('data:image/png;base64'));
+   const orbArtwork=fs.readFileSync(path.join(root,'components/find/mystash-find-sphere.png')).toString('base64');
+   assert.ok(!screenOnly.includes(orbArtwork), 'the large Find orb belongs to the tab bar');
+   assert.ok(screenOnly.includes('Find automatically saves products and places to your Stash.'));
+   const banner=actions.find(a=>a.accessibilityLabel==='Share a video link or add a photo');
+   const mutations=apiCalls.length;
+   banner.onPress();
+   const cue=stateWrites.pop();
+   assert.equal(cue.index,3);
+   assert.equal(cue.value(0),1);
+   assert.equal(apiCalls.length,mutations);
+   checks+=3;
    actions.find(a=>a.accessibilityLabel===paste.accessibilityLabel).onPress();
    assert.deepEqual(stateWrites,[{index:1,value:true}]);
    assert.equal(navigation.length,beforeNavigation);
@@ -201,7 +267,7 @@ async function main(){
     save(`dashboard-signed-out-${theme}-${os}`,render(Dashboard,{},true));
     assert.ok(html.includes('Sign in to Find')&&html.includes('Save what inspires you')&&!html.includes('A weekend'));
     for(const label of ['Choose a screenshot or photo to Find','Take a photo to Find']){
-     actions.find(a=>a.accessibilityLabel===label).onPress();assert.deepEqual(navigation.at(-1),['push','/(tabs)/profile']);
+     actions.find(a=>a.accessibilityLabel===label).onPress();assert.deepEqual(navigation.at(-1),['push',{pathname:'/(tabs)/profile',params:{intent:label.startsWith('Choose')?'FIND_PHOTO':'FIND_CAMERA'}}]);
     }
     actions.find(a=>a.accessibilityLabel==='Sign in to Find').onPress();assert.deepEqual(navigation.at(-1),['push','/(tabs)/profile']);
     actions.find(a=>a.accessibilityLabel==='Explore Mystash').onPress();assert.deepEqual(navigation.at(-1),['push','/(tabs)/search']);checks+=2;
@@ -239,6 +305,14 @@ async function main(){
    assert.ok(!actions.some(a=>/Buy now|View product Black|Remove Black/.test(a.accessibilityLabel??'')));
    actions.find(a=>a.accessibilityLabel==='Search ZARA, Black mini dress').onPress();await Promise.resolve();assert.equal(apiCalls.at(-1)[1],detail.data.products[0].discovery.url);
    save(`detail-discovery-${width}-${scale}-${theme}-${os}`,html);checks+=3;
+   const googleUrl='https://www.google.com/search?q=Black+mini+dress';
+   detail.data.products[0].discovery={kind:'google_search',label:'Search Google',url:googleUrl,query:'Black mini dress',country:'IN'};
+   actions=[];render(Detail,{},true);
+   const googleSearch=actions.find(a=>a.accessibilityLabel==='Search Google, Black mini dress');
+   assert.match(googleSearch.accessibilityHint,/google\.com/i);
+   googleSearch.onPress({stopPropagation(){}});await Promise.resolve();
+   assert.equal(apiCalls.at(-1)[1],googleUrl);checks++;
+
   }
   dimensions={width:390,height:932,fontScale:1,scale:1};
   for(const variant of ['processing','delayed','partial','empty','save-pending','save-failure','error','missing']){
@@ -294,13 +368,16 @@ async function main(){
   assert.ok(html.includes('View original')&&!html.includes('Open original link'));assert.ok(images.some(image=>image.cachePolicy==='none'&&image.source.headers?.Authorization==='Bearer FIXTURE_PRIVATE_TOKEN'));checks+=2;
   assert.ok(html.includes('Find actions') && html.includes('Add a private note') && !html.includes('Remove capture from history'));
   reset();params={productId:'private-1'};
-  overrideStates=[{id:'private-1',title:'Car Wash Shampoo',brand:'3M',observation:{attributes:[{attribute:'size',value:'500 ml'}]}},'ready',0,null];
+  overrideStates=[{id:'private-1',title:'Car Wash Shampoo',brand:'3M',observation:{attributes:[{attribute:'size',value:'500 ml'}]}},'ready',0,null,{kind:'search',label:'Search Google',url:'https://www.google.com/search?q=shampoo'}];
   html=render(SavedFindScreen);
   assert.ok(html.includes('Saved find actions') && html.includes('Car Wash Shampoo') && html.includes('500 ml'));
-  assert.ok(html.includes('Exact product unconfirmed') && html.includes('Explore shopping options'));
+  assert.ok(html.includes('Exact product unconfirmed') && html.includes('Search Google'));
   assert.equal(actions.filter(action=>action.accessibilityLabel==='Back').length,1);
   assert.ok(images.some(image=>image.cachePolicy==='none' && image.source.uri.endsWith('/private-products/private-1/image')));
   save(`private-saved-find-${theme}-${os}`,html);checks+=5;
+  overrideStates[4]={kind:'listings',importId:'source',listings:['store.example','shop.example'].map((merchant,index)=>({id:String(index),country:'IN',merchant,label:'View listing',qualification:'Check size at store'}))};
+  html=render(SavedFindScreen);
+  assert.ok(html.includes('Where to shop') && html.includes('store.example') && html.includes('shop.example') && !html.includes('Search Google'));checks++;
   reset();imageSupported=false;html=render(Dashboard,{},true);
   const unavailable=actions.filter(action=>action.accessibilityHint==='Requires image capture support');
   assert.equal(unavailable.length,2);assert.ok(unavailable.every(action=>action.disabled));
@@ -333,8 +410,8 @@ async function main(){
    }
    assert.ok(actions.some(action=>action.accessibilityLabel==='Edit profile'));
    assert.ok(actions.some(action=>action.accessibilityLabel==='Share profile'));
-   assert.equal(actions.find(action=>action.accessibilityLabel==='Collections').accessibilityState.selected,true);
-   assert.equal(actions.find(action=>action.accessibilityLabel==='Saved').accessibilityState.selected,false);
+   assert.equal(actions.find(action=>action.accessibilityLabel==='Collections').accessibilityState.selected,false);
+   assert.equal(actions.find(action=>action.accessibilityLabel==='Saved').accessibilityState.selected,true);
    actions.find(action=>action.accessibilityLabel==='Creator Studio').onPress();assert.deepEqual(navigation.at(-1),['push','/(tabs)/create']);
    reset();overrideStates=['collections',true];html=render(PersonalProfile,props);
    assert.ok(html.includes('Discover creators fixture'));

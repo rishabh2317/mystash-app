@@ -48,7 +48,7 @@ describe('personal profile architecture', () => {
 
   it('View as others still opens the public creator route from Settings', () => {
     const settings = readFileSync(join(ROOT, 'app/settings/index.tsx'), 'utf8');
-    assert.match(settings, /SETTINGS_COPY\.publicProfileValue/);
+    assert.match(settings, /title=\{SETTINGS_COPY\.publicProfile\}/);
     assert.match(settings, /router\.push\(`\/creator\/\$\{encodeURIComponent\(profileHandle\)\}`\)/);
   });
 });
@@ -77,7 +77,7 @@ describe('personal profile content', () => {
     assert.equal(personalProductCountLabel(12), '12 products');
     assert.deepEqual(
       PERSONAL_PROFILE_TABS.map((tab) => tab.id),
-      ['collections', 'saved'],
+      ['saved', 'collections'],
     );
   });
 

@@ -8,6 +8,11 @@ import {useThemeMode} from '@/contexts/ThemeContext';
 import {typeStyle} from '@/src/theme/typography';
 import type {Publication} from '@/src/services/publicStashApi';
 import type {PublicStashOwner} from '@/src/public-stash/usePublicStashOwner';
+const publicTint = {
+  titanium: '#EDF7F1',
+  nebula: '#202E28',
+} as const;
+
 export function PublicationMenu({owner,publication,kind}:{owner:PublicStashOwner;publication:Publication|undefined;kind:'product'|'place'}){
  const {tokens}=useThemeMode();
  const [busy,setBusy]=useState(false);if(!owner.enabled||!publication)return null;
@@ -21,12 +26,13 @@ export function PublicationMenu({owner,publication,kind}:{owner:PublicStashOwner
  const published = publication.published;
  const label = published ? 'Remove from Public Stash' : 'Publish to Public Stash';
  return <View pointerEvents="box-none" style={{position:'absolute',top:0,left:6,alignItems:'flex-start'}}>
-   <OverflowMenu disabled={busy} accessibilityLabel={published ? 'Public, publication options' : label}
+   <OverflowMenu disabled={busy} accessibilityLabel={published ? 'Public, publication options' : 'Private, publication options'}
      trigger={<View style={{flexDirection:'row',alignItems:'center',gap:3,paddingHorizontal:7,paddingVertical:3,
-       borderRadius:tokens.radius.pill,backgroundColor:tokens.color.canvas,borderWidth:tokens.stroke.thin,borderColor:tokens.color.border}}>
-       <Ionicons accessible={false} name={published?'globe-outline':'add-outline'} size={12} color={tokens.color.text}/>
+       borderRadius:tokens.radius.pill,backgroundColor:published ? publicTint[tokens.mode] : tokens.color.canvas,
+       shadowColor:'#000',shadowOffset:{width:0,height:1},shadowOpacity:0.14,shadowRadius:2,elevation:2}}>
+       <Ionicons accessible={false} name={published?'globe-outline':'lock-closed-outline'} size={12} color={tokens.color.text}/>
        <Text style={[typeStyle(tokens,'caption'),{fontSize:tokens.fontSize.micro,color:tokens.color.text,fontFamily:tokens.fontFamily.medium}]}>
-         {published?'Public':'Publish'}
+         {published?'Public':'Private'}
        </Text>
      </View>}
      items={[{id:'publication',label,icon:published?'eye-off-outline':'globe-outline',destructive:published,onPress:act}]}/>

@@ -1,3 +1,4 @@
+import { MerchantLinkButton } from '@/components/commerce/MerchantLinkButton';
 import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import {findApi} from '@/src/services/findApi';
 import { useMeasuredOpen } from '@/src/analytics/hooks';
@@ -29,7 +30,7 @@ import { fetchLivePrices } from '@/src/services/livePricesApi';
 import { searchBlended } from '@/src/services/searchApi';
 import { openProductShopping } from '@/src/services/shoppingClick';
 import { getCommerceCountry } from '@/src/services/commerceCountry';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { ProductIdentity } from './ProductIdentity';
 import { typeStyle } from '@/src/theme/typography';
 import type { LivePriceResult } from '@/src/types/livePrices';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
@@ -71,7 +72,6 @@ type OfferDisplay = ProductPageOffer & {
   merchantUrl?: string | null;
 };
 
-const IDENTITY_IMAGE = 128;
 const GUTTER = 16;
 const CREATOR_RAIL = { visible: 2.35, peek: 32, minWidth: 118, maxWidth: 172 };
 const RELATED_RAIL = { visible: 2.4, peek: 20, minWidth: 118, maxWidth: 148 };
@@ -280,38 +280,10 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
       showsVerticalScrollIndicator={false}
     >
       {/* 1. Compact product identity */}
-      <View style={[styles.identity, { gap: tokens.space.md }]}>
-        <View
-          style={[
-            styles.identityImageWrap,
-            {
-              padding: 4,
-              borderRadius: tokens.radius.lg,
-              ...outlineCardChrome(tokens),
-            },
-          ]}
-        >
-          <ProductHeroImage
-            allowPlaceholder={!publicActions}
-            productId={page.productId}
-            uri={page.heroImage ?? page.galleryImages[0] ?? null}
-            alt={page.title}
-            style={[
-              styles.identityImage,
-              {
-                width: IDENTITY_IMAGE,
-                height: IDENTITY_IMAGE,
-                borderRadius: tokens.radius.md,
-                backgroundColor: tokens.color.surfaceSubtle,
-              },
-            ]}
-          />
-        </View>
-        <View style={[styles.identityCopy, { gap: tokens.space.xxs }]}>
-          {page.brand ? <Text style={typeStyle(tokens, 'identityBrand')}>{page.brand}</Text> : null}
-          <Text style={typeStyle(tokens, 'identityTitle')} numberOfLines={3}>
-            {page.title}
-          </Text>
+      <ProductIdentity title={page.title} brand={page.brand} renderImage={style => (
+        <ProductHeroImage allowPlaceholder={!publicActions} productId={page.productId}
+          uri={page.heroImage ?? page.galleryImages[0] ?? null} alt={page.title} style={style} />
+      )}>
           {page.category?.trim() ? (
             <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
               {page.category.trim()}
@@ -341,8 +313,7 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
               <Text style={typeStyle(tokens, 'link')}>{publicActions?.saved ? 'Saved' : BAG_COPY.add}</Text>
             </Pressable>
           ) : null}
-        </View>
-      </View>
+      </ProductIdentity>
 
       {publicActions && page.galleryImages.length>1 ? <ContentRail gutter={GUTTER} itemPitch={144}>
         {page.galleryImages.map((uri,index)=><ProductHeroImage key={`${uri}:${index}`} allowPlaceholder={false} productId={`${page.productId}:${index}`} uri={uri} alt={`${page.title}, image ${index+1}`} style={{width:128,height:128,borderRadius:tokens.radius.md}} />)}
@@ -394,21 +365,10 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
                         </Text>
                       </View>
                     ) : null}
+                    {offerPrice ? <Text style={typeStyle(tokens, 'offerPrice')}>{offerPrice}</Text> : null}
                   </View>
-                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
-                    {offerPrice ? (
-                      <Text style={typeStyle(tokens, 'offerPrice')}>{offerPrice}</Text>
-                    ) : null}
-                    {cta ? (
-                      <Pressable
-                        onPress={() => void onShop(offer.id)}
-                        accessibilityRole="button"
-                        accessibilityLabel={`${cta} at ${offer.merchant ?? 'merchant'}`}
-                      >
-                        <Text style={typeStyle(tokens, 'cta')}>{`${cta} →`}</Text>
-                      </Pressable>
-                    ) : null}
-                  </View>
+                  {cta ? <MerchantLinkButton label={cta} accessibilityLabel={`${cta} at ${offer.merchant ?? 'merchant'}`}
+                    onPress={() => void onShop(offer.id)} /> : null}
                 </View>
               );
             })}
@@ -514,20 +474,6 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
 }
 
 const styles = StyleSheet.create({
-  identity: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  identityImageWrap: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  identityImage: {
-    overflow: 'hidden',
-  },
-  identityCopy: {
-    flex: 1,
-    minWidth: 0,
-  },
   offerRow: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,4 +1,5 @@
-import { MerchantBadges } from '@/components/commerce/MerchantBadges';
+import { merchantProviders } from '@/src/ui/merchantProviders';
+import { MerchantBadgeStack } from '@/components/commerce/MerchantBadges';
 import React, {useState} from 'react';
 import {Image} from 'expo-image';
 import {Ionicons} from '@expo/vector-icons';
@@ -26,6 +27,12 @@ export function StashSourceCard({source,width,onPress}:{source:FindSourceSummary
     <View style={{width:'100%',aspectRatio:1,overflow:'hidden',borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>{source.sourceType==='image' ? <PrivateFindImage id={source.id} style={StyleSheet.absoluteFill}/> : source.youtubeId && /^[A-Za-z0-9_-]{11}$/.test(source.youtubeId) && !failed.includes(source.youtubeId) && !slots.some(slot=>slot.image&&!failed.includes(slot.image))
       ? <Image source={{uri:`https://i.ytimg.com/vi/${source.youtubeId}/hqdefault.jpg`}} contentFit="cover" style={StyleSheet.absoluteFill}
           accessibilityLabel="YouTube source thumbnail" onError={()=>setFailed(previous=>[...previous,source.youtubeId!])}/> : collage}</View>
-    <View style={{paddingHorizontal:2,paddingTop:tokens.space.xs,gap:2}}><Text numberOfLines={1} style={typeStyle(tokens,'tileTitle')}>{title}</Text><Text numberOfLines={1} style={typeStyle(tokens,'tileMeta')}>{stashRelativeTime(source.createdAt)??''}</Text><MerchantBadges sources={source.merchantProviders ?? []}/></View>
+    <View style={{paddingHorizontal:2,paddingTop:tokens.space.xs,gap:2}}>
+      <Text numberOfLines={1} style={typeStyle(tokens,'cardTitle')}>{title}</Text>
+      <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xxs,flexWrap:'wrap'}}>
+        <Text style={typeStyle(tokens,'tileMeta')}>{stashRelativeTime(source.createdAt)??''}</Text>
+        <MerchantBadgeStack compact providers={merchantProviders(source.merchantProviders ?? [])} />
+      </View>
+    </View>
   </Pressable>;
 }

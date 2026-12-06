@@ -1,4 +1,3 @@
-import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { enqueueObservation } from '@/src/analytics/client';
 import { useQualifiedExposure } from '@/src/analytics/hooks';
 import React from 'react';
@@ -55,12 +54,11 @@ export function PlaceCard({ item, importId, leadId, media, mediaOverlay, onPress
         </>}
       </PlaceImage>}
       <View style={{ paddingTop: tokens.space.xs, paddingHorizontal: tokens.space.xxs / 2, gap: tokens.space.xxs / 2 }}>
-        <Text accessibilityRole="header" style={typeStyle(tokens, 'tileTitle')} numberOfLines={2}>{view.name}</Text>
+        <Text accessibilityRole="header" style={typeStyle(tokens, 'cardTitle')} numberOfLines={2}>{view.name}</Text>
         {view.location ? <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={2}>{view.location}</Text> : null}
         {view.categoryText ? <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={2}>{view.categoryText}</Text> : null}
-        <MerchantBadges sources={[view.searchUrl]} />
         <View style={{ marginTop: tokens.space.xxs }}>
-          <CardActionButton label={searchLabel} icon="search-outline"
+          <CardActionButton label={searchLabel} sources={[view.searchUrl]} icon="search-outline"
             accessibilityLabel={`${searchLabel}, ${view.name}`} onPress={() => {
               if (!publicRead) enqueueObservation('place.outbound_requested', entityType, item.id, 'stash', { destination_kind: 'search' });
               onSearch(view.searchUrl);

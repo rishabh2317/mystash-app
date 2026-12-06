@@ -1,3 +1,4 @@
+import { typeStyle } from '@/src/theme/typography';
 import React from 'react';
 import { Image } from 'expo-image';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -39,7 +40,7 @@ export function CreatorCard({ creator, onPress }: Props) {
         </View>
       )}
       <View style={styles.body}>
-        <Text style={[styles.name, { color: tokens.color.text }]} numberOfLines={1}>
+        <Text style={typeStyle(tokens, 'cardTitleLarge')} numberOfLines={1}>
           {name}
         </Text>
         <Text style={[styles.handle, { color: tokens.color.textMuted }]} numberOfLines={1}>
@@ -72,7 +73,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   body: { flex: 1, gap: 2 },
-  name: { fontSize: 16, fontWeight: '700' },
   handle: { fontSize: 13 },
   stats: { fontSize: 12, marginTop: 2 },
 });

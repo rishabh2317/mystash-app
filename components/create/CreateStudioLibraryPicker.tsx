@@ -60,7 +60,7 @@ export function CreateStudioLibraryPicker({ selectedUrl, onSelect, appearance = 
     <View style={{ gap: tokens.space.xs }}>
       {error ? <FailureState error={error} variant="inline" onRetry={()=>void load()} /> : null}
       {items.length === 0 ? (
-        <EmptyState title={CREATE_COPY.libraryEmpty} />
+        snapshot && !error ? <EmptyState compact icon="videocam-outline" title={CREATE_COPY.libraryEmpty} body={CREATE_COPY.libraryEmptyHint} /> : null
       ) : (
         items.slice(0, 12).map((item) => (
           <LibraryRow

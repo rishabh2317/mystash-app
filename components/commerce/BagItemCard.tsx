@@ -1,3 +1,4 @@
+import { typeStyle } from '@/src/theme/typography';
 import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
@@ -117,13 +118,8 @@ export function BagItemCard({
             </Text>
           ) : null}
           <Text
-            style={{
-              color: tokens.color.text,
-              fontSize: isRow ? tokens.fontSize.title : tokens.fontSize.bodyStrong,
-              lineHeight: isRow ? tokens.lineHeight.title : tokens.lineHeight.bodyStrong,
-              fontWeight: tokens.fontWeight.bold,
-            }}
-            numberOfLines={isRow ? 2 : 2}
+            style={typeStyle(tokens, 'cardTitleLarge')}
+            numberOfLines={2}
           >
             {item.title}
           </Text>

@@ -127,9 +127,10 @@ export function ProductCard({
   const showBuy = !!onBuy && canShop && !showAiReview;
   const showMerchantShortcut = !!onMerchantShortcut && canShop;
   const showActions = showAddToCart || showBuy || showAiReview;
-  const providers = <MerchantBadges sources={merchantPreviews?.length
+  const providerSources = merchantPreviews?.length
     ? merchantPreviews.map(offer => offer.merchantDomain ?? offer.label)
-    : product.merchantProviders ?? [product.merchant]} />;
+    : product.merchantProviders ?? [product.merchant];
+  const providers = <MerchantBadges sources={providerSources} />;
   const isCompact = variant === 'compact';
 
   const openDetails = () => {
@@ -215,7 +216,7 @@ export function ProductCard({
                 {product.brand}
               </Text>
             ) : null}
-            <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={2}>
+            <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={2}>
               {product.title}
             </Text>
             {providers}
@@ -375,10 +376,8 @@ export function ProductCard({
           )}
           <Text
             style={{
+              ...typeStyle(tokens, 'cardTitle'),
               color: IMMERSIVE_TOKENS.text,
-              fontSize: tokens.fontSize.caption,
-              lineHeight: tokens.lineHeight.caption,
-              fontWeight: tokens.fontWeight.bold,
               textShadowColor: IMMERSIVE_TOKENS.textShadow,
               textShadowOffset: { width: 0, height: 1 },
               textShadowRadius: 3,
@@ -441,6 +440,9 @@ export function ProductCard({
               contentFit="cover"
               style={styles.miniMedia}
             />
+            <View pointerEvents="none" style={{ position: 'absolute', top: tokens.space.xxs, right: tokens.space.xxs }}>
+              <MerchantBadges compact sources={providerSources} />
+            </View>
             {showAddToCart && onAddToCart ? (
               <View style={[styles.miniSave, { bottom: tokens.space.xxs, right: tokens.space.xxs }]}>
                 <AddToCartButton product={product} variant="icon" onAddToCart={onAddToCart} />
@@ -454,12 +456,11 @@ export function ProductCard({
             }}
           >
             <Text
-              style={[typeStyle(tokens, 'tileTitle'), { color: IMMERSIVE_TOKENS.text }]}
+              style={[typeStyle(tokens, 'cardTitle'), { color: IMMERSIVE_TOKENS.text }]}
               numberOfLines={1}
             >
               {product.title}
             </Text>
-            {providers}
           </View>
         </Pressable>
       </View>
@@ -533,17 +534,17 @@ export function ProductCard({
               },
             ]}
           >
-            <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
+            <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={1}>
               {product.title}
             </Text>
-            {providers}
+            {!onBuy && providers}
             <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
               {priceLabel || ' '}
             </Text>
           </View>
         </Pressable>
         {onBuy ? <View style={{ marginTop: tokens.space.xs }}>
-          <CardActionButton label={buyLabel ?? "Buy now"} icon="bag-handle-outline" accessibilityLabel={`${buyLabel ?? "Buy now"}, ${product.title}`} onPress={() => onBuy(product)} />
+          <CardActionButton label={buyLabel ?? "Buy now"} icon="bag-handle-outline" sources={providerSources} accessibilityLabel={`${buyLabel ?? "Buy now"}, ${product.title}`} onPress={() => onBuy(product)} />
         </View> : null}
       </View>
     );
@@ -600,15 +601,12 @@ export function ProductCard({
             </Text>
           ) : null}
           <Text
-            style={[
-              isCompact ? styles.titleCompact : styles.title,
-              { color: tokens.color.text },
-            ]}
+            style={typeStyle(tokens, isCompact ? 'cardTitle' : 'cardTitleLarge')}
             numberOfLines={isCompact ? 1 : 2}
           >
             {product.title}
           </Text>
-          {providers}
+          {!showBuy && providers}
           {!isCompact ? (
             <View style={styles.metaRow}>
               <VerificationBadge status={product.verificationStatus} isLight={isLight} />
@@ -650,7 +648,7 @@ export function ProductCard({
           ) : null}
           {showBuy && onBuy ? (
             <View style={{ flex: 1, minWidth: 0 }}>
-              <CardActionButton label={BAG_COPY.buy} icon="bag-handle-outline"
+              <CardActionButton label={BAG_COPY.buy} icon="bag-handle-outline" sources={providerSources}
                 accessibilityLabel={`${BAG_COPY.buy}, ${product.title}`} onPress={() => onBuy(product)} />
             </View>
           ) : null}
@@ -703,8 +701,6 @@ const styles = StyleSheet.create({
   },
   body: { flex: 1, justifyContent: 'center', gap: 4 },
   brand: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
-  title: { fontSize: 15, fontWeight: '800', lineHeight: 20 },
-  titleCompact: { fontSize: 13, fontWeight: '800', lineHeight: 17 },
   metaRow: { marginTop: 2 },
   merchant: { fontSize: 13, fontWeight: '500', marginTop: 2 },
   actionsRow: {

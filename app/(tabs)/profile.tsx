@@ -1,3 +1,4 @@
+import { NotificationBell } from '@/components/chrome/NotificationBell';
 import {useFailureNotice} from '@/src/ui/useFailureNotice';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
@@ -106,6 +107,13 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!user || loading) return;
 
+    const resume = parseAuthIntent(params);
+    if (resume?.intent === 'FIND_LINK' || resume?.intent === 'FIND_PHOTO' || resume?.intent === 'FIND_CAMERA') {
+      if (!passwordRecoveryPending) {
+        router.replace({ pathname: '/(tabs)/find/capture', params: { start: resume.intent === 'FIND_CAMERA' ? 'camera' : resume.intent === 'FIND_PHOTO' ? 'photo' : 'link' } });
+      }
+      return;
+    }
     const cartIntent = parseAddToCartIntent(params);
     if (cartIntent) {
       const consumeKey = `${cartIntent.intent}:${cartIntent.catalogProductId}`;
@@ -161,6 +169,7 @@ export default function ProfileScreen() {
     user,
     loading,
     params.intent,
+    passwordRecoveryPending,
     params.catalogProductId,
     params.creatorId,
     params.username,
@@ -388,9 +397,11 @@ export default function ProfileScreen() {
           showBack={authStep === 'form'}
           onBack={() => setAuthStep('welcome')}
         />
-        {authFailure === AUTH_COPY.invalidCredentials ? <FailureState error={authFailure} variant="inline"
+        {(authFailure === AUTH_COPY.invalidCredentials || failureNotice) && <View style={{ paddingHorizontal: tokens.space.md, marginBottom: tokens.space.xs }}>
+          {authFailure === AUTH_COPY.invalidCredentials ? <FailureState error={authFailure} variant="inline"
           title="Couldn’t sign in" message="Check your email and password, or reset your password."
           actionLabel="Reset password" onRetry={() => router.push('/auth/forgot-password' as Href)}/> : failureNotice}
+        </View>}
         <ProfileAuthForm
           step={authStep}
           onOpenMode={(mode) => {
@@ -433,13 +444,7 @@ export default function ProfileScreen() {
               accessibilityLabel={NOTIFICATIONS_COPY.bellLabel(notifications.unread)}
               style={styles.menuBtn}
             >
-              <Ionicons name="notifications-outline" size={22} color={text} />
-              {notifications.unread.unread > 0 ? (
-                <View
-                  style={[styles.unreadDot, { backgroundColor: tokens.color.primary }]}
-                  accessibilityElementsHidden
-                />
-              ) : null}
+              <NotificationBell unread={notifications.unread.unread} />
             </Pressable>
             <Pressable
               onPress={() => router.push('/settings')}
@@ -512,13 +517,5 @@ const styles = StyleSheet.create({
     height: 40,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  unreadDot: {
-    position: 'absolute',
-    top: 8,
-    right: 9,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
   },
 });
