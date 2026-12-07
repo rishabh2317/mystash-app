@@ -1,3 +1,4 @@
+import { measured, addResource } from '../finops/meter';
 import { assertImportWorkActive, importWorkContext } from '../user-import/workContext';
 import { spawn } from 'node:child_process';
 import { promises as fs } from 'node:fs';
@@ -8,7 +9,7 @@ import type { FrameRef } from '../domain/types';
 import { ingestLog } from '../pipeline/ingestLog';
 
 export function runMediaTool(cmd: string, args: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
-  return new Promise((resolve) => {
+  return measured('local',cmd === 'ffmpeg' ? 'ffmpeg' : 'ffprobe', () => new Promise<{code:number; stdout:string; stderr:string}>((resolve) => {
     assertImportWorkActive();
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
@@ -29,7 +30,7 @@ export function runMediaTool(cmd: string, args: string[], timeoutMs = 60_000): P
     });
     child.on('close', (code) => resolve({ code: code ?? 1, stdout, stderr }));
     child.on('error', (err) => resolve({ code: 1, stdout, stderr: err.message }));
-  });
+  }),value => ({units:{},counters:{exit_code:value.code},complete:true}));
 }
 
 export async function probeDurationMs(videoPath: string): Promise<number> {
@@ -87,6 +88,8 @@ export async function extractFramesAtTimestamps(params: {
       return null;
     });
     if (!buf?.length) continue;
+    addResource('frames_produced');
+    addResource('frame_file_bytes',buf.length);
     frames.push({
       index: i,
       timestampMs: ts,

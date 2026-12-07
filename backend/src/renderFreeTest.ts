@@ -11,6 +11,8 @@ import { startNotificationWorker } from './notifications/jobs/startNotificationW
 process.env.NODE_ENV = 'production';
 process.env.MYSTASH_RENDER_FREE_TEST = 'true';
 process.env.INGEST_WORKER_EMBEDDED = 'true';
+// The API and embedded workers share this profile. Allow a runtime opt-out.
+process.env.FINOPS_METERING_ENABLED ??= 'true';
 process.env.REDIS_REQUIRED = 'true';
 process.env.SEARCH_ENV = 'development';
 process.env.SEARCH_INDEX_BACKEND = 'postgres_qa';

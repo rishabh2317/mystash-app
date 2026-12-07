@@ -1,3 +1,4 @@
+import { meteredFetch } from '../../finops/providers';
 import { attributionLink, googleContentUrl, type PlaceImageResource, type PlacePhotoFailure } from './contract';
 
 export class PlacePhotoError extends Error {
@@ -55,7 +56,7 @@ export class GooglePlacePhotoProvider implements PlacePhotoProvider {
     const fetchImpl = this.options.fetchImpl ?? fetch;
     const headers = { 'X-Goog-Api-Key': this.options.apiKey!, 'Cache-Control':'no-store' };
     this.counts.metadataRequests++;
-    const details = await fetchImpl(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
+    const details = await meteredFetch(fetchImpl,'places','photo_metadata','FAA1-1118-93BE')(`https://places.googleapis.com/v1/places/${encodeURIComponent(placeId)}`, {
       headers: { ...headers, 'X-Goog-FieldMask': PLACE_PHOTO_FIELDS }, cache:'no-store', redirect:'error', signal:AbortSignal.timeout(6000),
     });
     if (!details.ok) throw this.failure(details);
@@ -64,7 +65,7 @@ export class GooglePlacePhotoProvider implements PlacePhotoProvider {
     const photo = selectPlacePhoto(body.photos,placeId,width);
     if (!photo) return null;
     this.counts.photoRequests++;
-    const media = await fetchImpl(`https://places.googleapis.com/v1/${photo.name}/media?maxWidthPx=${width}&maxHeightPx=${width}&skipHttpRedirect=true`, {
+    const media = await meteredFetch(fetchImpl,'places','photo_media','0AF7-8463-1BC9')(`https://places.googleapis.com/v1/${photo.name}/media?maxWidthPx=${width}&maxHeightPx=${width}&skipHttpRedirect=true`, {
       headers, cache:'no-store', redirect:'error', signal:AbortSignal.timeout(6000),
     });
     if (!media.ok) throw this.failure(media, true);

@@ -1,3 +1,4 @@
+import { visionCallOptions } from '../../finops/vision';
 import { assertImportWorkActive, importWorkContext } from '../../user-import/workContext';
 import { promises as fs } from 'node:fs';
 import { getPipelineConfig } from '../../config/pipelineConfig';
@@ -20,7 +21,7 @@ export class GoogleVisionLogoProvider implements LogoProvider {
     const logos: DetectedLogo[] = [];
     try {
       const vision = await import('@google-cloud/vision');
-      const client = new vision.ImageAnnotatorClient();
+      const client = new vision.ImageAnnotatorClient(visionCallOptions('logo_detection'));
 
       for (const frame of input.frames) {
         assertImportWorkActive();

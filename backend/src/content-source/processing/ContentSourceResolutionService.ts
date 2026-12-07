@@ -1,3 +1,4 @@
+import { withOperation } from '../../finops/meter';
 import { observationFromEvidence } from '../../product-observation/contract';
 import {withFindBudget} from '../../product-intelligence/budget';
 import {decideFindOffers} from '../../product-observation/merchantActions';
@@ -124,7 +125,11 @@ export class ContentSourceResolutionService {
     discoveredProductId: string;
     userImportId?: string;
     commerceCountry?: string | null;
-  }): Promise<void> {
+  }, retry = 0): Promise<void> {
+    return withOperation({id:input.userImportId ?? input.contentSourceId,kind:'find',action:'enrichment'}, () => this.enrichOwned(input),retry);
+  }
+
+  private async enrichOwned(input: Parameters<ContentSourceResolutionService['enrichDiscoveredProduct']>[0]): Promise<void> {
     if ((await this.sources.findById(input.contentSourceId))?.mediaKind==='IMAGE') return;
     const product = (await this.sources.listProducts(input.contentSourceId)).find(
       (row) => row.id === input.contentSourceProductId,
@@ -274,7 +279,8 @@ export class ContentSourceResolutionService {
       await this.sources.storeShoppingActions(productId,decideFindOffers(productId,country,userIdentityExpectation(draft),
         result,observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence),lease);
     };
-    await privateImageContext.run(source.mediaKind==='IMAGE',run);
+    await withOperation({id:lease,sourceId,kind:'background',action:'offer_recovery'},
+      () => privateImageContext.run(source.mediaKind==='IMAGE',run));
   }
 
   private async assessReview(product: ContentSourceProductRecord, result?: ResolveDraftResult): Promise<void> {

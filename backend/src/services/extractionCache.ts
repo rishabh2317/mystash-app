@@ -1,3 +1,4 @@
+import { localEvent } from '../finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { buildCacheKey, getPipelineConfig } from '../config/pipelineConfig';
 import type { ProductCandidate } from '../domain/types';
@@ -29,6 +30,7 @@ export async function getVideoExtractionCache(
     .select('cache_key, payload')
     .eq('cache_key', cacheKey)
     .maybeSingle();
+  await localEvent('extraction_cache',{hit:data?.payload ? 1 : 0, read_error:error ? 1 : 0});
   if (error || !data?.payload) return null;
   return { cacheKey, payload: data.payload as CachedExtractionPayload };
 }

@@ -68,7 +68,7 @@ export class OpenAiVisionProvider implements VisionProvider {
 
     const completion = await openaiCompletionWithRateLimit(
       this.admin,
-      { ingestId: input.ingestId, traceId: input.traceId },
+      { ingestId: input.ingestId, traceId: input.traceId, stage: 'vision', model: cfg.openaiVisionModel },
       () =>
         client.chat.completions.create({
           model: cfg.openaiVisionModel,

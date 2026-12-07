@@ -1,3 +1,4 @@
+import { meteredFetch } from '../finops/providers';
 import { getEnv } from '../env';
 import { logger } from '../logger';
 import { resolveAiReviewModel } from './domain/geminiModel';
@@ -23,7 +24,7 @@ export type GeminiReviewGenerateResult =
     };
 
 export type GeminiReviewGenerator = {
-  generate(identity: ProductIdentityContext): Promise<GeminiReviewGenerateResult>;
+  generate(identity: ProductIdentityContext, retryOrdinal?: number): Promise<GeminiReviewGenerateResult>;
 };
 
 const REQUEST_TIMEOUT_MS = 45_000;
@@ -157,7 +158,7 @@ function extractResponseText(response: Record<string, unknown>): string | null {
 
 export function createGeminiAiReviewGenerator(): GeminiReviewGenerator {
   return {
-    async generate(identity) {
+    async generate(identity, retryOrdinal = 0) {
       const apiKey = getEnv('GEMINI_API_KEY')?.trim();
       if (!apiKey) {
         return { ok: false, code: 'config_missing', message: 'Gemini is not configured' };
@@ -181,7 +182,7 @@ export function createGeminiAiReviewGenerator(): GeminiReviewGenerator {
       const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
       try {
-        const res = await fetch(url, {
+        const res = await meteredFetch(fetch, 'gemini', 'ai_review', 'grounding', model, retryOrdinal)(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(body),

@@ -1,3 +1,4 @@
+import { withOperation } from '../finops/meter';
 import { hiddenCreators } from '../user/profileVisibility';
 import type { Express, Request, Response } from 'express';
 import { optionalVerifiedUserId, requireAuthUser } from '../auth/requireAuth';
@@ -112,7 +113,9 @@ export function registerCollectionRoutes(app: Express): void {
         return;
       }
 
-      const draft = await svc.createDraft({
+      const draft = await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'manual_draft', userId: user.id,
+      }, () => svc.createDraft({
         user: {
           id: user.id,
           email: user.email,
@@ -121,7 +124,7 @@ export function registerCollectionRoutes(app: Express): void {
         title: body.title ?? null,
         caption: body.caption ?? null,
         originType: 'manual_curation',
-      });
+      }));
       res.status(201).json({ collection: await svc.getAggregate(draft.id) });
     } catch (e) {
       handleServiceError(res, e);
@@ -247,7 +250,9 @@ export function registerCollectionRoutes(app: Express): void {
         recommendation_intents_secondary?: string[];
         visibility?: 'public' | 'unlisted' | 'private';
       };
-      const updated = await svc.updateContent({
+      const updated = await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'edit_content', userId: user.id,
+      }, () => svc.updateContent({
         collectionId: String(req.params.id),
         userId: user.id,
         title: body.title,
@@ -257,7 +262,7 @@ export function registerCollectionRoutes(app: Express): void {
         recommendationIntent: body.recommendation_intent,
         recommendationIntentsSecondary: body.recommendation_intents_secondary,
         visibility: body.visibility,
-      });
+      }));
       await pruneVideoProjectionIfNotPublic(admin, updated);
       res.json({ collection: updated });
     } catch (e) {
@@ -316,7 +321,9 @@ export function registerCollectionRoutes(app: Express): void {
         visibility?: 'public' | 'unlisted' | 'private';
         include_external_ids?: string[];
       };
-      const result = await svc.publish({
+      const result = await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'publish_collection', userId: user.id,
+      }, () => svc.publish({
         collectionId: String(req.params.id),
         userId: user.id,
         user: {
@@ -328,7 +335,7 @@ export function registerCollectionRoutes(app: Express): void {
         includeExternalIds: Array.isArray(body.include_external_ids)
           ? body.include_external_ids
           : null,
-      });
+      }));
       try {
         await syncHomeFeedProjection(admin, result);
       } catch (err) {
@@ -452,17 +459,20 @@ export function registerCollectionRoutes(app: Express): void {
         confidence?: number;
         creator_note?: string;
       };
-      if (!body.name?.trim()) {
+      const nameSnapshot = body.name?.trim();
+      if (!nameSnapshot) {
         res.status(400).json({ error: 'name required' });
         return;
       }
-      const tag = await svc.addTag({
+      const tag = await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'add_tag', userId: user.id,
+      }, () => svc.addTag({
         collectionId: String(req.params.id),
         userId: user.id,
         tag: {
           tagSource: 'manual',
           selectionSource: 'CREATOR_MANUAL',
-          nameSnapshot: body.name.trim(),
+          nameSnapshot,
           merchantUrl: body.merchant_url ?? null,
           catalogProductId: body.catalog_product_id ?? null,
           brandSnapshot: body.brand ?? null,
@@ -474,7 +484,7 @@ export function registerCollectionRoutes(app: Express): void {
           includeInPublish: true,
           creatorNote: body.creator_note ?? null,
         },
-      });
+      }));
       res.status(201).json({ tag });
     } catch (e) {
       handleServiceError(res, e);
@@ -487,11 +497,13 @@ export function registerCollectionRoutes(app: Express): void {
       if (!user) return;
       const admin = createSupabaseAdmin();
       const svc = createCollectionService(admin);
-      const tag = await svc.acceptTag({
+      const tag = await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'accept_tag', userId: user.id,
+      }, () => svc.acceptTag({
         collectionId: String(req.params.id),
         userId: user.id,
         tagId: String(req.params.tagId),
-      });
+      }));
       res.json({ tag });
     } catch (e) {
       handleServiceError(res, e);
@@ -505,12 +517,14 @@ export function registerCollectionRoutes(app: Express): void {
       const admin = createSupabaseAdmin();
       const svc = createCollectionService(admin);
       const body = req.body as { reason?: string };
-      const tag = await svc.rejectTag({
+      const tag = await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'reject_tag', userId: user.id,
+      }, () => svc.rejectTag({
         collectionId: String(req.params.id),
         userId: user.id,
         tagId: String(req.params.tagId),
         reason: body.reason ?? null,
-      });
+      }));
       res.json({ tag });
     } catch (e) {
       handleServiceError(res, e);
@@ -530,7 +544,9 @@ export function registerCollectionRoutes(app: Express): void {
         sort_order?: number;
         creator_note?: string | null;
       };
-      const tag = await svc.updateTag({
+      const tag = await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'edit_tag', userId: user.id,
+      }, () => svc.updateTag({
         collectionId: String(req.params.id),
         userId: user.id,
         tagId: String(req.params.tagId),
@@ -545,7 +561,7 @@ export function registerCollectionRoutes(app: Express): void {
           ...(body.sort_order !== undefined ? { sortOrder: body.sort_order } : {}),
           ...(body.creator_note !== undefined ? { creatorNote: body.creator_note } : {}),
         },
-      });
+      }));
       res.json({ tag });
     } catch (e) {
       handleServiceError(res, e);
@@ -558,11 +574,13 @@ export function registerCollectionRoutes(app: Express): void {
       if (!user) return;
       const admin = createSupabaseAdmin();
       const svc = createCollectionService(admin);
-      await svc.removeTag({
+      await withOperation({
+        id: crypto.randomUUID(), kind: 'create', action: 'remove_tag', userId: user.id,
+      }, () => svc.removeTag({
         collectionId: String(req.params.id),
         userId: user.id,
         tagId: String(req.params.tagId),
-      });
+      }));
       res.json({ ok: true });
     } catch (e) {
       handleServiceError(res, e);

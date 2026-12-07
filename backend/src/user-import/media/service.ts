@@ -1,3 +1,4 @@
+import { withOperation, localEvent } from '../../finops/meter';
 import { randomUUID } from 'node:crypto';
 import { ShareError } from '../share/contracts';
 import { imageUploadInput, imageRequestDigest, imageDigest, mediaId, assetStatus, type ImageAsset } from './contracts';
@@ -29,6 +30,9 @@ export class PrivateImageService {
       await this.store.command(owner,'verifyLease',id,{lease});
       await this.storage.put(asset.thumbnail_path,image.thumbnail);
       const accepted=await this.store.command<ImageAsset>(owner,'accept',id,{lease,digest:image.digest,width:image.width,height:image.height,size:image.original.length});
+      if (accepted.import_id) await withOperation({id:accepted.import_id,userId:owner,kind:'find',action:'extract'},
+        () => localEvent('image_normalization',{input_bytes:bytes.length, original_bytes:image.original.length,
+          thumbnail_bytes:image.thumbnail.length, width:image.width, height:image.height}));
       if(this.register)await this.register(accepted,image);
       return {...assetStatus(accepted),delivery:'accepted'};
     } catch(error) {

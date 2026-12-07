@@ -1,3 +1,4 @@
+import { withOperation, localEvent } from '../../finops/meter';
 import { YoutubeRateLimited } from '../../providers/video/youtubeCooldown';
 import { abortImportOperation, assertImportWorkActive, importWorkContext, StaleImportWorkError, ImportWorkBusyError } from '../../user-import/workContext';
 import { privateImageContext } from '../../user-import/media/privacy';
@@ -70,19 +71,26 @@ export class ContentSourceProcessor {
     data: ContentSourceProcessingJobData,
     ctx: ContentSourceProcessContext = { attemptsMade: 0, maxAttempts: 3 },
   ): Promise<void> {
+    return withOperation({id:data.userImportId, kind:'find',action:'extract'}, () => this.processScoped(data,ctx),ctx.attemptsMade);
+  }
+
+  private async processScoped(data: ContentSourceProcessingJobData, ctx: ContentSourceProcessContext): Promise<void> {
     const privateSource=await this.deps.sources.findById(data.contentSourceId);
     if(privateSource?.mediaKind==='IMAGE') {
       const owners=await this.deps.userImports.listByContentSourceId(privateSource.id);
       if(!owners.length)return;
       if(!privateSource.ownerId||owners.some(row=>row.userId!==privateSource.ownerId))throw new Error('Private image ownership mismatch');
-      if(!privateImageContext.getStore())return privateImageContext.run(true,()=>this.process(data,ctx)).catch(error=>{
+      if(!privateImageContext.getStore())return privateImageContext.run(true,()=>this.processScoped(data,ctx)).catch(error=>{
         if(error instanceof ImportWorkBusyError||error instanceof StaleImportWorkError)throw error;
         throw new Error('Private image processing failed');
       });
     }
     if (this.deps.progress) {
       const source = privateSource;
-      if (!source || !shouldClaimForProcessing(source.processingStatus)) return;
+      if (!source || !shouldClaimForProcessing(source.processingStatus)) {
+        await localEvent('source_reuse',{ready:source?.processingStatus==='READY' ? 1 : 0});
+        return;
+      }
       await runImportWork(this.deps.progress, data.contentSourceId,
         (reporting, previous) => this.processOwned(data, ctx, reporting, previous));
     } else await this.processOwned(data, ctx);

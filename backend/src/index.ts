@@ -1,3 +1,5 @@
+import { meteringEnabled, withOperation } from './finops/meter';
+import { registeredFreeTestWorkers } from './workers/freeTestBudget';
 import {registerPublicStashWeb} from './public-stash/web';
 import {registerPublicStashRoutes} from './public-stash/routes';
 import { registerFindRoutes } from './user-import/find/routes';
@@ -88,7 +90,8 @@ app.get('/ready/ingestion', async (_req, res) => {
     ping: () => redis.ping(), persistence: () => redis.info('persistence'),
     clients: () => redis.client('LIST') as Promise<string>,
   });
-  res.status(result.ready ? 200 : 503).json(result);
+  res.status(result.ready ? 200 : 503).json({ ...result, meteringEnabled: meteringEnabled(),
+    embeddedWorkers: registeredFreeTestWorkers().length });
 });
 
 app.get('/ready/search', async (_req, res) => {
@@ -180,13 +183,13 @@ app.post('/ingest/manual', async (req, res) => {
 
     try {
       const videoTitleFromClient = String(body.video_title ?? body.videoTitle ?? '').trim() || undefined;
-      const out = await createManualIngest(admin, {
+      const out = await withOperation({id:traceId,kind:'create',action:'manual',userId:user.id,sourceType:platform}, () => createManualIngest(admin, {
         userId: user.id,
         sourceUrl,
         productUrls: normalized,
         traceId,
         videoTitleFromClient,
-      });
+      }));
       res.json(out);
     } catch (e) {
       const msg = (e as Error).message ?? 'Manual ingest failed';
@@ -221,7 +224,7 @@ app.post('/ingest/:ingestId/resolve-unresolved', async (req, res) => {
       return;
     }
 
-    const out = await retryUnresolvedIngestDrafts(admin, ingestId);
+    const out = await withOperation({id:crypto.randomUUID(),parentId:ingestId,userId:user.id,kind:'create',action:'resolve'}, () => retryUnresolvedIngestDrafts(admin, ingestId));
     res.json({ ok: true, ...out });
   } catch (e) {
     logger.error(e);
@@ -255,12 +258,12 @@ app.post('/ingest/:ingestId/products', async (req, res) => {
     const admin = createSupabaseAdmin();
     const traceId = crypto.randomUUID();
     try {
-      const out = await appendManualProductsToIngest(admin, {
+      const out = await withOperation({id:traceId,parentId:ingestId,userId:user.id,kind:'create',action:'append'}, () => appendManualProductsToIngest(admin, {
         userId: user.id,
         ingestId,
         productUrls,
         traceId,
-      });
+      }));
       res.json(out);
     } catch (e) {
       if (e instanceof ManualAppendError) {

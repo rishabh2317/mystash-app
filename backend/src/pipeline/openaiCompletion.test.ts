@@ -1,3 +1,4 @@
+import { withOperation } from '../finops/meter';
 import assert from 'node:assert/strict';
 import dns from 'node:dns/promises';
 import { afterEach, beforeEach, mock, test } from 'node:test';
@@ -169,4 +170,21 @@ test('missing usage is unknown, not fabricated; private-image telemetry exposes 
   assert.deepEqual(other, { event: 'unrelated' });
   assert.equal(estimateTokenCostUsd(1000, 'gpt-6-luna'), null, 'do not mislabel old mini blended price as Luna cost');
   assert.equal(estimateTokenCostUsd(1000, 'gpt-4o-mini'), 0.0003);
+});
+
+test('Find object extraction persists an attributed OpenAI usage receipt', async () => {
+  payload = { objects: [] };
+  const receipts = new Map<string, Record<string, unknown>>();
+  await withOperation({ id: 'find-test', kind: 'find', action: 'extract' },
+    () => new OpenAiVisionProvider(db, true).detectObjects({ ...ctx, frames }), 0, {
+      async admit() {},
+      async start(event) { receipts.set(String(event.id), event); },
+      async finish(id, update) { Object.assign(receipts.get(id)!, update); },
+    });
+  const paid = [...receipts.values()].filter(event => event.provider === 'openai');
+  assert.equal(paid.length, 1);
+  assert.equal(paid[0].operation_id, 'find-test');
+  assert.equal(paid[0].state, 'observed');
+  assert.deepEqual(paid[0].units, { input: 90, cached: 20, output: 45 });
+  assert.doesNotMatch(JSON.stringify(paid), /fixture-image-bytes|Private content canary/);
 });

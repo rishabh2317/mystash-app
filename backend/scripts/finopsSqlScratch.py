@@ -1,0 +1,65 @@
+"""Integration test using an isolated PostgreSQL cluster on a private Unix socket."""
+import shutil
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[2]
+MIGRATION = ROOT / "supabase/migrations/20261208120000_finops_metering.sql"
+REPORT = ROOT / "backend/docs/finops/benchmark.sql"
+USER = '00000000-0000-4000-8000-000000000001'
+FIND = '00000000-0000-4000-8000-000000000002'
+CREATE = '00000000-0000-4000-8000-000000000003'
+RUN = '00000000-0000-4000-8000-000000000004'
+
+with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
+    data = str(Path(directory) / 'data')
+    subprocess.run([shutil.which('initdb-17') or 'initdb', '-D', data, '-U', 'postgres', '-A', 'trust'], check=True, stdout=subprocess.DEVNULL)
+    control = [shutil.which('pg_ctl-17') or 'pg_ctl', '-D', data]
+    subprocess.run(control + ['-o', f"-k {directory} -c listen_addresses=''", '-l', directory+'/log', '-w', 'start'],
+                   check=True, stdout=subprocess.DEVNULL)
+    cmd = [shutil.which('psql-17') or 'psql', '-X', '-h', directory, '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atq']
+    def sql(statement):
+        return subprocess.check_output(cmd, input=statement, text=True).strip()
+    try:
+        sql("""
+        create role anon; create role authenticated; create role service_role bypassrls;
+        create schema auth; create table auth.users(id uuid primary key);
+        create table user_imports(id uuid,user_id uuid,platform text,content_source_id uuid,capture_origin text,find_delivery_pending bool);
+        create table share_acceptance_receipts(user_id uuid, capture_id uuid,import_id uuid,reply jsonb,primary key(user_id,capture_id));
+        create table ingest_requests(id uuid,user_id uuid,platform text,status text,collection_id uuid);
+        create function find_outcome_memberships(uuid,uuid[]) returns setof jsonb language sql as
+        $$ select '{"outcome":{"category":"completed","result":"empty","savedProducts":0,"savedPlaces":0}}'::jsonb $$;
+        """)
+        sql(MIGRATION.read_text())
+        sql(f"""
+        insert into auth.users values('{USER}');
+        insert into user_imports values('{FIND}','{USER}','image',null,'gallery',true);
+        update user_imports set find_delivery_pending=false;
+        insert into share_acceptance_receipts values('{USER}',gen_random_uuid(),'{FIND}','{{"created":true}}'),
+          ('{USER}',gen_random_uuid(),'{FIND}','{{"created":false}}');
+        insert into ingest_requests values('{CREATE}','{USER}','youtube','processing',null);
+        update ingest_requests set status='published',collection_id=gen_random_uuid();
+        set role service_role;
+        insert into finops_events(id,operation_id,provider,stage,state,billing_scope,units,started_at)
+        values(gen_random_uuid(),'{FIND}','places','venue_search','observed','default','{{"2DB9-E41E-AC2A":1}}','2026-12-09Z'),
+              (gen_random_uuid(),'{FIND}','cloud_vision','text_detection','observed','default','{{"text_detection":2}}','2026-12-09Z'),
+              (gen_random_uuid(),'{FIND}','places','photo_metadata','observed','default','{{"FAA1-1118-93BE":1}}','2026-12-09Z'),
+              (gen_random_uuid(),'{CREATE}','places','venue_search','pending','default','{{}}','2026-12-09Z');
+        insert into finops_benchmark_members values('{RUN}','current','{FIND}',now()),('{RUN}','current','{CREATE}',null);
+        insert into finops_billing_lines values('default','fixture','2026-12-01','places','2DB9-E41E-AC2A',1,'INR',0);
+        """)
+        assert sql(f"select gross_usd=.0126 and attempts=3 and unresolved_attempts=0 and outcome='empty' and saved_count=0 from finops_operation_costs where id='{FIND}'") == 't'
+        assert sql(f"select unresolved_attempts=1 and published_collection_id is not null from finops_operation_costs where id='{CREATE}'") == 't'
+        assert sql("select count(*) from finops_operations where action='attach'") == '1'
+        sql("insert into finops_prices values('default','places','','2DB9-E41E-AC2A','2026-12-08 12:00Z',1)")
+        assert sql(f"select gross_usd=.0126 from finops_operation_costs where id='{FIND}'") == 't'
+        for role in ('anon','authenticated'):
+            assert sql(f"select has_table_privilege('{role}','finops_events','insert') or has_table_privilege('{role}','finops_operation_costs','select')") == 'f'
+        report = subprocess.check_output(cmd + ['-v',f'run_id={RUN}','-v','arm=current','-v','currency=INR',
+            '-v','billing_scope=default','-v','billing_month=2026-12-01','-f',str(REPORT)],text=True)
+        assert 'places|2DB9-E41E-AC2A|1|1|0|0|INR|matched' in report, report
+        assert 'meter_only' in report
+        print('FinOps migration, admission, snapshots, cost aggregation, permissions and benchmark SQL passed')
+    finally:
+        subprocess.run(control + ['-w','stop','-m','immediate'],check=True,stdout=subprocess.DEVNULL)

@@ -107,7 +107,7 @@ export function startContentSourceProcessingWorker(
           contentSourceProductId: data.contentSourceProductId,
           discoveredProductId: data.discoveredProductId,
           userImportId: data.userImportId,
-        });
+        },job.attemptsMade);
         logger.info(
           { discoveredProductId: data.discoveredProductId, jobId: job.id },
           'content_source.enrich.done',

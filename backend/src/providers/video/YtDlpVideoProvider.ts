@@ -1,3 +1,4 @@
+import { currentOperation, localEvent } from '../../finops/meter';
 import { randomUUID } from 'node:crypto';
 import { guardedYoutubeDownload, YoutubeRateLimited, retryAfterMs, fallbackCooldownMs } from './youtubeCooldown';
 import { assertImportWorkActive, importWorkContext } from '../../user-import/workContext';
@@ -119,6 +120,7 @@ export class YtDlpVideoProvider implements VideoProvider {
     if (!vid) throw new Error('yt-dlp produced no video file');
     const localPath = path.join(workDir, vid);
     const durationMs = await probeDurationMs(localPath);
+    if (currentOperation()) await localEvent('video_file',{file_bytes:(await fs.stat(localPath)).size, duration_ms:durationMs});
     return { localPath, durationMs };
   }
 

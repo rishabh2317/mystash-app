@@ -24,7 +24,7 @@ export function startIngestPipelineWorker(): Worker<IngestPipelineJobData> {
           if (error) throw error;
           return data?.status ?? null;
         },
-        run: id => runProgressiveIngestPipeline(admin, id, traceId),
+        run: id => runProgressiveIngestPipeline(admin, id, traceId, job.attemptsMade),
       });
       logger.info({ ingestRequestId, result }, 'ingest.worker.done');
       return result;

@@ -1,3 +1,4 @@
+import { withOperation } from '../finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { promises as fs } from 'node:fs';
 import os from 'node:os';
@@ -321,7 +322,13 @@ export async function runProgressiveIngestPipeline(
   admin: SupabaseClient,
   ingestRequestId: string,
   traceId: string,
+  retry = 0,
 ): Promise<OrchestratorResult> {
+  return withOperation({id:ingestRequestId,kind:'create',action:'automatic'}, () =>
+    runIngest(admin, ingestRequestId, traceId), retry);
+}
+
+async function runIngest(admin: SupabaseClient, ingestRequestId: string, traceId: string): Promise<OrchestratorResult> {
   const tAll = performance.now();
   const cfg = getPipelineConfig();
   const stages: string[] = [];

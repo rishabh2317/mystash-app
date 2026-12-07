@@ -1,3 +1,5 @@
+import { measured } from '../finops/meter';
+import { openAiUsage } from '../finops/providers';
 /**
  * DB-backed 429 backoff for OpenAI (reuses `gemini_rate_state` table for shared cooldown).
  */
@@ -60,7 +62,7 @@ export async function recordOpenAiSuccess(admin: SupabaseClient): Promise<void> 
     .eq('id', 1);
 }
 
-export type OpenAiFetchCtx = { ingestId: string; traceId: string };
+export type OpenAiFetchCtx = { ingestId: string; traceId: string; stage?: string; model?: string };
 
 function httpStatus(e: unknown): number | undefined {
   if (e && typeof e === 'object' && 'status' in e && typeof (e as { status: unknown }).status === 'number') {
@@ -90,7 +92,8 @@ export async function openaiCompletionWithRateLimit<T>(
     await waitOpenAiBackoff(admin);
 
     try {
-      const result = await operation();
+      const result = ctx.stage ? await measured('openai',ctx.stage,operation,
+        value => openAiUsage(value as Parameters<typeof openAiUsage>[0]),attempt,ctx.model) : await operation();
       await recordOpenAiSuccess(admin);
       void Math.round(performance.now() - t0);
       return result;

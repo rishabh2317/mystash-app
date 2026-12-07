@@ -1,3 +1,4 @@
+import { addResource } from '../finops/meter';
 import dns from 'node:dns/promises';
 import {
   isPubliclyRoutableAddress,
@@ -99,6 +100,7 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}):
     const timer = setTimeout(() => ac.abort(), timeoutMs);
     let res: Response;
     try {
+      addResource('page_requests');
       res = await fetch(current.href, {
         redirect: 'manual',
         signal: ac.signal,
@@ -125,6 +127,7 @@ export async function safeFetch(rawUrl: string, options: SafeFetchOptions = {}):
     }
 
     const buf = await res.arrayBuffer();
+    addResource('page_response_bytes',buf.byteLength);
     const slice = buf.byteLength > maxBytes ? buf.slice(0, maxBytes) : buf;
     return new Response(slice, {
       status: res.status,

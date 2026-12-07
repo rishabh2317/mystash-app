@@ -51,7 +51,7 @@ export async function executeGenerationWithRetries(
 
   while (true) {
     attempt += 1;
-    const result = await generator.generate(identity);
+    const result = await generator.generate(identity, attempt - 1);
     if (result.ok) return result;
 
     const maxAttempts = maxAttemptsForFailureCode(result.code);

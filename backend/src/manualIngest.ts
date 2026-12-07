@@ -1,3 +1,4 @@
+import { currentOperation, localEvent, linkOperation } from './finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { extractYouTubeVideoId } from './pipeline/detect';
 import { ingestLog } from './pipeline/ingestLog';
@@ -156,6 +157,8 @@ export async function createManualIngest(
     .limit(1)
     .maybeSingle();
   if (existing?.id && existing.status !== 'processing') {
+    await linkOperation(existing.id);
+    await localEvent('manual_cache',{hit:1});
     ingestLog('info', 'manual.duplicate_reuse', { ingestId: existing.id, userId });
     const { data: rows } = await admin
       .from('ingest_draft_products')
@@ -254,6 +257,7 @@ export async function createManualIngest(
   const { data: ingestRow, error: insErr } = await admin
     .from('ingest_requests')
     .insert({
+      ...(currentOperation()?.action === 'manual' ? {id:currentOperation()!.id} : {}),
       user_id: userId,
       source_url: canonicalUrl,
       platform,

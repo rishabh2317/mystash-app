@@ -1,3 +1,4 @@
+import { localEvent } from '../finops/meter';
 import {productRequestTimeout} from '../product-intelligence/budget';
 import { getPipelineConfig } from '../config/pipelineConfig';
 import { activeChatParameters, recordOpenAiCompletion } from './openaiCompletion';
@@ -567,7 +568,7 @@ async function extractCommerceFromTavilyWithGpt(
     productNameHint;
 
   try {
-    const completion = await openaiCompletionWithRateLimit(admin, ctx, () =>
+    const completion = await openaiCompletionWithRateLimit(admin, {...ctx, stage:"merchant", model}, () =>
       client.chat.completions.create({
         model,
         response_format: { type: 'json_object' },
@@ -762,11 +763,15 @@ export async function previewProductLink(
   }
 
   const memo = getLiveProductPreview(canonicalUrl);
-  if (memo && isRichProductPreview(memo)) return memo;
+  if (memo && isRichProductPreview(memo)) {
+    await localEvent('merchant_memory_cache',{hit:1});
+    return memo;
+  }
 
   const cached = await loadFreshCanonical(admin, canonicalUrl, ctx);
   if (cached) {
     if (shouldUseCanonicalCacheHit(cached, ctx.acceptPartialCache)) {
+      await localEvent('merchant_cache',{hit:1});
       return cached;
     }
     ingestLog('info', 'product_link_preview.cache_partial_skipped', {

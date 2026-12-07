@@ -1,3 +1,4 @@
+import { localEvent } from '../finops/meter';
 import type { CatalogService } from '../catalog/CatalogService';
 import type { DiscoveredProductRecord } from '../discovered/domain/types';
 import type { GeminiReviewGenerator } from './GeminiAiReviewGenerator';
@@ -204,6 +205,7 @@ export class ProductAiReviewService {
     const cached = await this.repo.findByProductId(identity.productId);
 
     if (cached?.status === 'READY' && isEvidenceFresh(cached.evidenceLastCheckedAt)) {
+      await localEvent('ai_review_cache',{hit:1});
       logAiReviewEvent('ai_review.cache.hit', {
         productId: identity.productId,
         evidenceLastCheckedAt: cached.evidenceLastCheckedAt,

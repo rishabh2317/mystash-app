@@ -1,3 +1,4 @@
+import { currentOperation, withOperation } from '../../finops/meter';
 import { ingestMerchantCountry } from '../merchantCountry';
 import { Queue, Worker } from 'bullmq';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -23,6 +24,7 @@ export type ProductResolveJobData = {
   ingestId: string;
   videoProductId?: string;
   traceId?: string;
+  operationId?: string;
 };
 
 let resolveQueue: Queue<ProductResolveJobData> | null = null;
@@ -49,7 +51,7 @@ export async function enqueueProductResolve(data: ProductResolveJobData): Promis
   const q = getProductResolveQueue();
   // One job per draft — background enrichment updates catalog in place.
   await withTimeout(
-    q.add('resolve', data, {
+    q.add('resolve', {...data,operationId:currentOperation()?.id ?? data.operationId}, {
       jobId: `resolve-${data.draftId}`,
     }),
     5_000,
@@ -100,7 +102,7 @@ async function syncVideoProductFromCatalog(
 export function startProductResolveWorker(admin: SupabaseClient): Worker<ProductResolveJobData> {
   const worker = new Worker<ProductResolveJobData>(
     PRODUCT_RESOLVE_QUEUE,
-    async (job) => {
+    async (job) => withOperation({id:job.data.operationId ?? job.data.ingestId,kind:'create',action:'resolve'},async () => {
       const { draftId, ingestId, videoProductId } = job.data;
       logger.info({ draftId, ingestId, videoProductId }, 'product.resolve.job.start');
 
@@ -203,7 +205,7 @@ export function startProductResolveWorker(admin: SupabaseClient): Worker<Product
         );
       }
       logger.info({ draftId, result: r?.decision }, 'product.resolve.job.done');
-    },
+    },job.attemptsMade),
     { connection: duplicateBullmqWorkerRedis('product-resolve-worker'), concurrency: 2 },
   );
 

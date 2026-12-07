@@ -1,3 +1,4 @@
+import { localEvent } from '../finops/meter';
 import {storedMerchantIdentity} from './storedMerchantIdentity';
 import {performance} from 'node:perf_hooks';
 import {logger} from '../logger';
@@ -37,7 +38,8 @@ export class CountryOfferService {
     const started=performance.now();let discoveryCalls=0;
     try{
       // Shared durable negative cache + lease prevents repeated misses and multi-worker stampedes.
-      const claim=await this.cache.claim(product,country);if(!claim.claimed)return claim.metadata;
+      const claim=await this.cache.claim(product,country);await localEvent('country_offer_cache',{reused:claim.claimed ? 0 : 1});
+      if(!claim.claimed)return claim.metadata;
       const expected=storedMerchantIdentity(product);
       discoveryCalls++;
       const found=await pdpSearchHintsAls.run(expected,()=>this.discover([product.brand,product.name,product.model].filter(Boolean).join(' '),country));

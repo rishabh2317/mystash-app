@@ -1,3 +1,4 @@
+import { linkOperation } from '../../finops/meter';
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ContentSourcePlaceRecord } from '../domain/types';
@@ -22,7 +23,9 @@ export function supabaseOwnedPhotoLead(db: SupabaseClient): OwnedPhotoLead {
     const imported = await db.from('user_imports').select('content_source_id').eq('id', importId)
       .eq('user_id', user).is('hidden_at', null).maybeSingle();
     if (imported.error) throw new Error('place_photo_access_unavailable');
-    return imported.data?.content_source_id === lead.contentSourceId ? lead : null;
+    if (imported.data?.content_source_id !== lead.contentSourceId) return null;
+    await linkOperation(importId);
+    return lead;
   };
 }
 

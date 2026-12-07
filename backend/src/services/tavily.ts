@@ -1,3 +1,5 @@
+import { meteringEnabled } from '../finops/meter';
+import { meteredFetch } from '../finops/providers';
 import { importProviderFetch } from '../user-import/workContext';
 import { getEnv } from '../env';
 
@@ -36,7 +38,7 @@ export async function tavilyExtractCanonicalUrl(canonicalUrl: string): Promise<T
   const timer = setTimeout(() => ac.abort(), EXTRACT_FETCH_MS);
 
   try {
-    const res = await importProviderFetch(TAVILY_EXTRACT_URL, {
+    const res = await meteredFetch(importProviderFetch, 'tavily', 'merchant_extract', 'credit')(TAVILY_EXTRACT_URL, {
       method: 'POST',
       signal: ac.signal,
       headers: {
@@ -46,6 +48,7 @@ export async function tavilyExtractCanonicalUrl(canonicalUrl: string): Promise<T
       body: JSON.stringify({
         urls: [canonicalUrl],
         include_images: true,
+        ...(meteringEnabled() ? {include_usage:true} : {}),
         extract_depth: 'advanced',
         format: 'markdown',
         timeout: 55,

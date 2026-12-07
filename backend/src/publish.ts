@@ -1,3 +1,4 @@
+import { withOperation, linkOperation } from './finops/meter';
 import type { Request, Response } from 'express';
 import crypto from 'node:crypto';
 import { createCartItemRemapPort, createCartService } from './cart/factory';
@@ -35,13 +36,22 @@ import { acquirePublicationLease, type PublicationLease } from './publicationLea
 const beginPublish = createPublishGuard();
 
 export async function handlePublishIngest(req: Request, res: Response): Promise<void> {
+  try {
+    const user = await requireAuthUser(req, res, { requireVerifiedEmail: true });
+    if (!user) return;
+    await withOperation({id:crypto.randomUUID(),userId:user.id,kind:'create',action:'publish'},
+      () => publishForUser(req,res,user));
+  } catch (error) {
+    res.status(500).json({error:'Publication unavailable'});
+  }
+}
+
+async function publishForUser(req: Request, res: Response,
+  user: NonNullable<Awaited<ReturnType<typeof requireAuthUser>>>): Promise<void> {
   let attempt: { ingestId: string; userId: string; collectionId: string | null } | null = null;
   let release: (() => void) | null = null;
   let lease: PublicationLease | null = null;
   try {
-    const user = await requireAuthUser(req, res, { requireVerifiedEmail: true });
-    if (!user) return;
-
     const body = req.body as {
       ingest_id?: string;
       selected_product_ids?: string[];
@@ -86,6 +96,7 @@ export async function handlePublishIngest(req: Request, res: Response): Promise<
       return;
     }
 
+    await linkOperation(ingestId);
     const finalized = finalizedPublishResponse(ingest, Boolean(body.reject_all));
     if (finalized) {
       res.status(finalized.status).json(finalized.body);

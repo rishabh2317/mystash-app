@@ -1,3 +1,4 @@
+import { localEvent } from '../finops/meter';
 import {registerMedia} from '../media-lifecycle/registry';
 import { assertImportWorkActive, importWorkContext } from '../user-import/workContext';
 import { createHash } from 'node:crypto';
@@ -56,6 +57,7 @@ export async function uploadFramesToStorage(
       upsert: true,
     });
 
+    await localEvent('frame_storage',{attempted_bytes:buf.length, stored_bytes:upErr ? 0 : buf.length});
     if (upErr) {
       ingestLog('warn', 'frame_storage.upload_failed', {
         ingestId: params.ingestId,

@@ -21,7 +21,7 @@ export class OpenAiReasonerProvider implements ReasonerProvider {
 
     const completion = await openaiCompletionWithRateLimit(
       this.admin,
-      { ingestId: input.ingestId, traceId: input.traceId },
+      { ingestId: input.ingestId, traceId: input.traceId, stage: 'reasoner', model: cfg.openaiReasonerModel },
       () =>
         client.chat.completions.create({
           model: cfg.openaiReasonerModel,

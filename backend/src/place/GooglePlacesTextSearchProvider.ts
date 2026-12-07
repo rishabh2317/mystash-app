@@ -1,3 +1,4 @@
+import { meteredFetch } from '../finops/providers';
 import type { PlaceSearchAttempt } from './decidePlaceMention';
 import type { PlaceSearchCandidate } from './placeIdentityMatch';
 import { PLACE_SEARCH_CANDIDATE_CAP, type PlaceSearchProvider } from './PlaceSearchProvider';
@@ -132,7 +133,7 @@ export class GooglePlacesTextSearchProvider implements PlaceSearchProvider {
     }
     const fetchImpl = this.options.fetchImpl ?? fetch;
     try {
-      const response = await fetchImpl(GOOGLE_PLACES_TEXT_SEARCH_URL, {
+      const response = await meteredFetch((url,init) => fetchImpl(String(url),init ?? {}), 'places', 'venue_search', '2DB9-E41E-AC2A')(GOOGLE_PLACES_TEXT_SEARCH_URL, {
         method: 'POST',
         signal,
         headers: {

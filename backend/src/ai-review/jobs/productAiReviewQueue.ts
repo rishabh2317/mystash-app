@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { currentOperation, withOperation } from '../../finops/meter';
 import { getEnv } from '../../env';
 import { Queue, Worker } from 'bullmq';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -20,6 +22,7 @@ export const PRODUCT_AI_REVIEW_QUEUE = 'product-ai-review';
 
 export type ProductAiReviewJobData = {
   productId: string;
+  operationId?: string;
   evidenceHash: string;
   claimTime?: string;
   refresh?: boolean;
@@ -49,7 +52,7 @@ export async function enqueueProductAiReview(data: ProductAiReviewJobData): Prom
   }
   const q = getProductAiReviewQueue();
   await withTimeout(
-    q.add('generate', data, { jobId: data.claimTime ? `ai-review-${data.productId}-${Date.parse(data.claimTime)}` : `ai-review-${data.productId}` }),
+    q.add('generate', {...data,operationId:currentOperation()?.id ?? data.operationId ?? randomUUID()}, { jobId: data.claimTime ? `ai-review-${data.productId}-${Date.parse(data.claimTime)}` : `ai-review-${data.productId}` }),
     5_000,
     'ai_review.enqueue',
   );
@@ -90,9 +93,9 @@ export function startProductAiReviewWorker(admin: SupabaseClient): Worker<Produc
         { productId: job.data.productId, jobId: job.id },
         'ai_review.job.start',
       );
-      await svc.runGeneration(job.data.productId, job.data.evidenceHash, {
+      await withOperation({id:job.data.operationId ?? randomUUID(),kind:'presentation',action:'ai_review'}, () => svc.runGeneration(job.data.productId, job.data.evidenceHash, {
         refresh: job.data.refresh,
-      });
+      }), job.attemptsMade);
       logger.info({ productId: job.data.productId }, 'ai_review.job.done');
     },
     { connection: duplicateBullmqWorkerRedis('product-ai-review-worker'), concurrency: 1 },

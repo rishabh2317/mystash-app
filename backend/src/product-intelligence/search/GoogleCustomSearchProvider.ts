@@ -1,3 +1,5 @@
+import { localEvent } from '../../finops/meter';
+import { meteredFetch } from '../../finops/providers';
 import {getPdpSearchHints} from './pdpSearchHints';
 import {normalizeCountryCode} from '../../merchant-pricing/country';
 import {admitProductRequest,productRequestTimeout} from '../budget';
@@ -37,6 +39,7 @@ export class GoogleCustomSearchProvider implements ProductSearchProvider {
 
     if (this.cache) {
       const cached = await this.cache.get(q, this.name);
+      await localEvent('merchant_search_cache',{hit:cached ? 1 : 0});
       if (cached) {
         return { kind: 'Succeeded', candidates: cached, provider: this.name };
       }
@@ -58,7 +61,7 @@ export class GoogleCustomSearchProvider implements ProductSearchProvider {
     if (!admitProductRequest('searches')) return {kind:'Failed',errorKind:'quota',message:'product_budget_exhausted',provider:this.name};
     let res: Response;
     try {
-      res = await this.fetchImpl(url, { signal: AbortSignal.timeout(productRequestTimeout(12_000)) });
+      res = await meteredFetch(this.fetchImpl, 'google_cse', 'merchant_search', 'query')(url, { signal: AbortSignal.timeout(productRequestTimeout(12_000)) });
     } catch (e) {
       const msg = (e as Error).message || 'network';
       return {

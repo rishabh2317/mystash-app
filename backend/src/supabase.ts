@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { getEnv } from './env';
+import { addResource } from './finops/meter';
 import { importWorkFetch } from './user-import/workContext';
 
 export function createSupabaseAdmin(transport: typeof fetch = importWorkFetch) {
@@ -8,7 +9,9 @@ export function createSupabaseAdmin(transport: typeof fetch = importWorkFetch) {
   if (!url || !key) {
     throw new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required');
   }
-  return createClient(url, key, { global: { fetch: transport } });
+  return createClient(url, key, { global: { fetch: transport === importWorkFetch
+    ? (input, init) => { addResource('supabase_requests'); return transport(input, init); }
+    : transport } });
 }
 
 export function createSupabaseUserClient(authHeader: string) {

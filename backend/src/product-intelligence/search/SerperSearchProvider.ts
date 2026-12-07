@@ -1,3 +1,5 @@
+import { localEvent } from '../../finops/meter';
+import { meteredFetch } from '../../finops/providers';
 import {getPdpSearchHints} from './pdpSearchHints';
 import {normalizeCountryCode} from '../../merchant-pricing/country';
 import {admitProductRequest,productRequestTimeout} from '../budget';
@@ -47,6 +49,7 @@ export class SerperSearchProvider implements ProductSearchProvider {
 
     if (this.cache) {
       const cached = await this.cache.get(q, this.name);
+      await localEvent('merchant_search_cache',{hit:cached ? 1 : 0});
       if (cached) {
         ingestLog('info', 'search.provider.cache_hit', {
           svc: 'product-intelligence',
@@ -83,7 +86,7 @@ export class SerperSearchProvider implements ProductSearchProvider {
     if (!admitProductRequest('searches')) return {kind:'Failed',errorKind:'quota',message:'product_budget_exhausted',provider:this.name};
     let res: Response;
     try {
-      res = await this.fetchImpl(SERPER_SEARCH_URL, {
+      res = await meteredFetch(this.fetchImpl, 'serper', 'merchant_search', 'query')(SERPER_SEARCH_URL, {
         method: 'POST',
         headers: {
           'X-API-KEY': this.apiKey,

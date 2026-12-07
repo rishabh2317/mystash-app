@@ -1,3 +1,4 @@
+import { linkOperation } from '../../finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PlaceRecord } from '../domain/types';
 import { SupabasePlaceRepository } from '../SupabasePlaceRepository';
@@ -20,6 +21,7 @@ export function supabaseOwnedPhotoPlace(db: SupabaseClient): OwnedPhotoPlace {
         .eq('place_id',id).eq('resolution_state','resolved').is('retired_at',null).limit(1).maybeSingle();
       if (source.error) throw new Error('place_photo_access_unavailable');
       if (!source.data) return null;
+      await linkOperation(importId);
     }
     return places.findPlaceById(id);
   };
