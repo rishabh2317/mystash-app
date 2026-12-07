@@ -31,7 +31,7 @@ export function TactileFilterChip({ selected, shape = 'pill', faceTint, onPress,
   const depth = FILTER_CHIP_DEPTH[tokens.mode];
   const motion = useRef(new Animated.Value(selected ? 1 : 0)).current;
 
-  const depressed = Boolean(selected || pressed);
+  const depressed = Boolean(selected || pressed || accessibilityState?.busy);
   const radius = shape === 'rectangle' ? tokens.radius.md : shape === 'tile' ? tokens.radius.lg : tokens.radius.pill;
   useEffect(() => {
     motion.stopAnimation();

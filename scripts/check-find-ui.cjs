@@ -406,6 +406,7 @@ async function main(){
    for(const label of ['Edit profile','Share profile']){
     const action=actions.find(a=>a.accessibilityLabel===label),style=web.StyleSheet.flatten(typeof action.style==='function'?action.style({pressed:false}):action.style);
     assert.equal(style.minHeight,32,'profile CTA keeps its original compact minimum');
+    if(label==='Share profile') assert.equal(style.backgroundColor,tokens.color.primary);
     assert.equal(style.minHeight+action.hitSlop.top+action.hitSlop.bottom,44);
    }
    assert.ok(actions.some(action=>action.accessibilityLabel==='Edit profile'));
@@ -477,6 +478,14 @@ async function main(){
   assert.ok(cached.includes('Couldn’t refresh')&&cached.includes('Source product 0'));assert.equal(lists[0].refreshing,true);
   reset();params={sourceId:'fixture-import'};overrideStates=[{...loaded,items:[],cursor:null,source:{...loaded.source,outcome:{...loaded.source.outcome,savedProducts:0,savedPlaces:0}}},null,null];
   assert.ok(render(SourceScreen).includes('No saved items remain'));
+  for(const [captureOrigin,title] of [['camera','Camera photo'],['gallery','Gallery photo'],[null,'Saved photo']]){
+    reset();params={sourceId:'fixture-import'};
+    overrideStates=[{...loaded,source:{...loaded.source,sourceType:'image',sourceUrl:null,title:null,captureOrigin,createdAt:'2026-12-07T06:30:00Z'}},null,null];
+    const photo=render(SourceScreen);
+    assert.ok(photo.includes(title)&&photo.includes('Added ')&&photo.includes('2026'));
+    assert.ok(photo.includes('View original'));
+    checks+=2;
+  }
   checks+=10;
  }
  // Render the actual Stash route under both tabs; the mixed rail is a single sibling above the tab content.

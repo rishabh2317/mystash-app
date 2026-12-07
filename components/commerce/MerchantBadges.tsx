@@ -25,7 +25,7 @@ export function MerchantBadgeStack({ providers, compact = false }: { providers: 
         const hash = Array.from(domain).reduce((value, char) => (value * 31 + char.charCodeAt(0)) >>> 0, 0);
         const [background, color] = monograms[hash % monograms.length];
         return <View key={key} style={{ width: size, height: size, marginLeft: index ? -6 : 0, borderRadius: size / 2,
-          backgroundColor: artwork ? (tokens.mode === 'nebula' ? '#E8DCC8' : '#F8F1E4') : background,
+          backgroundColor: artwork ? '#FFFFFF' : background,
           alignItems: 'center', justifyContent: 'center' }}>
           {artwork ? <Image accessible={false} source={merchantArtwork[artwork]} resizeMode="contain" style={{ width: size - 7, height: size - 7 }} />
             : <Text allowFontScaling={false} style={[typeStyle(tokens, 'tileTitle'), { color, fontSize: 11, lineHeight: 15 }]}>{domain[0].toUpperCase()}</Text>}

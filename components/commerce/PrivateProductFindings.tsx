@@ -103,7 +103,7 @@ export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, 
       </Pressable>
       <View style={{ marginTop: tokens.space.xs }}>
         <CardActionButton label="Shop options" sources={sources} icon="search-outline"
-          accessibilityLabel={`Shopping options for ${finding.title}`} disabled={opening} onPress={() => void openShopping()} />
+          accessibilityLabel={`Shopping options for ${finding.title}`} disabled={opening} onPress={() => openShopping()} />
       </View>
       {choices && <ShoppingOptionsSheet title={finding.title} disabled={opening}
         offers={choices.map(row => ({

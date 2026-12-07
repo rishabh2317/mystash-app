@@ -92,9 +92,10 @@ describe('personal profile content', () => {
     assert.match(header, /size="compact"/);
     assert.match(header, /radius="md"/);
     assert.match(header, /variant="outlinePrimary"/);
-    assert.match(header, /variant="secondary"/);
+    const publicHeader = readFileSync(join(ROOT, 'components/creator/CreatorProfileHeader.tsx'), 'utf8');
+    assert.match(publicHeader, /<ProfileShareButton onPress=\{onSharePress\}/);
     assert.match(header, /PERSONAL_PROFILE_COPY\.editProfile/);
-    assert.match(header, /label="Share"/);
+    assert.match(header, /<ProfileShareButton onPress=\{onSharePress\}/);
     assert.match(header, /onSharePress/);
     assert.doesNotMatch(header, /tokens\.color\.primary/);
     assert.doesNotMatch(header, /FollowControl/);

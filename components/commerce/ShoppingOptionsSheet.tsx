@@ -29,10 +29,11 @@ export type OfferDisplay = ProductPageOffer & {
   freshness: 'loading' | 'live' | 'stale' | 'stored';
 };
 
-export function ShoppingOptionsSheet({ title, offers, disabled, onClose, onOfferPress }: {
+export function ShoppingOptionsSheet({ title, offers, disabled, loading, onClose, onOfferPress }: {
   title?: string;
   offers: OfferDisplay[];
   disabled?: boolean;
+  loading?: boolean;
   onClose(): void;
   onOfferPress(id: string): void;
 }) {
@@ -92,7 +93,10 @@ export function ShoppingOptionsSheet({ title, offers, disabled, onClose, onOffer
             </Text>
           ) : null}
 
-          <ScrollView
+          {loading ? <View accessibilityLiveRegion="polite" style={[styles.metaRow, { paddingVertical: tokens.space.md }]}>
+            <ActivityIndicator size="small" color={tokens.color.textMuted} />
+            <Text style={typeStyle(tokens, 'bodyMuted')}>{FEED_SHOP_COPY.loadingMerchants}</Text>
+          </View> : <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingBottom: tokens.space.xs }}
@@ -156,7 +160,7 @@ export function ShoppingOptionsSheet({ title, offers, disabled, onClose, onOffer
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </ScrollView>}
         </View>
       </View>
     </Modal>

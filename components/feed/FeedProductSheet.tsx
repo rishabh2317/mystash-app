@@ -53,7 +53,7 @@ function mergeLiveOffer(
 
 /**
  * Home / focused-reel product shop.
- * One merchant → merchant-browser directly (no sheet).
+ * One merchant opens directly after the loading state.
  * Multiple → compact buy-options sheet with live prices when available.
  */
 export function FeedProductSheet({ video, product, visible, onClose, measurementSurface, shoppingProductId }: Props) {
@@ -65,7 +65,9 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
   const [offers, setOffers] = useState<ProductPageOffer[]>([]);
   const [liveByOfferId, setLiveByOfferId] = useState<Record<string, LivePriceResult>>({});
   const [pricesLoading, setPricesLoading] = useState(false);
-  const [sheetReady, setSheetReady] = useState(false);
+  const generation = useRef(0);
+  const opening = useRef(false);
+  const [openingOffer, setOpeningOffer] = useState(false);
 
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -73,6 +75,7 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
   videoRef.current = video;
 
   const openShopping = useCallback(async (offerId: string | null, catalogId: string) => {
+    const token = generation.current;
     const v = videoRef.current;
     try {
       await openProductShopping({
@@ -82,18 +85,19 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
         collectionId: v?.collection_id ?? null,
         videoId: v?.id ?? null,
         creatorId: v?.curator_id ?? null,
-      });
+      }, () => token === generation.current);
     } catch {
-      Alert.alert('Error', FEED_SHOP_COPY.openError);
+      if (token === generation.current) Alert.alert('Error', FEED_SHOP_COPY.openError);
     }
   }, [measurementSurface]);
 
   useEffect(() => {
+    opening.current = false;
+    setOpeningOffer(false);
     if (!visible || !product) {
       setOffers([]);
       setLiveByOfferId({});
       setPricesLoading(false);
-      setSheetReady(false);
       return;
     }
     const shopId = shoppingProductId?.trim() || product.catalog_product_id?.trim() || null;
@@ -103,51 +107,49 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
       return;
     }
 
-    let cancelled = false;
-    setSheetReady(false);
+    const token = ++generation.current;
     setOffers([]);
     setLiveByOfferId({});
 
     void (async () => {
       try {
         const page = await fetchProductPage(shopId);
-        if (cancelled) return;
+        if (token !== generation.current) return;
         const shoppable = shoppableProductOffers(page.offers);
         const mode = feedShopPresentation(shoppable.length, Boolean(shoppable[0]?.variant));
         if (mode === 'direct') {
           await openShopping(shoppable[0]?.id ?? null, shopId);
-          if (!cancelled) onCloseRef.current();
+          if (token === generation.current) onCloseRef.current();
           return;
         }
         if (mode === 'fallback') {
           await openShopping(null, shopId);
-          if (!cancelled) onCloseRef.current();
+          if (token === generation.current) onCloseRef.current();
           return;
         }
         setOffers(shoppable);
-        setSheetReady(true);
         if (!product.catalog_product_id?.trim() || !shoppable.some(offer => offer.variant?.status !== 'unconfirmed')) return;
         setPricesLoading(true);
         try {
           const live = await fetchLivePrices(shopId);
-          if (cancelled) return;
+          if (token !== generation.current) return;
           const map: Record<string, LivePriceResult> = {};
           for (const row of live.results) map[row.offerId] = row;
           setLiveByOfferId(map);
         } catch {
           /* stored offer prices remain */
         } finally {
-          if (!cancelled) setPricesLoading(false);
+          if (token === generation.current) setPricesLoading(false);
         }
       } catch {
-        if (cancelled) return;
+        if (token !== generation.current) return;
         await openShopping(null, shopId);
-        if (!cancelled) onCloseRef.current();
+        if (token === generation.current) onCloseRef.current();
       }
     })();
 
     return () => {
-      cancelled = true;
+      generation.current++;
     };
   }, [visible, product, openShopping, shoppingProductId]);
 
@@ -158,13 +160,21 @@ export function FeedProductSheet({ video, product, visible, onClose, measurement
 
   const onOfferPress = useCallback(
     async (offerId: string) => {
-      if (!productId) return;
+      if (!productId || opening.current) return;
+      opening.current = true;
+      setOpeningOffer(true);
+      const token = generation.current;
       await openShopping(offerId, productId);
-      onClose();
+      if (token === generation.current) onClose();
     },
     [productId, onClose, openShopping],
   );
 
-  if (!visible || !sheetReady || displayOffers.length < 2) return null;
-  return <ShoppingOptionsSheet title={thin?.title} offers={displayOffers} onOfferPress={onOfferPress} onClose={onClose} />;
+  function dismiss() {
+    generation.current++;
+    onClose();
+  }
+
+  if (!visible || !product) return null;
+  return <ShoppingOptionsSheet title={thin?.title} offers={displayOffers} loading={!displayOffers.length} disabled={openingOffer} onOfferPress={onOfferPress} onClose={dismiss} />;
 }

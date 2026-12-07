@@ -89,7 +89,8 @@ export async function resolveProductShoppingDestination(
  * Opens the merchant destination inside Mystash (in-app WebView).
  * Destination selection stays on the backend; clients only receive the resolved URL.
  */
-export async function openProductShopping(context: ShoppingClickContext): Promise<void> {
+export async function openProductShopping(context: ShoppingClickContext, isCurrent?: () => boolean): Promise<void> {
   const destination = await resolveProductShoppingDestination(context);
+  if (isCurrent && !isCurrent()) return;
   router.push(merchantBrowserPath(destination.url, destination.merchantName) as Href);
 }

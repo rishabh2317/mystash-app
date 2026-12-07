@@ -1,16 +1,14 @@
 import React from 'react';
 import { DiscoverCreatorsToggle } from '@/components/profile/DiscoverCreatorsToggle';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { FollowControl } from '@/components/engagement/FollowControl';
 import { ProfileContentTabs } from '@/components/profile/ProfileContentTabs';
 import { ProfileIdentityHeader } from '@/components/profile/ProfileIdentityHeader';
 import { ProfileStatsStrip } from '@/components/profile/ProfileStatsStrip';
-import { Text } from '@/components/ui/Text';
+import { ProfileShareButton } from '@/components/profile/ProfileShareButton';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { typeStyle } from '@/src/theme/typography';
 import type { CreatorViewModel } from '@/src/types/creator';
-import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { publicCreatorMetaLine, publicCreatorStats } from '@/src/ui/publicCreatorProfile';
 
 export type CreatorProfileTab = 'collections' | 'products';
@@ -81,34 +79,7 @@ function ProfileActionRow({
           />
         )}
       </View>
-      <Pressable
-        onPress={onSharePress}
-        accessibilityRole="button"
-        accessibilityLabel="Share profile"
-        style={({ pressed }) => [
-          styles.shareBtn,
-          {
-            borderRadius: tokens.radius.md,
-            borderWidth: tokens.stroke.hairline,
-            borderColor: tokens.color.border,
-            backgroundColor: tokens.color.surface,
-            opacity: controlOpacity(resolveControlPhase({ pressed }), tokens.motion.pressOpacity),
-          },
-        ]}
-      >
-        <Text
-          style={[
-            typeStyle(tokens, 'tileMeta'),
-            {
-              color: tokens.color.text,
-              fontFamily: tokens.fontFamily.semibold,
-              fontSize: tokens.fontSize.caption,
-            },
-          ]}
-        >
-          Share
-        </Text>
-      </Pressable>
+      <ProfileShareButton onPress={onSharePress} />
       <DiscoverCreatorsToggle expanded={discoverExpanded} onPress={onToggleDiscover} />
     </View>
   );
@@ -185,12 +156,5 @@ const styles = StyleSheet.create({
   },
   actionFlex: {
     flex: 1,
-  },
-  shareBtn: {
-    flex: 1,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 12,
   },
 });

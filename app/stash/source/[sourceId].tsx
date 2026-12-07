@@ -121,6 +121,11 @@ export default function StashSourceScreen() {
   const candidateTitle = visible.source?.title?.trim();
   const sourceTitle = candidateTitle && !/^stash\/source\/|^\[sourceId\]$/i.test(candidateTitle)
     ? candidateTitle : visible.source ? findSourceLabel(visible.source.sourceType) : 'Saved from this Find';
+  const created = visible.source?.sourceType === 'image' ? new Date(visible.source.createdAt) : null;
+  const photoDate = created && Number.isFinite(created.getTime())
+    ? 'Added ' + created.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
+      + ' · ' + created.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })
+    : null;
   const sourceUrl = safeFindUrl(visible.source?.sourceUrl);
   const sourceVideo = sourceUrl && placeSourcePreview({ url: sourceUrl, thumbnailUrl: visible.source?.thumbnailUrl ?? null })
     ? { url: sourceUrl, thumbnailUrl: visible.source?.thumbnailUrl ?? null } : null;
@@ -138,9 +143,19 @@ export default function StashSourceScreen() {
       onRefresh={() => void load()} refreshing={visible.refreshing}
       onEndReached={() => { if (visible.cursor && !visible.more && !visible.moreError) void load(true); }} onEndReachedThreshold={0.35}
       ListHeaderComponent={<View style={{ gap: tokens.space.xs, paddingBottom: tokens.space.xs }}>
-        {visible.source?.sourceType === 'image' ? <PrivateFindPreview id={id} compact>
-          <Text style={typeStyle(tokens, 'tileTitle')}>{sourceTitle}</Text>
-        </PrivateFindPreview> : <Pressable disabled={!sourceUrl} accessibilityRole={sourceUrl ? 'button' : undefined}
+        {visible.source?.sourceType === 'image' ? (
+          <View style={{ padding: tokens.space.sm, borderRadius: tokens.radius.lg, backgroundColor: tokens.color.surface,
+            borderWidth: tokens.stroke.hairline, borderColor: tokens.color.border }}>
+            <PrivateFindPreview id={id} compact>
+              <Text style={typeStyle(tokens, 'sectionTitle')}>{candidateTitle && sourceTitle !== 'Your image'
+                ? sourceTitle : visible.source.captureOrigin === 'camera' ? 'Camera photo'
+                : visible.source.captureOrigin === 'gallery' ? 'Gallery photo' : 'Saved photo'}</Text>
+              {photoDate ? <Text style={[typeStyle(tokens, 'caption'), { color: tokens.color.textMuted, marginTop: tokens.space.xxs }]}>
+                {photoDate}
+              </Text> : null}
+            </PrivateFindPreview>
+          </View>
+        ) : <Pressable disabled={!sourceUrl} accessibilityRole={sourceUrl ? 'button' : undefined}
           accessibilityLabel={sourceVideo ? `Play source video, ${sourceTitle}` : sourceUrl ? `Open source, ${sourceTitle}` : sourceTitle}
           onPress={openSource} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 44,
             padding: tokens.space.xs, gap: tokens.space.sm, borderRadius: tokens.radius.md, backgroundColor: tokens.color.surfaceSubtle }}>

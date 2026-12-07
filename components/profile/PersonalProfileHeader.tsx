@@ -1,5 +1,6 @@
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
+import { ProfileShareButton } from './ProfileShareButton';
 import { DiscoverCreatorsToggle } from './DiscoverCreatorsToggle';
 
 import { ProfileIdentityHeader } from '@/components/profile/ProfileIdentityHeader';
@@ -72,17 +73,7 @@ export function PersonalProfileHeader({
               hitSlop={{ top: 6, bottom: 6 }}
             />
           </View>
-          <View style={styles.btn}>
-            <ActionButton
-              size="compact"
-              radius="md"
-              variant="secondary"
-              label="Share"
-              onPress={onSharePress}
-              accessibilityLabel="Share profile"
-              hitSlop={{ top: 6, bottom: 6 }}
-            />
-          </View>
+          <ProfileShareButton onPress={onSharePress} filled />
           <DiscoverCreatorsToggle expanded={discoverExpanded} onPress={onToggleDiscover} />
         </View>
       }

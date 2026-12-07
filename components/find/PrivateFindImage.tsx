@@ -6,6 +6,7 @@ import {useAuth} from '@/contexts/AuthContext';
 import {useThemeMode} from '@/contexts/ThemeContext';
 import {Text} from '@/components/ui/Text';
 import {ActionButton} from '@/components/ui/ActionButton';
+import { CompactActionButton } from '@/components/ui/CompactActionButton';
 import {typeStyle} from '@/src/theme/typography';
 import {privateFindImageUrl} from '@/src/services/captureTransport';
 export function PrivateFindImage({id,variant='thumbnail',productId,savedFinding=false,style}:{id:string;productId?:string;savedFinding?:boolean;variant?:'original'|'thumbnail';style:StyleProp<ViewStyle>}){
@@ -20,7 +21,10 @@ export function PrivateFindImage({id,variant='thumbnail',productId,savedFinding=
 export function PrivateFindPreview({id,compact=false,children}:{id:string;compact?:boolean;children?:React.ReactNode}){
   const [open,setOpen]=useState(false),{tokens}=useThemeMode();
   return <View style={{gap:tokens.space.sm, flexDirection:compact?'row':'column',alignItems:compact?'flex-start':undefined}}><PrivateFindImage id={id} style={{width:compact?96:'100%',height:compact?96:undefined,aspectRatio:compact?undefined:1.5,borderRadius:tokens.radius.md,overflow:'hidden'}}/>
-    <View style={{flex:compact?1:undefined,minWidth:0,alignItems:compact?'flex-start':undefined}}>{children}<ActionButton leadingIcon="open-outline" wrapLabel label={compact?'View original':'View original image'} minTouchHeight={48} variant="quiet" onPress={()=>setOpen(true)}/></View>
+    <View style={{flex:compact?1:undefined,minWidth:0,alignItems:compact?'flex-start':undefined}}>
+      {children}
+      <CompactActionButton label="View original" accessibilityLabel="View original image" onPress={() => setOpen(true)} />
+    </View>
     {open && <PrivateOriginalModal id={id} onClose={()=>setOpen(false)}/>}
   </View>;
 }

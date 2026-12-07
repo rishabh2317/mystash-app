@@ -19,7 +19,7 @@ export function DiscoverCreatorsToggle({ expanded, onPress }: { expanded: boolea
         opacity: pressed ? tokens.motion.pressOpacity : 1,
       }]}
     >
-      <Ionicons name="person-add-outline" size={18} color={tokens.color.text} />
+      <Ionicons name={expanded ? 'person-add' : 'person-add-outline'} size={18} color={tokens.color.text} />
     </Pressable>
   );
 }

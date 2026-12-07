@@ -60,7 +60,7 @@ type Props = {
    * Optional. When provided, Buy action UI is rendered.
    * Parent owns shopping redirect — ProductCard never calls openProductShopping.
    */
-  onBuy?: (product: CatalogProductViewModel) => void;
+  onBuy?: (product: CatalogProductViewModel) => void | Promise<void>;
   onRemove?: () => void;
   sourceImage?: boolean;
   onOpenSource?: () => void;
