@@ -17,6 +17,8 @@ import { CardActionButton } from '@/components/ui/CardActionButton';
 
 type Props = {
   item: PlaceStashItem;
+  sourceImageId?: string;
+  onOpenImage?: (id: string) => void;
   importId?:string;
   leadId?:string;
   media?: React.ReactNode;
@@ -29,7 +31,7 @@ type Props = {
 };
 
 /** Product discovery-card geometry; no invented venue photos or destinations. */
-export function PlaceCard({ item, importId, leadId, media, mediaOverlay, onPress, publicRead=false, onSearch, onOpenSource, onRemove }: Props) {
+export function PlaceCard({ item, sourceImageId, onOpenImage, importId, leadId, media, mediaOverlay, onPress, publicRead=false, onSearch, onOpenSource, onRemove }: Props) {
   const entityType=item.kind==='resolved'?'place':'place_save';
   const exposureRef=useQualifiedExposure('place.impression',entityType,publicRead?undefined:item.id);
   const { tokens } = useThemeMode();
@@ -47,7 +49,7 @@ export function PlaceCard({ item, importId, leadId, media, mediaOverlay, onPress
         {({ image, attribution }) => <>
           <View style={[styles.media, { borderRadius: tokens.radius.md, backgroundColor: tokens.color.surfaceSubtle }]}>
             {image}
-            <CardMediaActions title={view.name} onPlay={sources.length && onOpenSource ? () => onOpenSource(sources[0], sources) : undefined} onRemove={onRemove} />
+            <CardMediaActions title={view.name} sourceImage={!sources.length && !!sourceImageId} onPlay={sources.length && onOpenSource ? () => onOpenSource(sources[0], sources) : sourceImageId && onOpenImage ? () => onOpenImage(sourceImageId) : undefined} onRemove={onRemove} />
             {mediaOverlay}
           </View>
           {attribution}

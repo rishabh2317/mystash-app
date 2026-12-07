@@ -4,10 +4,10 @@ import { Ionicons } from '@expo/vector-icons';
 import { useThemeMode } from '@/contexts/ThemeContext';
 
 /** Shared, independent media actions; never let a nested tap open card details. */
-export function CardMediaActions({ title, onPlay, onRemove }: { title: string; onPlay?: () => void; onRemove?: () => void }) {
+export function CardMediaActions({ title, onPlay, onRemove, sourceImage }: { title: string; sourceImage?: boolean; onPlay?: () => void; onRemove?: () => void }) {
   const { tokens } = useThemeMode();
   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
-    {([{ action: onPlay, icon: 'play-outline', side: 'left', label: `Source video, ${title}` },
+    {([{ action: onPlay, icon: sourceImage ? 'image-outline' : 'play-outline', side: 'left', label: `${sourceImage ? "Source image" : "Source video"}, ${title}` },
       { action: onRemove, icon: 'trash-outline', side: 'right', label: `Remove ${title} from My Stash` }] as const)
       .map(({ action, icon, side, label }) => action ? <Pressable key={side} accessibilityRole="button"
         accessibilityLabel={label} hitSlop={6} onPress={event => { event.stopPropagation(); action(); }}

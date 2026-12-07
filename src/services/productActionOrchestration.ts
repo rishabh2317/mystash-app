@@ -44,7 +44,7 @@ export function useProductAddToCartHandler() {
   const router = useRouter();
 
   return useCallback(
-    async (product: CatalogProductViewModel): Promise<AddToCartOutcome> => {
+    async (product: CatalogProductViewModel, collectionId?: string | null): Promise<AddToCartOutcome> => {
       if (!product.catalogProductId) {
         return 'unavailable';
       }
@@ -56,13 +56,14 @@ export function useProductAddToCartHandler() {
             await (cart ? cart.removeItem(id, 'user_remove') : requestRemoveFromCart(id));
             return 'removed';
           }
-          await (cart ? cart.addItem(id) : requestAddToCart(id));
+          const source = collectionId ? { surface: 'COLLECTION' as const, collectionId } : undefined;
+          await (cart ? cart.addItem(id, source) : requestAddToCart(id, source));
           return 'added';
         } catch {
           return 'unavailable';
         }
       }
-      const loginHref = buildAddToCartLoginHref(product.catalogProductId);
+      const loginHref = buildAddToCartLoginHref(product.catalogProductId, collectionId);
       if (!loginHref) {
         return 'unavailable';
       }

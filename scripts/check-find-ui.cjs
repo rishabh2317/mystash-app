@@ -486,7 +486,7 @@ async function main(){
   stashCart={items:[{cartItemId:'save-1',productId:'catalog-1',catalogProductId:'catalog-1',product,addedAt:'2026-11-10T00:00:00Z',availability:'AVAILABLE',source:{userImportId:'import-1',contentSourceId:'content-1',surface:'USER_IMPORT'}}],itemCount:1,status:'ready',refresh:async()=>{},removeItem:async()=>{}};
   const place={kind:'resolved',id:'place-1',saveId:'place-save-1',name:'Saved place',category:'Cafe',localityLabel:'Paris',formattedAddress:null,image:null,destination:{kind:'google_search',query:'Saved place Paris',url:'https://www.google.com/search?q=Saved+place+Paris'},sourceVideo:{url:'https://www.youtube.com/watch?v=abcdefghijk',thumbnailUrl:null}};
   for(const tab of ['products','places']){
-   reset();overrideStates=[null,null,0,null,null,tab,{owner:'owner',items:[place]},'ready',null,false,null,{owner:'owner',items:[{...findFixture(),id:'import-1',contentSourceId:'content-1',sourceUrl:place.sourceVideo.url}]}];
+   reset();overrideStates=[null,null,null,0,null,null,tab,{owner:'owner',items:[place]},'ready',null,false,null,{owner:'owner',items:[{...findFixture(),id:'import-1',sourceType:'youtube',contentSourceId:'content-1',sourceUrl:place.sourceVideo.url}]}];
    const html=render(StashScreen);assert.equal((html.match(/Saved from your Finds/g)||[]).length,1);
    assert.ok(html.indexOf('Saved from your Finds')<html.indexOf('Products'),'mixed sources precede the Product/Place tabs');
    assert.ok(!actions.some(a=>a.accessibilityLabel==='Electronics, 1 product'),'removed category shelf stays absent');
@@ -498,6 +498,33 @@ async function main(){
    if(width===360)save(`stash-${tab}-${theme}-${os}`,html);
    checks+=5;
   }
+ }
+ // A photo-backed save opens its owned original, even when a product already has a cover.
+ reset();
+ overrideStates=[null,null,null,0,null,null,'products',null,'idle',null,false,null,
+   {owner:'owner',items:[{...findFixture(),id:'import-1',contentSourceId:'content-1',sourceType:'image',sourceUrl:null}]}];
+ render(StashScreen);
+ const photoAction=actions.find(a=>a.accessibilityLabel==='Source image, Saved product');
+ assert.ok(photoAction);photoAction.onPress({stopPropagation(){}});
+ assert.deepEqual(stateWrites.at(-1).value,{owner:'owner',id:'import-1'});checks+=2;
+ reset();stashCart={...stashCart,items:stashCart.items.map(row=>({...row,source:{surface:'COLLECTION',collectionId:'collection-1'}}))};
+ render(StashScreen);
+ const reelAction=actions.find(a=>a.accessibilityLabel==='Source video, Saved product');
+ assert.ok(reelAction);reelAction.onPress({stopPropagation(){}});
+ assert.deepEqual(navigation.at(-1),['push','/reel/collection-1']);checks+=2;
+ reset();
+ const imageCapture={...findFixture(),id:'photo-import',contentSourceId:'photo-content',sourceType:'image',sourceUrl:null};
+ const photoPlace={kind:'resolved',id:'cafe',saveId:'saved-cafe',name:'Photo cafe',source:{userImportId:imageCapture.id,contentSourceId:imageCapture.contentSourceId},destination:{kind:'google_search',query:'Photo cafe',url:'https://www.google.com/search?q=cafe'}};
+ const privateFinding={id:'private-product',importId:imageCapture.id,title:'Private shoes',sourceType:'private_finding',imageUrl:null};
+ for(const tab of ['products','places']){
+  reset();overrideStates=[null,null,null,0,null,null,tab,{owner:'owner',items:[photoPlace]},'ready',null,false,
+   {owner:'owner',rows:[privateFinding]},{owner:'owner',items:[imageCapture]}];
+  render(StashScreen);
+  const title=tab==='products'?privateFinding.title:photoPlace.name;
+  assert.ok(actions.some(a=>a.accessibilityLabel===`Remove ${title} from My Stash`));
+  const original=actions.find(a=>a.accessibilityLabel===`Source image, ${title}`);
+  assert.ok(original);original.onPress({stopPropagation(){}});
+  assert.deepEqual(stateWrites.at(-1).value,{owner:'owner',id:imageCapture.id});checks+=3;
  }
  // Exercise actual capture and Stash transports with an injected existing-session boundary.
  process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL='https://fixture.invalid';transportOwner='B';

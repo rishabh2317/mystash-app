@@ -119,7 +119,7 @@ export default function ProfileScreen() {
       const consumeKey = `${cartIntent.intent}:${cartIntent.catalogProductId}`;
       if (consumedAuthIntentRef.current === consumeKey) return;
       consumedAuthIntentRef.current = consumeKey;
-      void requestAddToCart(cartIntent.catalogProductId).catch((e) => {
+      void requestAddToCart(cartIntent.catalogProductId, cartIntent.collectionId ? { surface: 'COLLECTION', collectionId: cartIntent.collectionId } : undefined).catch((e) => {
         if (__DEV__) {
           console.warn('[profile] add-to-cart intent failed', e);
         }

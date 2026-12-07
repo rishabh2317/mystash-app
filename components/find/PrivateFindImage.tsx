@@ -18,13 +18,18 @@ export function PrivateFindImage({id,variant='thumbnail',productId,savedFinding=
   </View>;
 }
 export function PrivateFindPreview({id,compact=false,children}:{id:string;compact?:boolean;children?:React.ReactNode}){
-  const [open,setOpen]=useState(false),{user}=useAuth(),{tokens}=useThemeMode(),insets=useSafeAreaInsets();
+  const [open,setOpen]=useState(false),{tokens}=useThemeMode();
   return <View style={{gap:tokens.space.sm, flexDirection:compact?'row':'column',alignItems:compact?'flex-start':undefined}}><PrivateFindImage id={id} style={{width:compact?96:'100%',height:compact?96:undefined,aspectRatio:compact?undefined:1.5,borderRadius:tokens.radius.md,overflow:'hidden'}}/>
     <View style={{flex:compact?1:undefined,minWidth:0,alignItems:compact?'flex-start':undefined}}>{children}<ActionButton leadingIcon="open-outline" wrapLabel label={compact?'View original':'View original image'} minTouchHeight={48} variant="quiet" onPress={()=>setOpen(true)}/></View>
-    <Modal visible={open&&!!user} animationType="slide" onRequestClose={()=>setOpen(false)} presentationStyle="fullScreen">
-      <View accessibilityViewIsModal style={{flex:1,paddingTop:insets.top,paddingBottom:insets.bottom,paddingLeft:insets.left+tokens.space.md,paddingRight:insets.right+tokens.space.md,backgroundColor:tokens.color.canvasSoft,gap:tokens.space.md}}>
-        <ActionButton label="Close image" minTouchHeight={48} onPress={()=>setOpen(false)}/><PrivateFindImage id={id} variant="original" style={{flex:1}}/>
-      </View>
-    </Modal>
+    {open && <PrivateOriginalModal id={id} onClose={()=>setOpen(false)}/>}
   </View>;
+}
+
+export function PrivateOriginalModal({id,onClose}:{id:string;onClose:()=>void}) {
+  const {user}=useAuth(), {tokens}=useThemeMode(), insets=useSafeAreaInsets();
+  return <Modal visible={!!user} animationType="slide" onRequestClose={onClose} presentationStyle="fullScreen">
+      <View accessibilityViewIsModal style={{flex:1,paddingTop:insets.top,paddingBottom:insets.bottom,paddingLeft:insets.left+tokens.space.md,paddingRight:insets.right+tokens.space.md,backgroundColor:tokens.color.canvasSoft,gap:tokens.space.md}}>
+        <ActionButton label="Close image" minTouchHeight={48} onPress={onClose}/><PrivateFindImage id={id} variant="original" style={{flex:1}}/>
+      </View>
+    </Modal>;
 }

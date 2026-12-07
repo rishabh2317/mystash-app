@@ -115,7 +115,7 @@ export function FeedProductShelf({ products, collectionId, onProductPress }: Pro
                 measurementCollectionId={collectionId}
                 showIndexPrice
                 onPress={() => onProductPress?.(thin)}
-                onAddToCart={vm.catalogProductId ? onAddToCart : undefined}
+                onAddToCart={vm.catalogProductId ? product => onAddToCart(product, collectionId) : undefined}
               />
             </View>
           ))}

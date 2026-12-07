@@ -19,6 +19,7 @@ export type AuthIntentAction =
 export type AddToCartAuthIntent = {
   intent: typeof AUTH_INTENT_ADD_TO_CART;
   catalogProductId: string;
+  collectionId?: string;
 };
 
 export type FollowCreatorAuthIntent = {
@@ -104,7 +105,8 @@ export function parseAddToCartIntent(
   if (!intent || intent !== AUTH_INTENT_ADD_TO_CART) return null;
   if (!catalogProductId || !isValidCatalogProductId(catalogProductId)) return null;
 
-  return { intent: AUTH_INTENT_ADD_TO_CART, catalogProductId };
+  const collectionId = firstParam(params.collectionId)?.trim();
+  return { intent: AUTH_INTENT_ADD_TO_CART, catalogProductId, ...(collectionId && isValidCollectionId(collectionId) ? { collectionId } : {}) };
 }
 
 /**
@@ -155,13 +157,13 @@ export function parseAuthIntent(params: ProfileAuthIntentParams): AuthIntent | n
   );
 }
 
-export function buildAddToCartLoginHref(catalogProductId: string): {
+export function buildAddToCartLoginHref(catalogProductId: string, collectionId?: string | null): {
   pathname: '/(tabs)/profile';
   params: AddToCartAuthIntent;
 } | null {
   const parsed = parseAddToCartIntent({
     intent: AUTH_INTENT_ADD_TO_CART,
-    catalogProductId,
+    catalogProductId, collectionId: collectionId ?? undefined,
   });
   if (!parsed) return null;
   return {
@@ -244,6 +246,7 @@ export function appendAuthIntentToRedirectUrl(
       `${beforeHash}${sep}` +
       `intent=${encodeURIComponent(validated.intent)}` +
       `&catalogProductId=${encodeURIComponent(validated.catalogProductId)}` +
+      (validated.collectionId ? `&collectionId=${encodeURIComponent(validated.collectionId)}` : '') +
       hash
     );
   }

@@ -18,7 +18,8 @@ import { ActivityIndicator,
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
-import { PrivateFindImage } from '@/components/find/PrivateFindImage';
+import { collectionReelPath } from '@/src/ui/collectionLayout';
+import { PrivateFindImage, PrivateOriginalModal } from '@/components/find/PrivateFindImage';
 import { stashCapturePreviewId } from '@/src/ui/stashSourceResults';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { CartPurchaseConfirmModal } from '@/components/commerce/CartPurchaseConfirmModal';
@@ -86,6 +87,7 @@ export default function StashScreen() {
   } = useCart();
   const [shopping, setShopping] = useState<Product | null>(null);
   const [selectedSources, setSelectedSources] = useState<PlaceSourceVideo[] | null>(null);
+  const [photo, setPhoto] = useState<{ owner: string; id: string } | null>(null);
   const [sourceRevision, setSourceRevision] = useState(0);
   const accountRef = useRef(user?.id); accountRef.current = user?.id;
   const removingPlace = useRef(false);
@@ -145,7 +147,7 @@ export default function StashScreen() {
 
   const bagItems = useMemo(() => items.map(bagItemFromLine), [items]);
   const home = useMemo(() => buildStashHome(bagItems), [bagItems]);
-  const { rows: privateFindings, loading: privateFindingsLoading } = usePrivateProductFindings(user?.id);
+  const { rows: privateFindings, loading: privateFindingsLoading } = usePrivateProductFindings(user?.id, sourceRevision);
   type StashProduct = BagItemView | { cartItemId: string; addedAt?: string; category?: string | null; finding: PrivateFinding };
   const stashProducts = useMemo<StashProduct[]>(() => [...bagItems, ...privateFindings.map(finding => ({
     cartItemId: `private:${finding.id}`, addedAt: finding.addedAt, category: finding.observation?.productType, finding,
@@ -156,7 +158,12 @@ export default function StashScreen() {
   );
   const looking = bagHasInFlightShares(shares);
   const [productSources, setProductSources] = useState<{ owner: string; items: FindItem[] } | null>(null);
-  const sourceIds = JSON.stringify([...new Set(bagItems.map(item => item.userImportId).filter((id): id is string => Boolean(id)))].sort());
+  const sourceMap = useMemo(() => new Map((productSources?.owner === user?.id ? productSources?.items : [])?.map(item => [item.id, item])), [productSources, user?.id]);
+  const sourceIds = JSON.stringify([...new Set([
+    ...bagItems.map(item => item.userImportId),
+    ...privateFindings.map(item => item.importId),
+    ...placeItems.flatMap(item => [item.source?.userImportId, ...(item.sources ?? []).map(source => source.userImportId)]),
+  ].filter((id): id is string => Boolean(id)))].sort());
   useEffect(() => {
     const owner = user?.id;
     if (!owner) { setProductSources(null); return; }
@@ -218,6 +225,22 @@ export default function StashScreen() {
     [removeItem, user?.id, publicationSettings, refreshPublication],
   );
 
+  const confirmRemoveFinding = (finding: PrivateFinding) => {
+    const owner = user?.id;
+    if (!owner) return;
+    Alert.alert('Remove from My Stash?', `Remove ${finding.title} from your Stash?`, [
+      {text:'Cancel', style:'cancel'}, {text:'Remove', style:'destructive', onPress: async () => {
+        if (accountRef.current !== owner) return;
+        try {
+          await findApi.removeFinding(finding.id, owner);
+          if (accountRef.current === owner) setSourceRevision(n => n + 1);
+        } catch {
+          if (accountRef.current === owner) setActionError(BAG_COPY.removeError);
+        }
+      }},
+    ]);
+  };
+
   const onRemovePlace = (item: PlaceStashItem) => {
     const owner = user?.id;
     const ids = [...new Set(item.groupedSaveIds?.length ? item.groupedSaveIds : item.saveId ? [item.saveId] : [])];
@@ -250,7 +273,7 @@ export default function StashScreen() {
     setPlacesData(null);
     setPlacesStatus('idle');
     setPlacesRefreshing(false);
-    setShopping(null); setSelectedSources(null);
+    setShopping(null); setSelectedSources(null); setPhoto(null);
   }, [placesScope, user?.id]);
 
   useEffect(() => {
@@ -291,11 +314,21 @@ export default function StashScreen() {
     return <View style={{ gap: GRID_GAP }}>{rows.map(row =>
       <View key={row.map(item => item.cartItemId).join('-')} style={{ flexDirection: 'row', gap: GRID_GAP }}>
         {row.map(item => {
-          if ('finding' in item) return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
-            <PrivateProductFindingCard finding={item.finding} />
-          </View>;
+          if ('finding' in item) {
+            const finding = item.finding;
+            const capture = finding.importId ? sourceMap.get(finding.importId) : undefined;
+            const video = capture?.sourceUrl ? { url: capture.sourceUrl, thumbnailUrl: capture.thumbnailUrl } : null;
+            return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
+              <PrivateProductFindingCard finding={finding} sourceImage={capture?.sourceType === 'image'}
+                onOpenSource={capture?.sourceType === 'image' && user ? () => setPhoto({owner:user.id,id:capture.id})
+                  : video && placeSourcePreview(video) ? () => setSelectedSources([video]) : undefined}
+                onRemove={() => confirmRemoveFinding(finding)} />
+            </View>;
+          }
           const share = shares.find(source => source.importId === item.userImportId && source.contentSourceId === item.contentSourceId);
-          const ownedSource = productSources && productSources.owner === user?.id ? productSources.items.find(source => source.id === item.userImportId && source.contentSourceId === item.contentSourceId) : null;
+          const capture = item.userImportId ? sourceMap.get(item.userImportId) : undefined;
+          const ownedSource = capture && capture.contentSourceId === item.contentSourceId ? capture : null;
+          const collectionId = item.source?.collectionId;
           const previewId = stashCapturePreviewId(ownedSource ?? null, item.product);
           const url = ownedSource?.sourceUrl ?? share?.sourceUrl;
           const source = url && placeSourcePreview({ url, thumbnailUrl: item.imageUrl })
@@ -304,7 +337,10 @@ export default function StashScreen() {
             <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item)}
               relatedImage={previewId ? <PrivateFindImage id={previewId} style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
               mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicOwner.settings?.products.find(p=>p.membershipId===item.cartItemId)} />}
-              onRemove={() => onRemove(item)} onOpenSource={source ? () => setSelectedSources([source]) : undefined}
+              onRemove={() => onRemove(item)} sourceImage={ownedSource?.sourceType === 'image'}
+              onOpenSource={ownedSource?.sourceType === 'image' && user ? () => setPhoto({owner:user.id,id:ownedSource.id})
+                : source ? () => setSelectedSources([source])
+                : collectionId ? () => router.push(collectionReelPath(collectionId) as Href) : undefined}
               onBuy={() => setShopping({ id: item.productId, name: item.title, image: item.imageUrl ?? '', price: item.product.price ?? '' })} />
             {item.source?.matchKind === 'similar' ? <Text style={typeStyle(tokens, 'caption')}>Similar product</Text> : null}
           </View>;
@@ -344,6 +380,13 @@ export default function StashScreen() {
           onRefresh={() => { void loadPlaces('refresh'); void refreshShares(); setSourceRevision(n => n + 1); }}
           onRetry={() => void loadPlaces(placeItems.length ? 'refresh' : 'initial')}
           onSearch={onPlaceSearch}
+          sourceImageFor={item => {
+            for (const origin of [...(item.source ? [item.source] : []), ...(item.sources ?? [])]) {
+              const capture = sourceMap.get(origin.userImportId);
+              if (capture?.sourceType === 'image' && capture.contentSourceId === origin.contentSourceId) return capture.id;
+            }
+          }}
+          onOpenImage={id => setPhoto({ owner: user.id, id })}
           onRemove={onRemovePlace}
           renderPublication={publicOwner.enabled?item=><PublicationMenu owner={publicOwner} kind="place" publication={publicOwner.settings?.places.find(p=>p.membershipId===item.saveId)}/>:undefined}
         />
@@ -442,6 +485,7 @@ export default function StashScreen() {
       {actionError ? <FailureState error={actionError} variant="inline" actionLabel="Dismiss" onRetry={()=>setActionError(null)} /> : null}
       {body}
       <FeedProductSheet video={null} product={shopping} shoppingProductId={shopping?.id} visible={Boolean(shopping)} onClose={() => setShopping(null)} />
+      {photo && photo.owner === user?.id && <PrivateOriginalModal id={photo.id} onClose={() => setPhoto(null)} />}
       {selectedSources?.[0] ? <PlaceSourceVideoModal key={selectedSources[0].url} source={selectedSources[0]} sources={selectedSources} onClose={() => setSelectedSources(null)} /> : null}
       <CartPurchaseConfirmModal
         visible={purchaseConfirmVisible}

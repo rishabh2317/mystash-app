@@ -9,6 +9,7 @@ import {
   AUTH_INTENT_FOLLOW_CREATOR,
   AUTH_INTENT_SAVE_COLLECTION,
   appendAuthIntentToRedirectUrl,
+  buildAddToCartLoginHref,
   buildFollowCreatorLoginHref,
   buildProfileHrefAfterAuth,
   buildSaveCollectionLoginHref,
@@ -51,6 +52,11 @@ function run() {
     null,
   );
   assert.equal(parseAddToCartIntent({}), null);
+  const collectionId = '550e8400-e29b-41d4-a716-446655440000';
+  const attributed = buildAddToCartLoginHref('prod_abc', collectionId)!.params;
+  const redirect = new URL(appendAuthIntentToRedirectUrl('https://example.test/auth', attributed));
+  assert.deepEqual(buildProfileHrefAfterAuth(Object.fromEntries(redirect.searchParams)).params, attributed);
+  assert.equal(attributed.collectionId, collectionId);
 
   assert.deepEqual(
     parseFollowCreatorIntent({

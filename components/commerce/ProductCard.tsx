@@ -62,6 +62,7 @@ type Props = {
    */
   onBuy?: (product: CatalogProductViewModel) => void;
   onRemove?: () => void;
+  sourceImage?: boolean;
   onOpenSource?: () => void;
   /**
    * Optional. Collection page: opens AI Review sheet (replaces Buy / View Product).
@@ -99,6 +100,7 @@ export function ProductCard({
   onBuy,
   onRemove,
   onOpenSource,
+  sourceImage,
   onAiReview,
   onMerchantShortcut,
   showIndexPrice = false,
@@ -515,7 +517,7 @@ export function ProductCard({
                 <AddToCartButton product={product} variant="icon" onAddToCart={onAddToCart} />
               </View>
             ) : null}
-            <CardMediaActions title={product.title} onPlay={onOpenSource} onRemove={onRemove} />
+            <CardMediaActions title={product.title} sourceImage={sourceImage} onPlay={onOpenSource} onRemove={onRemove} />
             {mediaOverlay}
           </View>
           <View

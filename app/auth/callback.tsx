@@ -23,6 +23,7 @@ export default function AuthCallbackScreen() {
     error?: string | string[];
     error_description?: string | string[];
     intent?: string | string[];
+    collectionId?: string | string[];
     catalogProductId?: string | string[];
     creatorId?: string | string[];
     username?: string | string[];
@@ -39,6 +40,7 @@ export default function AuthCallbackScreen() {
         buildProfileHrefAfterAuth({
           intent: params.intent,
           catalogProductId: params.catalogProductId,
+          collectionId: params.collectionId,
           creatorId: params.creatorId,
           username: params.username,
         }),
@@ -79,6 +81,7 @@ export default function AuthCallbackScreen() {
     };
   }, [
     params.catalogProductId,
+    params.collectionId,
     params.code,
     params.creatorId,
     params.error,

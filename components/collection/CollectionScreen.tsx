@@ -362,7 +362,7 @@ export function CollectionScreen({
                     variant="collection"
                     measurementCollectionId={collection.collectionId}
                     onPress={openProduct}
-                    onAddToCart={product.catalogProductId ? onAddToCart : undefined}
+                    onAddToCart={product.catalogProductId ? product => onAddToCart(product, collection.collectionId) : undefined}
                     merchantPreviews={merchantsByProduct[key]}
                     onMerchantPress={onMerchantPress}
                     onViewMoreMerchants={openProduct}

@@ -20,6 +20,8 @@ import { PlaceCardSkeleton } from './PlaceCardSkeleton';
 import { PlaceSourceVideoModal } from './PlaceSourceVideoModal';
 
 type Props = {
+  sourceImageFor?: (item: PlaceStashItem) => string | undefined;
+  onOpenImage?: (id: string) => void;
   renderPublication?: (item:PlaceStashItem)=>React.ReactNode;
   items: PlaceStashItem[];
   status: 'idle' | 'loading' | 'ready' | 'error';
@@ -37,7 +39,7 @@ type ShelfRow = { kind: 'categories'; key: string; items: PlaceCategoryShelf[] }
   | { kind: 'filters'; key: string };
 
 /** One virtualized shelf surface for resolved and unverified entries on Android/iOS. */
-export function StashPlacesContent({ renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
+export function StashPlacesContent({ sourceImageFor, onOpenImage, renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
   const { tokens } = useThemeMode();
   const dimensions = useWindowDimensions();
   const [contentWidth, setContentWidth] = useState(dimensions.width);
@@ -123,7 +125,7 @@ export function StashPlacesContent({ renderPublication, items, status, error, re
             placeholder="place" metaLabel={shelf.count === 1 ? '1 place' : `${shelf.count} places`}
             onPress={next => setSelectedCategory(next.key)} />)
             : row.items.map(item => <View key={placeStashItemKey(item)} style={styles.cell}>
-              <PlaceCard item={item} mediaOverlay={renderPublication?.(item)} onSearch={onSearch} onOpenSource={openSource}
+              <PlaceCard item={item} sourceImageId={sourceImageFor?.(item)} onOpenImage={onOpenImage} mediaOverlay={renderPublication?.(item)} onSearch={onSearch} onOpenSource={openSource}
                 onRemove={onRemove && (item.saveId || item.groupedSaveIds?.length) ? () => onRemove(item) : undefined} />
             </View>)}
           {row.items.length < columns ? <View style={styles.cell} /> : null}

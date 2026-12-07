@@ -1,6 +1,7 @@
 import { CardActionButton } from '@/components/ui/CardActionButton';
 import { appAlerts } from '@/src/ui/appAlert';
 import { savedCardShopping } from '@/src/ui/savedCardShopping';
+import { CardMediaActions } from './CardMediaActions';
 import { ShoppingOptionsSheet } from './ShoppingOptionsSheet';
 import React, { useCallback, useRef, useState } from 'react';
 import { Linking, Pressable, StyleSheet, View } from 'react-native';
@@ -15,7 +16,7 @@ import { outlineCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { PRODUCT_CARD_LAYOUT } from '@/src/ui/productCardLayout';
 
-export function usePrivateProductFindings(owner?: string) {
+export function usePrivateProductFindings(owner?: string, revision = 0) {
   const [state, setState] = useState<{ owner: string; rows: PrivateFinding[] } | null>(null);
   useFocusEffect(useCallback(() => {
     if (!owner) {
@@ -29,11 +30,13 @@ export function usePrivateProductFindings(owner?: string) {
       if (active) setState(current => current?.owner === owner ? current : { owner, rows: [] });
     });
     return () => { active = false; };
-  }, [owner]));
+  }, [owner, revision]));
   return { rows: state?.owner === owner ? state?.rows ?? [] : [], loading: Boolean(owner && state?.owner !== owner) };
 }
 
-export function PrivateProductFindingCard({ finding }: { finding: PrivateFinding }) {
+export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, onRemove }: {
+  finding: PrivateFinding; onOpenSource?: () => void; sourceImage?: boolean; onRemove: () => void;
+}) {
   const router = useRouter();
   const { tokens } = useThemeMode();
   const inset = PRODUCT_CARD_LAYOUT.relatedInset;
@@ -86,9 +89,12 @@ export function PrivateProductFindingCard({ finding }: { finding: PrivateFinding
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${finding.title}, saved privately`}
         onPress={() => router.push(`/stash/private-product/${finding.id}` as Href)}
         style={({ pressed }) => ({ opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
+        <View>
         {finding.imageUrl
           ? <FindImage url={finding.imageUrl} cacheKey={finding.id} style={imageStyle} />
           : <PrivateFindImage id={finding.id} savedFinding style={imageStyle} />}
+          <CardMediaActions title={finding.title} sourceImage={sourceImage} onPlay={onOpenSource} onRemove={onRemove} />
+        </View>
         <View style={{ height: StyleSheet.hairlineWidth, marginTop: inset, backgroundColor: tokens.color.divider }} />
         <View style={{ paddingTop: tokens.space.xs, paddingHorizontal: 2, gap: 2 }}>
           <Text numberOfLines={1} style={typeStyle(tokens, 'cardTitle')}>{finding.title}</Text>

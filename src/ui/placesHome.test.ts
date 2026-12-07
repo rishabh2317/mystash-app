@@ -45,6 +45,14 @@ it('deduplicates only explicitly proven refinements and retains every save/sourc
   assert.equal(unifiedPlaceStashItems([item('one'), item('two')]).length, 2, 'same name is not identity');
 });
 
+it('retains the removable membership when the winning place has no save ID', () => {
+  const saved = item('membership', { presentationGroupId: 'group' });
+  const better = item('better', { saveId: undefined, presentationGroupId: 'group', locationContext: 'Westminster, London' });
+  const [merged] = unifiedPlaceStashItems([saved, better]);
+  assert.equal(merged.id, 'better');
+  assert.deepEqual(merged.groupedSaveIds, ['membership']);
+});
+
 it('builds distinct category counts, dated Recent order, and real collages from the unified dataset', () => {
   const items = [item('old', { addedAt: '2026-10-20', category: 'Cafe' }), item('new', { addedAt: '2026-10-30', category: 'Cafe' }),
     item('stay', { category: 'Accommodation', image: null }), item('hotel', { category: 'Hotel' })];

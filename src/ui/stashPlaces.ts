@@ -249,7 +249,7 @@ export function unifiedPlaceStashItems(items: readonly PlaceStashItem[]): PlaceS
       ...(winner.saveId ? [winner.saveId] : []), ...(other.saveId ? [other.saveId] : [])])];
     return { ...winner,
       ...(videos.length ? { sourceVideos: [...new Map(videos.map(video => [video.url, video])).values()] } : {}),
-      ...(groupedSaveIds.length > 1 ? { groupedSaveIds } : {}),
+      ...(groupedSaveIds.length > 0 ? { groupedSaveIds } : {}),
       ...(winner.addedAt && other.addedAt ? { addedAt: winner.addedAt > other.addedAt ? winner.addedAt : other.addedAt } : {}),
       image: winner.image ?? other.image,
       ...(winner.sourceVideo == null && other.sourceVideo !== undefined ? { sourceVideo: other.sourceVideo } : {}),

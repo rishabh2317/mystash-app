@@ -78,7 +78,7 @@ export function createFindClient(deps: {
       return request<import('../../backend/src/user-import/find/contract').SavedFindingDestinations>(
         `/private-products/${encodeURIComponent(productId)}/shopping${query}`, 'POST', {}, session.userId);
     },
-    removeFinding:(productId:string)=>request(`/private-products/${encodeURIComponent(productId)}`,'DELETE'),
+    removeFinding:(productId:string,expectedOwner?:string)=>request(`/private-products/${encodeURIComponent(productId)}`,'DELETE',undefined,expectedOwner),
     privateFindings:()=>request<import('../../backend/src/user-import/find/contract').PrivateFinding[]>('/private-products'),
     saveFinding:(id:string,productId:string,saved:boolean)=>request(`/${encodeURIComponent(id)}/private-products/${encodeURIComponent(productId)}`,'POST',{saved}),
     counts: async () => readFindCounts(await request<FindCounts>('/counts')),
