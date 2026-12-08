@@ -1,3 +1,5 @@
+import {permittedRepresentative} from '../../product-observation/representativeImage';
+import { selectFindTarget } from '../share/intentRanking';
 import {logger} from '../../logger';
 import type {PrivateFinding, SavedFindingDestinations, SavedMerchantListing} from './contract';
 import {discoveryDestination} from '../../shopping/discoveryDestination';
@@ -144,6 +146,23 @@ export class FindQueryService {
     return { url, listings };
   }
   async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
+  private async representativePhotos<T extends {id:string;imageUrl:string|null}>(rows:T[]) {
+    const unresolved = rows.filter(row=>!row.imageUrl);
+    if(!unresolved.length || !process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS?.trim()) return rows;
+    // IDs are from the preceding owner-authorized read. This optional projection
+    // can fail without dropping the private finding or delaying provider work.
+    const images=new Map<string,string>();
+    try {
+      const {data}=await this.db.from('content_source_products').select('id,match_assessment')
+        .in('id',unresolved.slice(0,100).map(row=>row.id)).abortSignal(AbortSignal.timeout(450));
+      for(const p of data??[]) {
+        const candidate=p.match_assessment?.representativeImage;
+        const uri=permittedRepresentative(candidate?.uri);
+        if(candidate?.role==='similar' && uri) images.set(p.id,uri);
+      }
+    } catch { /* Artwork and authorized frames remain available. */ }
+    return rows.map(row=>images.has(row.id)?{...row,similarImage:images.get(row.id)}:row);
+  }
   async privateFindings(userId:string,country?:CountryReader):Promise<PrivateFinding[]> {
     const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
     if (!rows.length) return rows;
@@ -151,7 +170,7 @@ export class FindQueryService {
       .eq('user_id', userId).is('removed_at', null).abortSignal(AbortSignal.timeout(5_000));
     const timestamps = new Map(data?.map(row => [row.source_product_id, row.saved_at]));
     const projected = await this.projectProviders(userId,rows,country);
-    return projected.map(row => ({ ...row, addedAt: timestamps.get(row.id) }));
+    return this.representativePhotos(projected.map(row => ({ ...row, addedAt: timestamps.get(row.id) })));
   }
   async saveFinding(userId:string,importId:string,productId:string,saved:boolean) {
     return this.rpc('private_product_finding_save',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_saved:saved});
@@ -167,6 +186,8 @@ export class FindQueryService {
   }
   async detail(userId: string, id: string, country?: string | (()=>Promise<string>)): Promise<FindDetail> {
     const result = await this.rpc<Omit<FindDetail,'products'> & {products:Array<FindDetail['products'][number] & {offerMarkets?:Record<string,string>;discoverySeed?:{brand?:string;attributes?:unknown[]}}>}>('find_detail', { p_user: userId, p_import: findId(id) });
+    if (result.intent?.kind==='place') { result.products=[]; result.savedSuggestions=[]; }
+    if (result.intent?.kind==='product') result.places=[];
     const unresolved = result.products.filter(p => !p.identityKey);
     const destinations = new Map<string, ReturnType<typeof discoveryDestination>>();
     let shoppingCountry:string|undefined;
@@ -179,21 +200,29 @@ export class FindQueryService {
       && (!markets[shoppingCountry] || markets[shoppingCountry]==='expired'));
     if(result.products.some(p=>needsMarket(p.offerMarkets))) {
       const {error}=await this.db.rpc('find_request_market',{p_user:userId,p_import:id,p_country:shoppingCountry});
-      if(error) throw new ShareError('find_unavailable',503);
+      if(error) logger.warn({event:'find.market_request_unavailable'}, 'Market enrichment unavailable');
     }
-    return { ...result, ...item(result),products:result.products.map(({discoverySeed: _seed,offerMarkets,...p})=>({...p,
+    const [places,products] = await Promise.all([this.visiblePlaces(result.places),this.representativePhotos(result.products)]);
+    const target=selectFindTarget(result.products,places,result.intent?.note??null);
+    return { ...result, ...item(result), noteTarget:target.closest, noteTies:target.tied,products:products.map(({discoverySeed: _seed,offerMarkets,...p})=>({...p,
       offersPending:needsMarket(offerMarkets) || offerMarkets?.[shoppingCountry ?? '']==='pending',
       listingActions:p.listingActions?.filter(a=>a.country===shoppingCountry),
-      discovery:p.identityKey?null:destinations.get(p.id)??null})),places:await this.visiblePlaces(result.places) };
+      discovery:p.identityKey?null:destinations.get(p.id)??null})),places };
   }
   private async visiblePlaces(rows:FindPlace[]):Promise<FindPlace[]> {
     if(!rows.length)return rows;
     const metadata=new Map<string,PlaceMentionIdentity>();
+    const mapsLinks=new Map<string,string>();
     // IDs originate exclusively from the user-authorized RPC result.
     if(typeof this.db.from==='function') {
-      const {data,error}=await this.db.from('content_source_places').select('id,extracted_name,category,locality,city,region,country,mentioned_address,evidence').in('id',rows.map(r=>r.id));
+      const {data,error}=await this.db.from('content_source_places').select('id,extracted_name,category,locality,city,region,country,mentioned_address,evidence,places(maps_url)').in('id',rows.map(r=>r.id));
       if(error)throw new ShareError('find_unavailable',503);
-      for(const row of data??[])metadata.set(row.id,{...row,name:row.extracted_name,mentionedAddress:row.mentioned_address});
+      for(const row of data??[]) {
+        metadata.set(row.id,{...row,name:row.extracted_name,mentionedAddress:row.mentioned_address});
+        const destination=Array.isArray(row.places)?row.places[0]:row.places;
+        const maps=destination?.maps_url;
+        if(typeof maps==='string' && /^https:\/\/(?:maps\.google\.com\/|www\.google\.com\/maps(?:\/|\?)|maps\.app\.goo\.gl\/)/i.test(maps)) mapsLinks.set(row.id,maps);
+      }
     }
     const refinements=sourceRefinements(rows.filter(r=>!r.placeId),r=>metadata.get(r.id)??r);
     const out:FindPlace[]=[];
@@ -201,7 +230,7 @@ export class FindQueryService {
       const fields=metadata.get(row.id)??row;
       if(isGeographyOnly(fields) || (refinements.has(row) && refinements.get(row)!==row))continue;
       if(out.some(other=>row.placeId?other.placeId===row.placeId:!other.placeId&&samePlaceMention(metadata.get(other.id)??other,fields)))continue;
-      out.push(row);
+      out.push(mapsLinks.has(row.id)?{...row,mapsUrl:mapsLinks.get(row.id)}:row);
     }
     return out;
   }

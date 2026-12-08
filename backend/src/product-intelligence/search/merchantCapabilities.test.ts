@@ -27,3 +27,14 @@ test('several identified products share a per-Find provider allowance',async()=>
    }
  });
 });
+
+test('late identity verification inherits its card budget and the existing Find deadline',async()=>{
+ const {captureFindBudget,withFindBudget,withProductBudget}=await import('../budget');
+ const resume=await withFindBudget(async()=>{
+   await withProductBudget('stable-card',true,async()=>{
+     for(let i=0;i<3;i++)assert.equal(admitProductRequest('pages'),true);
+   });
+   return captureFindBudget();
+ });
+ await resume(()=>withProductBudget('stable-card',true,async()=>assert.equal(admitProductRequest('pages'),false)));
+});

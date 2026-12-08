@@ -52,13 +52,17 @@ export function createResolvingContentSourceProcessor(
             return resolveCountryCode({profile:user?.country,deviceLocale:typeof user?.extensions?.shoppingLocale==='string'?user.extensions.shoppingLocale:user?.language});
           },
         },
-        reviewEnabled ? createReviewAssessment(admin, observed) : undefined,
+        reviewEnabled || process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS?.trim() ? createReviewAssessment(admin, observed) : undefined,
       )
     : null;
 
   const places = new SupabasePlaceRepository(admin);
   return new ContentSourceProcessor({
     progress: new SupabaseImportProgressRepository(admin),
+    async claimVisualRecovery(sourceId,attemptId,importId) {
+      const {data,error}=await admin.rpc('find_claim_visual_recovery',{p_source:sourceId,p_attempt:attemptId,p_import:importId});
+      return error || typeof data!=='string' ? null : data;
+    },
     async hasPersistedResults(imports) {
       if (!imports.length) return false;
       for (const userId of new Set(imports.map(i=>i.userId))) {

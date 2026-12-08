@@ -29,7 +29,8 @@ function asEvidence(
     Object.entries(extra).filter(([, v]) => v !== undefined),
   );
   if (value && typeof value === 'object' && !Array.isArray(value)) {
-    return { ...(value as Record<string, unknown>), ...extras };
+    const {refinedFinding: _workerOwned, originalObservation:_priorIdentity, ...observed}=value as Record<string,unknown>;
+    return { ...observed, ...extras };
   }
   if (typeof value === 'string' && value.length > 0) {
     return { summary: value, ...extras };

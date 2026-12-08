@@ -45,6 +45,7 @@ export class ContentSourceService {
   constructor(
     private readonly repo: ContentSourceRepository,
     private readonly queue: ContentProcessingQueuePort,
+    private readonly requiresCoverage?: (sourceId:string,importId:string)=>Promise<boolean>,
   ) {}
 
   async getById(id: string): Promise<ContentSourceRecord | null> {
@@ -127,6 +128,9 @@ export class ContentSourceService {
       userImportId,
     };
 
+    if (contentSource.processingStatus==='READY' && await this.requiresCoverage?.(contentSource.id,userImportId)) {
+      return this.requestReprocessing(params);
+    }
     if (!shouldEnqueueProcessing(contentSource.processingStatus)) {
       emitContentSourceEvent(
         'ContentSourceProcessingSuppressed',

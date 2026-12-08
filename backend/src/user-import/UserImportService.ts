@@ -166,7 +166,7 @@ export class UserImportService {
   }
 
   private async syncBag(record: UserImportRecord): Promise<void> {
-    const input = { id: record.id, userId: record.userId, contentSourceId: record.contentSourceId };
+    const input = { id: record.id, userId: record.userId, contentSourceId: record.contentSourceId, interestKind:record.interestKind, interestNote:record.interestNote };
     try {
       await this.results?.syncPlaces(input);
     } catch {

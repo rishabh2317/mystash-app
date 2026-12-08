@@ -1,3 +1,4 @@
+import {continuity,validRegion} from '../product-observation/continuity';
 import {groundObservation, observationFromEvidence} from '../product-observation/contract';
 import type { MultimodalContext, ProductCandidate, ProductEvidence } from '../domain/types';
 import type { ExtractedPlaceMention } from '../place/parseReasonerPayload';
@@ -70,6 +71,13 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
     }
     const claimedIds = Array.isArray(ev.objectIds) ? ev.objectIds : [];
     ev.objectIds = supported.flatMap(object => object.objectId ? [object.objectId] : []);
+    ev.objectRegions = supported.flatMap(object=>{
+      const label=plain(object.label);
+      if (!label || ![p.name,ev.observation?.productType].some(text=>text && (' '+plain(text)+' ').includes(' '+label+' '))) return [];
+      const frame=ctx.frames.find(f=>f.index===object.frameIndex && f.timestampMs===object.timestampMs);
+      const region={frame:frame?.storagePath,box:object.bbox};
+      return validRegion(region)?[region]:[];
+    });
     const localized = (ctx.media?.ocr ?? []).filter(line => !!line.objectId && supported.some(object =>
       object.objectId === line.objectId && object.frameIndex === line.frameIndex &&
       (claimedIds.includes(object.objectId!) || plain(p.name).split(' ').some(token =>
@@ -137,24 +145,32 @@ export function retainFindHypotheses(previous: ProductCandidate[], current: Prod
     const identity=[p.name,p.brand,p.model].map(value=>plain(value ?? '') || value || '');
     const identifiers=observation?.identifiers.map(id=>[id.scheme,id.value]).sort() ?? [];
     const variants=observation?.attributes.filter(a=>a.scope==='identity').map(a=>[a.attribute,plain(a.value)]).sort() ?? [];
-    return JSON.stringify([identity,identifiers,variants]);
+    return JSON.stringify([identity,identifiers,variants,evidenceOf(p).objectRegions??[]]);
   };
-  const retained = new Map(previous.map(p => [key(p), p]));
+  const retained = [...previous];
+  const connects=(a:ProductCandidate,b:ProductCandidate)=>{
+    const relation=continuity(a,b);
+    if(relation==='conflict') return false;
+    if(key(a)===key(b))return true;
+    return (relation==='instance' || relation==='identifier') && !a.model &&
+      Boolean(b.model || observationFromEvidence(b.evidence)?.identifiers.length);
+  };
   for (const p of current) {
-    const old = retained.get(key(p));
-    if (!old) { retained.set(key(p), p); continue; }
+    const candidates=previous.filter(before=>connects(before,p));
+    const old=candidates.length===1 && current.filter(after=>connects(candidates[0]!,after)).length===1?candidates[0]:undefined;
+    if(!old) {retained.push(p);continue;}
     const a = evidenceOf(old), b = evidenceOf(p);
     const unique = <T>(values: T[]) => [...new Map(values.map(value => [JSON.stringify(value), value])).values()];
     const frames = unique([...a.frames, ...b.frames]);
-    retained.set(key(p), { ...p, sources: [...new Set([...old.sources, ...p.sources])], evidence: { ...a, ...b,
+    retained[previous.indexOf(old)] = { ...p, sources: [...new Set([...old.sources, ...p.sources])], evidence: { ...a, ...b,
       identification: b.identification ?? (p.sources.some(s => ['TRANSCRIPT','OCR','METADATA'].includes(s))
         && b.attributes?.some(f => f.origin === 'source_text' && ['brand','model'].includes(f.attribute))
         ? undefined : a.identification),
       frames, frameCount: frames.length, attributes: unique([...(a.attributes ?? []), ...(b.attributes ?? [])]),
       uncertainty: [...new Set([...(a.uncertainty ?? []), ...(b.uncertainty ?? [])])],
-      stages: [...new Set([...(a.stages ?? []), ...(b.stages ?? [])])] } });
+      stages: [...new Set([...(a.stages ?? []), ...(b.stages ?? [])])] } };
   }
-  return [...retained.values()];
+  return retained;
 }
 
 /** Copy a locality only from a same-line explicit "Venue, Location" span. */

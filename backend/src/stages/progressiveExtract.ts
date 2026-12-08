@@ -79,6 +79,8 @@ export type ProgressiveExtractRuntime = {
 };
 
 export type ProgressiveExtractInput = {
+  branches?:import('../user-import/share/branchScope').BranchScope;
+  requestVisualRecovery?: () => Promise<boolean>;
   onEvidence?: (snapshot: ProgressiveEvidence) => void;
   admin: SupabaseClient;
   sourceUrl: string;
@@ -209,11 +211,15 @@ export async function runProgressiveExtract(
   const cfg = getPipelineConfig();
   const builder = new ContextBuilder();
 
-  const hit = await (runtime.readCache ?? getVideoExtractionCache)(admin, {
+  const branch = params.branches && params.cacheScope===USER_IMPORT_EXTRACTION_CACHE_SCOPE
+    ? !params.branches.products?'places':!params.branches.places?'products':null : null;
+  const cacheScope=branch?`${params.cacheScope}-${branch}`:params.cacheScope;
+  const readCache=runtime.readCache ?? getVideoExtractionCache;
+  const hit = await readCache(admin, {
     platform,
     externalVideoId,
     scope: params.cacheScope,
-  });
+  }) ?? (branch ? await readCache(admin,{platform,externalVideoId,scope:cacheScope}) : null);
   if (hit) {
     emitPipelineEvent('cache.hit', { ingestId: correlationId, cacheKey: hit.cacheKey });
     const meta = hit.payload.youtubeMetadata;
@@ -317,7 +323,12 @@ export async function runProgressiveExtract(
   const textEvidence=[title,description,transcript].join('\n');
   function decideCoverage() {
     const evidenceText = [textEvidence, ...(ctx.media?.ocr ?? []).map(line => line.text)].join(' ');
-    const result = discoveryStageDecision(products, places, evidenceText);
+    const shared = discoveryStageDecision(products, places, evidenceText);
+    const result = branch === 'products'
+      ? {...shared, earlyPlaces: [], placesSettled: true, needsSharedEnrichment: !shared.productsSettled}
+      : shared;
+    if (branch==='places') return {...result,productsSettled:true,needsSharedEnrichment:!result.placesSettled,
+      productGate:{...result.productGate,pass:true}};
     if (!includePlaces || !result.productsSettled) return result;
 
     const underThreshold = products.some(p => p.confidence < cfg.stagePassConfidence);
@@ -371,13 +382,13 @@ export async function runProgressiveExtract(
   const videoProvider = runtime.video ?? new YtDlpVideoProvider();
 
   try {
-    if (
-      needsStage2Enrichment({
+    const normalVisualPass = needsStage2Enrichment({
         stage1Pass: includePlaces ? !decision.needsSharedEnrichment : gate.pass,
         transcriptAvailable: ctx.transcript.available,
         transcriptLength: ctx.transcript.length,
-      })
-    ) {
+      });
+    const recovery = !normalVisualPass && includePlaces && decision.productsSettled && await params.requestVisualRecovery?.();
+    if (normalVisualPass || recovery) {
       try {
         workDir = await (runtime.workDir ? runtime.workDir() : fs.mkdtemp(path.join(os.tmpdir(), 'mystash-extract-')));
         const downloaded = await videoProvider.download(sourceUrl, workDir);
@@ -429,7 +440,7 @@ export async function runProgressiveExtract(
       }
     }
 
-    if ((includePlaces ? decision.needsSharedEnrichment : !gate.pass) && videoLocal) {
+    if (!recovery && (includePlaces ? decision.needsSharedEnrichment : !gate.pass) && videoLocal) {
       try {
         const maxTotal = cfg.stage3MaxFrames;
         const missingTs = planStage3Timestamps(durationMs || 15_000, frames, maxTotal, suggestedTimes);
@@ -508,7 +519,7 @@ export async function runProgressiveExtract(
       finalStage,
       status,
       youtubeMetadata: { title, description, descriptionSource, creator, thumbnailUrl },
-      scope: params.cacheScope,
+      scope: cacheScope,
     });
 
     return {

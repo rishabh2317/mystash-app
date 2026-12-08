@@ -73,6 +73,8 @@ export type ContentExtractionMethod = 'ai_extract' | 'cache' | 'merchant_enrichm
  * Fields match existing ProductCandidate / merchant metadata; nothing invented.
  */
 export type ContentSourceProductRecord = {
+  identityRevision?: number;
+  evaluatedMarkets?: string[];
   id: string;
   contentSourceId: string;
   position: number;

@@ -203,8 +203,15 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
     const stored: ContentSourceProductRecord[] = [];
     for (const row of rows) {
       const previous = preserveExisting ? await this.findProductByExternalId(contentSourceId,row.externalId) : null;
+      const identity=(p:InsertContentSourceProductRow)=>JSON.stringify([p.name,p.brand,p.model,p.category,p.evidence.observation]);
+      const revised=!!previous && identity(previous)!==identity(row);
+      if(revised) for(const key of this.offerDecisions.keys()) {
+        if(key.startsWith(previous.id+'-'))this.offerDecisions.delete(key);
+      }
       const record: ContentSourceProductRecord = {
         id: previous?.id ?? row.id ?? randomUUID(),
+        identityRevision:(previous?.identityRevision??0)+(revised?1:0),
+        evaluatedMarkets:revised?[]:previous?.evaluatedMarkets,
         contentSourceId,
         position: row.position,
         externalId: row.externalId,
@@ -293,8 +300,11 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
   }
 
   readonly offerDecisions = new Map<string,import('../product-observation/merchantActions').FindOfferDecision>();
-  async storeShoppingActions(productId:string, decision:import('../product-observation/merchantActions').FindOfferDecision):Promise<void> {
-    if(this.products.has(productId)) this.offerDecisions.set(productId+'-'+decision.country,decision);
+  async storeShoppingActions(productId:string, decision:import('../product-observation/merchantActions').FindOfferDecision,_lease?:string,revision=0):Promise<void> {
+    const product=this.products.get(productId);
+    if(!product || (product.identityRevision??0)!==revision)return;
+    this.offerDecisions.set(productId+'-'+decision.country,decision);
+    product.evaluatedMarkets=[...new Set([...(product.evaluatedMarkets??[]),decision.country])];
   }
   async bindProductResolution(
     productId: string,

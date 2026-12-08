@@ -83,12 +83,31 @@ function fromOfferNode(node: Record<string, unknown>): ExtractedMerchantPrice | 
   return null;
 }
 
+// A GTIN identifies a trade item including its retail package. Merchant-local SKUs
+// cannot establish that two different merchants sell the same variant.
+function offerComparisonKey(product: Record<string,unknown>, offer: Record<string,unknown>): string | undefined {
+  const gtin = product.gtin14 ?? product.gtin13 ?? product.gtin12 ?? product.gtin8 ?? product.gtin;
+  if (typeof gtin !== 'string' || !/^(?:\d{8}|\d{12,14})$/.test(gtin) || /^0+$/.test(gtin)) return;
+  const digits = gtin.padStart(14,'0');
+  if ([...digits].reduce((sum,digit,i)=>sum+Number(digit)*(i%2?1:3),0)%10) return;
+  const condition = String(offer.itemCondition ?? product.itemCondition ?? '').replace(/^https?:\/\/schema\.org\//,'');
+  const market = offer.eligibleRegion;
+  if (!['NewCondition','UsedCondition','RefurbishedCondition'].includes(condition) ||
+      typeof market !== 'string' || !/^[A-Z]{2}$/.test(market) ||
+      offer['@type']!=='Offer' || offer.eligibleQuantity != null || offer.priceSpecification != null ||
+      !/^\d+(?:\.\d+)?$/.test(String(offer.price)) || !/^[A-Z]{3}$/.test(String(offer.priceCurrency)) ||
+      readAvailability(offer.availability)!=='InStock') return;
+  return [digits,condition,market,offer.priceCurrency].join(':');
+}
+
 /**
  * Deterministic schema.org Product/Offer JSON-LD extraction.
  * Does not invent or estimate prices.
  */
 export function extractJsonLdPrice(html: string): ExtractedMerchantPrice | null {
   const re = /<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+  // A second structured-data block may describe a different variant on the page.
+  const singleBlock = [...html.matchAll(re)].length === 1;
   let m: RegExpExecArray | null;
   while ((m = re.exec(html)) !== null) {
     try {
@@ -103,7 +122,11 @@ export function extractJsonLdPrice(html: string): ExtractedMerchantPrice | null 
           for (const item of list) {
             if (!item || typeof item !== 'object') continue;
             const parsed = fromOfferNode(item as Record<string, unknown>);
-            if (parsed) return parsed;
+            if (parsed) {
+              const key = singleBlock && list.length===1 && o['@type']==='Product' && flat.length===1
+                ? offerComparisonKey(o,item as Record<string,unknown>) : undefined;
+              return key ? {...parsed,comparisonKey:key} : parsed;
+            }
           }
         }
         const direct = fromOfferNode(o);

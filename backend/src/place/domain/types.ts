@@ -15,6 +15,7 @@ export type PlaceUnresolvedReason =
   | 'pending_resolution';
 
 export type PlaceRecord = {
+  officialPhoto?: unknown;
   id: string;
   provider: string;
   providerPlaceId: string;

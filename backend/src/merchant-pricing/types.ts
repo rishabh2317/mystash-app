@@ -8,6 +8,7 @@ export type LivePriceStatus =
   | 'invalid';
 
 export type LivePriceResult = {
+  comparisonKey?: string;
   offerId: string;
   merchantName: string | null;
   merchantUrl: string;
@@ -20,6 +21,7 @@ export type LivePriceResult = {
 };
 
 export type ExtractedMerchantPrice = {
+  comparisonKey?: string;
   price: string;
   currency: string | null;
   availability: string | null;
@@ -33,6 +35,7 @@ export type MerchantPriceFetchStatus =
   | 'invalid';
 
 export type MerchantPriceFetchResult = {
+  comparisonKey?: string;
   status: MerchantPriceFetchStatus;
   price: string | null;
   currency: string | null;

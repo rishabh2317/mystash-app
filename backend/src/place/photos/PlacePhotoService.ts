@@ -1,11 +1,12 @@
+import type { CommonsVenuePhoto } from './CommonsVenuePhoto';
 import { linkOperation } from '../../finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PlaceRecord } from '../domain/types';
 import { SupabasePlaceRepository } from '../SupabasePlaceRepository';
 import { PlacePhotoError, type PlacePhotoProvider } from './GooglePlacePhotoProvider';
-import type { PlaceImageResponse } from './contract';
+import { readPlaceImageResource, type PlaceImageResponse } from './contract';
 
-export type OwnedPhotoPlace = (user: string, id: string, importId?: string) => Promise<Pick<PlaceRecord, 'provider' | 'providerPlaceId'> | null>;
+export type OwnedPhotoPlace = (user: string, id: string, importId?: string) => Promise<Pick<PlaceRecord, 'provider' | 'providerPlaceId'> & Partial<Pick<PlaceRecord,'name'|'latitude'|'longitude'|'officialPhoto'>> | null>;
 
 /** Reuse canonical identity. This authorization path performs SELECTs only. */
 export function supabaseOwnedPhotoPlace(db: SupabaseClient): OwnedPhotoPlace {
@@ -23,14 +24,16 @@ export function supabaseOwnedPhotoPlace(db: SupabaseClient): OwnedPhotoPlace {
       if (!source.data) return null;
       await linkOperation(importId);
     }
+    if (save && !save.removedAt && save.userImportId) await linkOperation(save.userImportId);
     return places.findPlaceById(id);
   };
 }
 
 export class PlacePhotoService {
   private readonly budgets = new Map<string,{ since:number; count:number }>();
-  constructor(private readonly owned: OwnedPhotoPlace, private readonly provider: PlacePhotoProvider, private readonly now = Date.now) {}
-  async read(user: string, id: string, width: number, importId?: string): Promise<PlaceImageResponse | null> {
+  constructor(private readonly owned: OwnedPhotoPlace, private readonly provider: PlacePhotoProvider, private readonly now = Date.now,
+    private readonly commons?: CommonsVenuePhoto) {}
+  async read(user: string, id: string, width: number, importId?: string, googleOnly=false): Promise<PlaceImageResponse | null> {
     const place = await this.owned(user,id,importId);
     if (!place) return null; // Route returns the same 404 for all inaccessible identities.
     if (place.provider !== 'google') return { image:null };
@@ -39,6 +42,18 @@ export class PlacePhotoService {
     const budget = this.budgets.get(user) ?? { since:now,count:0 };
     if (budget.count >= 60 || this.budgets.size >= 1000 && !this.budgets.has(user)) return { image:null, failure:'rate_limit', retryAfterMs:60000 };
     budget.count++; this.budgets.set(user,budget);
+    if (!googleOnly && this.commons && place.name) {
+      const image = await this.commons.lookup({name:place.name,latitude:place.latitude??null,
+        longitude:place.longitude??null},width).catch(()=>null);
+      if (image) return {image,googlePlaceId:place.providerPlaceId};
+      const record = place.officialPhoto as {providerPlaceId?:string;resource?:unknown}|undefined;
+      if (record?.providerPlaceId===place.providerPlaceId) {
+        const official=readPlaceImageResource(record.resource);
+        const hosts=(process.env.FIND_OFFICIAL_PHOTO_HOSTS??'').split(',').map(host=>host.trim().toLowerCase());
+        if (official?.source==='official' && hosts.includes(new URL(official.uri).hostname))
+          return {image:official,googlePlaceId:place.providerPlaceId};
+      }
+    }
     try { return { image: await this.provider.photo(place.providerPlaceId,width), googlePlaceId:place.providerPlaceId }; }
     catch (error) { return { image:null, failure:error instanceof PlacePhotoError ? error.kind : 'transient', retryAfterMs:error instanceof PlacePhotoError ? error.retryAfterMs : 0 }; }
   }

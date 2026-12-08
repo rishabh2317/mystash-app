@@ -140,6 +140,8 @@ INSERT INTO cart_items(user_id,catalog_product_id) VALUES('11111111-1111-4111-81
             print('PASS snapshot-consistent details during mutations and existing intent revision concurrency')
             sql((root / 'supabase/migrations/20261104120000_find_source_filter.sql').read_text())
             sql((root / 'supabase/migrations/20261104130000_find_stash_sources.sql').read_text())
+            # The pagination fixture exercises both branches after the intent-edit race.
+            sql(f"SELECT share_update_intent('{owner}','{imported}','both',NULL,1);")
             integration = subprocess.run(['node', '--import', './backend/node_modules/tsx/dist/loader.mjs',
                                            'backend/src/user-import/find/queryIntegrationRunner.ts'], cwd=root,
                                           env={**env, 'FIND_TEST_PG_SOCKET': str(work)}, text=True,
@@ -280,6 +282,70 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             if replay.returncode:
                 raise RuntimeError(replay.stdout[replay.stdout.find('not ok'):][:2500]+replay.stderr[-2500:])
             print('PASS image and video identification, merchant discovery, PostgreSQL projection, client tap and lease recovery')
+            for change in ('20261208130000_share_accept_with_intent.sql',
+                           '20261208140000_find_branch_coverage.sql','20261208150000_find_note_target.sql',
+                           '20261208160000_find_visual_recovery.sql','20261208170000_place_official_photo.sql',
+                           '20261208180000_find_progressive_offer_revision.sql','20261208190000_find_identity_refinement.sql'):
+                sql((root/'supabase/migrations'/change).read_text())
+            lease='88888888-8888-4888-8888-888888888888'
+            sql(f"UPDATE user_imports SET interest_note='ice cream',interest_kind='product',intent_revision=intent_revision+1 WHERE id='{imported}'")
+            sql(f"UPDATE user_imports SET stash_sync_lease='{lease}',stash_sync_until=now()+interval '1 minute' WHERE id='{imported}'")
+            def choose(target):
+                return sql(f"SELECT find_apply_note_target(user_id,id,intent_revision,stash_sync_revision,'{lease}',{target}) FROM user_imports WHERE id='{imported}'")
+            assert choose(f"'{candidate}'")=='t'
+            assert sql(f"SELECT removed_at IS NOT NULL FROM private_product_findings WHERE source_product_id='{candidate}' AND user_id='{owner}'")=='t'
+            assert choose('NULL')=='t'
+            assert choose("'99999999-9999-4999-8999-999999999999'")=='f'
+            summary=json.loads(sql(f"SELECT find_outcome_memberships('{owner}',ARRAY['{imported}'::uuid])"))
+            assert summary['missing_products']==0 and summary['found_places']==0
+            print('PASS scoped outcome, leased note target and explicit removal preservation')
+            sql(f"UPDATE content_sources SET media_kind='VIDEO',processing_status='QUEUED' WHERE id='{source}'")
+            sql(f"SELECT import_work_claim('{source}','{lease}','fixture')")
+            def recover():
+                return sql(f"SELECT find_claim_visual_recovery('{source}','{lease}','{imported}')")
+            assert not recover()
+            sql(f"INSERT INTO find_offer_decisions(product_id,country,policy,expectation,actions,status,reason) VALUES ('{candidate}','IN',1,'{{}}','[]','exhausted','variant_missing')")
+            assert recover()==candidate
+            assert not recover()
+            sql(f"UPDATE content_source_products SET model='new verified model' WHERE id='{candidate}'")
+            assert sql(f"SELECT count(*) FROM find_offer_decisions WHERE product_id='{candidate}'")=='0'
+            revision=sql(f"SELECT identity_revision FROM content_source_products WHERE id='{candidate}'")
+            stale=json.dumps({'policy':1,'country':'IN','status':'ready','reason':'fixture','expectation':{},'actions':[{'id':'old','url':'https://fixture.invalid/old','expiresAt':'2099-01-01'}]})
+            sql(f"SELECT find_commit_offers('{candidate}','{stale}',NULL,0)")
+            assert sql(f"SELECT count(*) FROM find_offer_decisions WHERE product_id='{candidate}'")=='0'
+            sql(f"SELECT private_product_finding_save('{owner}','{imported}','{candidate}',true)")
+            sql(f"""UPDATE content_source_products SET name='Exact Ice Cream', evidence=evidence||'{{"refinedFinding":true}}',
+              catalog_product_id='44444444-4444-4444-8444-444444444444' WHERE id='{candidate}'""")
+            def refined_card():
+                return next(p for p in json.loads(sql(f"SELECT find_detail('{owner}','{imported}')"))['products'] if p['id']==candidate)
+            card=refined_card()
+            assert card['matchKind']=='exact' and card['saved'] and card['privateFinding'] and not card['removed']
+            saved=json.loads(sql(f"SELECT private_product_findings_read('{owner}')"))
+            assert [r['title'] for r in saved if r['id']==candidate]==['Exact Ice Cream']
+            other_owner='22222222-2222-4222-8222-222222222222'
+            sql(f"INSERT INTO auth.users(id) VALUES('{other_owner}') ON CONFLICT DO NOTHING")
+            sql(f"INSERT INTO public.users(id) VALUES('{other_owner}') ON CONFLICT DO NOTHING")
+            other_import=sql(f"""INSERT INTO user_imports(user_id,raw_input,source_url,normalized_url,dedupe_key,content_source_id)
+              VALUES('{other_owner}','shared fixture','https://fixture.invalid/shared','https://fixture.invalid/shared','refinement-fixture','{source}') RETURNING id""")
+            other_card=next(p for p in json.loads(sql(f"SELECT find_detail('{other_owner}','{other_import}')"))['products'] if p['id']==candidate)
+            assert not other_card['saved'] and not other_card['removed']
+            # Whichever transaction finishes first, an explicit removal wins.
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                removal=pool.submit(sql,f"SELECT private_product_finding_remove('{owner}','{candidate}')")
+                update=pool.submit(sql,f"UPDATE content_source_products SET name='Exact 24 oz Ice Cream' WHERE id='{candidate}'")
+                removal.result(); update.result()
+            sql(f"SELECT find_commit_offers('{candidate}','{stale}',NULL,{revision})")
+            assert sql(f"SELECT count(*) FROM find_offer_decisions WHERE product_id='{candidate}'")=='0'
+            current=stale.replace('"old"','"current"').replace('/old','/current')
+            sql(f"SELECT find_commit_offers('{candidate}','{current}',NULL,identity_revision) FROM content_source_products WHERE id='{candidate}'")
+            for action in ['old','current']:
+                destination=sql(f"SELECT find_product_shopping_action('{owner}','{imported}','{candidate}','{action}','IN')->>'url'")
+                assert destination==('' if action=='old' else 'https://fixture.invalid/current')
+            assert refined_card()['removed'] and not refined_card()['saved']
+            print('PASS stable exact card, owner save and tombstone, late offer rejection and current revision revalidation')
+            print('PASS revised identity revokes old merchant actions')
+            print('PASS visual recovery requires an observed identity rejection and admits one attempt')
+
 
 
         if verify_readiness:

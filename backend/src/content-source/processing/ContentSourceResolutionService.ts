@@ -80,10 +80,10 @@ export class ContentSourceResolutionService {
    * fan already-bound products into each importer's Bag.
    * Returns the number of bound products.
    */
-  async resolveAndFanOut(contentSourceId: string, userImportId?: string): Promise<number> {
+  async resolveAndFanOut(contentSourceId: string, userImportId?: string, productIds?:readonly string[]): Promise<number> {
     const source=await this.sources.findById(contentSourceId);
-    if(source?.mediaKind==='IMAGE'&&!privateImageContext.getStore())return privateImageContext.run(true,()=>this.resolveAndFanOut(contentSourceId,userImportId));
-    await withFindBudget(()=>this.validateAndAttach(contentSourceId, userImportId));
+    if(source?.mediaKind==='IMAGE'&&!privateImageContext.getStore())return privateImageContext.run(true,()=>this.resolveAndFanOut(contentSourceId,userImportId,productIds));
+    await withFindBudget(()=>this.validateAndAttach(contentSourceId, userImportId, productIds));
     await this.fanOutAll(contentSourceId);
     const products = await this.sources.listProducts(contentSourceId);
     return products.filter((product) => product.catalogProductId || product.discoveredProductId).length;
@@ -157,7 +157,7 @@ export class ContentSourceResolutionService {
     );
   }
 
-  private async validateAndAttach(contentSourceId: string, userImportId?: string): Promise<void> {
+  private async validateAndAttach(contentSourceId: string, userImportId?: string, productIds?:readonly string[]): Promise<void> {
     const source = await this.sources.findById(contentSourceId);
     if (!source) return;
     const products = await this.sources.listProducts(source.id);
@@ -166,7 +166,9 @@ export class ContentSourceResolutionService {
     const countryImportId = userImportId ?? imports[0]?.id;
 
     for (const product of products) {
+      if(productIds && !productIds.includes(product.id))continue;
       const draft = await this.draftForResolve(product, countryImportId, null);
+      if(product.evidence.refinedFinding===true && product.evaluatedMarkets?.includes(draft.commerceCountry??''))continue;
       const expectation = userIdentityExpectation(draft);
       const lineTokens = lineTokensForDraft(draft);
       if (!hypothesisMayResolve(product, source.mediaKind === 'IMAGE')) {
@@ -224,7 +226,7 @@ export class ContentSourceResolutionService {
       const decision=decideFindOffers(product.id,draft.commerceCountry!,expectation,result,
         observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence);
       await this.bindResolvedFind(product, result, listingOnly, source.mediaKind === 'IMAGE', expectation, lineTokens, processorVersion);
-      await this.sources.storeShoppingActions(product.id,decision);
+      await this.sources.storeShoppingActions(product.id,decision,undefined,product.identityRevision);
       logger.info({event:'find.offers.persisted',draftId:product.id,mediaKind:source.mediaKind,market:decision.country,
         outcome:decision.status,reason:decision.reason,actionCount:decision.actions.length},'find.offers.persisted');
 
@@ -265,19 +267,20 @@ export class ContentSourceResolutionService {
     });
   }
 
-  /** The observation row ID is a revision: replacement extraction creates a new row. */
+  /** A retry must still own its lease and the identity revision it evaluated. */
   async retryOffers(sourceId:string, productId:string, country:string, lease:string):Promise<void> {
     const source=await this.sources.findById(sourceId);
     if(!source) return;
     const run=async()=>{
       const imports=await this.userImports.listByContentSourceId(sourceId);
-      if(!imports.some(row=>!row.hiddenAt && (!source.ownerId || row.userId===source.ownerId))) return;
+      const owner=imports.find(row=>!row.hiddenAt && row.interestKind!=='place' && (!source.ownerId || row.userId===source.ownerId));
+      if(!owner) return;
       const product=(await this.sources.listProducts(sourceId)).find(row=>row.id===productId);
       if(!product || !hypothesisMayResolve(product,source.mediaKind==='IMAGE')) return;
       const draft=await this.draftForResolve(product,undefined,country);
       const result=await this.resolveDraft(draft);
       await this.sources.storeShoppingActions(productId,decideFindOffers(productId,country,userIdentityExpectation(draft),
-        result,observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence),lease);
+        result,observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence),lease,product.identityRevision);
     };
     await withOperation({id:lease,sourceId,kind:'background',action:'offer_recovery'},
       () => privateImageContext.run(source.mediaKind==='IMAGE',run));
@@ -425,7 +428,8 @@ export class ContentSourceResolutionService {
     if(source?.ownerId&&source.ownerId!==row.userId)throw new Error('Private image ownership mismatch');
     if (this.userImports.findById) {
       const current = await this.userImports.findById(row.id);
-      if (!current || current.userId !== row.userId || current.hiddenAt) return;
+      if (!current || current.userId !== row.userId || current.hiddenAt ||
+          current.interestKind==='place' || current.interestNote) return;
     }
     const products = await this.sources.listProducts(row.contentSourceId);
     let failed = false;
@@ -448,6 +452,7 @@ export class ContentSourceResolutionService {
     product: ContentSourceProductRecord,
     privateImage: boolean,
   ): Promise<void> {
+    if (product.evidence.refinedFinding===true) return; // The existing private finding owns membership across refinement.
     if (product.evidence.videoIdentityEvidence === 'identifier_only' || !hypothesisMayResolve(product, privateImage) || (privateImage && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence)))) return;
     const item = product.catalogProductId
       ? { catalogProductId: product.catalogProductId }

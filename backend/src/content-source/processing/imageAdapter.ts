@@ -1,3 +1,4 @@
+import {validRegion} from '../../product-observation/continuity';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mkdtemp,writeFile,rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -53,8 +54,11 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
         const evidence = typeof product.evidence === 'object' && (imageIdentityEvidence === 'visual_brand' || imageIdentityEvidence === 'visual_hypothesis')
           ? { ...product.evidence, observation: product.evidence.observation ?? readObservation({ version: 1 }) ?? undefined }
           : product.evidence;
+        // A single detected object and a single hypothesis can share an immutable private capture.
+        const region={frame:'image:'+asset.normalized_digest,box:facts.objects[0]?.bbox};
+        const objectRegions=validated.length===1 && facts.objects.length===1 && validRegion(region)?[region]:[];
         return {
-          ...product, evidence,
+          ...product, evidence:typeof evidence==='object'?{...evidence,objectRegions}:evidence,
           sources: imageIdentityEvidence === 'ocr_label' ? [...sources, 'OCR' as const] : sources,
           image: null, merchantUrl: null, price: null, currency: null,
         };

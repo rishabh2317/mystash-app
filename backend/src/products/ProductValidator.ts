@@ -24,6 +24,7 @@ function asEvidence(e: ProductCandidate['evidence'], preserveFind = false): Prod
     ...(preserveFind && e?.uncertainty ? { uncertainty: e.uncertainty } : {}),
     ...(preserveFind && e?.attributes ? { attributes: e.attributes } : {}),
     ...(preserveFind && e?.videoIdentityEvidence ? { videoIdentityEvidence:e.videoIdentityEvidence } : {}),
+    ...(preserveFind && e?.objectRegions ? {objectRegions:e.objectRegions} : {}),
     ...(preserveFind && e?.objectIds ? { objectIds:e.objectIds } : {}),
     ...(preserveFind && e?.stages ? { stages: e.stages } : {}),
     ...(preserveFind && e?.identification ? { identification: e.identification } : {}),
@@ -76,7 +77,7 @@ export class ProductValidator {
 
       const key = `${normalizeName(name)}|${(brand ?? '').toLowerCase()}|${p.model ?? ''}|${JSON.stringify(observationFromEvidence(evidence)?.attributes ?? [])}`;
       const identityKey = options?.distinguishModels
-        ? JSON.stringify([normalizeName(name), brand, p.model, evidence.observation?.identifiers,
+        ? JSON.stringify([normalizeName(name), brand, p.model, evidence.objectRegions, evidence.observation?.identifiers,
             evidence.observation?.attributes.filter(a => a.scope === 'identity').map(a => [a.attribute,a.value]).sort()])
         : key;
       if (seen.has(identityKey)) continue;

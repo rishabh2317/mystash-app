@@ -21,6 +21,7 @@ export function successResult(
 ): MerchantPriceFetchResult {
   return {
     status: 'success',
+    ...(extracted.comparisonKey ? {comparisonKey:extracted.comparisonKey} : {}),
     price: extracted.price,
     currency: extracted.currency,
     availability: extracted.availability,

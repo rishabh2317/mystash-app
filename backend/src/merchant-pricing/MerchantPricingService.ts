@@ -51,11 +51,13 @@ function liveSuccess(
   offer: MerchantPricingOfferInput,
   merchantUrl: string,
   fetched: MerchantPriceFetchResult,
+  country: string,
 ): LivePriceResult {
   return {
     offerId: offer.offerId,
     merchantName: offer.merchant,
     merchantUrl,
+    ...(fetched.comparisonKey?.split(':')[2]===country ? {comparisonKey:fetched.comparisonKey} : {}),
     price: fetched.price,
     currency: fetched.currency,
     availability:
@@ -155,7 +157,7 @@ export class MerchantPricingService {
             merchant: offer.merchant,
             country,
           });
-          return liveSuccess(offer, merchantUrl, result);
+          return liveSuccess(offer, merchantUrl, result, country);
         }
         lastStatus = result.status;
         if (result.status === 'timeout' || result.status === 'blocked') {

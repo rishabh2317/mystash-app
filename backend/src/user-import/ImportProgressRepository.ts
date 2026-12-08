@@ -10,6 +10,7 @@ export function importExtractionVersion(): string {
 
 export type ImportBranchStatus = 'running' | 'complete' | 'failed';
 export type ImportProgress = {
+  coverage?: import('./share/branchScope').BranchScope;
   finishedAt?: string | null;
   attemptId: string;
   evidenceComplete?: boolean;
@@ -23,6 +24,7 @@ export type ImportProgress = {
 export interface ImportProgressRepository {
   begin(sourceId: string): Promise<ImportProgress>;
   claim?(sourceId: string): Promise<{ progress: ImportProgress; previous: ImportProgress | null } | null>;
+  setScope?(sourceId:string, attemptId:string, scope:import('./share/branchScope').BranchScope):Promise<void>;
   completeEvidence?(sourceId: string, attemptId: string): Promise<void>;
   renew?(sourceId: string, attemptId: string): Promise<boolean>;
   release?(sourceId: string, attemptId: string): Promise<void>;
@@ -42,8 +44,15 @@ export class SupabaseImportProgressRepository implements ImportProgressRepositor
     if (error) throw new Error(error.message);
     const map = (r: Record<string, string>): ImportProgress => ({ attemptId: r.attempt_id,
       extractionVersion: r.extraction_version, startedAt: r.started_at, evidenceComplete: r.evidence_complete === 'true' || (r.evidence_complete as unknown) === true,
+      coverage:{products:(r.product_requested as unknown)!==false,places:(r.place_requested as unknown)!==false},
       finishedAt: r.finished_at ?? null, products: r.product_status as ImportBranchStatus, places: r.place_status as ImportBranchStatus });
     return data ? { progress: map(data.progress), previous: data.previous ? map(data.previous) : null } : null;
+  }
+  async setScope(sourceId:string,attemptId:string,scope:import('./share/branchScope').BranchScope) {
+    const {error}=await this.admin.from('content_source_import_progress').update({
+      product_requested:scope.products,place_requested:scope.places,
+    }).eq('content_source_id',sourceId).eq('attempt_id',attemptId);
+    if(error) throw new Error('Could not persist Find coverage');
   }
   async completeEvidence(sourceId: string, attemptId: string) {
     const { error } = await this.admin.from('content_source_import_progress').update({ evidence_complete: true })
@@ -86,6 +95,7 @@ export class SupabaseImportProgressRepository implements ImportProgressRepositor
     if (error) throw new Error(`Could not read import reporting: ${error.message}`);
     return data ? {
       attemptId: data.attempt_id, startedAt: data.started_at, finishedAt: data.finished_at ?? null, extractionVersion: data.extraction_version, evidenceComplete: data.evidence_complete === true,
+      coverage:{products:data.product_requested!==false,places:data.place_requested!==false},
       products: data.product_status, places: data.place_status,
     } : null;
   }
@@ -111,6 +121,10 @@ export class InMemoryImportProgressRepository implements ImportProgressRepositor
     this.rows.set(sourceId, progress);
     this.leases.set(sourceId, { id: progress.attemptId, until: this.nowMs() + 60_000 });
     return { progress, previous };
+  }
+  async setScope(sourceId:string,attemptId:string,scope:import('./share/branchScope').BranchScope) {
+    const row=this.rows.get(sourceId);
+    if(row?.attemptId===attemptId) row.coverage={...scope};
   }
   owns(sourceId: string, attemptId: string) {
     const lease = this.leases.get(sourceId);

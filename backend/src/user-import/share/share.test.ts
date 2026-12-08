@@ -2,9 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { parseAcceptance, parseIntent, ShareError } from './contracts';
-import { ShareAcceptanceService, type AcceptanceReply, type ShareAcceptanceStore } from './service';
+import { ShareAcceptanceService, shareAcceptanceStore, type AcceptanceReply, type ShareAcceptanceStore } from './service';
 import { assessSimilar, type ReviewCandidate } from './similarity';
-import { rankForIntent } from './intentRanking';
+import { rankForIntent,selectForNote } from './intentRanking';
 import { parseHistoryCursor } from './history';
 
 const capture=randomUUID(),url='https://youtube.com/shorts/ASkP2CRZOfc';
@@ -22,16 +22,16 @@ test('optional Unicode notes have a strict cap and typed kind',()=>{
  assert.throws(()=>parseIntent({kind:'anything',note:null}));
 });
 test('acceptance uses no extraction, handles lost ACKs, and never reapplies intent on receipt replay',async()=>{
- const receipts=new Map<string,AcceptanceReply>();let writes=0,context=0;
+ const receipts=new Map<string,AcceptanceReply>();let writes=0;
  const store:ShareAcceptanceStore={
   async accept(user,input){const key=user+input.clientCaptureId;const existing=receipts.get(key);if(existing)return{...existing,replayed:true};
    const reply:AcceptanceReply={protocolVersion:2,importId:randomUUID(),created:true,replayed:false,delivery:'accepted'};receipts.set(key,reply);writes++;return reply;},
-  async captureIntent(){context++;return{state:'saved',revision:1};},async updateIntent(){return 2;},
+  async updateIntent(){return 2;},
  };
  const service=new ShareAcceptanceService(store,async()=>true,()=>false);
  const body={text:url,clientCaptureId:capture};
  const replies=await Promise.all(Array.from({length:30},()=>service.accept('owner',body)));
- assert.equal(new Set(replies.map(r=>r.importId)).size,1);assert.equal(writes,1);assert.equal(context,0);
+ assert.equal(new Set(replies.map(r=>r.importId)).size,1);assert.equal(writes,1);
  await service.accept('different-owner',body);assert.equal(writes,2);
 });
 test('capacity and disabled intent do not discard or acknowledge pending shares',async()=>{
@@ -75,4 +75,29 @@ test('history cursors reject injection and malformed or oversized values',()=>{
  assert.deepEqual(parseHistoryCursor(Buffer.from(JSON.stringify({id,created_at:date})).toString('base64url')),{id,created_at:date});
   const micro='2026-11-02T08:48:59.699063+00:00';
   assert.equal(parseHistoryCursor(Buffer.from(JSON.stringify({id,created_at:micro})).toString('base64url'))?.created_at,micro);
+});
+
+test('share with private intent admits receipt and revision in one database transaction', async () => {
+  const calls: string[] = [];
+  const db = { rpc: async (name: string, args: Record<string, unknown>) => {
+    calls.push(name);
+    assert.equal(args.p_note, 'watch at the end');
+    assert.equal(args.p_kind, 'product');
+    assert.equal(args.p_revision, 0);
+    return { data: { importId: capture, intent: { state: 'saved', revision: 1 } }, error: null };
+  }};
+  const store = shareAcceptanceStore(db as unknown as Parameters<typeof shareAcceptanceStore>[0]);
+  const service = new ShareAcceptanceService(store, async () => true, () => true);
+  const reply = await service.accept('owner', { clientCaptureId: capture, text: url,
+    intent: { kind: 'product', note: 'watch at the end' }, expectedIntentRevision: 0 });
+  assert.deepEqual(calls, ['share_accept_with_intent']);
+  assert.deepEqual(reply.intent, { state: 'saved', revision: 1 });
+});
+
+test('owner note distinguishes grounded time, a real tie and an unsupported attribute',()=>{
+ const rows=[{item:'a',text:'black backpack',timeMs:0},{item:'b',text:'black backpack',timeMs:8000}];
+ assert.equal(selectForNote(rows,'the black backpack at the end').closest,'b');
+ assert.deepEqual(selectForNote(rows,'black backpack').tied,['a','b']);
+ assert.equal(selectForNote(rows,'red backpack').closest,null);
+ assert.equal(selectForNote(rows,null).closest,null);
 });

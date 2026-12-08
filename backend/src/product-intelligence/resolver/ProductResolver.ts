@@ -1,4 +1,4 @@
-import {productBudget} from '../budget';
+import {withProductBudget} from '../budget';
 import type {CountryOfferService} from '../../shopping/CountryOfferService';
 import {catalogShoppingSource} from '../../shopping/storedDestinations';
 import {countrySuitability} from '../../shopping/countrySuitability';
@@ -181,7 +181,7 @@ export class ProductResolver {
     const promoteOnMiss = opts.promoteOnMiss !== false;
     const out: ResolveDraftResult[] = [];
     for (const d of drafts) {
-      out.push(await pdpSearchHintsAls.run(userIdentityExpectation(d), () => productBudget.run({searches:0,pages:0,started:Date.now(),consumer:!promoteOnMiss},()=>this.resolveOne(d, promoteOnMiss, opts.onSearchCandidates))));
+      out.push(await pdpSearchHintsAls.run(userIdentityExpectation(d), () => withProductBudget(d.draftId,!promoteOnMiss,()=>this.resolveOne(d, promoteOnMiss, opts.onSearchCandidates))));
     }
     return out;
   }

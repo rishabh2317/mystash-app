@@ -16,13 +16,13 @@ export function createPlacePhotoHandler(deps: {
     try {
       const auth = await deps.authenticate(req);
       if (!auth) { res.status(401).json({error:'authentication_required'}); return; }
-      const id = req.params.placeId, width = req.query.width ?? '640', importId = req.query.importId, kind = req.query.kind;
+      const id = req.params.placeId, width = req.query.width ?? '640', importId = req.query.importId, kind = req.query.kind, googleOnly=req.query.fallback;
       if (!uuid.test(String(id))) { res.status(404).json({error:'place_not_found'}); return; }
-      if (kind !== undefined && kind !== 'lead' || typeof width !== 'string' || !['128','256','640'].includes(width) || importId !== undefined && (typeof importId !== 'string' || !uuid.test(importId))) {
+      if (googleOnly!==undefined && googleOnly!=='google' || kind !== undefined && kind !== 'lead' || typeof width !== 'string' || !['128','256','640'].includes(width) || importId !== undefined && (typeof importId !== 'string' || !uuid.test(importId))) {
         res.status(400).json({error:'invalid_photo_request'}); return;
       }
       const service = kind === 'lead' ? deps.leadService : deps.service;
-      const result = service && await withOperation({id:randomUUID(),kind:'presentation',action:'place_photo',userId:auth.userId}, () => service.read(auth.userId,id,Number(width),importId as string | undefined));
+      const result = service && await withOperation({id:randomUUID(),kind:'presentation',action:'place_photo',userId:auth.userId}, () => service.read(auth.userId,id,Number(width),importId as string | undefined,googleOnly==='google'));
       if (!result) { res.status(404).json({error:'place_not_found'}); return; }
       res.json(result);
     } catch (error) {

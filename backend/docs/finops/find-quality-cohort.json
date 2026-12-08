@@ -1,0 +1,11 @@
+{
+  "status": "draft",
+  "baselineArm": "current",
+  "target": { "youtube": 45, "instagram": 35, "image": 40, "web": 30 },
+  "cases": [
+    { "id": "nike-joggers", "source": "youtube", "input": "ECVWt5eQEIQ", "scenario": "blocked download; incomplete model", "review": null },
+    { "id": "heritage-backpack", "source": "youtube", "input": "lh6CgoSNrXI", "scenario": "identified candidate; unresolved merchant", "review": null },
+    { "id": "utility-elite-backpack", "source": "youtube", "input": "YektcCZrNHE", "scenario": "possible variant; unconfirmed offer", "review": null },
+    { "id": "watches", "source": "youtube", "input": "Sf5fqmFq71c", "scenario": "multiple products; blocked download", "review": null }
+  ]
+}

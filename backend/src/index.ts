@@ -91,6 +91,8 @@ app.get('/ready/ingestion', async (_req, res) => {
     clients: () => redis.client('LIST') as Promise<string>,
   });
   res.status(result.ready ? 200 : 503).json({ ...result, meteringEnabled: meteringEnabled(),
+    scopedFindEnabled: process.env.FIND_SCOPED_BRANCHES_ENABLED === 'true',
+    visualRecoveryEnabled: meteringEnabled() && process.env.FIND_VISUAL_RECOVERY === 'true',
     embeddedWorkers: registeredFreeTestWorkers().length });
 });
 

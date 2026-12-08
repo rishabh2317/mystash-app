@@ -60,6 +60,15 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
             '-v','billing_scope=default','-v','billing_month=2026-12-01','-f',str(REPORT)],text=True)
         assert 'places|2DB9-E41E-AC2A|1|1|0|0|INR|matched' in report, report
         assert 'meter_only' in report
+        quality = REPORT.with_name('find-quality.sql').read_text()
+        sql(f"INSERT INTO finops_benchmark_members VALUES('{RUN}','candidate','{CREATE}',now())")
+        paired = subprocess.check_output(cmd + ['-v',f'run_id={RUN}'],text=True,input=quality + f"""
+        INSERT INTO find_quality_review VALUES
+          ('q','current','cold','{FIND}',repeat('a',64),1,1,0,0,1,1,null,1,1,0,1,0,1,100,200),
+          ('q','candidate','cold','{CREATE}',repeat('a',64),1,0,0,0,0,0,null,0,0,0,0,0,0,null,250);
+        """ + quality)
+        assert '|cold|current|1|' in paired and '|cold|candidate|1|' in paired, paired
+        print('PASS paired quality benchmark with unresolved candidate cost')
         print('FinOps migration, admission, snapshots, cost aggregation, permissions and benchmark SQL passed')
     finally:
         subprocess.run(control + ['-w','stop','-m','immediate'],check=True,stdout=subprocess.DEVNULL)

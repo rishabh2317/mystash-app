@@ -44,6 +44,10 @@ export async function dispatchAcceptedShares(db: SupabaseClient, imagesOnly=fals
           }
         }
       } else if (source.processingStatus === 'READY' || source.processingStatus === 'FAILED') {
+        if (source.processingStatus==='READY' && process.env.FIND_SCOPED_BRANCHES_ENABLED==='true') {
+          const coverage=await sources.requestProcessing({contentSource:source,userImportId:imported.id});
+          if(coverage.queued || coverage.enqueueFailed) continue;
+        }
         await createUserImportBagSync(db).applyIfResolved(imported);
         await syncImportPlaces(new SupabasePlaceRepository(db), imported);
       }

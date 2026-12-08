@@ -1,3 +1,4 @@
+import {representativeImage} from '../../product-observation/representativeImage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ContentSourceProductRecord } from '../../content-source/domain/types';
 import type { ResolveDraftResult, SearchCandidate } from '../../product-intelligence/domain/types';
@@ -11,6 +12,7 @@ export function createReviewAssessment(db: SupabaseClient, observed: Map<string,
     const pool: ReviewCandidate[] = [...(observed.get(product.id) ?? [])];
     observed.delete(product.id);
     const exact = Boolean(product.catalogProductId || product.discoveredProductId);
+    let representative:ReturnType<typeof representativeImage>=null;
     if (!exact && product.category) {
       // Bounded local reads only. Never invokes search/enrichment/AI.
       let lookup = db.from('catalog_products').select('id,name,brand,model,category,image_url,merchant_url,metadata')
@@ -23,13 +25,14 @@ export function createReviewAssessment(db: SupabaseClient, observed: Map<string,
       }
       const { data, error } = await lookup.order('id').limit(20);
       if (error) throw new Error('share_catalog_read_unavailable');
+      representative=representativeImage(product.evidence,product.category,data??[]);
       for (const row of data ?? []) pool.push({ verifiedCatalogId: row.id, title: row.name, brand: row.brand,
         model: row.model, category: row.category, image: row.image_url, merchantUrl: row.merchant_url ?? '',
         merchant: null, score: 1, pdpVerdict: 'pdp', pdpScore: 1, sourceTier: 'retailer' });
     }
     const assessment = assessFindMatches(product, pool, exact);
     assertImportWorkActive();
-    const { error } = await db.from('content_source_products').update({ match_assessment: assessment }).eq('id', product.id).eq('content_source_id',product.contentSourceId);
+    const { error } = await db.from('content_source_products').update({ match_assessment: {...assessment,representativeImage:representative} }).eq('id', product.id).eq('content_source_id',product.contentSourceId);
     if (error) throw new Error('share_assessment_write_unavailable');
   };
 }

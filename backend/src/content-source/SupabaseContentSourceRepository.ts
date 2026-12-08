@@ -324,15 +324,15 @@ export class SupabaseContentSourceRepository implements ContentSourceRepository 
   async listProducts(contentSourceId: string): Promise<ContentSourceProductRecord[]> {
     const { data, error } = await this.admin
       .from('content_source_products')
-      .select('*, catalog_products(image_url), discovered_products(image_url)')
+      .select('*, catalog_products(image_url), discovered_products(image_url), find_offer_decisions(country)')
       .eq('content_source_id', contentSourceId)
       .order('position', { ascending: true });
     if (error) throw error;
     return ((data ?? []) as ContentSourceProductRow[]).map(mapProductRow);
   }
 
-  async storeShoppingActions(productId:string, decision:import('../product-observation/merchantActions').FindOfferDecision, lease?:string):Promise<void> {
-    const {error} = await this.admin.rpc('find_commit_offers', {p_product:productId,p_decision:decision,p_lease:lease ?? null});
+  async storeShoppingActions(productId:string, decision:import('../product-observation/merchantActions').FindOfferDecision, lease?:string, revision=0):Promise<void> {
+    const {error} = await this.admin.rpc('find_commit_offers', {p_product:productId,p_decision:decision,p_lease:lease ?? null,p_revision:revision});
     if (error) throw error;
   }
   async bindProductResolution(
@@ -395,6 +395,8 @@ export class SupabaseContentSourceRepository implements ContentSourceRepository 
 }
 
 type ContentSourceProductRow = {
+  identity_revision?: number;
+  find_offer_decisions?:{country:string}[];
   id: string;
   content_source_id: string;
   position: number;
@@ -435,6 +437,8 @@ function mapProductRow(row: ContentSourceProductRow): ContentSourceProductRecord
   return {
     id: row.id,
     contentSourceId: row.content_source_id,
+    identityRevision:row.identity_revision??0,
+    evaluatedMarkets:row.find_offer_decisions?.map(d=>d.country),
     position: row.position,
     externalId: row.external_id,
     name: row.name,

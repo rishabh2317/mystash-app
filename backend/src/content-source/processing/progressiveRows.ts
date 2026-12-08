@@ -1,0 +1,73 @@
+import {createHash} from 'node:crypto';
+import type {ContentSourceProductRecord,InsertContentSourceProductRow} from '../domain/types';
+import {continuity} from '../../product-observation/continuity';
+import {observationFromEvidence} from '../../product-observation/contract';
+
+const fold=(value:string|null)=>value?.normalize('NFKC').toLowerCase().trim()??'';
+type Row=InsertContentSourceProductRow;
+function observationKey(row:Row) {
+  return createHash('sha256').update(JSON.stringify([row.name,row.brand,row.model,row.category,
+    observationFromEvidence(row.evidence),row.evidence.objectRegions??[]])).digest('hex');
+}
+function matches(before:ContentSourceProductRecord, next:Row):boolean {
+  if(before.contentSourceId!==next.contentSourceId || before.attachmentSource)return false;
+  const relation=continuity(before,next);
+  if(relation==='conflict')return false;
+  if(before.evidence.refinedFinding===true && before.evidence.originalObservation===observationKey(next) &&
+      (relation==='instance' || relation==='identifier'))return true;
+  const sameName=fold(before.name)===fold(next.name);
+  if((before.catalogProductId || before.discoveredProductId) &&
+      (!sameName || fold(next.model)!==fold(before.model)))return false;
+  if(relation==='instance' || relation==='identifier')return true;
+  // Same description can identify a replay, never establish a more specific model.
+  return JSON.stringify(before.evidence.objectRegions??[])===JSON.stringify(next.evidence.objectRegions??[]) &&
+    JSON.stringify(before.evidence.frames??[])===JSON.stringify(next.evidence.frames??[]) &&
+    sameName && fold(before.model)===fold(next.model) && fold(before.brand)===fold(next.brand) &&
+    JSON.stringify(observationFromEvidence(before.evidence))===JSON.stringify(observationFromEvidence(next.evidence));
+
+}
+
+/** Preserve private snapshot references and tombstones when extraction order changes.
+ * A source ordinal alone is insufficient to transfer identity or an offer. */
+export function progressiveRows(previous:ContentSourceProductRecord[], rows:Row[]):Row[] {
+  const used=new Set<string>();
+  const occupied=new Set(previous.map(row=>row.externalId));
+  return rows.map(row=>{
+    const possible=previous.filter(old=>matches(old,row));
+    const byIdentity=possible.length===1 && rows.filter(other=>matches(possible[0]!,other)).length===1
+      ? possible[0] : undefined;
+    const replays=possible.filter(prior=>!used.has(prior.externalId) &&
+      observationKey(prior)===observationKey(row) &&
+      JSON.stringify(prior.evidence.frames??[])===JSON.stringify(row.evidence.frames??[]));
+    const old=byIdentity ?? (replays.length===1 ? replays[0] :
+      replays.find(prior=>prior.externalId===row.externalId));
+    if(old && !used.has(old.externalId)) {
+      used.add(old.externalId);
+      if(old.evidence.originalObservation===observationKey(row) || old.model && !row.model) return {...old};
+      const refined=old.evidence.refinedFinding===true || !old.catalogProductId && !old.discoveredProductId && (fold(old.name)!==fold(row.name) || fold(old.model)!==fold(row.model) ||
+        JSON.stringify(observationFromEvidence(old.evidence))!==JSON.stringify(observationFromEvidence(row.evidence)));
+      const evidence={...old.evidence,...row.evidence};
+      if(refined) {
+        if (old.evidence.discoveryEligible===true) evidence.discoveryEligible=true;
+        evidence.refinedFinding=true;
+        evidence.originalObservation=old.evidence.originalObservation??observationKey(old);
+        // Keep media references across partial enrichment. Exact binding remains the resolver's decision.
+        const frames=[old.evidence.frames,row.evidence.frames].flatMap(v=>Array.isArray(v)?v:[]);
+        evidence.frames=[...new Map(frames.map(f=>[JSON.stringify(f),f])).values()];
+        if (!row.evidence.identification) delete evidence.identification;
+      }
+      return {...row,externalId:old.externalId,image:old.image??row.image,model:row.model??old.model,
+        sources:[...new Set([...old.sources,...row.sources])],brand:row.brand??old.brand,evidence};
+    }
+    let id=row.externalId;
+    if(occupied.has(id) || used.has(id)) {
+      const hash=createHash('sha256').update(JSON.stringify([row.name,row.brand,row.model,row.category,
+        observationFromEvidence(row.evidence),row.externalId])).digest('hex');
+      id='hypothesis:'+hash;
+      let index=0;
+      while(occupied.has(id)||used.has(id)) id='hypothesis:'+hash+':'+(++index);
+    }
+    used.add(id);
+    return {...row,externalId:id};
+  });
+}

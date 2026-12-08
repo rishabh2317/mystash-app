@@ -52,6 +52,7 @@ function asState(value: unknown): PlaceResolutionState {
 
 function mapPlace(row: Row): PlaceRecord {
   return {
+    officialPhoto: row.official_photo,
     id: String(row.id),
     provider: String(row.provider),
     providerPlaceId: String(row.provider_place_id),

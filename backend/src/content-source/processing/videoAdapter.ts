@@ -20,6 +20,8 @@ export function createVideoExtractionAdapter(
     async extract(params: {
       contentSource: ContentSourceRecord;
       traceId: string;
+      branches?:import('../../user-import/share/branchScope').BranchScope;
+      requestVisualRecovery?: () => Promise<boolean>;
       onEvidence?: (snapshot: VideoExtractionPortResult) => void;
     }): Promise<VideoExtractionPortResult> {
       const lookup = videoExtractionCacheLookup(params.contentSource);
@@ -58,6 +60,8 @@ export function createVideoExtractionAdapter(
         correlationId: params.contentSource.id,
         traceId: params.traceId,
         cacheScope: USER_IMPORT_EXTRACTION_CACHE_SCOPE,
+        branches:params.branches,
+        requestVisualRecovery:params.requestVisualRecovery,
         onEvidence: params.onEvidence ? (snapshot) => params.onEvidence!(mapEvidence(snapshot)) : undefined,
       });
 

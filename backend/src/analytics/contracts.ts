@@ -85,6 +85,6 @@ export function validateEvent(raw: unknown, source: 'client' | 'server', now = D
     !['hybrid','lexical_only','semantic_only'].includes(String(p.retrieval_mode))||!Array.isArray(p.filter_keys)||
     p.filter_keys.length>10||p.filter_keys.some(k=>!['creatorId','brand','category','verifiedOnly','recentlyPublished','popular','priceMin','priceMax'].includes(String(k))))) throw new Error('invalid_search_summary');
   if (e.event_name==='merchant.outbound_resolved' && (!UUID.test(String(p.request_id))||typeof p.affiliate!=='boolean'||
-    !['configured','affiliate','preferred','merchant','listing','official_search','official_storefront','google_search'].includes(String(p.destination_kind)))) throw new Error('invalid_destination');
+    !['configured','affiliate','preferred','merchant','listing','official_search','official_storefront','retailer_search','google_search'].includes(String(p.destination_kind)))) throw new Error('invalid_destination');
   return e;
 }

@@ -24,3 +24,55 @@ Worker spans report elapsed time, cumulative process CPU sampled over the span a
 September–December 2026 account baseline: 202 Text Search Pro India units, 189 Details Photos India units, 189 Details Essentials IDs Only India units, 281 logo units and 283 OCR units. Each export line billed ₹0. At first paid-tier replacement rates the corresponding amounts are US$1.9392, $0.3969, $0, $0.4215 and $0.4245 (total $3.1821). No historical operation attribution or monthly split is assumed.
 
 The SQL scratch test creates and removes a private Unix-socket PostgreSQL cluster using synthetic fixtures. Run `python3 backend/scripts/finopsSqlScratch.py` from the repository root. Unit tests use injected stores and stubbed transports.
+
+### Find quality baseline
+
+`find-quality-cohort.json` contains the four audited YouTube inputs. The full
+150-input cohort and human annotations are pending. The audit scenarios describe
+historical behavior and must not be used as reference answers. Use opaque fixture
+references for private inputs. Keep raw captures and private notes outside Git.
+
+For each case a reviewer records the requested branch, intended target (or tie),
+expected distinct products and places, visible identifiers or exact variant,
+venue branch, acceptable image sources, and useful destinations. Empty expected
+sets are valid after review. Freeze the manifest revision before running either
+arm. Compare cold and reusable evidence under matched conditions, retaining the
+operation UUID for each case and arm. Keep exact images, source previews,
+representative images and artwork in separate counts. A placeholder alone does
+not count as recovered venue photography.
+
+The separate direct-video benchmark runs one public YouTube ID per invocation of
+`tsx scripts/benchmarkYoutubeVideo.ts RUN_UUID VIDEO_ID` from backend. It requires
+`FIND_GEMINI_VIDEO_BENCHMARK=true`, an explicitly approved
+`FIND_GEMINI_VIDEO_MODEL`, and enabled FinOps metering. It samples the first
+minute, so score expected targets within that window separately. The run and
+video pair admits at most one dispatch. Reconcile interrupted receipts before
+starting a new run. Modality-specific input units need verified effective-dated
+tariffs before interpreting gross cost. Review the output as model predictions.
+
+`FIND_SCOPED_BRANCHES_ENABLED` controls worker branch selection. Private delivery honors the accepted intent independently. `FIND_PUBLIC_PLACE_IMAGES` controls Wikimedia lookups and
+also requires FinOps metering. Both default off.
+
+The optional local visual pass requires `FIND_VISUAL_RECOVERY=true` and metering.
+An active Find worker may claim it once per video after a recorded merchant
+identity rejection. The late pass reuses the normal frame limits. It never opens
+a second search budget. `FIND_OFFICIAL_PHOTO_HOSTS` is the exact-host allowlist
+for reviewed, venue-bound official files. `FIND_REUSABLE_PRODUCT_IMAGE_HOSTS`
+contains only hosts whose agreements permit representative display. Both lists
+start empty. A catalog photo also requires merchant provenance and matching
+observed visual attributes. Public Stash does its own eligibility check.
+
+Before either release-gate arm, run `tsx scripts/checkFindCohort.ts` from
+backend. Record the emitted SHA-256 alongside both runs. The checker reports
+missing inputs, source counts and human review fields. Record the reviewer,
+intent, noteDisposition (none, target, tie or unsupported), products, places,
+acceptableImages and usefulActions. Record variant, venue branch, timestamps
+and tie alternatives with the corresponding human-labeled entities. An empty
+reviewed list is valid. The current draft deliberately fails the release gate.
+
+For matched-arm human scoring, set psql variable `run_id`, include
+`find-quality.sql`, load reviewed rows into the temporary
+`find_quality_review` table with psql's local copy command, and include the SQL
+again in the same session. Review each cache condition independently. Require
+150 paired cases for a complete cohort. Report post-delivery image and background
+costs alongside extraction costs using the linked-operation report.

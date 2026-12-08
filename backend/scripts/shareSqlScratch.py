@@ -24,7 +24,7 @@ CREATE SCHEMA auth; CREATE TABLE auth.users(id uuid PRIMARY KEY);
 CREATE TABLE content_sources(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),platform text,external_id text,canonical_url text,media_kind text,processing_status text,pipeline_version text,UNIQUE(platform,external_id));
 CREATE TABLE user_imports(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),user_id uuid REFERENCES auth.users(id),raw_input text,source_url text,normalized_url text,dedupe_key text,platform text,status text,content_source_id uuid REFERENCES content_sources(id),hidden_at timestamptz,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),UNIQUE(user_id,dedupe_key));
 CREATE TABLE content_source_products(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),content_source_id uuid REFERENCES content_sources(id));''')
-        for file in ['20261102120000_share_acceptance.sql','20261102130000_share_intent.sql','20261102140000_share_reviews.sql']:
+        for file in ['20261102120000_share_acceptance.sql','20261102130000_share_intent.sql','20261102140000_share_reviews.sql','20261208130000_share_accept_with_intent.sql']:
             sql((root/'supabase/migrations'/file).read_text())
         owner,other=str(uuid.uuid4()),str(uuid.uuid4())
         sql(f"INSERT INTO auth.users VALUES('{owner}'),('{other}');")
@@ -64,6 +64,14 @@ CREATE TABLE content_source_products(id uuid PRIMARY KEY DEFAULT gen_random_uuid
         assert json.loads(sql(f"SELECT share_review_claim('{owner}','{imported}','{product}','{key}','{lease}',false);").stdout)['state']=='accepting'
         assert sql(f"SELECT share_review_claim('{owner}','{imported}','{product}','{key}','{uuid.uuid4()}',false);",True).returncode!=0
         assert sql(f"SELECT share_review_claim('{other}','{imported}','{product}','{key}','{uuid.uuid4()}',false);",True).returncode!=0
+        atomic_capture=str(uuid.uuid4())
+        atomic=accept(atomic_capture,'atomic').replace('share_accept(', 'share_accept_with_intent(').replace("'fixture');","'fixture','product','joggers',NULL);")
+        assert sql(atomic.replace("'product','joggers'", "'invalid','joggers'"),True).returncode!=0
+        assert sql(f"SELECT count(*) FROM share_acceptance_receipts WHERE capture_id='{atomic_capture}'").stdout.strip()=='0'
+        assert sql("SET ROLE authenticated; "+atomic,True).returncode!=0
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            atomic_replies=list(pool.map(lambda _:json.loads(sql("SET ROLE service_role; "+atomic).stdout), range(8)))
+        assert all(r['intent']=={'state':'saved','revision':1} for r in atomic_replies)
         print(json.dumps({'passed':True,'concurrentDeliveries':24,'checks':['rollback','payload conflict','intent replay','stale revision','concurrent intent','owner isolation','dispatch leases','role grants','review concurrency']}))
     finally:
         if started:run('pg_ctl','-D',work/'data','-m','fast','-w','stop')

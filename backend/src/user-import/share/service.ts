@@ -6,7 +6,6 @@ export type AcceptanceReply = { protocolVersion: 2; importId: string; created: b
   delivery: 'accepted'; intent?: { state: 'saved' | 'conflict'; revision: number } };
 export type ShareAcceptanceStore = {
   accept(userId: string, input: ReturnType<typeof parseAcceptance>): Promise<AcceptanceReply>;
-  captureIntent(userId: string, input: ReturnType<typeof parseAcceptance>): Promise<{ state: 'saved' | 'conflict'; revision: number }>;
   updateIntent(userId: string, importId: string, intent: ShareIntent, revision: number): Promise<number>;
 };
 export function shareAcceptanceStore(db: SupabaseClient): ShareAcceptanceStore {
@@ -21,12 +20,15 @@ export function shareAcceptanceStore(db: SupabaseClient): ShareAcceptanceStore {
     return data as T;
   }
   return {
-    accept: (userId, input) => rpc('share_accept', { p_user: userId, p_capture: input.clientCaptureId,
-      p_digest: input.digest, p_url: input.normalizedUrl, p_dedupe: input.dedupeKey,
-      p_platform: input.identity.platform, p_external: input.identity.externalId,
-      p_media_kind: input.identity.mediaKind, p_pipeline: getPipelineConfig().pipelineVersion }),
-    captureIntent: (userId, input) => rpc('share_capture_intent', { p_user: userId, p_capture: input.clientCaptureId,
-      p_kind: input.intent?.kind ?? null, p_note: input.intent?.note ?? null, p_revision: input.expectedIntentRevision }),
+    accept: (userId, input) => {
+      const args = { p_user: userId, p_capture: input.clientCaptureId, p_digest: input.digest,
+        p_url: input.normalizedUrl, p_dedupe: input.dedupeKey, p_platform: input.identity.platform,
+        p_external: input.identity.externalId, p_media_kind: input.identity.mediaKind,
+        p_pipeline: getPipelineConfig().pipelineVersion };
+      if (!input.intent) return rpc('share_accept', args);
+      return rpc('share_accept_with_intent', { ...args, p_kind: input.intent.kind,
+        p_note: input.intent.note, p_revision: input.expectedIntentRevision });
+    },
     updateIntent: (userId, importId, intent, revision) => rpc('share_update_intent', { p_user: userId,
       p_import: importId, p_kind: intent.kind, p_note: intent.note, p_revision: revision }),
   };
@@ -39,7 +41,6 @@ export class ShareAcceptanceService {
     if (input.intent && !this.intentEnabled()) throw new ShareError('intent_unavailable', 503);
     if (!await this.admit(userId)) throw new ShareError('share_capacity', 429);
     const reply = await this.store.accept(userId, input);
-    if (input.intent) reply.intent = await this.store.captureIntent(userId, input);
     return { ...reply, protocolVersion: 2, delivery: 'accepted' };
   }
 }

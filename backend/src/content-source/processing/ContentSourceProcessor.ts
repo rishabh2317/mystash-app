@@ -1,3 +1,6 @@
+import {captureFindBudget,withFindBudget} from '../../product-intelligence/budget';
+import { progressiveRows } from './progressiveRows';
+import { requestedBranches,needsCoverage } from '../../user-import/share/branchScope';
 import { withOperation, localEvent } from '../../finops/meter';
 import { YoutubeRateLimited } from '../../providers/video/youtubeCooldown';
 import { abortImportOperation, assertImportWorkActive, importWorkContext, StaleImportWorkError, ImportWorkBusyError } from '../../user-import/workContext';
@@ -36,6 +39,7 @@ export type ContentSourceProcessContext = {
 
 export type ContentSourceProcessorDeps = {
   sources: ContentSourceRepository;
+  claimVisualRecovery?:(sourceId:string,attemptId:string,importId:string)=>Promise<string|null>;
   hasPersistedResults?:(imports:Array<{id:string;userId:string}>)=>Promise<boolean>;
   progress?: ImportProgressRepository;
   userImports: UserImportLookupPort;
@@ -54,7 +58,7 @@ export type ContentSourceProcessorDeps = {
 export type ContentSourcePlaceResolutionPort = {
   resolveMentions(input: {
     contentSourceId: string;
-    imports: Array<{ id: string; userId: string }>;
+    imports: Array<{ id: string; userId: string;interestNote?:string|null;interestKind?:import('../../user-import/share/contracts').ShareIntent['kind'] }>;
     mentions: ExtractedPlaceMention[];
     provisional?: boolean;
   }): Promise<PlaceResolutionSummary>;
@@ -150,16 +154,34 @@ export class ContentSourceProcessor {
       const previous = previousReporting ?? (ownedReporting ? null : await this.deps.progress?.get(claimed.id));
       // Retry only the failed downstream branch using already-persisted evidence.
       // Shared extraction failures mark both failed and still follow the original path.
-      const resume = previous && previous.evidenceComplete !== false && previous.extractionVersion === importExtractionVersion() && ((previous.products === 'complete' && previous.places === 'failed')
+      const resume = previous && previous.coverage?.products!==false && previous.coverage?.places!==false && previous.evidenceComplete !== false && previous.extractionVersion === importExtractionVersion() && ((previous.products === 'complete' && previous.places === 'failed')
         || (previous.places === 'complete' && (previous.products === 'failed'
           || (previous.products === 'running' && ctx.attemptsMade > 0)))) ? previous : null;
       reporting ??= await this.deps.progress?.begin(claimed.id);
-      const runBranch = async (branch: 'products' | 'places', task: () => Promise<number | void>) => {
+      const scoped=process.env.FIND_SCOPED_BRANCHES_ENABLED==='true';
+      const scope=scoped?requestedBranches(imports):{products:true,places:true};
+      const expanding=scoped && previous?.extractionVersion===importExtractionVersion() &&
+        needsCoverage(scope,previous.coverage??null);
+      const reuseProducts=expanding && previous?.coverage?.products && previous.products==='complete';
+      const reusePlaces=expanding && previous?.coverage?.places && previous.places==='complete';
+      if(scoped && reporting) await this.deps.progress?.setScope?.(claimed.id,reporting.attemptId,scope);
+      const liveInterest = async () => requestedBranches(await this.deps.userImports.listByContentSourceId(claimed.id));
+      const completedScope = {...scope};
+      const runBranch = async (branch: 'products' | 'places', task: (importId:string) => Promise<number | void>) => {
         try {
           assertImportWorkActive();
-          const value = await abortImportOperation(task());
+          const eligible = scoped && scope[branch] ? (await this.deps.userImports.listByContentSourceId(claimed.id))
+            .filter(row=>requestedBranches([row])[branch]) : [];
+          const owner = eligible.find(row=>row.id===data.userImportId) ?? eligible[0];
+          const requested = scope[branch] && (!scoped || !!owner);
+          if (!requested) completedScope[branch] = previous?.extractionVersion === importExtractionVersion()
+            && previous.coverage?.[branch] !== false && previous[branch] === 'complete';
+          const value = requested ? await abortImportOperation(owner && owner.id!==data.userImportId
+            ? withOperation({id:owner.id,kind:'find',userId:owner.userId,sourceId:claimed.id,action:'extract'},
+              ()=>task(owner.id),ctx.attemptsMade)
+            : task(data.userImportId)) : undefined;
           assertImportWorkActive();
-          const verificationFailed = branch === 'places' && this.deps.places
+          const verificationFailed = requested && branch === 'places' && this.deps.places
             && (await this.deps.places.listHypotheses(claimed.id)).some((h) => h.unresolvedReason === 'provider_failed');
           if (reporting) await this.deps.progress?.finish(claimed.id, reporting.attemptId, branch, verificationFailed ? 'failed' : 'complete');
           return value;
@@ -174,13 +196,21 @@ export class ContentSourceProcessor {
         (value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason }));
       let productsTask: Promise<PromiseSettledResult<number | void>> | undefined;
       let placesTail = Promise.resolve();
+      let merchantBudget: (<T>(work:()=>Promise<T>)=>Promise<T>) | undefined;
       const startProducts = (rows: InsertContentSourceProductRow[], incomplete = false, youtubeRetryAt?: number) => {
         if (productsTask) return;
-        productsTask = settle(runBranch('products', async () => {
-          if (!resume) await this.deps.sources.replaceProducts(claimed.id, rows, data.youtubeRecovery);
+        productsTask = settle(runBranch('products', async branchImportId => {
+          if(reuseProducts) return (await this.deps.sources.listProducts(claimed.id)).filter(p=>p.catalogProductId||p.discoveredProductId).length;
+          if (!resume) {
+            const previousRows=await this.deps.sources.listProducts(claimed.id);
+            await this.deps.sources.replaceProducts(claimed.id, progressiveRows(previousRows,rows), true);
+          }
           const count = resume?.products === 'complete'
             ? (await this.deps.sources.listProducts(claimed.id)).filter((p) => p.catalogProductId || p.discoveredProductId).length
-            : await this.resolveProducts(claimed.id, data.userImportId);
+            : await withFindBudget(async()=>{
+              merchantBudget=captureFindBudget();
+              return this.resolveProducts(claimed.id,branchImportId);
+            });
           if (youtubeRetryAt) throw new YoutubeRateLimited(youtubeRetryAt);
           if (incomplete) throw new Error('Product evidence enrichment could not finish');
           return count;
@@ -189,12 +219,13 @@ export class ContentSourceProcessor {
       const onEvidence = (snapshot: VideoExtractionPortResult) => {
         assertImportWorkActive();
         if (!resume && snapshot.productsSettled) startProducts(this.videoRows(claimed, snapshot));
-        if (snapshot.finalEvidence || resume?.places === 'complete' || !snapshot.earlyPlaces?.length) return;
+        if (!scope.places || reusePlaces || snapshot.finalEvidence || resume?.places === 'complete' || !snapshot.earlyPlaces?.length) return;
         placesTail = placesTail.then(async () => {
           assertImportWorkActive();
+          const activeImports = await this.deps.userImports.listByContentSourceId(claimed.id);
+          if (scoped && !requestedBranches(activeImports).places) return;
           await this.resolvePlaces({ mediaKind: claimed.mediaKind, contentSourceId: claimed.id,
-            imports: await this.deps.userImports.listByContentSourceId(claimed.id),
-            mentions: snapshot.earlyPlaces!, provisional: true });
+            imports: activeImports, mentions: snapshot.earlyPlaces!, provisional: true });
           if (snapshot.placesSettled && reporting && this.deps.places) {
             const hypotheses = await this.deps.places.listHypotheses(claimed.id);
             const resolvedKeys = new Set(hypotheses.filter((h) => h.placeId).map((h) => h.hypothesisKey));
@@ -208,18 +239,42 @@ export class ContentSourceProcessor {
           logger.warn({ err, contentSourceId: claimed.id }, 'place.early_resolution.failed');
         });
       };
+      const requestVisualRecovery = async () => {
+        if (!this.deps.claimVisualRecovery || !reporting || !productsTask || resume || ctx.attemptsMade ||
+            !scope.products || data.youtubeRecovery || process.env.FIND_VISUAL_RECOVERY !== 'true' ||
+            process.env.FINOPS_METERING_ENABLED !== 'true') return false;
+        if ((await productsTask).status !== 'fulfilled' || !(await liveInterest()).products) return false;
+        const recoveryId = await this.deps.claimVisualRecovery(claimed.id,reporting.attemptId,data.userImportId);
+        return !!recoveryId;
+      };
       const hypotheses = resume && this.deps.places ? await this.deps.places.listHypotheses(claimed.id) : [];
       const extracted = resume && (resume.places === 'complete' || hypotheses.length > 0) ? {
         rows: [], places: hypotheses.map((h) => ({ name: h.extractedName, category: h.category,
           locality: h.locality, city: h.city, region: h.region, country: h.country, mentionedAddress: h.mentionedAddress,
           confidence: h.confidence, evidence: h.evidence, sources: h.sources })),
-      } : await abortImportOperation(this.extractRows(claimed, data.traceId ?? claimed.id, base, onEvidence));
+      } : (claimed.mediaKind==='WEB_PAGE' && !scope.products) ? {rows:[],places:[]} : await abortImportOperation(this.extractRows(claimed, data.traceId ?? claimed.id, base, onEvidence,scope,requestVisualRecovery));
+      if (productsTask && !resume && !reuseProducts && !extracted.productsIncomplete) {
+        const initial=await productsTask;
+        if(initial.status==='fulfilled') {
+          const previous=await this.deps.sources.listProducts(claimed.id);
+          const candidates=progressiveRows(previous,extracted.rows);
+          const changed=candidates.filter(row=>{
+            const old=previous.find(item=>item.externalId===row.externalId);
+            return !old || (row.evidence.refinedFinding===true &&
+              (row.name!==old.name || row.model!==old.model || JSON.stringify(row.evidence.observation)!==JSON.stringify(old.evidence.observation)));
+          });
+          if(changed.length) productsTask=settle(runBranch('products', async owner=>{
+            const written=await this.deps.sources.replaceProducts(claimed.id,changed,true);
+            return (merchantBudget??withFindBudget)(()=>this.resolveProducts(claimed.id,owner,written.map(p=>p.id)));
+          }));
+        }
+      }
       if (reporting && !extracted.productsIncomplete) await this.deps.progress?.completeEvidence?.(claimed.id, reporting.attemptId);
       startProducts(extracted.rows, extracted.productsIncomplete, extracted.youtubeRetryAt);
       const placesTask = settle(runBranch('places', async () => {
         await placesTail;
         try {
-          if (resume?.places !== 'complete') await this.resolvePlaces({ mediaKind: claimed.mediaKind, contentSourceId: claimed.id,
+          if (!reusePlaces && resume?.places !== 'complete') await this.resolvePlaces({ mediaKind: claimed.mediaKind, contentSourceId: claimed.id,
             imports: await this.deps.userImports.listByContentSourceId(claimed.id), mentions: extracted.places });
         } catch (err) {
           assertImportWorkActive();
@@ -236,6 +291,8 @@ export class ContentSourceProcessor {
         }
       }));
       const [placeOutcome, productOutcome] = await Promise.all([placesTask, productsTask!]);
+      if (scoped && reporting) await this.deps.progress?.setScope?.(claimed.id, reporting.attemptId, completedScope);
+      if (extracted.youtubeRetryAt && !scope.products && completedScope.places) throw new YoutubeRateLimited(extracted.youtubeRetryAt);
       if (placeOutcome.status === 'rejected') {
         logger.warn({ err: placeOutcome.reason, contentSourceId: claimed.id }, 'place.lead.persist_failed');
       }
@@ -286,7 +343,7 @@ export class ContentSourceProcessor {
         if (reporting) {
           const latest = await this.deps.progress?.get(claimed.id);
           const status = !optionalFailure && !(err instanceof YoutubeRateLimited) && !(err instanceof ContentSourceTerminalError) && ctx.attemptsMade + 1 < ctx.maxAttempts ? 'running' : 'failed';
-          await Promise.all((['products', 'places'] as const).map((branch) => latest?.[branch] === 'complete'
+          await Promise.all((['products', 'places'] as const).map((branch) => latest?.[branch] === 'complete' || latest?.coverage?.[branch]===false
             ? Promise.resolve() : this.deps.progress?.finish(claimed.id, reporting!.attemptId, branch, status)));
         }
         await this.handleFailure(claimed, ctx, err, started, base, optionalFailure);
@@ -301,14 +358,14 @@ export class ContentSourceProcessor {
     provisional?: boolean;
     mediaKind: string;
     contentSourceId: string;
-    imports: Array<{ id: string; userId: string }>;
+    imports: Array<{ id: string; userId: string;interestNote?:string|null;interestKind?:import('../../user-import/share/contracts').ShareIntent['kind'] }>;
     mentions: ExtractedPlaceMention[];
   }): Promise<void> {
     if (!['VIDEO','IMAGE'].includes(input.mediaKind) || (!this.deps.placeResolver && !this.deps.places)) return;
     if (this.deps.placeResolver) {
       const saved = await this.deps.placeResolver.resolveMentions({
         contentSourceId: input.contentSourceId,
-        imports: input.imports,
+        imports: input.imports.filter(row=>row.interestKind!=='product' && !row.interestNote),
         mentions: input.mentions,
         provisional: input.provisional,
       });
@@ -328,7 +385,7 @@ export class ContentSourceProcessor {
     const saved = await persistUnresolvedPlaceLeads({
       repository: this.deps.places,
       contentSourceId: input.contentSourceId,
-      imports: input.imports,
+      imports: input.imports.filter(row=>row.interestKind!=='product' && !row.interestNote),
       mentions: input.mentions,
     });
     logger.info(
@@ -344,7 +401,7 @@ export class ContentSourceProcessor {
 
   private async saveUnresolvedPlaceLeadsFallback(input: {
     contentSourceId: string;
-    imports: Array<{ id: string; userId: string }>;
+    imports: Array<{ id: string; userId: string;interestNote?:string|null;interestKind?:import('../../user-import/share/contracts').ShareIntent['kind'] }>;
     mentions: ExtractedPlaceMention[];
   }): Promise<void> {
     if (!this.deps.places) return;
@@ -352,7 +409,7 @@ export class ContentSourceProcessor {
       const saved = await persistUnresolvedPlaceLeads({
         repository: this.deps.places,
         contentSourceId: input.contentSourceId,
-        imports: input.imports,
+        imports: input.imports.filter(row=>row.interestKind!=='product' && !row.interestNote),
         mentions: input.mentions,
       });
       logger.info(
@@ -372,9 +429,9 @@ export class ContentSourceProcessor {
     }
   }
 
-  private async resolveProducts(contentSourceId: string, userImportId?: string): Promise<number> {
+  private async resolveProducts(contentSourceId: string, userImportId?: string, productIds?:readonly string[]): Promise<number> {
     if (!this.deps.resolution) return 0;
-    const attached = await this.deps.resolution.resolveAndFanOut(contentSourceId, userImportId);
+    const attached = await this.deps.resolution.resolveAndFanOut(contentSourceId, userImportId, productIds);
     return Number.isInteger(attached) ? attached : 0;
   }
 
@@ -401,6 +458,8 @@ export class ContentSourceProcessor {
       importCount: number;
     },
     onEvidence?: (snapshot: VideoExtractionPortResult) => void,
+    branches?:import('../../user-import/share/branchScope').BranchScope,
+    requestVisualRecovery?: () => Promise<boolean>,
   ): Promise<{ rows: InsertContentSourceProductRow[]; places: ExtractedPlaceMention[]; productsIncomplete?: boolean; youtubeRetryAt?: number }> {
     const processorVersion =
       this.deps.processorVersion ??
@@ -409,7 +468,7 @@ export class ContentSourceProcessor {
     if (source.mediaKind === 'VIDEO' || source.mediaKind === 'IMAGE') {
       const adapter=source.mediaKind==='IMAGE'?this.deps.image:this.deps.video;
       if(!adapter)throw new Error('Image extraction adapter unavailable');
-      const extracted = await adapter.extract({ contentSource: source, traceId, onEvidence });
+      const extracted = await adapter.extract({ contentSource: source, traceId, onEvidence,branches,requestVisualRecovery });
       emitContentSourceEvent(
         extracted.cacheHit ? 'ContentSourceExtractionCacheHit' : 'ContentSourceExtractionCacheMiss',
         buildContentSourceEventPayload({

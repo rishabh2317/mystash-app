@@ -1,3 +1,4 @@
+import { CommonsVenuePhoto } from './photos/CommonsVenuePhoto';
 import { PlaceLeadPhotoService, supabaseOwnedPhotoLead } from './photos/PlaceLeadPhotoService';
 import { GooglePlacesTextSearchProvider } from './GooglePlacesTextSearchProvider';
 import type { Express, Request, Response } from 'express';
@@ -74,7 +75,8 @@ export function createPlaceListHandler(deps: {
 export function registerPlaceRoutes(app: Express): void {
   const admin = createSupabaseAdmin();
   const photos = new GooglePlacePhotoProvider({apiKey:getEnv('GOOGLE_PLACES_API_KEY')});
-  const photoService = new PlacePhotoService(supabaseOwnedPhotoPlace(admin), photos);
+  const photoService = new PlacePhotoService(supabaseOwnedPhotoPlace(admin), photos, Date.now,
+    process.env.FIND_PUBLIC_PLACE_IMAGES === 'true' && process.env.FINOPS_METERING_ENABLED === 'true' ? new CommonsVenuePhoto() : undefined);
   const leadPhotos = new PlaceLeadPhotoService(supabaseOwnedPhotoLead(admin),
     new GooglePlacesTextSearchProvider({ apiKey: getEnv('GOOGLE_PLACES_API_KEY') }), photos);
   app.get('/places/:placeId/photo', createPlacePhotoHandler({ authenticate: supabasePlaceAuthenticator(),

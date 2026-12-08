@@ -71,6 +71,7 @@ async function addImport(
 
 function createHarness(
   options: {
+    userImports?: UserImportLookupPort;
     video?: VideoFn;
     web?: WebFn;
     resolution?: ContentSourceResolutionPort;
@@ -108,7 +109,7 @@ function createHarness(
 
   const processor = new ContentSourceProcessor({
     sources,
-    userImports,
+    userImports: options.userImports ?? userImports,
     video,
     web,
     processorVersion: 'test-processor',
@@ -1064,4 +1065,83 @@ it('finishes an empty Find after the single delayed recovery is throttled again'
   const stored = await harness.sources.findById(source.id);
   assert.equal(stored?.processingStatus,'FAILED');
   assert.match(stored?.failureReason ?? '',/YouTube temporarily limited/);
+});
+
+it('rechecks active intent before branch dispatch after shared extraction', async t => {
+  const previous = process.env.FIND_SCOPED_BRANCHES_ENABLED;
+  process.env.FIND_SCOPED_BRANCHES_ENABLED = 'true';
+  t.after(() => {
+    if (previous === undefined) delete process.env.FIND_SCOPED_BRANCHES_ENABLED;
+    else process.env.FIND_SCOPED_BRANCHES_ENABLED = previous;
+  });
+  let kind: 'both'|'place' = 'both';
+  const harness = createHarness({
+    userImports: {listByContentSourceId: async () => [{id:IMPORT_A,userId:USER_A,interestKind:kind}]},
+    video: async params => {
+      assert.deepEqual(params.branches,{products:true,places:true});
+      kind = 'place';
+      return videoResult({products:TWO_PRODUCTS});
+    },
+  });
+  const source = await insertQueued(harness.sources,'VIDEO');
+  await harness.processor.process({contentSourceId:source.id,userImportId:IMPORT_A,traceId:TRACE});
+  assert.deepEqual(await harness.sources.listProducts(source.id),[]);
+  assert.equal((await harness.sources.findById(source.id))?.processingStatus,'READY');
+  const web = await insertQueued(harness.sources,'WEB_PAGE');
+  await harness.processor.process({contentSourceId:web.id,userImportId:IMPORT_A,traceId:TRACE});
+  assert.equal(harness.webCalls.length,0);
+});
+
+it('scoped retries preserve card IDs when products swap positions or a retry returns empty',async t=>{
+  const previous=process.env.FIND_SCOPED_BRANCHES_ENABLED;
+  process.env.FIND_SCOPED_BRANCHES_ENABLED='true';
+  t.after(()=>{if(previous===undefined)delete process.env.FIND_SCOPED_BRANCHES_ENABLED;else process.env.FIND_SCOPED_BRANCHES_ENABLED=previous;});
+  let products=TWO_PRODUCTS;
+  const harness=createHarness({video:async()=>videoResult({products}),
+    userImports:{listByContentSourceId:async()=>[{id:IMPORT_A,userId:USER_A,interestKind:'product'}]}});
+  const source=await insertQueued(harness.sources,'VIDEO');
+  const job={contentSourceId:source.id,userImportId:IMPORT_A,traceId:TRACE};
+  await harness.processor.process(job);
+  const identity=async()=>Object.fromEntries((await harness.sources.listProducts(source.id)).map(p=>[p.name,p.id]));
+  const first=await identity();
+  products=[...TWO_PRODUCTS].reverse().map((p,i)=>({...p,sortOrder:i+1}));
+  for(const snapshot of [products,[]]) {
+    products=snapshot;
+    await harness.sources.markRequeue(source.id,new Date().toISOString());
+    await harness.processor.process(job);
+    assert.deepEqual(await identity(),first);
+  }
+});
+
+it('late exact evidence refines the early row while another visible instance keeps its own ID',async t=>{
+  const flag=process.env.FIND_SCOPED_BRANCHES_ENABLED;
+  process.env.FIND_SCOPED_BRANCHES_ENABLED='true';
+  t.after(()=>{if(flag===undefined)delete process.env.FIND_SCOPED_BRANCHES_ENABLED;else process.env.FIND_SCOPED_BRANCHES_ENABLED=flag;});
+  const region=(x:number)=>({frame:'asset:dddddddd-dddd-4ddd-8ddd-dddddddddddd',box:{x,y:0.1,w:0.3,h:0.6}});
+  const pack=(x:number)=>({name:'Black backpack',category:'bags',sources:['VISION'],confidence:0.92,
+    evidence:{objectRegions:[region(x)],frames:[{frameIndex:1,timestampMs:2000,storagePath:region(x).frame}]}});
+  const a=pack(0.1), b=pack(0.65);
+  let original:string|undefined;
+  let other:string|undefined;
+  const calls:string[][]=[];
+  const harness=createHarness({userImports:{listByContentSourceId:async()=>[{id:IMPORT_A,userId:USER_A}]},
+    video:async params=>{
+      params.onEvidence?.({...videoResult({products:[a,b]}),productsSettled:true});
+      return videoResult({products:[b,{...a,name:'Trail 24 backpack',brand:'Fixture',model:'Trail 24',sources:['OCR']}]});
+    },
+    resolution:{resolveAndFanOut:async(sourceId,_owner,ids)=>{
+      const rows=await harness.sources.listProducts(sourceId);
+      calls.push(ids?[...ids]:rows.map(r=>r.id));
+      if(!ids){original=rows[0]?.id;other=rows[1]?.id;}
+      else for(const id of ids) await harness.sources.bindProductResolution(id,{catalogProductId:'verified-fixture',discoveredProductId:null});
+      return 1;
+    }}});
+  const source=await insertQueued(harness.sources,'VIDEO');
+  await harness.processor.process({contentSourceId:source.id,userImportId:IMPORT_A,traceId:TRACE});
+  const rows=await harness.sources.listProducts(source.id);
+  assert.equal(rows.length,2);
+  assert.equal(rows.find(r=>r.id===original)?.model,'Trail 24');
+  assert.equal(rows.find(r=>r.id===original)?.catalogProductId,'verified-fixture');
+  assert.equal(rows.find(r=>r.id===other)?.name,'Black backpack');
+  assert.deepEqual(calls[1],[original]);
 });

@@ -16,11 +16,11 @@ test('official homepage is available without pretending merchant search is suppo
  const d=discoveryDestination({name:'Wireless headphones',brand:'Apple',country:'IN',evidence:{attributes:[{attribute:'brandText',value:'Apple',origin:'observed'}]}})!;
  assert.equal(d.kind,'official_storefront');assert.equal(d.url,'https://www.apple.com/in/');
 });
-test('unknown or unsupported brand evidence falls back to an encoded Google query without guessing domains',()=>{
+test('incomplete identity can search a local retailer without claiming a brand match',()=>{
  const d=discoveryDestination({name:'Black mini dress',brand:'Unknown Brand',country:'IN'})!;
- assert.equal(d.kind,'google_search');assert.equal(new URL(d.url).searchParams.get('q'),'Unknown Brand Black mini dress');
- assert.equal(discoveryDestination({name:'Black mini dress',brand:'ZARA',country:'IN'})!.kind,'google_search');
- assert.match(new URL(discoveryDestination({name:'ZARA black mini dress',brand:'ZARA',country:'IN'})!.url).searchParams.get('q')!,/black mini dress/);
+ assert.equal(d.kind,'retailer_search');assert.equal(new URL(d.url).host,'www.amazon.in');assert.equal(new URL(d.url).searchParams.get('k'),'Unknown Brand Black mini dress');
+ assert.equal(discoveryDestination({name:'Black mini dress',brand:'ZARA',country:'IN'})!.kind,'retailer_search');
+ assert.match(new URL(discoveryDestination({name:'ZARA black mini dress',brand:'ZARA',country:'IN'})!.url).searchParams.get('k')!,/black mini dress/);
 });
 test('insufficient descriptions and URL-like inputs do not produce useless search actions',()=>{
  for(const name of ['', 'Unknown', 'Clothing (type unconfirmed)', 'ZARA item', 'Product', 'ZARA','https://evil.test/path']) assert.equal(discoveryDestination({name,brand:'ZARA',country:'IN',evidence}),null,name);
@@ -34,6 +34,6 @@ test('ambiguous brand words cannot send food descriptions to an unrelated offici
 test('URL-like or private-contact brand metadata is never forwarded into an outbound search query',()=>{
  for(const brand of ['https://storage.example.test/private-image?token=secret','someone@example.test']) {
   const d=discoveryDestination({name:'Black mini dress',brand,country:'IN'})!;
-  assert.equal(new URL(d.url).searchParams.get('q'),'Black mini dress');
+  assert.equal(new URL(d.url).searchParams.get('k'),'Black mini dress');
  }
 });
