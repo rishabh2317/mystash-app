@@ -32,9 +32,9 @@ function adminDouble(updates: Record<string, unknown>[] = []): SupabaseClient {
     upsert: async () => ({ error: null }), update(patch: Record<string, unknown>) { updates.push(patch); return chain; }, then(resolve: (value: unknown) => void) { resolve({ error: null }); } };
   return { from: () => chain } as unknown as SupabaseClient;
 }
-function resolver(url = merchantUrl) {
+function resolver(url = merchantUrl, discoveryTitle = name) {
   const updates: Record<string, unknown>[] = [], db = adminDouble(updates), catalog = new InMemoryCatalogRepository();
-  const search = new TavilyEnrichedPdpSearchStrategy({ name: 'fixture', search: async () => ({ kind: 'Succeeded', provider: 'fixture', candidates: [{ merchant: new URL(url).hostname, merchantUrl: url, title: name, image: null, score: 1 }] }) }, new MerchantEnrichmentService(new TavilyMerchantExtractor(db)), 'fixture-import', 'fixture-trace');
+  const search = new TavilyEnrichedPdpSearchStrategy({ name: 'fixture', search: async () => ({ kind: 'Succeeded', provider: 'fixture', candidates: [{ merchant: new URL(url).hostname, merchantUrl: url, title: discoveryTitle, image: null, score: 1 }] }) }, new MerchantEnrichmentService(new TavilyMerchantExtractor(db)), 'fixture-import', 'fixture-trace');
   return { catalog, updates, search, resolver: new ProductResolver(new CatalogService(catalog), search, new SupabaseDraftUpdater(db), { write: async () => {} }, { ...getProductIntelligenceConfig(), backgroundResolve: false }, null, 'fixture-import') };
 }
 const draft = { draftId: 'fixture-draft', externalId: 'fixture-product', name, brand: 'Lenovo', model: 'X1 Carbon', category: 'laptops', confidence: 1 };
@@ -130,4 +130,40 @@ for (const evidence of ['product_schema', 'gpt_guess_only', 'different_url'] as 
   assert.equal(result.merchantUrl, merchantUrl);
   const offers = system.catalog.all()[0].metadata.merchant_evidence as Array<{ state: string }>;
   assert.equal(offers[0]?.state, evidence === 'product_schema' ? 'PAGE_VERIFIED' : 'DISCOVERY_VERIFIED', 'GPT guesses never become page verification; the independent discovery fixture still confirms this exact model');
+});
+
+for (const item of [
+  { brand: 'Google Fitbit', model: 'Air', title: 'Google Fitbit Air', slug: 'google_fitbit_air' },
+  { brand: 'Fitbit', model: 'Versa 4', title: 'Fitbit Versa 4', slug: 'fitbit_versa_4' },
+  { brand: 'Fitbit', model: 'Versa 4', title: 'OtherBrand Charge 6', slug: 'fitbit_versa_4' },
+]) test(`Find image from a late merchant head is identity-checked: ${item.title}`, async () => {
+  const url = `https://store.google.com/in/product/${item.slug}`;
+  const image = 'https://cdn.example/watch.jpg';
+  const expectedName = `${item.brand} ${item.model}`;
+  const description = 'Health and fitness tracking with a lightweight wearable.';
+  transport(`<html><head><style>${' '.repeat(1_225_000)}</style>
+    <meta property="og:title" content="${item.title}">
+    <meta property="og:image" content="${image}">
+    <meta name="description" content="${description}"></head><body></body></html>`);
+  const system = resolver(url, expectedName);
+  const [result] = await system.resolver.resolveForUserImport([{
+    ...draft, name: expectedName, brand: item.brand, model: item.model, category: 'electronics',
+  }]);
+  if (item.title === expectedName) {
+    assert.equal(result.discovered?.imageUrl, image);
+  } else {
+    assert.ok(!result.discovered?.imageUrl);
+  }
+});
+
+test('merchant previews keep the original body limit and a hard cap on an oversized head', async () => {
+  transport('');
+  for (const [start, size] of [['<head></head><body>', 950_000], ['<head>', 1_850_000]] as const) {
+    const html = `<html>${start}${' '.repeat(size)}<meta property="og:image" content="https://cdn.example/late.jpg"></html>`;
+    global.fetch = async () => new Response(html);
+    const result = await new TavilyMerchantExtractor(adminDouble()).extract({
+      merchantUrl: `https://example.com/product/watch-${size}`, ingestId: 'fixture', traceId: 'fixture',
+    });
+    assert.equal(result?.image, null);
+  }
 });

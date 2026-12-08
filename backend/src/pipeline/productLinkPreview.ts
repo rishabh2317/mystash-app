@@ -22,6 +22,21 @@ export { canonicalizeProductUrl, externalIdForProductUrl } from './urlCanonicali
 
 const FETCH_TIMEOUT_MS = 18_000;
 const MAX_HTML_BYTES = 900_000;
+const MAX_EXTENDED_HEAD_BYTES = 1_800_000;
+
+// Some storefronts put a large inline stylesheet before the product metadata.
+// Extend the normal preview only to finish that head, using the same response.
+function merchantPreviewHtml(buffer: ArrayBuffer): string {
+  const bytes = new Uint8Array(buffer);
+  const decoder = new TextDecoder();
+  const prefix = decoder.decode(bytes.subarray(0, MAX_HTML_BYTES));
+  if (bytes.length <= MAX_HTML_BYTES || !/<head(?:\s|>)/i.test(prefix)
+      || /<\/head\s*>|<body(?:\s|>)/i.test(prefix)) return prefix;
+
+  const extended = decoder.decode(bytes);
+  const end = /<\/head\s*>/i.exec(extended);
+  return end ? extended.slice(0, end.index + end[0].length) : extended;
+}
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 const CURRENT_EXTRACTION_SOURCES = new Set([
   'scrape_currency_v2',
@@ -456,7 +471,7 @@ async function manualScrapeProductPage(merchantUrl: string): Promise<{
   try {
     res = await safeFetch(merchantUrl, {
       timeoutMs: productRequestTimeout(FETCH_TIMEOUT_MS),
-      maxBytes: MAX_HTML_BYTES,
+      maxBytes: MAX_EXTENDED_HEAD_BYTES,
       headers: { 'User-Agent': UA },
     });
   } catch (e) {
@@ -477,7 +492,7 @@ async function manualScrapeProductPage(merchantUrl: string): Promise<{
   }
 
   const buf = await res.arrayBuffer();
-  const html = new TextDecoder('utf-8', { fatal: false }).decode(buf);
+  const html = merchantPreviewHtml(buf);
 
   let price = extractPriceString(html);
   if (price && !/\d/.test(price)) price = null;
