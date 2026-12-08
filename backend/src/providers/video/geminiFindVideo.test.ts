@@ -1,3 +1,4 @@
+import {geminiErrorReason} from './geminiAccess';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -14,6 +15,13 @@ const sample = {
   kind: 'product', item: 'black wireless earbuds', visibleEvidence: 'rounded black case', seconds: 7.5,
   inscription: 'SONY WF-C710NSA', inscriptionLocation: 'front of the box', brand: 'Sony', model: 'WF-C710NSA'
 };
+
+it('logs the provider reason without including submitted inputs or credentials',()=>{
+  assert.equal(geminiErrorReason({error:{status:'INVALID_ARGUMENT',message:'sensitive input',
+    details:[{reason:'API_KEY_INVALID'}]}}),'INVALID_ARGUMENT API_KEY_INVALID');
+  assert.equal(geminiErrorReason({error:{message:'User location is not supported for the API use.'}}),'UNSUPPORTED_LOCATION');
+  assert.equal(geminiErrorReason({error:{message:'do not log this'}}),'UNKNOWN');
+});
 
 it('requires a localized inscription, rejects a model suffix mismatch, and keeps separate observations', () => {
   const input = [sample, { ...sample, model: 'WF-C710N' }, { ...sample, brand: 'Noise', model: 'Buds', inscription: 'N' },
@@ -36,6 +44,7 @@ it('keeps a signless landmark as a visual hypothesis and rejects a caption alone
   const rows=visualRows([taj],both);
   assert.deepEqual(visualRows(rows,both),rows);
   assert.equal(findings(rows).places[0].category,'landmark');
+  assert.deepEqual(findings(visualRows([{...taj,item:'volcano summit',landmarkFeatures:['rocky slope','sea of clouds']}],both)).places,[]);
   assert.throws(()=>visualRows([{...taj,landmarkFeatures:[]}],both));
   assert.throws(()=>visualRows([{...taj,landmarkFeatures:['white dome','WHITE DOME']}],both));
 });

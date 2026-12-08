@@ -1,5 +1,16 @@
-export const findVideoModel = 'gemini-3.5-flash-lite';
-export const modelEndpoint = 'https://generativelanguage.googleapis.com/v1beta/models/' + findVideoModel;
+import {modelEndpoint} from './geminiRequest';
+
+export function regionalVideoRequest(payload:unknown) {
+  if (process.env.FIND_GEMINI_REGIONAL_WORKER !== 'true') return;
+  const endpoint=new URL(process.env.SUPABASE_URL ?? '');
+  if (endpoint.protocol !== 'https:' || !endpoint.hostname.endsWith('.supabase.co')) throw new Error('Invalid regional worker endpoint');
+  const serviceKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceKey) throw new Error('Missing regional worker credential');
+  const options:RequestInit={method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),
+    headers:{authorization:'Bearer '+serviceKey,'content-type':'application/json','x-region':'ap-south-1'},
+    body:JSON.stringify(payload)};
+  return {url:new URL('/functions/v1/find-youtube-visual',endpoint),options};
+}
 
 export function geminiErrorReason(body:unknown):string {
   const error = (body as {error?:{status?:string;message?:string;details?:{reason?:string}[]}} | null)?.error;
@@ -17,9 +28,10 @@ export let geminiModelAccess = 'unchecked';
 export async function checkGeminiModelAccess() {
   if (process.env.FIND_GEMINI_YOUTUBE_FALLBACK !== 'true' || process.env.FINOPS_METERING_ENABLED !== 'true') return;
   const key = process.env.GEMINI_API_KEY?.trim();
-  if (!key) { geminiModelAccess = 'missing_key'; return; }
+  if (!key && process.env.FIND_GEMINI_REGIONAL_WORKER !== 'true') { geminiModelAccess = 'missing_key'; return; }
   try {
-    const response = await fetch(modelEndpoint,{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(15000),redirect:'error'});
+    const regional=regionalVideoRequest({checkAccess:true});
+    const response = regional ? await fetch(regional.url,regional.options) : await fetch(modelEndpoint,{headers:{'x-goog-api-key':key ?? ''},signal:AbortSignal.timeout(15000),redirect:'error'});
     const body = await response.json().catch(()=>null);
     geminiModelAccess = response.ok && body?.supportedGenerationMethods?.includes('generateContent')
       ? 'available' : `HTTP ${response.status} ${geminiErrorReason(body)}`;
