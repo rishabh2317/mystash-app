@@ -30,6 +30,16 @@ it('requires a localized inscription, rejects a model suffix mismatch, and keeps
   assert.deepEqual(visualRows([], both), []);
 });
 
+it('keeps a signless landmark as a visual hypothesis and rejects a caption alone',()=>{
+  const taj={kind:'place',item:'Taj Mahal',seconds:10,visibleEvidence:'White marble dome flanked by minarets',
+    landmarkFeatures:['large white onion dome','four freestanding minarets']};
+  const rows=visualRows([taj],both);
+  assert.deepEqual(visualRows(rows,both),rows);
+  assert.equal(findings(rows).places[0].category,'landmark');
+  assert.throws(()=>visualRows([{...taj,landmarkFeatures:[]}],both));
+  assert.throws(()=>visualRows([{...taj,landmarkFeatures:['white dome','WHITE DOME']}],both));
+});
+
 it('requires a read merchant page with the same brand and full model for a visual offer', () => {
   const url = 'https://www.sony.co.in/products/wf-c710nsa';
   const page = { title: 'Sony WF-C710NSA wireless earbuds', brand: 'Sony', model: 'WF-C710NSA' };

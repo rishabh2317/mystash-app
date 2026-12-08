@@ -44,6 +44,8 @@ async function main() {
   if (process.env.NOTIFICATIONS_PUSH_ENABLED === 'true' && !process.env.EXPO_ACCESS_TOKEN && existsSync(pushSecret)) {
     process.env.EXPO_ACCESS_TOKEN = readFileSync(pushSecret, 'utf8').trim();
   }
+  const {checkGeminiModelAccess} = await import('./providers/video/geminiAccess');
+  void checkGeminiModelAccess();
   const { httpServer } = await import('./index');
   const admin = createSupabaseAdmin();
   const analyticsMaintenance = startAnalyticsMaintenance(admin);

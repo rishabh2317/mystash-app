@@ -397,7 +397,7 @@ export async function runProgressiveExtract(
         workDir = await (runtime.workDir ? runtime.workDir() : fs.mkdtemp(path.join(os.tmpdir(), 'mystash-extract-')));
         const recover = includePlaces && platform === 'youtube'
           ? (runtime.videoRecovery ?? findVideoRecovery)(admin, correlationId, externalVideoId,
-              params.branches ?? { products:true, places:true }, directVideoAllowed)
+              params.branches ?? { products:true, places:true }, directVideoAllowed, [title,description.slice(0,600),transcript.slice(0,400)].filter(Boolean).join('\n'))
           : undefined;
         const download = () => videoProvider.download(sourceUrl, workDir!, {singleAttempt:!!recover});
         const result = recover ? await recover(download) : {downloaded:await download()};
