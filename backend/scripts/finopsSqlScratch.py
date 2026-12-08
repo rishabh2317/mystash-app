@@ -1,4 +1,6 @@
 """Integration test using an isolated PostgreSQL cluster on a private Unix socket."""
+from concurrent.futures import ThreadPoolExecutor
+import json
 import shutil
 from pathlib import Path
 import subprocess
@@ -68,6 +70,28 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
           ('q','candidate','cold','{CREATE}',repeat('a',64),1,0,0,0,0,0,null,0,0,0,0,0,0,null,250);
         """ + quality)
         assert '|cold|current|1|' in paired and '|cold|candidate|1|' in paired, paired
+        sql(f"""
+        alter table user_imports add primary key(id), add column hidden_at timestamptz;
+        update user_imports set platform='youtube',content_source_id='{RUN}' where id='{FIND}';
+        create function import_work_assert() returns void language sql as $$select$$;
+        create function import_work_current(uuid,uuid) returns boolean language sql as
+          $$select $1='{RUN}'::uuid and $2='{CREATE}'::uuid$$;
+        """)
+        sql((MIGRATION.parent/'20261208200000_find_youtube_video.sql').read_text())
+        def video_step(action, rows='null'):
+            return json.loads(sql(f"set role service_role; select find_youtube_video_step('{FIND}','{RUN}','{CREATE}','{action}','{rows}')"))
+        with ThreadPoolExecutor(2) as pool:
+            assert sorted(entry['action'] for entry in pool.map(video_step,['start','start']))==['download','replay']
+        video_step('downloaded')
+        assert video_step('start')['action']=='download'
+        video_step('dispatch')
+        assert video_step('start')=={'action':'replay','observations':None}
+        video_step('finish','[]')
+        assert video_step('start')=={'action':'replay','observations':[]}
+        for role in ('anon','authenticated'):
+            assert sql(f"select has_function_privilege('{role}','find_youtube_video_step(uuid,uuid,uuid,text,jsonb)','EXECUTE')")=='f'
+        assert sql("select count(*) from finops_prices where unit like 'direct_video_input_%'")== '4'
+        print('PASS concurrent download admission, single dispatch and replay, service-only access and video tariffs')
         print('PASS paired quality benchmark with unresolved candidate cost')
         print('FinOps migration, admission, snapshots, cost aggregation, permissions and benchmark SQL passed')
     finally:

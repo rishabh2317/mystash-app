@@ -15,6 +15,7 @@ process.env.INGEST_WORKER_EMBEDDED = 'true';
 process.env.FINOPS_METERING_ENABLED ??= 'true';
 process.env.FIND_SCOPED_BRANCHES_ENABLED ??= 'true';
 process.env.FIND_VISUAL_RECOVERY ??= 'true';
+process.env.FIND_GEMINI_YOUTUBE_FALLBACK ??= 'true';
 process.env.REDIS_REQUIRED = 'true';
 process.env.SEARCH_ENV = 'development';
 process.env.SEARCH_INDEX_BACKEND = 'postgres_qa';

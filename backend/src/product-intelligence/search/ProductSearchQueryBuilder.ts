@@ -56,6 +56,11 @@ export function buildProductSearchQuery(
       observation.productType,
       ...identityAttributes(draft.evidence).map(attribute => attribute.value),
     ]) addIdentityTokens(terms, value);
+    if (draft.evidence?.videoIdentityEvidence === 'gemini_visual' && !draft.model) {
+      for (const fact of observation.attributes) {
+        if (fact.origin === 'observed' && ['colour','material'].includes(fact.attribute)) addIdentityTokens(terms,fact.value);
+      }
+    }
     const bounded = terms.slice(0, 24);
     return { query: bounded.join(' '), terms: bounded, reasons: ['product_identity'] };
   }

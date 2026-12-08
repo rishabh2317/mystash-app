@@ -53,6 +53,16 @@ tariffs before interpreting gross cost. Review the output as model predictions.
 `FIND_SCOPED_BRANCHES_ENABLED` controls worker branch selection. Private delivery honors the accepted intent independently. `FIND_PUBLIC_PLACE_IMAGES` controls Wikimedia lookups and
 also requires FinOps metering. Both default off.
 
+The Find worker can recover a failed public YouTube download with one Gemini request.
+Apply `20261208200000_find_youtube_video.sql` before setting
+`FIND_GEMINI_YOUTUBE_FALLBACK=true` on workers with an approved `GEMINI_API_KEY` and
+`FINOPS_METERING_ENABLED=true`. The switch defaults off. The worker samples the
+first 60 seconds at 1 fps with a 30-second Gemini deadline and a 512-token output
+cap. Review `gemini/direct_youtube_clip` events under the owning Find. A replay
+produces a local receipt event. An interrupted dispatch can leave usage unknown.
+Workers retain the existing metadata and retry policy. An ambiguous download or
+Gemini dispatch is never repeated for that Find while this route is enabled.
+
 The optional local visual pass requires `FIND_VISUAL_RECOVERY=true` and metering.
 An active Find worker may claim it once per video after a recorded merchant
 identity rejection. The late pass reuses the normal frame limits. It never opens

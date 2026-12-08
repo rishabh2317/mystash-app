@@ -21,6 +21,11 @@ export type MerchantEvidenceInput = {
   editorialScorePage?: boolean;
   pageRead: 'READ' | 'UNAVAILABLE' | 'NOT_ATTEMPTED';
 };
+/** A remote visual hypothesis needs independent, structured facts on the same merchant page. */
+export function pageConfirmsVisualIdentity(expected:Pick<ProductIdentityExpectation,'brand'|'model'>, evidence:MerchantEvidenceInput) {
+  const same=(a?:string|null,b?:string|null)=>!!a?.trim() && a.trim().toLowerCase()===b?.trim().toLowerCase();
+  return evidence.pageRead==='READ' && same(expected.brand,evidence.page?.brand) && same(expected.model,evidence.page?.model);
+}
 export type OfferVariant = { status: 'matching' | 'unconfirmed' | 'alternative'; label: string };
 export type MerchantEvidence = MerchantEvidenceInput & {
   variant?: OfferVariant;

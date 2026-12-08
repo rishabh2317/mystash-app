@@ -1,0 +1,126 @@
+import assert from 'node:assert/strict';
+import { it } from 'node:test';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { downloadOrRecover, findVideoRecovery, findings, visualRows } from './geminiFindVideo';
+import { importWorkContext } from '../../user-import/workContext';
+import { withOperation, type MeterStore } from '../../finops/meter';
+import { runProgressiveExtract } from '../../stages/progressiveExtract';
+import { YoutubeDownloadFailed } from './VideoProvider';
+import { decideFindOffers } from '../../product-observation/merchantActions';
+import type { ResolveDraftResult } from '../../product-intelligence/domain/types';
+
+const both = { products: true, places: true };
+const sample = {
+  kind: 'product', item: 'black wireless earbuds', visibleEvidence: 'rounded black case', seconds: 7.5,
+  inscription: 'SONY WF-C710NSA', inscriptionLocation: 'front of the box', brand: 'Sony', model: 'WF-C710NSA'
+};
+
+it('requires a localized inscription, rejects a model suffix mismatch, and keeps separate observations', () => {
+  const input = [sample, { ...sample, model: 'WF-C710N' }, { ...sample, brand: 'Noise', model: 'Buds', inscription: 'N' },
+    { ...sample, kind: 'place', item: 'Cafe', inscription: 'Cafe' }, { ...sample, kind: 'place', item: 'Other Cafe' },
+    { ...sample, seconds: -3 }, { ...sample, item: 'https://unsafe.example' }];
+  const rows = visualRows(input, both);
+  assert.deepEqual(rows.map(r => [r.kind, r.brand, r.model]), [
+    ['product', 'Sony', 'WF-C710NSA'], ['product', 'Sony', ''], ['product', '', ''], ['place', '', '']]);
+  const product = findings(rows).products[0]!;
+  assert.ok(typeof product.evidence === 'object' && !product.evidence.frameCount && product.evidence.identification?.kind === 'possible');
+  assert.equal(visualRows(input, { products: false, places: true }).length, 1);
+  assert.throws(() => visualRows({}, both));
+  assert.throws(() => visualRows([{ ...sample, seconds: 61 }], both));
+  assert.deepEqual(visualRows([], both), []);
+});
+
+it('requires a read merchant page with the same brand and full model for a visual offer', () => {
+  const url = 'https://www.sony.co.in/products/wf-c710nsa';
+  const page = { title: 'Sony WF-C710NSA wireless earbuds', brand: 'Sony', model: 'WF-C710NSA' };
+  const result: ResolveDraftResult = {
+    draftId: 'p', resolutionStatus: 'UNRESOLVED', catalogProductId: null, merchantUrl: null, affiliateUrl: null,
+    aiConfidence: .7, matchConfidence: null, decision: 'unresolved', reason: 'fixture', enqueueBackground: false, merchantEvidence: [
+      { url, pageRead: 'READ', page }, { url: url + '-foreign', pageRead: 'READ', page: { ...page, brand: 'Other' } },
+      { url: url + '-variant', pageRead: 'READ', page: { ...page, model: 'WF-C710N' } },
+      { url: url + '-index', pageRead: 'NOT_ATTEMPTED', discovery: { title: page.title, provider: 'index' } }]
+  };
+  const qualify = (model: string | null) => decideFindOffers('p', 'IN', { name: 'wireless earbuds', brand: 'Sony', model },
+    result, null, 'gemini_visual').actions.map(a => a.url);
+  assert.deepEqual(qualify(page.model), [url]); assert.deepEqual(qualify(null), []);
+});
+
+it('keeps successful downloads local and suppresses dispatch on cancellation or restricted sources', async () => {
+  const steps: string[] = [];
+  const step = async (s: string) => { steps.push(s); return { action: s === 'start' ? 'download' : 'ok' }; };
+  const analyze = async () => { throw new Error('unexpected Gemini call'); };
+  const local = { localPath: 'fixture', durationMs: 123 };
+  assert.deepEqual(await downloadOrRecover(async () => local, step, analyze, both), { downloaded: local });
+  assert.deepEqual(steps, ['start', 'downloaded']); steps.length = 0;
+  await assert.rejects(downloadOrRecover(async () => { throw new Error('private video'); }, step, analyze, both), /private video/);
+  assert.deepEqual(steps, ['start']); steps.length = 0;
+  const controller = new AbortController();
+  await importWorkContext.run({ sourceId: 's', attemptId: 'a', signal: controller.signal }, async () => {
+    await assert.rejects(downloadOrRecover(async () => { controller.abort(); throw new Error(); }, step, analyze, both), /abort/i);
+  });
+  assert.deepEqual(steps, ['start']);
+});
+
+it('replays a metered JSON result across worker retries through the progressive extractor', async (t) => {
+  const keys = ['GEMINI_API_KEY', 'FINOPS_METERING_ENABLED', 'FIND_GEMINI_YOUTUBE_FALLBACK'] as const;
+  const env = keys.map(k => process.env[k]);
+  t.after(() => keys.forEach((k, i) => { if (env[i] === undefined) delete process.env[k]; else process.env[k] = env[i]; }));
+  Object.assign(process.env, { GEMINI_API_KEY: 'fixture', FINOPS_METERING_ENABLED: 'true', FIND_GEMINI_YOUTUBE_FALLBACK: 'true' });
+  let downloads = 0, requests = 0, phase = '', observations: unknown = null;
+  let finishReason = 'STOP', responseText = JSON.stringify([sample]);
+  const attempts: Record<string, unknown>[] = [];
+  const store: MeterStore = { admit: async () => { }, start: async e => { attempts.push(e); }, finish: async (id, e) => { Object.assign(attempts.find(a => a.id === id)!, e); } };
+  const admin = {
+    async rpc(_: string, p: Record<string, unknown>) {
+      assert.equal(p.p_import, 'find'); assert.equal(p.p_attempt, 'lease');
+      if (p.p_step === 'start' && phase) return { data: { action: 'replay', observations } };
+      phase = String(p.p_step); observations = p.p_observations;
+      return { data: { action: phase === 'start' ? 'download' : 'ok' } };
+    }
+  } as unknown as SupabaseClient;
+  t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, init: RequestInit) => {
+    requests++;
+    const body = JSON.parse(String(init.body));
+    assert.equal(body.contents[0].parts[0].fileData.fileUri, 'https://www.youtube.com/watch?v=abcdefghijk');
+    assert.equal(body.generationConfig.responseMimeType, 'application/json');
+    assert.equal(new Headers(init.headers).has('x-mystash-import-source'), false);
+    return Response.json({
+      candidates: [{ finishReason, content: { parts: [{ text: responseText }] } }],
+      usageMetadata: { promptTokenCount: 99, promptTokensDetails: [{ modality: 'VIDEO', tokenCount: 99 }], candidatesTokenCount: 15 }
+    });
+  });
+  const run = () => runProgressiveExtract({
+    admin, sourceUrl: 'fixture', platform: 'youtube', externalVideoId: 'abcdefghijk',
+    correlationId: 'source', traceId: 'trace', cacheScope: 'user-import'
+  }, {
+    context: async () => ({ title: '', description: '', creator: '', descriptionSource: 'none', thumbnailUrl: null, transcript: '' }),
+    readCache: async () => null, writeCache: async () => assert.fail('partial clip must not populate shared extraction cache'),
+    reasoner: { name: 'fixture', reason: async () => ({ products: [], places: [], meta: { provider: 'fixture', durationMs: 0 } }) },
+    workDir: async () => '/fixture', video: {
+      name: 'fixture', download: async (_url, _dir, opts) => {
+        assert.ok(opts?.singleAttempt); downloads++; throw new YoutubeDownloadFailed('HTTP 403');
+      }
+    },
+    adaptiveFrames: async () => assert.fail('remote analysis must not produce local frames')
+  });
+  await withOperation({ id: 'find', kind: 'find', action: 'extract' }, () => importWorkContext.run(
+    { sourceId: 'source', attemptId: 'lease', signal: new AbortController().signal }, async () => {
+      for (let i = 0; i < 2; i++) {
+        const r = await run();
+        assert.ok(r.kind === 'ok' && r.finalStage === 'gemini_youtube' && r.products[0]?.model === 'WF-C710NSA');
+      }
+      phase = 'dispatch'; observations = null;
+      const lost = await run(); assert.ok(lost.kind === 'ok' && lost.productsIncomplete);
+      for (const [finish, text] of [['MAX_TOKENS', JSON.stringify([sample])], ['STOP', 'invalid JSON']]) {
+        phase = ''; finishReason = finish; responseText = text;
+        const invalid = await run();
+        assert.ok(invalid.kind === 'ok' && invalid.productsIncomplete && !invalid.products.length);
+        await run(); // ambiguous or unusable provider response must not dispatch again
+      }
+      assert.equal(findVideoRecovery(admin, 'wrong-source', 'abcdefghijk', both), undefined);
+    }), 0, store);
+  assert.equal(downloads, 3); assert.equal(requests, 3);
+  const remote = attempts.filter(e => e.provider === 'gemini');
+  assert.equal(remote.length, 3); assert.equal(remote[0].operation_id, 'find');
+  assert.deepEqual(remote[0].units, { direct_video_input_video: 99, output: 15 });
+});

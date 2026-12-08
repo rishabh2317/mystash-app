@@ -1,3 +1,4 @@
+import { findVideoRecovery } from '../providers/video/geminiFindVideo';
 import { YoutubeRateLimited } from '../providers/video/youtubeCooldown';
 import type { ReasonerProvider } from '../providers/reasoner/ReasonerProvider';
 import type { VideoProvider } from '../providers/video/VideoProvider';
@@ -75,6 +76,7 @@ export type ProgressiveExtractRuntime = {
   adaptiveFrames?: typeof extractAdaptiveFrames;
   moreFrames?: typeof extractFramesAtTimestamps;
   upload?: typeof uploadFramesToStorage;
+  videoRecovery?: typeof findVideoRecovery;
   workDir?: () => Promise<string>;
 };
 
@@ -248,6 +250,7 @@ export async function runProgressiveExtract(
   let descriptionSource = 'none';
   let thumbnailUrl: string | null = null;
   const includePlaces = params.cacheScope === USER_IMPORT_EXTRACTION_CACHE_SCOPE;
+  let directVideoAllowed = true;
   let cues: CaptionCue[] | undefined;
   let captionSource: CaptionSource | undefined;
   let transcript = '';
@@ -260,6 +263,7 @@ export async function runProgressiveExtract(
       ingestId: correlationId,
       traceId,
     });
+    directVideoAllowed = pack.publicBotChallenge === true || !['AGE_CHECK_REQUIRED','CONTENT_CHECK_REQUIRED','UNPLAYABLE','ERROR','LOGIN_REQUIRED'].includes(pack.playabilityStatus ?? '');
     if (pack.sourceBlock) {
       return {
         kind: 'source_unavailable',
@@ -391,42 +395,57 @@ export async function runProgressiveExtract(
     if (normalVisualPass || recovery) {
       try {
         workDir = await (runtime.workDir ? runtime.workDir() : fs.mkdtemp(path.join(os.tmpdir(), 'mystash-extract-')));
-        const downloaded = await videoProvider.download(sourceUrl, workDir);
-        videoLocal = downloaded.localPath;
-        durationMs = downloaded.durationMs || (await probeDurationMs(videoLocal));
-        const extracted = await (runtime.adaptiveFrames ?? extractAdaptiveFrames)({
-          videoPath: videoLocal,
-          outDir: path.join(workDir, 'frames_s2'),
-          scanShots: includePlaces,
-          ingestId: correlationId,
-        });
-        frames = extracted.frames;
-        suggestedTimes = extracted.suggestedTimes ?? [];
-        durationMs = extracted.durationMs || durationMs;
-        const uploaded = await (runtime.upload ?? uploadFramesToStorage)(admin, {
-          ingestId: correlationId,
-          stage: 'stage2',
-          frames,
-        });
-        frames = uploaded.frames;
-        media = await abortImportOperation(mu.analyze({ frames, ingestId: correlationId, traceId }));
-        ctx = builder.build({
-          platform,
-          externalVideoId,
-          sourceUrl,
-          metadata: ctx.metadata,
-          transcriptText: transcript, cues, captionSource,
-          media,
-        });
-        reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's2', includePlaces, runtime.reasoner);
-        products = includePlaces ? retainFindHypotheses(products, reasoned.products) : reasoned.products;
-        places = reasoned.places;
-        gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
-        enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
-        finalStage = 'stage2';
-        publish(finalStage);
-        emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 2, ...gate });
+        const recover = includePlaces && platform === 'youtube'
+          ? (runtime.videoRecovery ?? findVideoRecovery)(admin, correlationId, externalVideoId,
+              params.branches ?? { products:true, places:true }, directVideoAllowed)
+          : undefined;
+        const download = () => videoProvider.download(sourceUrl, workDir!, {singleAttempt:!!recover});
+        const result = recover ? await recover(download) : {downloaded:await download()};
+        if (result.visual) {
+          assertImportWorkActive();
+          products = retainFindHypotheses(products, result.visual.products);
+          places = [...places, ...result.visual.places];
+          finalStage = 'gemini_youtube';
+          publish(finalStage);
+        } else {
+          const downloaded = result.downloaded;
+          videoLocal = downloaded.localPath;
+          durationMs = downloaded.durationMs || (await probeDurationMs(videoLocal));
+          const extracted = await (runtime.adaptiveFrames ?? extractAdaptiveFrames)({
+            videoPath: videoLocal,
+            outDir: path.join(workDir, 'frames_s2'),
+            scanShots: includePlaces,
+            ingestId: correlationId,
+          });
+          frames = extracted.frames;
+          suggestedTimes = extracted.suggestedTimes ?? [];
+          durationMs = extracted.durationMs || durationMs;
+          const uploaded = await (runtime.upload ?? uploadFramesToStorage)(admin, {
+            ingestId: correlationId,
+            stage: 'stage2',
+            frames,
+          });
+          frames = uploaded.frames;
+          media = await abortImportOperation(mu.analyze({ frames, ingestId: correlationId, traceId }));
+          ctx = builder.build({
+            platform,
+            externalVideoId,
+            sourceUrl,
+            metadata: ctx.metadata,
+            transcriptText: transcript, cues, captionSource,
+            media,
+          });
+          reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's2', includePlaces, runtime.reasoner);
+          products = includePlaces ? retainFindHypotheses(products, reasoned.products) : reasoned.products;
+          places = reasoned.places;
+          gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
+          enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
+          finalStage = 'stage2';
+          publish(finalStage);
+          emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 2, ...gate });
+        }
       } catch (e) {
+        assertImportWorkActive();
         if (e instanceof YoutubeRateLimited) youtubeRetryAt = e.retryAt;
         enrichmentFailed = true;
         emitPipelineEvent('stage.gate', {
@@ -511,7 +530,7 @@ export async function runProgressiveExtract(
     const productsIncomplete = includePlaces && enrichmentFailed && !gate.pass;
     const missingModality = media?.providerMeta.calls?.some(call => call.outcome === 'disabled');
     const cacheable = !includePlaces || (!enrichmentFailed && (products.length > 0 || !missingModality));
-    if (cacheable) await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
+    if (cacheable && finalStage !== 'gemini_youtube') await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
       platform,
       externalVideoId,
       products,

@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import type { ResolveDraftResult } from '../product-intelligence/domain/types';
 import { merchantUrlsMatch } from '../product-intelligence/search/directUrlIdentity';
 import type { ProductIdentityExpectation } from '../product-intelligence/search/productIdentityCompatibility';
-import type { MerchantEvidenceInput } from '../product-intelligence/verification/merchantEvidence';
+import { pageConfirmsVisualIdentity, type MerchantEvidenceInput } from '../product-intelligence/verification/merchantEvidence';
 import type { ProductObservation } from './contract';
 import { qualifiedListings } from './listings';
 
@@ -32,6 +32,7 @@ export function decideFindOffers(
   const raw = result?.merchantEvidence ?? result?.discovered?.metadata.merchant_evidence;
   const evidence: MerchantEvidenceInput[] = Array.isArray(raw) ? raw : [];
   const identifierOnly = grounding === 'identifier_only';
+  const visual = grounding === 'gemini_visual';
   const corroborated = identifierOnly ? evidence.filter(({pageRead, page}) => {
     if (pageRead !== 'READ' || !page) return false;
     return (['gtin', 'mpn', 'model'] as const).some(key =>
@@ -45,7 +46,7 @@ export function decideFindOffers(
     country, observedName: observation?.visibleName, observedLine: observation?.productLine,
     includeVerifiedPages: true,
   });
-  const actions = listings.map(listing => {
+  const actions = listings.filter(listing => !visual || (listing.evidence.state === 'PAGE_VERIFIED' && pageConfirmsVisualIdentity(expectation,listing.evidence))).map(listing => {
     const exactCatalogOffer = result?.catalogProductId && merchantUrlsMatch(result.merchantUrl, listing.url)
       && listing.evidence.state === 'PAGE_VERIFIED' && !listing.evidence.variant;
     const key = JSON.stringify([FIND_OFFER_POLICY, productId, country, listing.url]);

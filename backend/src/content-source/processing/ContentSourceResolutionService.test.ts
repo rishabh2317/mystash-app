@@ -902,6 +902,23 @@ describe('ContentSourceResolutionService', () => {
     assertNoStashRows(harness);
   });
 
+  for (const pageModel of ['WH-1000XM5', 'WH-1000XM4', null]) {
+    it(`checks a Gemini headphone observation against an independent page (model ${pageModel})`,async()=>{
+      const title='Sony WH-1000XM5 black headphones';
+      const url='https://www.amazon.com/Sony-Headphones/dp/B000000005';
+      const page={...linePage(title,'Sony',url),model:pageModel,
+        enrichmentMeta:{merchantPageIdentity:{title,brand:'Sony',model:pageModel}}};
+      const {harness,attached}=await resolveLine('black headphones',{
+        brand:'Sony',model:'WH-1000XM5',category:'headphones',sources:['VISION'],
+        evidence:{videoIdentityEvidence:'gemini_visual',identification:{kind:'possible'},
+          observation:{version:1,productType:'headphones',attributes:[],identifiers:[]}},
+      },async()=>({kind:'Succeeded',provider:'fixture',candidates:[page]}));
+      assert.equal(harness.searched(),1,'the existing Sony catalog row cannot skip the merchant page');
+      assert.equal(attached,pageModel==='WH-1000XM5'?1:0);
+      assert.equal(harness.cartRepo.items.size,attached);
+    });
+  }
+
   it('still does not search or stash a generic brand and product type', async () => {
     const { harness, attached } = await resolveLine('Nike Shoe', { brand: 'Nike' }, async () => ({
       kind: 'Succeeded',

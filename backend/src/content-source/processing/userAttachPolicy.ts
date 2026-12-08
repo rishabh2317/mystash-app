@@ -26,7 +26,7 @@ export function isAttachableUserDecision(decision: string | null | undefined): b
  */
 export function hypothesisMayResolve(product: ContentSourceProductRecord, privateImage = false): boolean {
   const identification = product.evidence?.identification as { kind?: string } | undefined;
-  if (!privateImage && product.evidence?.videoIdentityEvidence === 'identifier_only') return true;
+  if (!privateImage && ['identifier_only','gemini_visual'].includes(String(product.evidence?.videoIdentityEvidence))) return true;
   if (identification?.kind === 'possible') return false;
   if (product.extractionMethod === 'merchant_enrichment') {
     return product.evidence?.identitySource !== 'tavily_gpt';

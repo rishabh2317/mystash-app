@@ -1,3 +1,4 @@
+import {pageConfirmsVisualIdentity} from '../verification/merchantEvidence';
 import {withProductBudget} from '../budget';
 import type {CountryOfferService} from '../../shopping/CountryOfferService';
 import {catalogShoppingSource} from '../../shopping/storedDestinations';
@@ -203,7 +204,8 @@ export class ProductResolver {
     // Creator keeps the score gate. User search may also proceed for a brand
     // plus a distinctive line, then the same identity gate decides attachment.
     const lineTokens = promoteOnMiss ? [] : userSearchLineTokens(specificity, norm);
-    const requireMerchantPage = !promoteOnMiss && privateImageContext.getStore() === true && draft.requireMerchantPage === true;
+    const visualFind = !promoteOnMiss && draft.evidence?.videoIdentityEvidence === 'gemini_visual';
+    const requireMerchantPage = !promoteOnMiss && (privateImageContext.getStore() === true || visualFind) && draft.requireMerchantPage === true;
     const maySearch = requireMerchantPage || specificity.decision === 'searchable' || lineTokens.length > 0;
     const reasons = lineTokens.length
       ? [...specificity.reasons, 'brand_backed_distinctive_line']
@@ -433,9 +435,10 @@ export class ProductResolver {
     const merchantEvidence = searchResult.kind === 'Succeeded'
       ? qualifyMerchantEvidenceSet(identityExpectation(norm), [...(searchResult.merchantEvidence ?? searchResult.candidates.map(candidateEvidence)), ...regionalEvidence], { requirePage: privateImage && !structuredFind })
       : [];
-    const rankedEvidence = merchantEvidence.filter(e => e.usable)
+    const rankedEvidence = merchantEvidence.filter(e => e.usable && (!visualFind ||
+      (e.state === 'PAGE_VERIFIED' && pageConfirmsVisualIdentity(draft,e))))
       .sort((a, b) => offerVariantRank(a.variant) - offerVariantRank(b.variant));
-    const identityAnchor = structuredFind ? rankedEvidence.find(e => e.state === 'PAGE_VERIFIED') : undefined;
+    const identityAnchor = structuredFind || visualFind ? rankedEvidence.find(e => e.state === 'PAGE_VERIFIED') : undefined;
     const acceptedEvidence = rankedEvidence.filter(e => e.state === 'PAGE_VERIFIED' || (structuredFind ? Boolean(identityAnchor) : !privateImage));
     ingestLog('info', 'merchant.qualification.completed', { draftId: draft.draftId, country: merchantCountry,
       acceptedCount: acceptedEvidence.length, candidateCount: merchantEvidence.length, version: MERCHANT_EVIDENCE_VERSION,

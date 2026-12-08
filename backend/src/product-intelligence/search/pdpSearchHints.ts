@@ -60,9 +60,9 @@ export function userIdentityExpectation(draft: AiDraftInput): PdpRankHints {
     variantContext: draft.videoTitle ?? null,
     gtin: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='gtin')?.value ?? (typeof draft.evidence?.gtin === 'string' ? draft.evidence.gtin : null),
     mpn: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='mpn')?.value ?? (typeof draft.evidence?.mpn === 'string' ? draft.evidence.mpn : null),
-    brand: norm.brand,
+    brand: draft.evidence?.videoIdentityEvidence === 'gemini_visual' ? draft.brand : norm.brand,
     name: norm.name,
-    model: norm.model,
+    model: draft.evidence?.videoIdentityEvidence === 'gemini_visual' ? draft.model : norm.model,
     category: norm.category === 'unknown' ? observationFromEvidence(draft.evidence)?.productType??null : norm.category,
   };
 }

@@ -20,6 +20,7 @@ export type YoutubeContextPack = {
   /** Which subsystems contributed non-empty fields. */
   sources: string[];
   playabilityStatus: string | null;
+  publicBotChallenge?: boolean;
   /** Set when the source is private/unplayable and no public metadata was obtained. */
   sourceBlock?: {
     availability: 'restricted' | 'unavailable';
@@ -175,6 +176,7 @@ type InnertubePlayerContext = {
   description: string;
   descriptionSource: YoutubeDescriptionSource;
   captionTracks: CaptionTrack[];
+  botChallenge?: boolean;
   playabilityStatus: string | null;
 };
 
@@ -194,7 +196,7 @@ function innertubeText(value: InnertubeText | undefined): string {
 /** Pure parser kept separate so response-shape regressions can be tested without network access. */
 export function parseInnertubePlayerContext(json: unknown): InnertubePlayerContext {
   const root = (json && typeof json === 'object' ? json : {}) as {
-    playabilityStatus?: { status?: string };
+    playabilityStatus?: { status?: string; reason?: string };
     videoDetails?: {
       title?: string;
       author?: string;
@@ -230,6 +232,7 @@ export function parseInnertubePlayerContext(json: unknown): InnertubePlayerConte
         : 'none',
     captionTracks:
       root.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [],
+    ...(/confirm you(?:'|’)re not a bot|confirm you are not a bot/i.test(root.playabilityStatus?.reason ?? '') ? {botChallenge:true} : {}),
     playabilityStatus: root.playabilityStatus?.status?.trim() || null,
   };
 }
@@ -456,6 +459,7 @@ export async function gatherYoutubeContext(
     thumbnailUrl,
     sources,
     playabilityStatus: player.playabilityStatus,
+    publicBotChallenge: !!o?.title && player.playabilityStatus === 'LOGIN_REQUIRED' && player.botChallenge === true,
     sourceBlock,
   };
 }
