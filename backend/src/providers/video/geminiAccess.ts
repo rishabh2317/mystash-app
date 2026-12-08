@@ -19,7 +19,7 @@ export async function checkGeminiModelAccess() {
   const key = process.env.GEMINI_API_KEY?.trim();
   if (!key) { geminiModelAccess = 'missing_key'; return; }
   try {
-    const response = await fetch(modelEndpoint,{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(5000),redirect:'error'});
+    const response = await fetch(modelEndpoint,{headers:{'x-goog-api-key':key},signal:AbortSignal.timeout(15000),redirect:'error'});
     const body = await response.json().catch(()=>null);
     geminiModelAccess = response.ok && body?.supportedGenerationMethods?.includes('generateContent')
       ? 'available' : `HTTP ${response.status} ${geminiErrorReason(body)}`;

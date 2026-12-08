@@ -57,7 +57,7 @@ The Find worker can recover a failed public YouTube download with one Gemini req
 Apply `20261208200000_find_youtube_video.sql` before setting
 `FIND_GEMINI_YOUTUBE_FALLBACK=true` on workers with an approved `GEMINI_API_KEY` and
 `FINOPS_METERING_ENABLED=true`. The switch defaults off. The worker samples the
-first 60 seconds at 1 fps with a 30-second Gemini deadline and a 512-token output
+first 60 seconds at 1 fps with a 30-second Gemini deadline and a 2,048-token output
 cap. Review `gemini/direct_youtube_clip` events under the owning Find. A replay
 produces a local receipt event. An interrupted dispatch can leave usage unknown.
 Workers retain the existing metadata and retry policy. An ambiguous download or

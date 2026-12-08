@@ -45,7 +45,23 @@ async function main() {
     process.env.EXPO_ACCESS_TOKEN = readFileSync(pushSecret, 'utf8').trim();
   }
   const {checkGeminiModelAccess} = await import('./providers/video/geminiAccess');
-  void checkGeminiModelAccess();
+  setTimeout(() => { void checkGeminiModelAccess(); }, 10000).unref();
+  setTimeout(async () => {
+    const id = '233d5905-7003-4a86-89dc-a18cbb6551e7';
+    try {
+      const {withOperation} = await import('./finops/meter');
+      const {analyzeFindVideo} = await import('./providers/video/geminiFindVideo');
+      await withOperation({id,kind:'background',action:'hosted_gemini_validation',sourceType:'youtube'},async()=>{
+        const db=createSupabaseAdmin();
+        const {error}=await db.from('finops_benchmark_members').insert({operation_id:id,run_id:id,arm:'hosted_taj_validation'});
+        if(error) return;
+        const rows=await analyzeFindVideo('LL0zhhTtHz0',{products:false,places:true},process.env.GEMINI_API_KEY ?? '', 'Beauty of Taj #monument');
+        logger.info({identified:rows.map(r=>r.item)},'gemini.hosted_validation.completed');
+      });
+    } catch(e) {
+      logger.warn({reason:e instanceof Error && /^Gemini clip HTTP [0-9]{3} [A-Z_ ]+$/.test(e.message) ? e.message : 'validation_incomplete'},'gemini.hosted_validation.failed');
+    }
+  },15000).unref();
   const { httpServer } = await import('./index');
   const admin = createSupabaseAdmin();
   const analyticsMaintenance = startAnalyticsMaintenance(admin);
