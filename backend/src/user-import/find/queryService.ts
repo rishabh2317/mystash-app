@@ -172,6 +172,11 @@ export class FindQueryService {
     } catch { /* Artwork and authorized frames remain available. */ }
     return rows.map(row=>images.has(row.id)?{...row,similarImage:images.get(row.id)}:row);
   }
+  async privateFindingPage(userId:string,ids:string[],country:CountryReader):Promise<PrivateFinding[]> {
+    if (!ids.length) return [];
+    const rows = await this.rpc<PrivateFinding[]>('stash_finding_page_read', {p_user:userId,p_ids:ids});
+    return this.representativePhotos(await this.projectProviders(userId,rows,country));
+  }
   async privateFindings(userId:string,country?:CountryReader):Promise<PrivateFinding[]> {
     const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
     if (!rows.length) return rows;

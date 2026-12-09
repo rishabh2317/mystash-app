@@ -20,7 +20,7 @@ type CartItemRow = {
   explicit_action_at?: string | null;
 };
 
-function mapRow(row: CartItemRow): CartItemRecord {
+export function mapRow(row: CartItemRow): CartItemRecord {
   return {
     id: row.id,
     userId: row.user_id,

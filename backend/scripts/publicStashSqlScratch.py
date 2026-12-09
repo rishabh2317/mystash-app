@@ -128,6 +128,9 @@ try:
  from searchOutboxChecks import check_search_outbox
  check_search_outbox(sql,ROOT/'supabase/migrations')
  print('Public Stash SQL: privacy, grants, explicit selection, unsave, restore, direct Place save, version conflict, soft deletion and concurrent unsave checks passed.')
+ sql((ROOT/'backend/scripts/sql/private_stash_page_checks.sql').read_text())
+ sql((ROOT/'supabase/migrations/20261210100000_private_stash_pages.sql').read_text())
+ print(sql((ROOT/'backend/scripts/sql/private_stash_page_benchmark.sql').read_text()).strip())
 except subprocess.CalledProcessError as e:
  print(e.stdout or '');print(e.stderr or '');raise
 finally:

@@ -59,8 +59,13 @@ export function AddToCartButton({ product, variant = 'card', onAddToCart }: Prop
   }, [product.id, product.catalogProductId]);
 
   useEffect(() => {
+    let current=true;
     setSuccess(catalogProductInBag(cart?.items ?? [], product.catalogProductId));
-  }, [cart?.items, product.catalogProductId]);
+    if(cart?.hasProduct && product.catalogProductId) {
+      void cart.hasProduct(product.catalogProductId).then(added=>{if(current) setSuccess(added);}).catch(()=>{});
+    }
+    return ()=>{current=false;};
+  }, [cart?.items, cart?.hasProduct, product.catalogProductId]);
 
   useEffect(() => () => clearTimer(), []);
 
@@ -118,16 +123,24 @@ export function AddToCartButton({ product, variant = 'card', onAddToCart }: Prop
     }
   };
 
-  const onPress = () => {
+  const identity=useRef({reader:cart?.hasProduct,id:product.catalogProductId});
+  identity.current={reader:cart?.hasProduct,id:product.catalogProductId};
+  const onPress = async () => {
     if (pending) return;
-    if (added) {
+    const reader=cart?.hasProduct,id=product.catalogProductId;
+    let saved=added;
+    if(reader&&id) {
+      try { saved=await reader(id); } catch { setError(true);return; }
+      if(identity.current.reader!==reader || identity.current.id!==id) return;
+    }
+    if (saved) {
       Alert.alert(BAG_COPY.removeFromBag, `Remove ${product.title} from your Stash?`, [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Remove',
           style: 'destructive',
           onPress: () => {
-            void runToggle(true);
+            if(identity.current.reader===reader && identity.current.id===id) void runToggle(true);
           },
         },
       ]);

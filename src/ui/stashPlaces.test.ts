@@ -301,10 +301,10 @@ describe('Products Stash regression', () => {
     const stash = read('app/(tabs)/stash.tsx');
     assert.match(stash, /StashSourceRail/);
     assert.doesNotMatch(stash, /StashCategoryCard/);
-    assert.match(stash,/categories=\{home\.categories\}/);
+    assert.match(stash,/categories=\{categories\}/);
     assert.match(stash, /ProductCard/);
     assert.match(stash, /variant="related"/);
-    assert.match(stash, /buildStashHome/);
+    assert.match(stash, /pages\.categories\.map/);
     assert.match(stash, /StashRecentProducts/);
     assert.match(stash, /renderRelatedGrid/);
     assert.match(stash, /StashRecentProducts/);

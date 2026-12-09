@@ -40,7 +40,7 @@ def check_fleet(sql, migrations):
     assert admit(0) == 'fleet_provider_daily_limit'
     assert admit(0,'missing') == 'fleet_provider_unconfigured'
     assert sql("select committed_micros||'/'||attempts||'/'||retries from fleet_provider_limits") == '30/3/1'
-    sql("update fleet_provider_limits set usage_day=current_date-1,daily_attempts=1")
+    sql("update fleet_provider_limits set usage_day=(clock_timestamp() at time zone 'UTC')::date-1,daily_attempts=1")
     assert admit(0) == 'ok'
     close()
     assert admit(0) == 'fleet_provider_daily_limit'

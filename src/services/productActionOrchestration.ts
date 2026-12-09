@@ -50,8 +50,8 @@ export function useProductAddToCartHandler() {
       }
       if (user) {
         const id = product.catalogProductId;
-        const inBag = catalogProductInBag(cart?.items ?? [], id);
         try {
+          const inBag = cart?.hasProduct ? await cart.hasProduct(id) : catalogProductInBag(cart?.items ?? [], id);
           if (inBag) {
             await (cart ? cart.removeItem(id, 'user_remove') : requestRemoveFromCart(id));
             return 'removed';

@@ -417,10 +417,11 @@ describe('Stash presentation', () => {
     const cart = readFileSync(join(ROOT, 'app/(tabs)/stash.tsx'), 'utf8');
     assert.match(cart, /StashSourceRail/);
     assert.doesNotMatch(cart, /StashCategoryCard/);
-    assert.match(cart,/categories=\{home\.categories\}/);
+    assert.match(cart,/categories=\{categories\}/);
     assert.match(cart, /ProductCard/);
     assert.match(cart, /variant=\"related\"/);
-    assert.match(cart, /buildStashHome/);
+    assert.match(cart, /pages\.categories\.map/);
+    assert.match(cart, /onEndReached=/);
     assert.match(cart, /StashRecentProducts/);
     assert.match(cart, /renderRelatedGrid/);
     assert.match(cart, /onRemove=\{\(\)\s*=>\s*onRemove\(item\)\}/);

@@ -1,3 +1,5 @@
+import { registerStashPageRoutes } from './stashPages';
+import type { CartItemView } from './domain/types';
 import type { Express, Request, Response } from 'express';
 import { requireAuthUserId } from '../auth/requireAuth';
 import { createSupabaseAdmin } from '../supabase';
@@ -43,19 +45,23 @@ export function registerCartRoutes(app: Express): void {
   const admin = createSupabaseAdmin();
   const cart = createCartService(admin);
 
+  async function markSimilar(userId:string,items:CartItemView[]) {
+      if (getEnv('SHARE_SUGGESTIONS_ENABLED') === 'true') {
+        const ids = [...new Set(items.map(i=>i.source?.userImportId).filter((id):id is string=>Boolean(id)))];
+        for(let n=0;n<ids.length;n+=100){
+          const reviews=await admin.from('user_import_product_reviews').select('import_id,product_id').eq('user_id',userId).eq('state','accepted').in('import_id',ids.slice(n,n+100));
+          if(reviews.error)throw new Error('Share attribution unavailable');
+          for(const item of items)if(item.source && reviews.data.some(r=>r.import_id===item.source?.userImportId && r.product_id===(item.catalogProductId??item.discoveredProductId)))item.source={...item.source,matchKind:'similar'};
+        }
+      }
+  }
+  registerStashPageRoutes(app,admin,cart,requireUserId,markSimilar);
   app.get('/cart', async (req, res) => {
     try {
       const userId = await requireUserId(req, res);
       if (!userId) return;
       const view = await cart.getCart(userId);
-      if (getEnv('SHARE_SUGGESTIONS_ENABLED') === 'true') {
-        const ids = [...new Set(view.items.map(i=>i.source?.userImportId).filter((id):id is string=>Boolean(id)))];
-        for(let n=0;n<ids.length;n+=100){
-          const reviews=await admin.from('user_import_product_reviews').select('import_id,product_id').eq('user_id',userId).eq('state','accepted').in('import_id',ids.slice(n,n+100));
-          if(reviews.error)throw new Error('Share attribution unavailable');
-          for(const item of view.items)if(item.source && reviews.data.some(r=>r.import_id===item.source?.userImportId && r.product_id===(item.catalogProductId??item.discoveredProductId)))item.source={...item.source,matchKind:'similar'};
-        }
-      }
+      await markSimilar(userId,view.items);
       res.json({
         items: view.items.map(mapItemJson),
         itemCount: view.itemCount,

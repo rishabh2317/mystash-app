@@ -10,6 +10,8 @@ import { outlineCardChrome } from '@/src/theme/tokens';
 import { productPagePath } from '@/src/ui/productPage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
+import {fetchCart} from '@/src/services/cartApi';
+import {bagItemFromLine} from '@/src/ui/bag';
 import { publicStashRequest } from '@/src/services/publicStashApi';
 import { sharePublicStash } from '@/src/public-stash/share';
 import type { PublicStashOwner } from '@/src/public-stash/usePublicStashOwner';
@@ -45,7 +47,16 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
   const [insights, setInsights] = useState<Insights | null>(null);
   const [insightsError, setInsightsError] = useState(false);
   const [analyticsAttempt, setAnalyticsAttempt] = useState(0);
-  const { settings, refresh, ownerId } = owner;
+  const { settings, ownerId } = owner;
+  const refresh=owner.refreshAll??owner.refresh;
+  const [managementProducts,setManagementProducts]=useState<BagItemView[]|null>(null);
+  useEffect(()=>{
+    if(screen!=='items'||!ownerId) return;
+    let current=true;
+    void fetchCart(ownerId).then(page=>{if(current)setManagementProducts(page.items.map(bagItemFromLine));})
+      .catch(()=>{if(current)setError('Could not load saved product details.');});
+    return ()=>{current=false;};
+  },[screen,ownerId]);
   const live = settings?.visibility === 'public';
 
   useEffect(() => {
@@ -171,7 +182,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
         <ManagementHeader title={screen === 'items' ? 'Manage Published Items' : 'Public Stash'} onBack={back} disabled={saving}
           onHelp={screen === 'items' ? () => Alert.alert('Publication selections', 'Select the Products and Places to show when your Public Stash is live. New saves start private.') : undefined} />
-        {screen === 'items' && settings ? <PublishedItemsManager settings={settings} products={products}
+        {screen === 'items' && settings ? <PublishedItemsManager settings={settings} products={managementProducts??products}
           draft={draft} setDraft={setDraft} saving={saving} error={error} onSave={() => void save()}
           onOpenProduct={(productId, product) => router.push(productPagePath(productId, {
             contentSourceId: product?.contentSourceId, userImportId: product?.userImportId, fromPublishedItems: true,

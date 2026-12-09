@@ -9,22 +9,24 @@ import { activeStashFilter, filterRecentStash, stashFilterOptions, STASH_FILTER_
 
 type Props<T> = {
   items: T[];
-  categories: StashCategoryCardModel[];
+  categories: Pick<StashCategoryCardModel,'key'|'title'>[];
+  selected?:string|null;
+  onSelect?:(key:string|null)=>void;
   renderGrid: (items: T[], header: ReactNode) => ReactNode;
   banner?: ReactNode;
 };
 
 /** Account-keyed by Stash; existing Product cards/grid and collage navigation remain unchanged. */
-export function StashRecentProducts<T extends { addedAt?: string; category?: string | null }>({ items, categories, renderGrid, banner }: Props<T>) {
+export function StashRecentProducts<T extends { addedAt?: string; category?: string | null }>({ items, categories, renderGrid, banner,selected:external,onSelect }: Props<T>) {
   const tokens = useThemeTokens();
   const [selected, setSelected] = useState<string | null>(null);
   const options = useMemo(() => stashFilterOptions(categories), [categories]);
-  const active = activeStashFilter(options, selected);
-  const filtered = useMemo(() => filterRecentStash(items, active, item => bagCategoryKey(item.category)), [active, items]);
+  const active = activeStashFilter(options, onSelect?external??null:selected);
+  const filtered = useMemo(() => onSelect?items:filterRecentStash(items, active, item => bagCategoryKey(item.category)), [active, items,onSelect]);
   const header = <View style={{ gap: tokens.space.xs }}>
     {banner}
     <Text style={typeStyle(tokens, 'sectionTitle')}>{STASH_FILTER_COPY.recentlyStashed}</Text>
-    <StashFilterBar options={options} selected={active} onSelect={setSelected} accessibilityLabel={STASH_FILTER_COPY.products} />
+    <StashFilterBar options={options} selected={active} onSelect={onSelect??setSelected} accessibilityLabel={STASH_FILTER_COPY.products} />
   </View>;
   return <>{renderGrid(filtered, header)}</>;
 }

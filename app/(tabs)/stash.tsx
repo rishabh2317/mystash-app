@@ -1,5 +1,6 @@
+import {useStashProductPages,type StashProduct} from '@/src/hooks/useStashProductPages';
 import { EmptyState } from '@/components/status/EmptyState';
-import {PrivateProductFindingCard, usePrivateProductFindings} from '@/components/commerce/PrivateProductFindings';
+import {PrivateProductFindingCard} from '@/components/commerce/PrivateProductFindings';
 import type { PrivateFinding } from '@/backend/src/user-import/find/contract';
 import {usePublicStashOwner} from '@/src/public-stash/usePublicStashOwner';
 import {PublicStashControls,PublicationMenu} from '@/components/public-stash/PublicStashControls';
@@ -46,8 +47,7 @@ import type { Product } from '@/src/mocks/videos';
 import {
   BAG_PROGRESS_COPY,
   bagHasInFlightShares,
-  bagItemFromLine,
-  buildStashHome,
+  formatStashCategoryTitle,
   type BagItemView,
 } from '@/src/ui/bag';
 import { BAG_COPY } from '@/src/ui/contracts';
@@ -66,8 +66,6 @@ const GUTTER = 16;
 const GRID_GAP = 12;
 
 export default function StashScreen() {
-  const publicOwner=usePublicStashOwner();
-  const { settings: publicationSettings, refresh: refreshPublication } = publicOwner;
   const router = useRouter();
   const { segment } = useLocalSearchParams<{ segment?: string }>();
   const { tokens } = useThemeMode();
@@ -75,13 +73,14 @@ export default function StashScreen() {
   const { width: screenWidth } = useWindowDimensions();
   const { user, loading: authLoading } = useAuth();
   const {
-    items,
+    revision,
     itemCount,
     status,
     errorMessage,
     refresh,
     removeItem,
     purchaseConfirmVisible,
+    confirmationTitle,
     awaitingConfirmationProductId,
     resolvePurchaseConfirmation,
   } = useCart();
@@ -93,8 +92,9 @@ export default function StashScreen() {
   const removingPlace = useRef(false);
 
   const [actionError, setActionError] = useState<string | null>(null);
-  const [selectedCategoryKey, setSelectedCategoryKey] = useState<string | null>(null);
   const [stashTab, setStashTab] = useState<StashSegment>(DEFAULT_STASH_SEGMENT);
+  const publicOwner=usePublicStashOwner(stashTab!==STASH_SEGMENT.places);
+  const {settings:publicationSettings,refresh:refreshPublication}=publicOwner;
   const [placesData, setPlacesData] = useState<{ owner: string; items: PlaceStashItem[] } | null>(null);
   const placeItems = placesData && placesData.owner === user?.id ? placesData.items : [];
   const scopeRef = useRef<ReturnType<typeof createPlacesRequestScope> | null>(null);
@@ -136,29 +136,19 @@ export default function StashScreen() {
     onBecameReady,
   });
 
-  // Already-READY imports (e.g. completed on Search) must not leave a stale cart.
-  useFocusEffect(
-    useCallback(() => {
-      if (!user) return undefined;
-      void refresh();
-      return undefined;
-    }, [refresh, user]),
-  );
-
-  const bagItems = useMemo(() => items.map(bagItemFromLine), [items]);
-  const home = useMemo(() => buildStashHome(bagItems), [bagItems]);
-  const { rows: privateFindings, loading: privateFindingsLoading } = usePrivateProductFindings(user?.id, sourceRevision);
-  type StashProduct = BagItemView | { cartItemId: string; addedAt?: string; category?: string | null; finding: PrivateFinding };
-  const stashProducts = useMemo<StashProduct[]>(() => [...bagItems, ...privateFindings.map(finding => ({
-    cartItemId: `private:${finding.id}`, addedAt: finding.addedAt, category: finding.observation?.productType, finding,
-  }))], [bagItems, privateFindings]);
-  const selectedCategory = useMemo(
-    () => home.categories.find((category) => category.key === selectedCategoryKey) ?? null,
-    [home.categories, selectedCategoryKey],
-  );
+  const [filter,setFilter]=useState<{owner:string;key:string|null}|null>(null);
+  const activeFilter=filter?.owner===user?.id?filter?.key??null:null;
+  const pages=useStashProductPages(stashTab===STASH_SEGMENT.products?user?.id:undefined,activeFilter,revision+sourceRevision);
+  const stashProducts=pages.state?.rows??[];
+  const publicationMap=useMemo(()=>new Map([...(pages.state?.publications??[]),...(publicationSettings?.products??[])].map(p=>[p.membershipId,p])),[pages.state?.publications,publicationSettings]);
+  const bagItems=useMemo(()=>stashProducts.filter((row):row is BagItemView=>!('finding' in row)),[stashProducts]);
+  const privateFindings=useMemo(()=>stashProducts.flatMap(row=>'finding' in row?[row.finding]:[]),[stashProducts]);
+  const categories=pages.categories.map(key=>({key,title:formatStashCategoryTitle(key)}));
+  const privateFindingsLoading=!pages.state?.loaded;
   const looking = bagHasInFlightShares(shares);
   const [productSources, setProductSources] = useState<{ owner: string; items: FindItem[] } | null>(null);
   const sourceMap = useMemo(() => new Map((productSources?.owner === user?.id ? productSources?.items : [])?.map(item => [item.id, item])), [productSources, user?.id]);
+  const sourceCache=useRef<{owner:string;rows:Map<string,FindItem>}|null>(null);
   const sourceIds = JSON.stringify([...new Set([
     ...bagItems.map(item => item.userImportId),
     ...privateFindings.map(item => item.importId),
@@ -166,18 +156,25 @@ export default function StashScreen() {
   ].filter((id): id is string => Boolean(id)))].sort());
   useEffect(() => {
     const owner = user?.id;
-    if (!owner) { setProductSources(null); return; }
+    if (!owner) { sourceCache.current=null;setProductSources(null); return; }
     let cancelled = false;
     // The polling head is bounded. Resolve attributed older saves through the
     // existing owned batch API, rather than guessing a video URL or paging history.
     void (async () => {
-      const ids: string[] = JSON.parse(sourceIds), resolved: FindItem[] = [];
-      for (let index = 0; index < ids.length; index += 100) {
-        const page = await findApi.batch(ids.slice(index, index + 100), owner);
-        if (cancelled || accountRef.current !== owner) return;
-        resolved.push(...page.items);
+      if(sourceCache.current?.owner!==owner) sourceCache.current={owner,rows:new Map()};
+      const cache=sourceCache.current.rows;
+      const ids:string[]=JSON.parse(sourceIds);
+      const missing=ids.filter(id=>!cache.has(id));
+      for (let index=0;index<missing.length;index+=100) {
+        const result=await findApi.batch(missing.slice(index,index+100),owner);
+        if(cancelled || accountRef.current!==owner) return;
+        for(const item of result.items) cache.set(item.id,item);
       }
-      if (!cancelled && accountRef.current === owner) setProductSources({ owner, items: resolved });
+      if(!cancelled && accountRef.current===owner) {
+        const keep=new Set(ids);
+        for(const key of cache.keys()) if(!keep.has(key)) cache.delete(key);
+        setProductSources({owner,items:[...cache.values()]});
+      }
     })().catch(() => { /* Existing import history remains usable when enrichment is offline. */ });
     return () => { cancelled = true; };
   }, [sourceIds, user?.id]);
@@ -185,11 +182,11 @@ export default function StashScreen() {
   const confirmTitle = useMemo(() => {
     if (!awaitingConfirmationProductId) return null;
     return (
-      bagItems.find((item) => item.catalogProductId === awaitingConfirmationProductId)?.title ??
+      confirmationTitle ?? bagItems.find((item) => item.catalogProductId === awaitingConfirmationProductId)?.title ??
       bagItems.find((item) => item.productId === awaitingConfirmationProductId)?.title ??
       null
     );
-  }, [awaitingConfirmationProductId, bagItems]);
+  }, [awaitingConfirmationProductId, bagItems, confirmationTitle]);
 
   const onOpenProduct = useCallback(
     (item: BagItemView) => {
@@ -207,7 +204,7 @@ export default function StashScreen() {
     (item: BagItemView) => {
       const owner = user?.id;
       if (!owner) return;
-      Alert.alert(BAG_COPY.removeFromBag, `Remove ${item.title} from your Stash?${publicationSettings?.products.some(p=>p.membershipId===item.cartItemId&&p.published)?" This also removes it from Public Stash.":""}`, [
+      Alert.alert(BAG_COPY.removeFromBag, `Remove ${item.title} from your Stash?${publicationMap.get(item.cartItemId)?.published?" This also removes it from Public Stash.":""}`, [
         { text: 'Cancel', style: 'cancel' },
         {
           text: 'Remove',
@@ -222,7 +219,7 @@ export default function StashScreen() {
         },
       ]);
     },
-    [removeItem, user?.id, publicationSettings, refreshPublication],
+    [removeItem, user?.id, publicationMap, refreshPublication],
   );
 
   const confirmRemoveFinding = (finding: PrivateFinding) => {
@@ -260,13 +257,9 @@ export default function StashScreen() {
   };
 
   const onBack = useCallback(() => {
-    if (selectedCategoryKey) {
-      setSelectedCategoryKey(null);
-      return;
-    }
     if (router.canGoBack()) router.back();
     else router.replace('/(tabs)');
-  }, [router, selectedCategoryKey]);
+  }, [router]);
 
   useEffect(() => {
     placesScope.invalidate();
@@ -278,7 +271,6 @@ export default function StashScreen() {
 
   useEffect(() => {
     if (segment === STASH_SEGMENT.places) {
-      setSelectedCategoryKey(null);
       setStashTab(STASH_SEGMENT.places);
     }
   }, [segment]);
@@ -304,12 +296,14 @@ export default function StashScreen() {
     }, [loadPlaces, placesScope, stashTab, user]),
   );
 
-  const contentTab = stashContentTab(stashTab, { selectedCategory: Boolean(selectedCategory) });
+  const contentTab = stashContentTab(stashTab);
 
   /** Product and place cards share the same independent media actions. */
   const renderRelatedGrid = (list: StashProduct[], header: React.ReactNode) => {
     const gridCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP) / 2;
     return <FlatList data={list} numColumns={2} keyExtractor={item => item.cartItemId}
+      onEndReached={()=>{if(!pages.state?.error) void pages.more();}} onEndReachedThreshold={0.4}
+      ListFooterComponent={pages.facetError ? <FailureState error={pages.facetError} onRetry={pages.retryFacets} /> : pages.state?.error ? <FailureState error={pages.state.error} onRetry={()=>void (pages.state?.cursor?pages.more():pages.refresh())} /> : null}
       initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
       contentContainerStyle={{...scrollPad, paddingHorizontal: GUTTER, gap: GRID_GAP}}
       columnWrapperStyle={{gap: GRID_GAP}} ListHeaderComponent={<>{header}</>}
@@ -337,7 +331,7 @@ export default function StashScreen() {
           return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
             <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item)}
               relatedImage={previewId ? <PrivateFindImage id={previewId} style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
-              mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicOwner.settings?.products.find(p=>p.membershipId===item.cartItemId)} />}
+              mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicationMap.get(item.cartItemId)} />}
               onRemove={() => onRemove(item)} sourceImage={ownedSource?.sourceType === 'image'}
               onOpenSource={ownedSource?.sourceType === 'image' && user ? () => setPhoto({owner:user.id,id:ownedSource.id})
                 : source ? () => setSelectedSources([source])
@@ -348,7 +342,7 @@ export default function StashScreen() {
       }} />;
   };
 
-  const topTitle = selectedCategory ? selectedCategory.title : BAG_COPY.yourStash;
+  const topTitle = BAG_COPY.yourStash;
   const scrollPad = {
     paddingTop: 8,
     paddingBottom: tabBarHeight + tokens.space.lg,
@@ -401,36 +395,19 @@ export default function StashScreen() {
       return <StashHomeSkeleton />;
     }
 
-    if (status === 'error' && stashProducts.length === 0) {
-      return <FailureState error={errorMessage} title={BAG_COPY.loadError} onRetry={()=>void refresh()} fill />;
+    if ((pages.state?.error || status === 'error') && stashProducts.length === 0) {
+      return <FailureState error={pages.state?.error??errorMessage} title={BAG_COPY.loadError} onRetry={()=>{void pages.refresh();void refresh();}} fill />;
     }
 
-    if (stashProducts.length === 0 && !looking) {
+    if (stashProducts.length === 0 && !looking && !activeFilter && !pages.state?.cursor && !pages.facetError) {
       return (
         <View style={{ paddingHorizontal: GUTTER }}><EmptyState icon="bag-outline" title={BAG_COPY.empty}
           body={BAG_COPY.emptyHint} action={BAG_COPY.continueDiscovering} onAction={() => router.replace('/(tabs)')} /></View>
       );
     }
 
-    if (selectedCategory) {
-      return renderRelatedGrid(selectedCategory.items,
-          <View style={{ gap: tokens.space.xs, marginBottom: tokens.space.md }}>
-            <Text
-              style={{
-                color: tokens.color.textMuted,
-                fontFamily: tokens.fontFamily.regular,
-                fontSize: tokens.fontSize.caption,
-              }}
-            >
-              {selectedCategory.count === 1
-                ? '1 product'
-                : `${selectedCategory.count} products`}
-            </Text>
-          </View>
-      );
-    }
-
-    return <StashRecentProducts key={user?.id} items={stashProducts} categories={home.categories}
+    return <StashRecentProducts key={user?.id} items={stashProducts} categories={categories}
+      selected={activeFilter} onSelect={key=>{if(user)setFilter({owner:user.id,key});}}
       renderGrid={renderRelatedGrid} banner={looking && itemCount === 0 ? (
           <View style={[styles.banners, { paddingHorizontal: GUTTER }]}>
             <ActivityIndicator color={tokens.color.primary} />
@@ -452,11 +429,11 @@ export default function StashScreen() {
         mode="page"
         title={topTitle}
         trailing={publicOwner.enabled?<PublicStashControls owner={publicOwner} products={bagItems}/>:undefined}
-        showBack={Boolean(selectedCategoryKey)}
+        showBack={false}
         showBag={false}
         onBack={onBack}
       />
-      {user && !selectedCategory ? (
+      {user ? (
         <View
           style={{
             paddingHorizontal: GUTTER,
@@ -464,7 +441,7 @@ export default function StashScreen() {
             gap: tokens.space.md,
           }}
         >
-          <StashSourceRail key={user.id} owner={user.id} revision={`${items.map(item => item.cartItemId).join('|')}:${sourceRevision}`}
+          <StashSourceRail key={user.id} owner={user.id} revision={`${revision}:${sourceRevision}`}
             onOpen={id => router.push(`/stash/source/${id}` as Href)} />
           <ProfileContentTabs tabs={STASH_SEGMENT_TABS} active={stashTab} onChange={onStashTabChange} />
         </View>

@@ -60,7 +60,7 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
  };
  const owner=async(req:Request,res:Response,max=120)=>{const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:true});if(actor&&!await rateKey(`actor:${req.method}:${actor}`,max)){res.status(429).json({error:'Please try again shortly'});return null;}return actor;};
  async function preview(req:Request,res:Response){if(req.query.preview!=='1')return null;return await owner(req,res);}
- app.get('/public-stashes/me',wrap(async(req,res)=>{const user=await owner(req,res);if(user)res.json(await svc.settings(user));}));
+ app.get('/public-stashes/me',wrap(async(req,res)=>{const user=await owner(req,res);if(user)res.json(req.query.header==='1'?await svc.rpc<StashSettings>('stash_owner_header',{p_user:user}):await svc.settings(user));}));
  app.put('/public-stashes/me/visibility',wrap(async(req,res)=>{
   const user=await owner(req,res,30);if(!user)return;
   if(!['private','public'].includes(req.body?.visibility)||Object.keys(req.body).some(k=>!['visibility','expectedVersion'].includes(k)))throw new StashError(400,'Invalid request');

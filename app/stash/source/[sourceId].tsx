@@ -1,3 +1,4 @@
+import {fetchCartLines,type CartLine} from '@/src/services/cartApi';
 import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
@@ -31,10 +32,10 @@ import type { PlaceSourceVideo, PlaceStashItem } from '@/src/types/placeStash';
 import type { Product } from '@/src/mocks/videos';
 
 type SourceState = { owner: string | null; id: string; items: FindSourceResult[]; cursor: string | null;
-  source: FindItem | null; places: PlaceStashItem[]; loaded: boolean; loading: boolean; refreshing: boolean;
+  lines:CartLine[]; source: FindItem | null; places: PlaceStashItem[]; loaded: boolean; loading: boolean; refreshing: boolean;
   more: boolean; error: boolean; moreError: boolean };
 const empty = (owner: string | null, id: string): SourceState => ({ owner, id, items: [], cursor: null,
-  source: null, places: [], loaded: false, loading: true, refreshing: false, more: false, error: false, moreError: false });
+  source: null, lines:[], places: [], loaded: false, loading: true, refreshing: false, more: false, error: false, moreError: false });
 export default function StashSourceScreen() {
   const router = useRouter(), params = useLocalSearchParams<{ sourceId: string }>();
   const id = typeof params.sourceId === 'string' ? params.sourceId : '';
@@ -62,16 +63,19 @@ export default function StashSourceScreen() {
       const page = await findApi.sourceResults(id, { cursor: cursor ?? undefined, limit: 50,previews:true }, owner);
       if (token !== generation.current || ownerRef.current !== owner) return;
       const places=hydratePlaceStashPage(page.placePreviews).items;
+      const ids=[...new Set(page.items.filter((row):row is SourceProduct=>row.kind==='product').map(sourceProductId).filter((key):key is string=>!!key))];
+      const lines=ids.length?await fetchCartLines(owner,ids).catch(()=>[]):[];
+      if (token!==generation.current || ownerRef.current!==owner) return;
       if (append) {
         if (page.nextCursor === cursor) throw new Error('Source results cursor did not advance');
-        setState(previous => ({ ...previous, items: mergeSourceResults(previous.items, page.items), places:[...previous.places,...places],
+        setState(previous => ({ ...previous, items: mergeSourceResults(previous.items, page.items), lines:[...previous.lines,...lines], places:[...previous.places,...places],
           cursor: page.nextCursor, more: false, moreError: false }));
       } else {
         void findApi.batch([id], owner).then(result=>{
           if (token===generation.current && ownerRef.current===owner) setState(previous=>({...previous,source:result.items[0]??null}));
         }).catch(()=>{});
         if (token !== generation.current || ownerRef.current !== owner) return;
-        setState({ owner, id, items: page.items, cursor: page.nextCursor, source: same ? before.source : null,
+        setState({ owner, id, lines, items: page.items, cursor: page.nextCursor, source: same ? before.source : null,
           places, loaded: true, loading: false, refreshing: false, more: false, error: false, moreError: false });
 
       }
@@ -172,7 +176,7 @@ export default function StashSourceScreen() {
         ? <Text accessibilityRole='header' style={[typeStyle(tokens, 'tileTitle'), { marginTop: tokens.space.xs }]}>{row.label}{row.count === null ? '' : ` (${row.count})`}</Text>
         : <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space.sm }}>
           {row.items.map(item => <View key={sourceResultKey(item)} style={{ flex: 1, minWidth: 0, position: 'relative' }}>
-            {item.kind === 'product' ? (() => { const model = sourceProductModel(item, cart?.items ?? []);
+            {item.kind === 'product' ? (() => { const model = sourceProductModel(item, visible.lines);
               const previewId = model && stashCapturePreviewId(visible.source, model);
               return model ?
               <ProductCard product={model} variant='related'

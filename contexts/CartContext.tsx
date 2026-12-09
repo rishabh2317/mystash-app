@@ -1,3 +1,4 @@
+import { createCartMembershipReader } from '@/src/state/cartMembershipReader';
 import { createOwnerReadFence } from '@/src/state/ownerReadFence';
 import React, {
   createContext,
@@ -15,7 +16,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import {
   addCartItem,
   CartApiError,
-  fetchCart,
+  fetchCartCount, fetchCartMemberships,
   removeCartItem,
   type CartItemSource,
   type CartLine,
@@ -33,9 +34,12 @@ type CartContextValue = {
   itemCount: number;
   status: CartStatus;
   errorMessage: string | null;
+  confirmationTitle: string|null;
   awaitingConfirmationProductId: string | null;
   purchaseConfirmVisible: boolean;
   refresh: () => Promise<void>;
+  revision:number;
+  hasProduct:(id:string)=>Promise<boolean>;
   addItem: (catalogProductId: string, source?: CartItemSource | null) => Promise<void>;
   removeItem: (catalogProductId: string, reason?: RemoveCartItemReason) => Promise<void>;
   beginBuy: (product: CatalogProductViewModel) => Promise<void>;
@@ -61,6 +65,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     string | null
   >(null);
   const [purchaseConfirmVisible, setPurchaseConfirmVisible] = useState(false);
+  const [confirmationTitle,setConfirmationTitle]=useState<string|null>(null);
   const appStateRef = useRef<AppStateStatus>(AppState.currentState);
   const leftForMerchantRef = useRef(false);
 
@@ -75,7 +80,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
     leftForMerchantRef.current = false;
   }, [fence]);
 
-  const refresh = useCallback(async () => {
+  const [revision,setRevision]=useState(0);
+  const owner=user?.id;
+  const hasProduct=useMemo(()=>{
+    return createCartMembershipReader(async ids=>owner
+      ? fetchCartMemberships(owner,ids) : []);
+  },[owner,revision]);
+
+  const refresh = useCallback(async (notify=true) => {
     if (!fence.isOwner(user?.id ?? null)) return;
     if (!user || !session?.access_token) {
       clearLocal();
@@ -95,11 +107,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setStatus((prev) => (prev === 'ready' ? 'ready' : 'loading'));
     setErrorMessage(null);
     try {
-      const snapshot = await fetchCart(user.id);
+      const count = await fetchCartCount(user.id);
       if (!fence.accepts(token)) return;
       setDataOwner(user.id);
-      setItems(snapshot.items);
-      setItemCount(snapshot.itemCount);
+      if(notify) setRevision(v=>v+1);
+      setItemCount(count);
       setStatus('ready');
     } catch (e) {
       if (!fence.accepts(token)) return;
@@ -115,7 +127,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       clearLocal();
       return;
     }
-    void refresh();
+    void refresh(false);
   }, [authLoading, user, clearLocal, refresh]);
 
   useEffect(() => {
@@ -144,10 +156,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
     async (catalogProductId: string, source?: CartItemSource | null) => {
       const id = catalogProductId.trim();
       if (!id) return;
-      await addCartItem(id, source);
+      await addCartItem(id, source,owner);
       await refresh();
     },
-    [refresh],
+    [refresh,owner],
   );
 
   const removeItem = useCallback(
@@ -162,7 +174,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
       setItems((curr) => curr.filter((line) => line.productId !== id));
       setItemCount((c) => Math.max(0, c - 1));
       try {
-        await removeCartItem(id, reason);
+        await removeCartItem(id, reason,account??undefined);
+        if (fence.isOwner(account)) setRevision(v=>v+1);
       } catch (e) {
         if (!fence.accepts(token)) throw e;
         setItems(previous);
@@ -177,6 +190,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const beginBuy = useCallback(async (product: CatalogProductViewModel) => {
     if (!product.catalogProductId) return;
+    setConfirmationTitle(product.title);
     setAwaitingConfirmationProductId(product.catalogProductId);
     leftForMerchantRef.current = true;
     setPurchaseConfirmVisible(false);
@@ -215,9 +229,10 @@ export function CartProvider({ children }: { children: ReactNode }) {
       itemCount: dataOwner === user?.id ? itemCount : 0,
       status: dataOwner === user?.id ? status : user ? 'loading' : 'idle',
       errorMessage: dataOwner === user?.id ? errorMessage : null,
+      confirmationTitle:dataOwner===user?.id && awaitingConfirmationProductId?confirmationTitle:null,
       awaitingConfirmationProductId: dataOwner === user?.id ? awaitingConfirmationProductId : null,
       purchaseConfirmVisible: dataOwner === user?.id && purchaseConfirmVisible,
-      refresh,
+      refresh, revision, hasProduct,
       addItem,
       removeItem,
       beginBuy,
@@ -225,14 +240,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
       dismissPurchaseConfirmation,
     }),
     [
-      dataOwner, user,
+      dataOwner, user, confirmationTitle,
       items,
       itemCount,
       status,
       errorMessage,
       awaitingConfirmationProductId,
       purchaseConfirmVisible,
-      refresh,
+      refresh, revision, hasProduct,
       addItem,
       removeItem,
       beginBuy,

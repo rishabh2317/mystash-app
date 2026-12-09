@@ -49,7 +49,10 @@ export class CartService {
 
   async getCart(userId: string): Promise<CartView> {
     if (!userId) throw new CartServiceError('userId required', 401);
-    const rows = await this.repo.listByUser(userId);
+    return this.projectRows(userId, await this.repo.listByUser(userId));
+  }
+
+  async projectRows(userId: string, rows: CartItemRecord[]): Promise<CartView> {
     const items: CartItemView[] = [];
     for (let offset = 0; offset < rows.length; offset += 64) {
       const chunk = rows.slice(offset, offset + 64);

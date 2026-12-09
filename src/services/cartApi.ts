@@ -89,6 +89,7 @@ export async function fetchCart(expectedOwner?: string): Promise<CartSnapshot> {
 export async function addCartItem(
   catalogProductId: string,
   source?: CartItemSource | null,
+  owner?:string,
 ): Promise<{ created: boolean; catalogProductId: string; cartItemId: string }> {
   const res = await cartFetch('/cart/items', {
     method: 'POST',
@@ -96,7 +97,7 @@ export async function addCartItem(
       catalogProductId,
       ...(source ? { source } : {}),
     }),
-  });
+  },owner);
   if (!res.ok) throw new CartApiError(await readError(res), res.status);
   const body = (await res.json()) as {
     created?: boolean;
@@ -111,12 +112,55 @@ export async function addCartItem(
 export async function removeCartItem(
   catalogProductId: string,
   reason: RemoveCartItemReason = 'user_remove',
+  owner?:string,
 ): Promise<void> {
   const q = reason === 'purchase_confirmed' ? '?reason=purchase_confirmed' : '';
   const res = await cartFetch(`/cart/items/${encodeURIComponent(catalogProductId)}${q}`, {
     method: 'DELETE',
-  });
+  },owner);
   if (!res.ok && res.status !== 204) {
     throw new CartApiError(await readError(res), res.status);
   }
+}
+
+export type StashProductPage = {
+  items: CartLine[];
+  publications:import('./publicStashApi').Publication[];
+  findings: import('@/backend/src/user-import/find/contract').PrivateFinding[];
+  keys: {id:string;kind:'cart'|'finding';stamp:string}[];
+  cursor: string|null;
+};
+
+export async function fetchStashProductPage(owner:string, category:string|null, cursor:string|null):Promise<StashProductPage> {
+  const params = new URLSearchParams();
+  if(category) params.set('category',category);
+  if(cursor) params.set('cursor',cursor);
+  const response = await withRequestTimeout(20_000,signal=>cartFetch('/cart/page?'+params,{signal},owner));
+  if(!response.ok) throw new CartApiError(await readError(response),response.status);
+  const page = await response.json() as StashProductPage;
+  return {...page,items:hydrateCartLines(page.items)};
+}
+
+export async function fetchCartCount(owner:string):Promise<number> {
+  const res=await withRequestTimeout(20_000,signal=>cartFetch('/cart/count',{signal},owner));
+  if(!res.ok) throw new CartApiError(await readError(res),res.status);
+  return (await res.json()).itemCount;
+}
+
+export async function fetchCartLines(owner:string,ids:string[]):Promise<CartLine[]> {
+  const res=await withRequestTimeout(20_000,signal=>cartFetch('/cart/lines',{method:'POST',signal,body:JSON.stringify({ids})},owner));
+  if(!res.ok) throw new CartApiError(await readError(res),res.status);
+  return hydrateCartLines((await res.json()).items);
+}
+
+export async function fetchCartMemberships(owner:string,ids:string[]):Promise<string[]> {
+  const res=await withRequestTimeout(20_000,signal=>cartFetch('/cart/lines',{method:'POST',signal,body:JSON.stringify({ids,membershipOnly:true})},owner));
+  if(!res.ok) throw new CartApiError(await readError(res),res.status);
+  return (await res.json()).ids;
+}
+
+export async function fetchCartCategories(owner:string):Promise<string[]> {
+  const res=await withRequestTimeout(20_000,signal=>cartFetch('/cart/categories',{signal},owner));
+  if(!res.ok) throw new CartApiError(await readError(res),res.status);
+  return (await res.json()).categories;
 }
