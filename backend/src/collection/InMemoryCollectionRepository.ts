@@ -29,6 +29,7 @@ function now(): string {
 
 export class InMemoryCollectionRepository implements CollectionRepository {
   collections = new Map<string, Collection>();
+  private librarySources = new Map<string, string>();
   media = new Map<string, CollectionMedia>();
   tags = new Map<string, CollectionProductTag>();
 
@@ -40,9 +41,12 @@ export class InMemoryCollectionRepository implements CollectionRepository {
 
   async insertCollection(input: CreateCollectionInput): Promise<Collection> {
     for (const c of this.collections.values()) {
+      if (input.librarySourceId && this.matchesLibraryDraft(c, input.creatorId, input.librarySourceId))
+        throw new Error('duplicate editable library draft');
       if (c.slug === input.slug) throw new Error('duplicate slug');
     }
     const id = input.id ?? randomUUID();
+    if (input.librarySourceId) this.librarySources.set(id, input.librarySourceId);
     const ts = now();
     const collection: Collection = {
       id,
@@ -115,6 +119,15 @@ export class InMemoryCollectionRepository implements CollectionRepository {
     return this.collections.get(id) ?? null;
   }
 
+  private matchesLibraryDraft(c: Collection, owner: string, source: string) {
+    return c.creatorId === owner && this.librarySources.get(c.id) === source && !c.deletedAt
+      && ['draft', 'processing', 'ready_for_review', 'review_required'].includes(c.status);
+  }
+
+  async getLibraryDraft(owner: string, source: string) {
+    return [...this.collections.values()].find(c => this.matchesLibraryDraft(c, owner, source)) ?? null;
+  }
+
   async getCollectionBySlug(slug: string): Promise<Collection | null> {
     for (const c of this.collections.values()) {
       if (c.slug === slug) return c;
@@ -151,6 +164,8 @@ export class InMemoryCollectionRepository implements CollectionRepository {
   async insertMedia(input: CreateMediaInput): Promise<CollectionMedia> {
     const id = input.id ?? randomUUID();
     const ts = now();
+    if (input.isPrimary && [...this.media.values()].some(m => m.collectionId === input.collectionId && m.isPrimary))
+      throw new Error('duplicate primary media');
     const media: CollectionMedia = {
       id,
       collectionId: input.collectionId,
@@ -231,6 +246,8 @@ export class InMemoryCollectionRepository implements CollectionRepository {
         }
       }
     }
+    if (input.discoveredProductId && [...this.tags.values()].some(t => t.collectionId === input.collectionId
+      && !t.deletedAt && t.discoveredProductId === input.discoveredProductId)) throw new Error('duplicate discovered tag');
     const tag: CollectionProductTag = {
       id,
       collectionId: input.collectionId,

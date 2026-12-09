@@ -54,3 +54,44 @@ wait "$writer_pid"
 wait "$revoke_pid"
 [[ "$("${db[@]}" -c 'SELECT availability FROM creator_library_memberships')" == 'available' ]]
 echo 'PASS active sync, owner fence and concurrent revocation preserve membership'
+
+# The collection and tag shells provide the preexisting columns consumed by
+# the campaign and conversion migrations. Campaign tables use their real DDL.
+"${db[@]}" <<'SQL'
+ALTER TABLE users ADD COLUMN creator_status text DEFAULT 'ACTIVE';
+CREATE TABLE collections(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),creator_id uuid,status text,deleted_at timestamptz);
+CREATE TABLE catalog_products(id uuid PRIMARY KEY);
+CREATE TABLE collection_product_tags(collection_id uuid,selection_source text,catalog_product_id uuid,merchant_url text);
+CREATE TABLE content_source_products(attachment_source text);
+SQL
+"${db[@]}" -f "$root/supabase/migrations/20260928160000_brand_campaigns.sql"
+"${db[@]}" -f "$root/supabase/migrations/20261210130000_creator_library_conversion.sql"
+insert_draft="INSERT INTO collections(creator_id,status,library_source_id) VALUES ('$owner','draft','$source_id') ON CONFLICT DO NOTHING"
+"${db[@]}" -c "$insert_draft" &
+first=$!
+"${db[@]}" -c "$insert_draft" &
+second=$!
+wait "$first"
+wait "$second"
+[[ "$("${db[@]}" -c 'SELECT count(*) FROM collections')" == 1 ]]
+"${db[@]}" <<'SQL'
+INSERT INTO catalog_products VALUES(gen_random_uuid());
+INSERT INTO brands(name,slug) VALUES('Example','example');
+INSERT INTO campaigns(brand_id,name,slug,status,eligibility) SELECT id,'Test','test','active','allowlist' FROM brands;
+INSERT INTO campaign_products(campaign_id,catalog_product_id,sku,buy_url,name)
+  SELECT c.id,p.id,'1','https://example.invalid/current','Product' FROM campaigns c,catalog_products p;
+INSERT INTO campaign_creator_eligibility(campaign_id,user_id) SELECT c.id,t.creator_id FROM campaigns c,collections t;
+SQL
+tag="INSERT INTO collection_product_tags(collection_id,selection_source,catalog_product_id,merchant_url,campaign_product_id)
+ SELECT t.id,'CAMPAIGN',p.catalog_product_id,'https://example.invalid/stale',p.id FROM collections t,campaign_products p"
+"${db[@]}" -c "$tag"
+[[ "$("${db[@]}" -c 'SELECT merchant_url FROM collection_product_tags')" == 'https://example.invalid/current' ]]
+reject_offer() {
+  if "${db[@]}" -c "$tag" >"$dir/offer-result" 2>&1; then return 1; fi
+  grep -q 'Campaign offer unavailable' "$dir/offer-result"
+}
+"${db[@]}" -c "UPDATE campaigns SET ends_at=now()"
+reject_offer
+"${db[@]}" -c "UPDATE campaigns SET ends_at=NULL; DELETE FROM campaign_creator_eligibility"
+reject_offer
+echo 'PASS concurrent editable draft uniqueness, current offer URL, expiry and allowlist removal'

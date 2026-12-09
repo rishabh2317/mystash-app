@@ -311,6 +311,7 @@ export class CollectionService {
   }
 
   async createDraft(params: {
+    libraryDraft?: { sourceId: string; proposedId: string };
     user: AuthUserLike;
     title?: string | null;
     caption?: string | null;
@@ -334,6 +335,8 @@ export class CollectionService {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
         return await this.repo.insertCollection({
+          id: params.libraryDraft?.proposedId,
+          librarySourceId: params.libraryDraft?.sourceId,
           slug: generateCollectionSlug(params.title),
           creatorId: params.user.id,
           status: params.status ?? 'draft',
@@ -348,6 +351,10 @@ export class CollectionService {
       } catch (e) {
         lastErr = e as Error;
         if (!/unique|duplicate/i.test(lastErr.message)) throw lastErr;
+        if (params.libraryDraft) {
+          const draft = await this.repo.getLibraryDraft(params.user.id, params.libraryDraft.sourceId);
+          if (draft) return draft;
+        }
       }
     }
     throw lastErr ?? new Error('Could not create collection');

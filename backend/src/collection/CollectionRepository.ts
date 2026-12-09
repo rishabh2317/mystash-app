@@ -11,6 +11,7 @@ import type {
 } from './domain/types';
 
 export type CreateCollectionInput = {
+  librarySourceId?: string;
   id?: string;
   slug: string;
   creatorId: string;
@@ -110,6 +111,7 @@ export interface CollectionRepository {
   insertCollection(input: CreateCollectionInput): Promise<Collection>;
   listOwnedCollections(creatorId: string): Promise<Array<Pick<Collection, 'id' | 'title' | 'status'>>>;
   getCollection(id: string): Promise<Collection | null>;
+  getLibraryDraft(creatorId: string, sourceId: string): Promise<Collection | null>;
   getCollectionBySlug(slug: string): Promise<Collection | null>;
   updateCollection(id: string, patch: UpdateCollectionPatch): Promise<Collection>;
   getAggregate(id: string): Promise<CollectionAggregate | null>;

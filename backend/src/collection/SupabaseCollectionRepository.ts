@@ -345,6 +345,7 @@ export class SupabaseCollectionRepository implements CollectionRepository {
       created_at: now,
       updated_at: now,
     };
+    if (input.librarySourceId) row.library_source_id = input.librarySourceId;
     if (input.id) row.id = input.id;
 
     const { data, error } = await this.admin.from('collections').insert(row).select('*').single();
@@ -354,6 +355,14 @@ export class SupabaseCollectionRepository implements CollectionRepository {
 
   async getCollection(id: string): Promise<Collection | null> {
     const { data } = await this.admin.from('collections').select('*').eq('id', id).maybeSingle();
+    return data ? mapCollection(data as Row) : null;
+  }
+
+  async getLibraryDraft(creatorId: string, sourceId: string) {
+    const { data, error } = await this.admin.from('collections').select('*')
+      .eq('creator_id', creatorId).eq('library_source_id', sourceId).is('deleted_at', null)
+      .in('status', ['draft', 'processing', 'ready_for_review', 'review_required']).maybeSingle();
+    if (error) throw new Error(error.message);
     return data ? mapCollection(data as Row) : null;
   }
 

@@ -139,3 +139,15 @@ describe('library item to collection', () => {
     assert.equal(aggregate?.tags.filter((tag) => tag.catalogProductId).length, 1);
   });
 });
+
+it('concurrent default-target conversions bind one editable draft and one copy of each identity', async () => {
+  const { service, source, collections } = await setup();
+  const attempts = await Promise.all(Array.from({ length: 12 }, () =>
+    service.addLibraryItem({ user, contentSourceId: source.id })));
+  assert.equal(new Set(attempts.map(a => a.collectionId)).size, 1);
+  assert.equal(attempts.filter(a => a.createdCollection).length, 1);
+  const aggregate = await collections.getAggregate(attempts[0].collectionId);
+  assert.equal(aggregate?.media.length, 1);
+  assert.equal(aggregate?.tags.length, 2);
+  assert.equal(aggregate?.collection.status, 'ready_for_review');
+});

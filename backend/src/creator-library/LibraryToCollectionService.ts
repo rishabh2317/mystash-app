@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { CollectionService, CollectionServiceError } from '../collection/CollectionService';
 import type { AuthUserLike } from '../collection/auth';
@@ -54,15 +55,17 @@ export class LibraryToCollectionService {
     let createdCollection = false;
     let collectionId = params.collectionId?.trim() || '';
     if (!collectionId) {
+      const proposedId = randomUUID();
       const draft = await this.collections.createDraft({
         user: params.user,
+        libraryDraft: { sourceId: source.id, proposedId },
         title: params.title?.trim() || source.title || 'Collection',
         originType: 'manual_curation',
         originPlatform: source.platform,
         originSourceUrl: source.canonicalUrl,
       });
       collectionId = draft.id;
-      createdCollection = true;
+      createdCollection = draft.id === proposedId;
     }
 
     const media = await this.attachMedia(collectionId, params.user.id, source);
@@ -112,6 +115,9 @@ export class LibraryToCollectionService {
         mediaKind: 'video',
       });
     } catch (e) {
+      const concurrent = (await this.ownedAggregate(collectionId, userId)).media.find(
+        row => row.sourceProvider === source.platform && row.externalId === source.externalId);
+      if (concurrent) return concurrent;
       if (e instanceof CollectionServiceError) {
         throw new LibraryToCollectionError(e.message, e.statusCode);
       }
@@ -168,7 +174,13 @@ export class LibraryToCollectionService {
       });
       return true;
     } catch (e) {
-      if (e instanceof CollectionServiceError && e.statusCode === 409) return false;
+      if (e instanceof Error && /duplicate|unique|already tagged/i.test(e.message)) {
+        const current = (await this.ownedAggregate(collectionId, userId)).tags;
+        if (current.some(tag => !tag.deletedAt && ((product.catalogProductId && tag.catalogProductId === product.catalogProductId)
+          || (product.discoveredProductId && tag.discoveredProductId === product.discoveredProductId)))) return false;
+      }
+      if (e instanceof Error && e.message.includes('Campaign offer unavailable'))
+        throw new LibraryToCollectionError('Campaign offer unavailable', 409);
       if (e instanceof CollectionServiceError) {
         throw new LibraryToCollectionError(e.message, e.statusCode);
       }
