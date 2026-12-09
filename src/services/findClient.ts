@@ -4,6 +4,7 @@ import { readFindOutcome, readFindCounts, type FindItem, type FindPage, type Fin
 export type { FindItem, FindPage, FindBatch, FindDetail, FindCounts } from '../../backend/src/user-import/find/contract';
 export type { FindSourceSummary, FindSourceSummaryPage, FindSourceResult, FindSourceResultPage } from '../../backend/src/user-import/find/contract';
 
+export type TokenBalance = { enabled: false } | { enabled: true; daily: number; topup: number; nextRefill: string };
 export type FindScreenDetail = FindDetail & { capabilities: { intent: boolean; suggestions: boolean } };
 
 type Session = { userId: string; accessToken: string };
@@ -34,10 +35,10 @@ export function createFindClient(deps: {
     if (!current || (expected && current.userId !== expected)) throw new FindApiError('Sign in to your original account to continue.', 401);
     return current;
   }
-  async function request<T>(path: string, method = 'GET', body?: unknown, expectedOwner?: string): Promise<T> {
+  async function request<T>(path: string, method = 'GET', body?: unknown, expectedOwner?: string, namespace: '/finds' | '/tokens' = '/finds'): Promise<T> {
     const session = await owner(expectedOwner), base = deps.baseURL()?.replace(/\/$/, '');
     if (!base) throw new FindApiError('Mystash Find is not configured.', 503);
-    const response = await withRequestTimeout(30_000, signal => deps.fetch(`${base}/finds${path}`, { method, signal,
+    const response = await withRequestTimeout(30_000, signal => deps.fetch(`${base}${namespace}${path}`, { method, signal,
       headers: { ...deps.measurementHeaders?.(),Authorization: `Bearer ${session.accessToken}`, Accept: 'application/json', 'Content-Type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body) }));
     await owner(session.userId);
@@ -59,8 +60,11 @@ export function createFindClient(deps: {
     return { ...result, items: result.items.map(readItem) };
   }
   return {
+    tokenBalance(owner: string) {
+      return request<TokenBalance>('/balance', 'GET', undefined, owner, '/tokens');
+    },
     tokenStatus(id:string,owner:string,retry=false){
-      return request<{state:string;quote?:number;nextRefill?:string}>(`/tokens/finds/${encodeURIComponent(id)}${retry?'/retry':''}`,retry?'POST':'GET',undefined,owner);
+      return request<{state:string;quote?:number;nextRefill?:string}>(`/finds/${encodeURIComponent(id)}${retry?'/retry':''}`,retry?'POST':'GET',undefined,owner,'/tokens');
     },
     async list(options: { cursor?: string; limit?: number; filter?: FindFilter; source?: FindSourceFilter; savedKind?: FindSavedKind } = {}): Promise<FindOwnedPage> {
       const query = new URLSearchParams({ limit: String(options.limit ?? 20), filter: options.filter ?? 'all' });

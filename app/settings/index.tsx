@@ -1,3 +1,5 @@
+import { findApi } from '@/src/services/findApi';
+import type { TokenBalance } from '@/src/services/findClient';
 import { NotificationBell } from '@/components/chrome/NotificationBell';
 import { SignedOutSettings } from '@/components/settings/SignedOutSettings';
 import { useFailureNotice } from '@/src/ui/useFailureNotice';
@@ -51,6 +53,19 @@ export default function SettingsScreen() {
   const { snapshot, setManualCountry, enableAutomaticLocation, refresh } = useCommerceCountry();
   const notifications = useUnreadNotifications();
   const [me, setMe] = useState<UserSettingsViewModel | null>(null);
+  const [wallet, setWallet] = useState<{ owner: string; balance: TokenBalance | null } | null>(null);
+  const walletOwner = user?.id;
+  useFocusEffect(useCallback(() => {
+    if (!walletOwner) return;
+    let active = true;
+    findApi.tokenBalance(walletOwner).then(balance => {
+      if (active) setWallet({ owner: walletOwner, balance });
+    }).catch(() => {
+      if (active) setWallet({ owner: walletOwner, balance: null });
+    });
+    return () => { active = false; };
+  }, [walletOwner]));
+  const balance = wallet?.owner === walletOwner ? wallet?.balance : undefined;
   const [countryBusy, setCountryBusy] = useState(false);
   const [connected, setConnected] = useState<ConnectedAccountsSnapshot | null>(null);
   const [connectedBusy, setConnectedBusy] = useState(false);
@@ -316,6 +331,11 @@ export default function SettingsScreen() {
         />
 
         <View style={{ gap: tokens.space.sm }}>
+          {balance?.enabled ? <SettingsSection title="Mystash Tokens">
+            <SettingsRow icon="wallet-outline" title="Available Tokens" value={(balance.daily + balance.topup).toLocaleString()}
+              subtitle={`Daily balance ${balance.daily.toLocaleString()} · Top-ups ${balance.topup.toLocaleString()}
+Next refill ${new Date(balance.nextRefill).toLocaleString()}`}/>
+          </SettingsSection> : balance === null ? <SettingsRow title="Mystash Tokens" value="Balance unavailable"/> : null}
           {user.app_metadata?.mystash_token_admin===true?<SettingsSection title="Administration">
             {process.env.EXPO_PUBLIC_ADMIN_ANALYTICS_ENABLED==='true'?<SettingsRow variant="navigation" title="Admin analytics" icon="stats-chart-outline" onPress={()=>router.push('/admin-analytics' as Href)}/>:null}
             <SettingsRow variant="navigation" title="Token administration" icon="wallet-outline" onPress={()=>router.push('/settings/token-admin' as Href)}/>

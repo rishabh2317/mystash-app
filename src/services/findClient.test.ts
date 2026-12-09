@@ -111,3 +111,18 @@ test('detail uses the current account shopping country and changes it without re
  await client.detail('find','owner');country='US';await client.detail('find','owner');
  assert.match(requests[0],/country=IN$/);assert.match(requests[1],/country=US$/);
 });
+
+test('wallet balance, Find reservation and retry use authenticated root Token routes', async () => {
+  const requests: string[] = [];
+  const client = createFindClient({ baseURL: () => 'https://fixture.invalid', session: async () => ({ userId: 'owner', accessToken: 'fixture' }),
+    fetch: async (url, options) => {
+      assert.equal(new Headers(options?.headers).get('Authorization'), 'Bearer fixture');
+      requests.push(options?.method + ' ' + new URL(String(url)).pathname);
+      return Response.json({ enabled: true, daily: 75, topup: 25 });
+    } });
+  await client.tokenBalance('owner');
+  await client.tokenStatus('abc', 'owner');
+  await client.tokenStatus('abc', 'owner', true);
+  await assert.rejects(client.tokenBalance('other'), FindApiError);
+  assert.deepEqual(requests, ['GET /tokens/balance', 'GET /tokens/finds/abc', 'POST /tokens/finds/abc/retry']);
+});
