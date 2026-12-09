@@ -10,8 +10,8 @@ import {createSupabaseAdmin} from '../supabase';
 import {createProductPageService} from '../product-page/factory';
 import {resolveShoppingRequestCountry} from '../shopping/requestCountry';
 import {createProductRedirectHandler} from '../shopping/productRedirect';
-import {GooglePlacePhotoProvider} from '../place/photos/GooglePlacePhotoProvider';
-import {getEnv} from '../env';
+import {StoredVenuePhoto, venuePhotoIdentity} from '../place/photos/StoredVenuePhoto';
+import {SupabasePlaceRepository} from '../place/SupabasePlaceRepository';
 import {analyticsEnabled} from '../analytics/flags';
 import {PublicStashService} from './service';
 import {StashError,uuid,version,itemInput,type StashSettings} from './contracts';
@@ -35,7 +35,7 @@ function fail(res:Response,error:unknown){const status=error instanceof StashErr
 export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;authenticate?:typeof requireAuthUserId}={}){
  const db=deps.db??createSupabaseAdmin(),svc=new PublicStashService(db),products=createProductPageService(db);
  let redirect:ReturnType<typeof createProductRedirectHandler>|null=null;
- const photos=new GooglePlacePhotoProvider({apiKey:getEnv('GOOGLE_PLACES_API_KEY')});
+ const photos=new StoredVenuePhoto(db), placeRepo=new SupabasePlaceRepository(db);
  const wrap=(fn:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   if(!publicStashEnabled()){res.status(404).json({error:'Stash unavailable'});return;}
@@ -89,8 +89,11 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
   const width=Number(req.query.width??640);if(![128,256,640].includes(width))throw new StashError(400,'Invalid size');
   const place=await svc.item(uuid(req.params.publicId),'place','place',uuid(req.params.placeId),viewer);
   if(crawler(req)){res.json({image:null});return;}
-  if(place.provider!=='google'){res.json({image:null});return;}
-  try{res.json({image:await photos.photo(place.providerPlaceId,width)});}catch{res.json({image:null,retryAfterMs:1000});}finally{logger.info(photos.metrics(),'public_stash.photo_counters');}
+  if(req.query.publicImages!=='1'){res.json({image:null});return;}
+  const canonical=await placeRepo.findPlaceById(place.id);
+  const image=canonical && await photos.read(place.id, venuePhotoIdentity(canonical));
+  res.json({image});
+
  }));
  app.post('/public-stashes/:publicId/items/save',wrap(async(req,res)=>{
   const user=await owner(req,res,60);if(!user)return;const item=itemInput(req.body),stash=uuid(req.params.publicId);

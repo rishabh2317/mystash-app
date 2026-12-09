@@ -15,12 +15,12 @@ import { placeImages } from '@/src/services/placeImages';
 import type { PlaceImageResource } from '@/backend/src/place/photos/contract';
 import { attributionLink } from '@/backend/src/place/photos/contract';
 
-type Props={sourcePreview?:string|null;placeId:string|null;leadId?:string|null;name:string;importId?:string;style:StyleProp<ViewStyle>;width?:128|256|640;
+type Props={allowVenuePhoto?:boolean;sourcePreview?:string|null;placeId:string|null;leadId?:string|null;name:string;importId?:string;style:StyleProp<ViewStyle>;width?:128|256|640;
   /** Small thumbnails put attribution beside the image, in the same card. */
   children?:(slots:{image:React.ReactNode;attribution:React.ReactNode})=>React.ReactNode};
 
 /** Provider-neutral card boundary. Future licensed sources change its resource adapter. */
-export function PlaceImage({placeId:canonicalId,sourcePreview,leadId,name,importId,style,width=640,children}:Props) {
+export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePreview,leadId,name,importId,style,width=640,children}:Props) {
   const placeId=canonicalId??leadId??null, kind=canonicalId?undefined:leadId?'lead' as const:undefined;
   const {tokens}=useThemeMode(),{user}=useAuth(),owner=user?.id??null,reduceMotion=usePrefersReducedMotion();
   const visibility=useVisibleResource(Boolean(owner&&placeId));
@@ -52,11 +52,23 @@ export function PlaceImage({placeId:canonicalId,sourcePreview,leadId,name,import
   },[visibility.visible,owner,placeId,variant,importId,key,attempts,kind,fallback]);
   const current=owner&&placeId&&state?.key===key?state:null,photo=current?.photo;
   const activePhoto=useRef<{key:string;uri:string|null}>({key,uri:null});activePhoto.current={key,uri:photo?.uri??null};
+  const paidRequest=useRef<ReturnType<typeof placeImages.acquire>|null>(null);
+  const [requestedKey,setRequestedKey]=useState<string|null>(null);
+  useEffect(()=>()=>{paidRequest.current?.release();paidRequest.current=null;},[key]);
+  function requestVenuePhoto(){
+    if(!owner||!placeId||paidRequest.current||requestedKey===key)return;
+    setRequestedKey(key);
+    const request=placeImages.acquire(owner,placeId,variant,importId,kind,true);
+    paidRequest.current=request;
+    void request.promise.then(photo=>{
+      if(paidRequest.current===request&&activePhoto.current.key===key)setState({key,photo,loaded:false});
+    }).finally(()=>{request.release();if(paidRequest.current===request)paidRequest.current=null;});
+  }
   const openLink=(url:string|null)=>{const safe=attributionLink(url);if(safe)void Linking.openURL(safe).catch(()=>{});};
   const credit=photo&&current?.loaded?<Pressable accessibilityRole="button" accessibilityLabel={`Photo credits and source, ${name}`} onPress={event=>{event.stopPropagation();setCredits(true);}}
     style={{minHeight:children?20:44,justifyContent:'center',alignSelf:'flex-start',maxWidth:'100%'}} hitSlop={children?6:0}>
-    <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{fontFamily:tokens.fontFamily.regular,fontWeight:'400',fontStyle:'normal',fontSize:12,color:children?(tokens.mode==='nebula'?'#FFFFFF':'#1F1F1F'):'#FFFFFF'}}>{photo.attribution.provider}</Text>
-  </Pressable>:fallback ? <Text style={typeStyle(tokens,'caption')}>From your share</Text> : null;
+    <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{fontFamily:tokens.fontFamily.regular,fontWeight:'400',fontStyle:'normal',fontSize:12,color:children?(tokens.mode==='nebula'?'#FFFFFF':'#1F1F1F'):'#FFFFFF'}}>{photo.source==='google_places'?photo.attribution.provider:'Photo: '+photo.attribution.authors[0].name+' ⓘ'}</Text>
+  </Pressable>:fallback ? <Text style={typeStyle(tokens,'caption')}>From your share</Text> : allowVenuePhoto&&current&&!photo&&requestedKey!==key?<ActionButton label="View venue photo" variant="quiet" onPress={requestVenuePhoto}/>:null;
   const image=<View ref={visibility.ref} collapsable={false} onLayout={event=>{
       // Native synthetic events may be released before React executes a queued updater.
       const nextWidth=event.nativeEvent.layout.width;
@@ -87,6 +99,7 @@ export function PlaceImage({placeId:canonicalId,sourcePreview,leadId,name,import
             <Image source={tokens.mode==='nebula'?require('../../assets/attribution/google-maps-white.png'):require('../../assets/attribution/google-maps-dark.png')}
               style={{height:18,width:98}} contentFit="contain" cachePolicy="none" accessibilityLabel="Google Maps"/>
           </View>:<ActionButton label={photo.attribution.license} variant="secondary" onPress={()=>openLink(photo.attribution.licenseUrl)}/>}
+          {photo.source!=='google_places'?<Text style={typeStyle(tokens,'caption')}>The card displays a resized, cropped preview. View the original below.</Text>:null}
           {photo.attribution.authors.map((author,index)=><View key={index} style={{gap:tokens.space.xs}}>
             {author.avatar?<Image source={{uri:author.avatar,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" style={{width:32,height:32,borderRadius:16}} accessibilityLabel={author.name}/>:null}
             <Pressable accessibilityLabel={author.name} accessibilityRole={author.url?'link':undefined} disabled={!author.url} onPress={()=>openLink(author.url)} style={{minHeight:44,justifyContent:'center'}}><Text style={typeStyle(tokens,'body')}>{author.name}</Text></Pressable>

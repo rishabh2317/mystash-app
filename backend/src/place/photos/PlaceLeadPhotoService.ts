@@ -41,7 +41,7 @@ export class PlaceLeadPhotoService {
   private readonly selections = new Map<string, { context: string; venue: MatchedVenue; until: number }>();
   private readonly pending = new Map<string, Promise<MatchedVenue | null>>();
 
-  constructor(owned: OwnedPhotoLead, search: PlaceSearchProvider, provider: PlacePhotoProvider, now = Date.now, commons?: CommonsVenuePhoto) {
+  constructor(private readonly owned: OwnedPhotoLead, search: PlaceSearchProvider, provider: PlacePhotoProvider, now = Date.now, commons?: CommonsVenuePhoto) {
     this.photos = new PlacePhotoService(async (user, id, importId) => {
       const lead = await owned(user, id, importId);
       if (!lead || lead.retiredAt) return null;
@@ -80,7 +80,8 @@ export class PlaceLeadPhotoService {
     }, provider, now, commons);
   }
 
-  read(user: string, id: string, width: number, importId?: string, googleOnly = false) {
+  async read(user: string, id: string, width: number, importId?: string, googleOnly = false) {
+    if (!googleOnly) return await this.owned(user,id,importId) ? {image:null} : null;
     return this.photos.read(user, id, width, importId, googleOnly);
   }
 }

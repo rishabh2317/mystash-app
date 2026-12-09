@@ -1,4 +1,4 @@
-/** Transient display resource. Never persist this response or put it in Stash rows. */
+/** Google resources are transient. Approved public sources retain file-level provenance. */
 import { isPubliclyRoutableHost } from '../../user-import/domain/hostSafety';
 type GooglePlaceImage = {
   source: 'google_places';
@@ -15,7 +15,7 @@ type GooglePlaceImage = {
   };
 };
 export type CommonsImage = Omit<GooglePlaceImage,'source'|'attribution'> & {
-  source: 'wikimedia';
+  source: 'wikimedia'; thumbnailUrl?:string;
   attribution: Omit<GooglePlaceImage['attribution'],'provider'> & {
     provider: 'Wikimedia Commons'; license: string; licenseUrl: string;
   };
@@ -38,6 +38,17 @@ export function attributionLink(raw: unknown): string | null {
   if (typeof raw !== 'string' || raw.length > 8192) return null;
   try { const url=new URL(raw);return url.protocol==='https:' && !url.username && !url.password && !url.port && isPubliclyRoutableHost(url.hostname) ? url.href : null; }
   catch { return null; }
+}
+
+/** A mirror may only point into this deployment's public, service-written thumbnail bucket. */
+function thumbnail(raw: unknown) {
+  const value = attributionLink(raw);
+  if (!value) return {};
+  const url = new URL(value);
+  const base = process.env.EXPO_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  if (!base || url.origin !== new URL(base).origin || url.search || url.hash ||
+      !/^\/storage\/v1\/object\/public\/venue-thumbnails\/[0-9a-f-]{36}\/[a-f0-9]{64}$/.test(url.pathname)) return {};
+  return {thumbnailUrl:value};
 }
 
 /** No key-bearing URLs, arbitrary schemes, user-info or custom ports. */
@@ -64,7 +75,7 @@ export function readPlaceImageResource(value: unknown): PlaceImageResource | nul
         !['/publicdomain/zero/1.0/','/licenses/by/4.0/'].includes(new URL(license).pathname) ||
         !Number.isSafeInteger(p.width) || !Number.isSafeInteger(p.height) || Math.min(p.width,p.height)<=0 ||
         typeof creator!=='string' || !creator.trim() || creator.length>240 || /[<>]/.test(creator)) return null;
-    return {source:'official',uri,width:p.width,height:p.height,cachePolicy:'none',
+    return {...thumbnail(p.thumbnailUrl),source:'official',uri,width:p.width,height:p.height,cachePolicy:'none',
       attribution:{provider:new URL(page).hostname,sourceUrl:page,licenseUrl:license,
         license:new URL(license).pathname.includes('/zero/')?'CC0 1.0':'CC BY 4.0',
         authors:[{name:creator,url:null,avatar:null}],reportUrl:null,providers:[]}};
@@ -78,7 +89,7 @@ export function readPlaceImageResource(value: unknown): PlaceImageResource | nul
         !licenseUrl || !['/publicdomain/zero/1.0/', '/licenses/by/4.0/'].includes(new URL(licenseUrl).pathname) ||
         !Number.isSafeInteger(p.width) || !Number.isSafeInteger(p.height) || Math.min(p.width,p.height) <= 0 ||
         typeof author !== 'string' || !author.trim() || author.length > 240 || /[<>]/.test(author)) return null;
-    return { source:'wikimedia', cachePolicy:'none', uri, width:p.width, height:p.height,
+    return { ...thumbnail(p.thumbnailUrl),source:'wikimedia', cachePolicy:'none', uri, width:p.width, height:p.height,
       attribution:{provider:'Wikimedia Commons',sourceUrl,reportUrl:null,providers:[],
         license:new URL(licenseUrl).pathname.includes('/zero/')?'CC0 1.0':'CC BY 4.0',licenseUrl,
         authors:[{name:author,url:null,avatar:null}]} };

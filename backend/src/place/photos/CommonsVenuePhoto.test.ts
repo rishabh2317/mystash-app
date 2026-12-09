@@ -41,11 +41,12 @@ test('requires canonical coordinates, an exact venue, a related filename and sup
   const {lookup,requests}=fixture(article,file);
   assert.equal(await lookup.lookup({...place,latitude:null},256),null);assert.equal(requests.length,0);
 });
-test('authorization precedes discovery and a public miss falls back to the existing provider',async()=>{
+test('authorization precedes discovery and a public miss only uses Google on explicit request',async()=>{
   const {lookup,requests}=fixture({...article,title:'Other venue'},file);let google=0;
   const service=new PlacePhotoService(async user=>user==='owner'?place:null,{photo:async()=>{google++;return null;}},Date.now,lookup);
   assert.equal(await service.read('stranger','x',256),null);assert.equal(requests.length,0);
-  await service.read('owner','x',256);assert.equal(requests.length,1);assert.equal(google,1);
+  await service.read('owner','x',256);assert.equal(requests.length,1);assert.equal(google,0);
+  await service.read('owner','x',256,undefined,true);assert.equal(google,1);
 });
 test('official photo requires the selected branch, approved host and individual file license',async t=>{
   const prev=process.env.FIND_OFFICIAL_PHOTO_HOSTS;
@@ -61,10 +62,10 @@ test('official photo requires the selected branch, approved host and individual 
   assert.equal(google,0);
   owned.officialPhoto.providerPlaceId='other-branch';
   assert.equal((await service.read('owner','place',256))?.image,null);
-  assert.equal(google,1);
+  assert.equal(google,0);
 });
 
-test('matched leads use licensed public imagery before Google Photos and reuse their verified branch', async () => {
+test('matched leads avoid automatic discovery until the user asks for a venue photo', async () => {
   const {lookup,requests}=fixture(article,file);
   const lead = {extractedName:place.name,city:'New Delhi',category:'landmark'} as ContentSourcePlaceRecord;
   let google=0, searches=0;
@@ -72,7 +73,7 @@ test('matched leads use licensed public imagery before Google Photos and reuse t
     searches++;return {ok:true,candidates:[{...place,city:'New Delhi',category:'landmark'}]};
   }},{photo:async()=>{google++;return null;}},Date.now,lookup);
   const publicPhoto=await service.read('owner','lead',256);
-  assert.equal(publicPhoto?.image?.source,'wikimedia');assert.equal(google,0);
+  assert.equal(publicPhoto?.image,null);assert.equal(google,0);assert.equal(searches,0);
   await service.read('owner','lead',256,undefined,true);
-  assert.equal(google,1);assert.equal(searches,1);assert.equal(requests.length,2);
+  assert.equal(google,1);assert.equal(searches,1);assert.equal(requests.length,0);
 });

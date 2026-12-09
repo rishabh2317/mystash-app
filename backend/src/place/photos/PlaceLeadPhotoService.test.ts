@@ -16,10 +16,10 @@ it('uses a unique context-matched venue photo without mutating an unverified lea
   const service = new PlaceLeadPhotoService(async () => lead, { name: 'google', async search(query) {
     queries.push(query); return { ok: true, candidates: [candidate] };
   } }, { async photo(id) { ids.push(id); return null; } });
-  assert.deepEqual(await service.read('owner', lead.id, 256), { image: null, googlePlaceId: 'google-venue' });
+  assert.deepEqual(await service.read('owner', lead.id, 256,undefined,true), { image: null, googlePlaceId: 'google-venue' });
   assert.deepEqual(queries, ['Potato Head Seminyak']); assert.deepEqual(ids, ['google-venue']);
   assert.deepEqual(lead, before);
-  await service.read('owner', lead.id, 640);
+  await service.read('owner', lead.id, 640,undefined,true);
   assert.deepEqual(ids, ['google-venue', 'google-venue'], 'another image size reuses the matched ID');
   assert.equal(queries.length, 1, 'repeat renders do not repeat discovery inside cooldown');
 });
@@ -29,11 +29,11 @@ it('never requests photos for ambiguous branches, conflicting locality, empty or
     let photos = 0;
     const service = new PlaceLeadPhotoService(async () => lead, { name: 'google', async search() { return { ok: true, candidates }; } },
       { async photo() { photos++; return null; } });
-    assert.equal(await service.read('owner', lead.id, 128), null); assert.equal(photos, 0);
+    assert.equal(await service.read('owner', lead.id, 128,undefined,true), null); assert.equal(photos, 0);
   }
   const service = new PlaceLeadPhotoService(async () => lead, { name: 'google', async search() { return { ok: false, reason: 'provider_failed' }; } },
     { async photo() { throw Error('no photo after search failure'); } });
-  assert.equal(await service.read('owner', lead.id, 128), null);
+  assert.equal(await service.read('owner', lead.id, 128,undefined,true), null);
 });
 
 it('skips discovery for inaccessible, retired, geographic and insufficient-context leads', async () => {
@@ -41,7 +41,7 @@ it('skips discovery for inaccessible, retired, geographic and insufficient-conte
     { ...lead, extractedName: 'Starbucks', locality: null }]) {
     const service = new PlaceLeadPhotoService(async () => row, { name: 'google', async search() { throw Error('must not search'); } },
       { async photo() { throw Error('must not request photo'); } });
-    assert.equal(await service.read('stranger', lead.id, 128), null);
+    assert.equal(await service.read('stranger', lead.id, 128,undefined,true), null);
   }
 });
 
@@ -51,11 +51,11 @@ it('bounds discovery per user and coalesces in-flight widths without retaining p
   const service = new PlaceLeadPhotoService(async () => lead, { name: 'google', async search() {
     queries++; await barrier; return { ok: true, candidates: [candidate] };
   } }, { async photo() { return null; } }, () => now);
-  const a = service.read('owner', 'same-lead', 128), b = service.read('owner', 'same-lead', 256);
+  const a = service.read('owner', 'same-lead', 128,undefined,true), b = service.read('owner', 'same-lead', 256,undefined,true);
   release(); await Promise.all([a, b]); assert.equal(queries, 1);
-  for (let i = 0; i < 9; i++) await service.read('owner', `lead-${i}`, 128);
+  for (let i = 0; i < 9; i++) await service.read('owner', `lead-${i}`, 128,undefined,true);
   assert.equal(queries, 6);
-  now = 60001; await service.read('owner', 'same-lead', 128); assert.equal(queries, 7);
+  now = 60001; await service.read('owner', 'same-lead', 128,undefined,true); assert.equal(queries, 7);
 });
 
 it('authorizes visible Find ownership and exact source before discovery, with no writes', async () => {

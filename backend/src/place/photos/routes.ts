@@ -22,8 +22,12 @@ export function createPlacePhotoHandler(deps: {
         res.status(400).json({error:'invalid_photo_request'}); return;
       }
       const service = kind === 'lead' ? deps.leadService : deps.service;
-      const result = service && await withOperation({id:randomUUID(),kind:'presentation',action:'place_photo',userId:auth.userId}, () => service.read(auth.userId,id,Number(width),importId as string | undefined,googleOnly==='google' || req.query.publicImages!=='1'));
+      const result = service && await withOperation({id:randomUUID(),kind:'presentation',action:'place_photo',userId:auth.userId}, () => service.read(auth.userId,id,Number(width),importId as string | undefined,req.method==='POST'));
       if (!result) { res.status(404).json({error:'place_not_found'}); return; }
+      // Earlier clients cannot render file-level attribution for reusable public images.
+      if (req.method!=='POST' && req.query.publicImages!=='1' && result.image) {
+        res.json({image:null}); return;
+      }
       res.json(result);
     } catch (error) {
       if (sendAuthError(res,error)) return;

@@ -61,20 +61,20 @@ it('two owners reuse one canonical row and keep memberships separate; strangers 
     await repo.insertLead({userId:user,contentSourcePlaceId:hypothesis.id,contentSourceId:hypothesis.contentSourceId,userImportId:`import-${user}`});
   }
   let calls=0;const service=new PlacePhotoService(async(user,id)=>(await repo.findSaveByUserAndPlace(user,id))?repo.findPlaceById(id):null,{photo:async()=>{calls++;return null;}});
-  await service.read('owner-a',place.id,640);await service.read('owner-b',place.id,640);
+  await service.read('owner-a',place.id,640,undefined,true);await service.read('owner-b',place.id,640,undefined,true);
   assert.equal(repo.places.size,1);assert.equal(repo.saves.size,2,'photo reads never create saves');
   assert.equal((await repo.listSavesByUser('owner-a'))[0].placeId,(await repo.listSavesByUser('owner-b'))[0].placeId);
-  assert.equal(await service.read('stranger',place.id,640),null);assert.equal(await service.read('owner-a','unresolved',640),null);assert.equal(calls,2);
+  assert.equal(await service.read('stranger',place.id,640,undefined,true),null);assert.equal(await service.read('owner-a','unresolved',640,undefined,true),null);assert.equal(calls,2);
   const partner=new PlacePhotoService(async()=>({...place,provider:'future-partner'}),{photo:async()=>{throw Error('wrong provider');}});
-  assert.deepEqual(await partner.read('owner-a',place.id,640),{image:null});
+  assert.deepEqual(await partner.read('owner-a',place.id,640,undefined,true),{image:null});
 });
 it('concurrency and per-owner rate budgets cap photo work without blocking cards',async()=>{
   let release!:()=>void;const wait=new Promise<void>(r=>{release=r;});let network=0;
   const provider=new GooglePlacePhotoProvider({apiKey:'fixture',maxConcurrent:1,fetchImpl:async()=>{network++;await wait;return response({id:'place-a',photos:[]});}});
   const pending=provider.photo('place-a',640);await assert.rejects(provider.photo('place-b',640),error=>error instanceof PlacePhotoError&&error.kind==='rate_limit');release();await pending;assert.equal(network,1);
   let calls=0,now=0;const service=new PlacePhotoService(async()=>({provider:'google',providerPlaceId:'place-a'} as never),{photo:async()=>{calls++;return null;}},()=>now);
-  for(let i=0;i<61;i++)await service.read('owner',canonical,640);
-  assert.equal(calls,60);now=60001;await service.read('owner',canonical,640);assert.equal(calls,61);
+  for(let i=0;i<61;i++)await service.read('owner',canonical,640,undefined,true);
+  assert.equal(calls,60);now=60001;await service.read('owner',canonical,640,undefined,true);assert.equal(calls,61);
 });
 it('distinct places from one video never share a photo reference or source poster',async()=>{
   const requested:string[]=[];const provider=new GooglePlacePhotoProvider({apiKey:'fixture',fetchImpl:async input=>{
@@ -127,9 +127,23 @@ it('safe failure classification reaches the client; successful-photo billing cou
   const provider=new GooglePlacePhotoProvider({apiKey:'fixture',fetchImpl:async input=>String(input).includes('/media?')
     ?new Response('{}',{status:429,headers:{'Retry-After':'30'}}):response({id:'place-a',photos:[photo()]})});
   const service=new PlacePhotoService(async()=>({provider:'google',providerPlaceId:'place-a'} as never),provider);
-  assert.deepEqual(await service.read('owner',canonical,256),{image:null,failure:'rate_limit',retryAfterMs:30000});
+  assert.deepEqual(await service.read('owner',canonical,256,undefined,true),{image:null,failure:'rate_limit',retryAfterMs:30000});
   assert.deepEqual(provider.metrics(),{metadataRequests:1,photoRequests:1,successfulPhotoRequests:0,failures:1,coalesced:0,activeRequests:0});
   const success=new GooglePlacePhotoProvider({apiKey:'fixture',fetchImpl:async input=>String(input).includes('/media?')?response({photoUri:'https://lh3.googleusercontent.com/photo'}):response({id:'place-a',photos:[photo()]})});
   const accepted=new PlacePhotoService(async()=>({provider:'google',providerPlaceId:'place-a'} as never),success);
-  assert.equal((await accepted.read('owner',canonical,128))?.googlePlaceId,'place-a');assert.equal(success.metrics().successfulPhotoRequests,1);
+  assert.equal((await accepted.read('owner',canonical,128,undefined,true))?.googlePlaceId,'place-a');assert.equal(success.metrics().successfulPhotoRequests,1);
+});
+
+it('18 list views across old and new clients incur zero Google calls, one detail tap requests one photo',async()=>{
+  let google=0;
+  const service=new PlacePhotoService(async()=>({provider:'google',providerPlaceId:'venue'}),{photo:async()=>{google++;return null;}});
+  const handler=createPlacePhotoHandler({authenticate:async()=>({userId:'owner'}),service});
+  const res={setHeader(){},json(){}} as unknown as Response;
+  for(let i=0;i<18;i++) {
+    const query=[{}, {publicImages:'1'}, {fallback:'google'}][i%3];
+    await handler({method:'GET',params:{placeId:canonical},query} as unknown as Request,res);
+  }
+  assert.equal(google,0);
+  await handler({method:'POST',params:{placeId:canonical},query:{}} as unknown as Request,res);
+  assert.equal(google,1);
 });

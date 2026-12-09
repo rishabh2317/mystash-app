@@ -130,3 +130,22 @@ it('keeps lead-photo requests separate from canonical IDs and sends the owner-sc
   assert.equal(urls.length,2,'lead and canonical aliases cannot authorize each other');
   assert.equal(new URL(urls[1]).searchParams.has('kind'),false);
 });
+
+it('a failed public photo never escalates to Google and one explicit tap cannot retry Google', async () => {
+  const requests:{url:string;method: string|undefined}[]=[];
+  const {client}=fixture({fetch:async(input,init)=>{
+    const url=String(input);
+    if(url.startsWith('https://api.example')){
+      requests.push({url,method:init?.method});
+      if(init?.method==='POST') return new Response(null,{status:503});
+      return metadata({source:'wikimedia',uri:'https://upload.wikimedia.org/missing.jpg',width:200,height:150,
+        attribution:{sourceUrl:'https://commons.wikimedia.org/wiki/File:Venue.jpg',licenseUrl:'https://creativecommons.org/licenses/by/4.0/',authors:[{name:'Photographer'}]}});
+    }
+    return new Response(null,{status:404});
+  }});
+  assert.equal(await view(client),null);
+  assert.ok(requests.every(r=>r.method==='GET'&&!r.url.includes('fallback')));
+  const tap=client.acquire('a','canonical',256,undefined,undefined,true);
+  assert.equal(await tap.promise,null);tap.release();
+  assert.equal(requests.filter(r=>r.method==='POST'&&r.url.includes('/photo/google?')).length,1);
+});

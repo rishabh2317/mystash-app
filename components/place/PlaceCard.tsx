@@ -16,6 +16,7 @@ import { PlaceImage } from './PlaceImage';
 import { CardActionButton } from '@/components/ui/CardActionButton';
 
 type Props = {
+  allowVenuePhoto?:boolean;
   item: PlaceStashItem;
   sourceImageId?: string;
   onOpenImage?: (id: string) => void;
@@ -31,7 +32,7 @@ type Props = {
 };
 
 /** Product discovery-card geometry; no invented venue photos or destinations. */
-export function PlaceCard({ item, sourceImageId, onOpenImage, importId, leadId, media, mediaOverlay, onPress, publicRead=false, onSearch, onOpenSource, onRemove }: Props) {
+export function PlaceCard({ allowVenuePhoto=false,item, sourceImageId, onOpenImage, importId, leadId, media, mediaOverlay, onPress, publicRead=false, onSearch, onOpenSource, onRemove }: Props) {
   const entityType=item.kind==='resolved'?'place':'place_save';
   const exposureRef=useQualifiedExposure('place.impression',entityType,publicRead?undefined:item.id);
   const { tokens } = useThemeMode();
@@ -44,7 +45,7 @@ export function PlaceCard({ item, sourceImageId, onOpenImage, importId, leadId, 
     <Card {...(onPress?{onPress,accessibilityRole:'button' as const,accessibilityLabel:`Open ${item.name}`}:{})} ref={exposureRef} collapsable={false} style={[styles.card, outlineCardChrome(tokens), {
       borderRadius: tokens.radius.lg, padding: PRODUCT_CARD_LAYOUT.relatedInset,
     }]}>
-      {media ?? <PlaceImage placeId={!publicRead&&item.kind==='resolved'?item.id:null}
+      {media ?? <PlaceImage allowVenuePhoto={allowVenuePhoto} placeId={!publicRead&&item.kind==='resolved'?item.id:null}
         sourcePreview={publicRead?null:item.image?.kind==='source'||item.image?.kind==='frame'?item.image.url:null} importId={importId} leadId={!publicRead&&item.kind==='unresolved'?leadId ?? item.sources?.[0]?.contentSourcePlaceId:null} name={view.name} style={StyleSheet.absoluteFill}>
         {({ image, attribution }) => <>
           <View style={[styles.media, { borderRadius: tokens.radius.md, backgroundColor: tokens.color.surfaceSubtle }]}>

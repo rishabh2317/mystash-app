@@ -184,7 +184,7 @@ export default function StashSourceScreen() {
                 buyLabel={privateSourceId(item) ? 'Shopping options' : undefined} showIndexPrice onPress={() => openProduct(item)}
                 onRemove={() => remove(item)} onOpenSource={sourceVideo ? openSource : undefined}
                 onBuy={() => privateSourceId(item) ? openProduct(item) : setShopping({ id: model.id, name: model.title, image: model.heroImage ?? '', price: model.price ?? '' })} /> : null; })()
-              : <PlaceCard importId={id} leadId={item.result.id} item={{ ...sourcePlaceModel(item, id, visible.places), ...(sourceVideo ? { sourceVideo } : {}) }} onSearch={onPlaceSearch}
+              : <PlaceCard allowVenuePhoto importId={id} leadId={item.result.id} item={{ ...sourcePlaceModel(item, id, visible.places), ...(sourceVideo ? { sourceVideo } : {}) }} onSearch={onPlaceSearch}
                 onRemove={() => remove(item)} onOpenSource={(source, sources) => setSelectedSources(sources?.length ? sources : [source])} />}
           </View>)}
           {row.items.length < columns ? <View style={{ flex: 1 }} /> : null}

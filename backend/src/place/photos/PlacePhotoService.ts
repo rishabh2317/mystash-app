@@ -1,3 +1,4 @@
+import { venuePhotoIdentity, type StoredVenuePhoto } from './StoredVenuePhoto';
 import type { CommonsVenuePhoto } from './CommonsVenuePhoto';
 import { linkOperation } from '../../finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -32,7 +33,7 @@ export function supabaseOwnedPhotoPlace(db: SupabaseClient): OwnedPhotoPlace {
 export class PlacePhotoService {
   private readonly budgets = new Map<string,{ since:number; count:number }>();
   constructor(private readonly owned: OwnedPhotoPlace, private readonly provider: PlacePhotoProvider, private readonly now = Date.now,
-    private readonly commons?: CommonsVenuePhoto) {}
+    private readonly commons?: CommonsVenuePhoto, private readonly stored?: StoredVenuePhoto) {}
   async read(user: string, id: string, width: number, importId?: string, googleOnly=false): Promise<PlaceImageResponse | null> {
     const place = await this.owned(user,id,importId);
     if (!place) return null; // Route returns the same 404 for all inaccessible identities.
@@ -42,17 +43,24 @@ export class PlacePhotoService {
     const budget = this.budgets.get(user) ?? { since:now,count:0 };
     if (budget.count >= 60 || this.budgets.size >= 1000 && !this.budgets.has(user)) return { image:null, failure:'rate_limit', retryAfterMs:60000 };
     budget.count++; this.budgets.set(user,budget);
-    if (!googleOnly && this.commons && place.name) {
-      const image = await this.commons.lookup({name:place.name,latitude:place.latitude??null,
-        longitude:place.longitude??null},width).catch(()=>null);
-      if (image) return {image,googlePlaceId:place.providerPlaceId};
-      const record = place.officialPhoto as {providerPlaceId?:string;resource?:unknown}|undefined;
-      if (record?.providerPlaceId===place.providerPlaceId) {
-        const official=readPlaceImageResource(record.resource);
-        const hosts=(process.env.FIND_OFFICIAL_PHOTO_HOSTS??'').split(',').map(host=>host.trim().toLowerCase());
-        if (official?.source==='official' && hosts.includes(new URL(official.uri).hostname))
-          return {image:official,googlePlaceId:place.providerPlaceId};
-      }
+    if (!googleOnly) {
+      if (!this.commons || !place.name) return {image:null};
+      const discover = async () => {
+        const image = await this.commons!.lookup({name:place.name!,latitude:place.latitude??null,
+          longitude:place.longitude??null},640);
+        if (image) return image;
+        const record = place.officialPhoto as {providerPlaceId?:string;resource?:unknown}|undefined;
+        if (record?.providerPlaceId===place.providerPlaceId) {
+          const official=readPlaceImageResource(record.resource);
+          const hosts=(process.env.FIND_OFFICIAL_PHOTO_HOSTS??'').split(',').map(host=>host.trim().toLowerCase());
+          if (official?.source==='official' && hosts.includes(new URL(official.uri).hostname))
+            return official;
+        }
+        return null;
+      };
+      const identity = venuePhotoIdentity(place);
+      const image = await (this.stored ? this.stored.resolve(id,identity,discover) : discover()).catch(()=>null);
+      return {image,googlePlaceId:place.providerPlaceId};
     }
     try { return { image: await this.provider.photo(place.providerPlaceId,width), googlePlaceId:place.providerPlaceId }; }
     catch (error) { return { image:null, failure:error instanceof PlacePhotoError ? error.kind : 'transient', retryAfterMs:error instanceof PlacePhotoError ? error.retryAfterMs : 0 }; }

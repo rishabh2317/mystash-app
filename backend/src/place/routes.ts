@@ -1,3 +1,4 @@
+import { StoredVenuePhoto } from './photos/StoredVenuePhoto';
 import { CommonsVenuePhoto } from './photos/CommonsVenuePhoto';
 import { PlaceLeadPhotoService, supabaseOwnedPhotoLead } from './photos/PlaceLeadPhotoService';
 import { GooglePlacesTextSearchProvider } from './GooglePlacesTextSearchProvider';
@@ -76,13 +77,15 @@ export function registerPlaceRoutes(app: Express): void {
   const admin = createSupabaseAdmin();
   const photos = new GooglePlacePhotoProvider({apiKey:getEnv('GOOGLE_PLACES_API_KEY')});
   const commons = process.env.FIND_PUBLIC_PLACE_IMAGES !== 'false' && process.env.FINOPS_METERING_ENABLED === 'true' ? new CommonsVenuePhoto() : undefined;
-  const photoService = new PlacePhotoService(supabaseOwnedPhotoPlace(admin), photos, Date.now, commons);
+  const photoService = new PlacePhotoService(supabaseOwnedPhotoPlace(admin), photos, Date.now, commons, new StoredVenuePhoto(admin));
   const leadPhotos = new PlaceLeadPhotoService(supabaseOwnedPhotoLead(admin),
     new GooglePlacesTextSearchProvider({ apiKey: getEnv('GOOGLE_PLACES_API_KEY') }), photos, Date.now, commons);
-  app.get('/places/:placeId/photo', createPlacePhotoHandler({ authenticate: supabasePlaceAuthenticator(),
+  const photoHandler = createPlacePhotoHandler({ authenticate: supabasePlaceAuthenticator(),
     leadService: leadPhotos,
     service: { async read(...args) { try { return await photoService.read(...args); }
-      finally { logger.debug(photos.metrics(), 'place.photo_counters'); } } } }));
+      finally { logger.debug(photos.metrics(), 'place.photo_counters'); } } } });
+  app.get('/places/:placeId/photo',photoHandler);
+  app.post('/places/:placeId/photo/google',photoHandler);
   app.get(
     '/places',
     createPlaceListHandler({

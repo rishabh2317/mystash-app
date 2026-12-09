@@ -86,9 +86,9 @@ export function createPlaceImageClient(deps: {
     recordDisplay(ms: number) { if (Number.isFinite(ms) && ms >= 0) { metrics.displayLoads++; metrics.displayTimeMs += ms; } },
     metrics: () => ({ ...metrics, failures: { ...metrics.failures }, activeRequests: running, queuedRequests: waiting.length }),
     invalidate(placeId: string, width: PlaceImageSize, kind?: 'lead') { const key = aliases.get(`${kind === 'lead' ? 'lead:' : ''}${placeId}:${width}`); if (key) remove(key); cooldowns.delete(`${kind === 'lead' ? 'lead:' : ''}${placeId}:${width}`); },
-    acquire(requestOwner: string, placeId: string, width: PlaceImageSize, importId?: string, kind?: 'lead') {
+    acquire(requestOwner: string, placeId: string, width: PlaceImageSize, importId?: string, kind?: 'lead', explicitGoogle=false) {
       // Caller state is checked against the real session before ANY cache delivery.
-      const requestKey = JSON.stringify([requestOwner, placeId, width, importId, kind]);
+      const requestKey = JSON.stringify([requestOwner, placeId, width, importId, kind, explicitGoogle]);
       let entry = pending.get(requestKey);
       if (entry) { metrics.coalesced++; metrics.avoidedApiRequests++; }
       if (!entry) {
@@ -98,27 +98,27 @@ export function createPlaceImageClient(deps: {
           if (controller.signal.aborted || session?.userId !== requestOwner) return null;
           setOwner(session.userId, controller);
           if (controller.signal.aborted) return null;
-          const generation = epoch, id = `${kind === 'lead' ? 'lead:' : ''}${placeId}:${width}`, alias = aliases.get(id), cached = alias ? cache.get(alias) : undefined;
+          const generation = epoch, id = `${kind === 'lead' ? 'lead:' : ''}${placeId}:${width}`, alias = aliases.get(id), cached = !explicitGoogle && alias ? cache.get(alias) : undefined;
           if (cached) {
             cache.delete(alias!); cache.set(alias!, cached); metrics.hits++; metrics.avoidedApiRequests++;
             return cached.image;
           }
           metrics.misses++;
           return bounded(async () => {
-          if ((cooldowns.get(id) ?? 0) > now()) return null;
+          if (!explicitGoogle && (cooldowns.get(id) ?? 0) > now()) return null;
           if (deps.isOnline?.() === false) { metrics.failures.offline++; return null; }
           const base = deps.baseURL()?.replace(/\/$/, ''); if (!base) return null;
           const started = now(); let resource: PlaceImageResource | null = null;
           let googlePlaceId: string | undefined;
-          let googleFallback=false;
+
           for (let attempt = 0; attempt < 3; attempt++) {
             if (controller.signal.aborted || epoch !== generation) return null;
             try {
               if (!resource) {
                 metrics.apiRequests++;
-                const query = new URLSearchParams({ publicImages: '1', width: String(width), ...(googleFallback?{fallback:'google'}:{}), ...(kind ? { kind } : {}), ...(importId ? { importId } : {}) });
-                const { response, result } = await fetchTimed(`${base}/places/${encodeURIComponent(placeId)}/photo?${query}`, {
-                  cache: 'no-store', headers: { Authorization: `Bearer ${session.accessToken}`, Accept: 'application/json', 'Cache-Control': 'no-store' },
+                const query = new URLSearchParams({ publicImages: '1', width: String(width), ...(kind ? { kind } : {}), ...(importId ? { importId } : {}) });
+                const { response, result } = await fetchTimed(`${base}/places/${encodeURIComponent(placeId)}/photo${explicitGoogle?'/google':''}?${query}`, {
+                  method:explicitGoogle?'POST':'GET', cache: 'no-store', headers: { Authorization: `Bearer ${session.accessToken}`, Accept: 'application/json', 'Cache-Control': 'no-store' },
                 }, 15000, controller.signal, async response => ({response,result:response.ok?await response.json() as PlaceImageResponse:null}));
                 if (!response.ok) throw new PlaceImageError(response.status === 429 ? 'rate_limit' : response.status >= 500 ? 'transient' : 'invalid', retryAfter(response));
                 if (!result) return null;
@@ -128,7 +128,7 @@ export function createPlaceImageClient(deps: {
                 if (!resource) return null;
               }
               metrics.imageDownloads++;
-              const {bytes,mime} = await fetchTimed(resource.uri, { cache: 'no-store', headers: { 'Cache-Control': 'no-store' } }, 10000, controller.signal, async response => {
+              const {bytes,mime} = await fetchTimed(resource.source==='google_places'?resource.uri:resource.thumbnailUrl??resource.uri, { cache: 'no-store', headers: { 'Cache-Control': 'no-store' } }, 10000, controller.signal, async response => {
                 if (!response.ok) throw new PlaceImageError([400,403,404,410].includes(response.status) ? 'expired' : response.status === 429 ? 'rate_limit' : 'transient', retryAfter(response));
                 const mime = response.headers.get('Content-Type')?.split(';')[0].toLowerCase();
                 if (!mime || !['image/jpeg', 'image/png', 'image/webp'].includes(mime) || Number(response.headers.get('Content-Length') ?? 0) > 4 * 1024 * 1024) throw new PlaceImageError('invalid');
@@ -141,7 +141,7 @@ export function createPlaceImageClient(deps: {
               const image = { ...resource, uri: imageDataUri(bytes, mime) };
               // Conservative estimate: UTF-16 base64 + decoded RGBA at requested resolution.
               const size = image.uri.length * 2 + width * width * 4 + JSON.stringify(image.attribution).length * 2;
-              if ((deps.allowSessionReuse?.(image.source) ?? true) && size <= maxBytes && maxEntries > 0 && googlePlaceId && /^[a-zA-Z0-9_-]{1,255}$/.test(googlePlaceId)) {
+              if (!explicitGoogle && (deps.allowSessionReuse?.(image.source) ?? true) && size <= maxBytes && maxEntries > 0 && googlePlaceId && /^[a-zA-Z0-9_-]{1,255}$/.test(googlePlaceId)) {
                 const key = `${image.source}:${googlePlaceId}:${width}`;
                 remove(key);
                 while (cache.size >= maxEntries || metrics.estimatedBytes + size > maxBytes) { remove(cache.keys().next().value!); metrics.evictions++; }
@@ -152,9 +152,9 @@ export function createPlaceImageClient(deps: {
             } catch (error) {
               const failure = classify(error); metrics.failures[failure.kind]++;
               if (controller.signal.aborted || failure.kind === 'offline') return null;
-              if (resource && resource.source !== 'google_places' && !googleFallback) {
-                googleFallback=true;
-                resource=null;
+              if (explicitGoogle) return null;
+              if (resource && resource.source !== 'google_places' && resource.thumbnailUrl) {
+                resource = {...resource,thumbnailUrl:undefined};
                 continue;
               }
               if (failure.kind === 'invalid') return null;
