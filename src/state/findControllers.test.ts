@@ -182,3 +182,15 @@ test('several native notifications during an idle history read trigger one follo
   assert.deepEqual(controller.getState().items, [item]);
   controller.setActive(false);
 });
+
+test('filter changes and three page appends do not invalidate cart membership',async()=>{
+  const observe=(await import('./findCartChanges')).findCartChanges();
+  const rows=Array.from({length:80},(_,i)=>findFixture(i+1));
+  assert.equal(observe('a',rows.slice(0,20)),false);
+  assert.equal(observe('a',[rows[20]]),false);
+  for(const end of [40,60,80])assert.equal(observe('a',rows.slice(0,end)),false);
+  const changed={...rows[2],outcome:{...rows[2].outcome,savedProducts:rows[2].outcome.savedProducts+1}};
+  assert.equal(observe('a',[changed]),true);
+  assert.equal(observe('a',[changed]),false);
+  assert.equal(observe('b',[rows[2]]),false);
+});

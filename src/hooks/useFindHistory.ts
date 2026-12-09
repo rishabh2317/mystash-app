@@ -6,6 +6,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { findApi } from '@/src/services/findApi';
 import { subscribeFindReceived } from '@/src/services/findActivityEvents';
 import { subscribePendingShares } from '@/src/services/nativeShare';
+import {findCartChanges} from '../state/findCartChanges';
 import { createFindHistoryController } from '@/src/state/findHistoryController';
 import type { FindViewFilter } from '@/src/ui/find';
 import {observeFind} from '@/src/analytics/findMeasurement';
@@ -13,7 +14,8 @@ import type { FindSourceFilter } from '@/src/services/findClient';
 export function useFindHistory(filter: FindViewFilter, options: { supplemental?: boolean; enabled?: boolean; source?: FindSourceFilter } = {}) {
   const { user } = useAuth(), owner = user?.id ?? null, cart = useCartOptional();
   const enabled = options.enabled !== false, supplemental = options.supplemental === true, source = options.source ?? 'all';
-  const membership = useRef<string | null>(null);
+  const membership = useRef<ReturnType<typeof findCartChanges> | null>(null);
+  if(!membership.current)membership.current=findCartChanges();
   const ref = useRef<ReturnType<typeof createFindHistoryController> | null>(null);
   if (!ref.current) ref.current = createFindHistoryController(findApi, { schedule: (fn, ms) => setTimeout(fn, ms), cancel: handle => clearTimeout(handle as ReturnType<typeof setTimeout>) });
   const controller = ref.current;
@@ -29,11 +31,10 @@ export function useFindHistory(filter: FindViewFilter, options: { supplemental?:
   }, [controller, owner, filter, source, enabled]));
   useFocusEffect(useCallback(()=>{if(!supplemental)observeFind(owner,'find.opened');},[owner,supplemental]));
   useEffect(() => {
-    if (supplemental || state.owner !== owner || !owner || !state.loaded) { membership.current = null; return; }
-    const signature = JSON.stringify([owner,state.counts?.completed,state.counts?.processing,state.counts?.attention,
-      state.items.map(item => [item.id,item.outcome.savedProducts,item.outcome.savedPlaces])]);
-    if (membership.current !== signature) { membership.current = signature; void cart?.refresh(); }
-  },[cart,owner,state.owner,state.loaded,state.counts,state.items,supplemental]);
+    if(supplemental)return;
+    const rows=state.owner===owner && state.loaded ? state.items : [];
+    if(membership.current!(owner,rows))void cart?.refresh();
+  },[cart,owner,state.owner,state.loaded,state.items,supplemental]);
   const visible = state.owner === owner && state.filter === filter && state.source === source;
   const countsVisible = state.owner === owner && state.source === source;
   return { ...state, filter, source, items: visible ? state.items : [], counts: countsVisible ? state.counts : null, loaded: visible && state.loaded, cursor: visible ? state.cursor : null, error: visible ? state.error : null, moreError: visible ? state.moreError : null,

@@ -167,19 +167,24 @@ export class SupabasePlaceRepository implements PlaceRepository {
     return mapSave(data as Row);
   }
 
-  async loadStash(userId: string): Promise<PlaceStashSnapshot> {
+  async loadStash(userId: string, saveIds?:string[]): Promise<PlaceStashSnapshot> {
+    if(saveIds?.length===0)return {saves:[],sources:[],hypotheses:[],places:[],media:new Map()};
     const [saveRows, sourceRows] = await Promise.all([
       readAll((from, to) => {
         let query = this.admin.from('user_place_saves').select('*').eq('user_id', userId);
+        if(saveIds)query=query.in('id',saveIds);
         query = query.is('removed_at', null);
         return query
         .order('created_at', { ascending: false }).order('id').range(from, to); }),
-      readAll((from, to) => this.admin.from('user_place_save_sources').select('*').eq('user_id', userId)
-        .order('created_at').order('id').range(from, to)),
+      readAll((from,to)=>{
+        let query=this.admin.from('user_place_save_sources').select('*').eq('user_id',userId);
+        if(saveIds)query=query.in('save_id',saveIds);
+        return query.order('created_at').order('id').range(from,to);
+      }),
     ]);
     const saves = saveRows.map(mapSave);
-    const saveIds = new Set(saves.map(s => s.id));
-    const sources = sourceRows.filter(r => saveIds.has(String(r.save_id))).map(row => ({
+    const selectedSaveIds = new Set(saves.map(s => s.id));
+    const sources = sourceRows.filter(r => selectedSaveIds.has(String(r.save_id))).map(row => ({
       saveId: String(row.save_id), userId, contentSourcePlaceId: String(row.content_source_place_id),
       contentSourceId: String(row.content_source_id), userImportId: String(row.user_import_id), createdAt: String(row.created_at),
     }));

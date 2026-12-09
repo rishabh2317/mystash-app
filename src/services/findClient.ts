@@ -94,8 +94,9 @@ export function createFindClient(deps: {
       if (options.cursor) query.set('cursor', options.cursor);
       return request<FindSourceSummaryPage>(`/sources?${query}`, 'GET', undefined, expectedOwner);
     },
-    async sourceResults(id: string, options: { cursor?: string; limit?: number } = {}, expectedOwner?: string): Promise<FindSourceResultPage> {
+    async sourceResults(id: string, options: { cursor?: string; limit?: number; previews?:boolean } = {}, expectedOwner?: string): Promise<FindSourceResultPage> {
       const query = new URLSearchParams({ limit: String(options.limit ?? 20) });
+      if(options.previews)query.set('previews','1');
       if (options.cursor) query.set('cursor', options.cursor);
       return request<FindSourceResultPage>(`/${encodeURIComponent(id)}/source-results?${query}`, 'GET', undefined, expectedOwner);
     },

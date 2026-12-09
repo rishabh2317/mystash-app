@@ -1,3 +1,5 @@
+import {PlaceService} from '../../place/PlaceService';
+import {SupabasePlaceRepository} from '../../place/SupabasePlaceRepository';
 import {permittedRepresentative} from '../../product-observation/representativeImage';
 import { selectFindTarget } from '../share/intentRanking';
 import {logger} from '../../logger';
@@ -103,7 +105,7 @@ export class FindQueryService {
     for (const row of items) if (row.savedPlaces) row.merchantProviders.push('google.com');
     return { items, nextCursor: result.cursor ? Buffer.from(JSON.stringify(result.cursor)).toString('base64url') : null };
   }
-  async sourceResults(userId: string, id: string, query: { cursor?: unknown; limit?: unknown } = {}, country?:CountryReader): Promise<FindSourceResultPage> {
+  async sourceResults(userId: string, id: string, query: { cursor?: unknown; limit?: unknown; previews?:unknown } = {}, country?:CountryReader): Promise<FindSourceResultPage> {
     const limit = query.limit === undefined ? 20 : Number(query.limit);
     if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new ShareError('invalid_limit');
     let after: string | null = null;
@@ -122,7 +124,14 @@ export class FindQueryService {
         row.result.listingActions = row.result.listingActions?.filter(action=>action.country===market);
     }
     const kept=new Set((await this.visiblePlaces(result.items.filter(r=>r.kind==='place').map(r=>r.result as FindPlace))).map(p=>p.id));
-    return { items: result.items.filter(row=>row.kind!=='place'||kept.has(row.result.id)),nextCursor:result.cursor ? Buffer.from(JSON.stringify({key:result.cursor})).toString('base64url') : null };
+    let placePreviews:FindSourceResultPage['placePreviews'];
+    if(query.previews==='1' && kept.size){
+      try {
+        const ids=await this.rpc<string[]>('find_source_preview_save_ids',{p_user:userId,p_import:id,p_results:[...kept]});
+        placePreviews=await new PlaceService(new SupabasePlaceRepository(this.db)).listForUser(userId,undefined,ids);
+      }catch{logger.warn({pageSize:kept.size},'find.source_preview.unavailable');}
+    }
+    return { ...(placePreviews?{placePreviews}:{}),items: result.items.filter(row=>row.kind!=='place'||kept.has(row.result.id)),nextCursor:result.cursor ? Buffer.from(JSON.stringify({key:result.cursor})).toString('base64url') : null };
   }
   async resolveListing(userId:string,importId:string,productId:string,actionId:string,country:string):Promise<{url:string}> {
     if (!/^[a-f0-9]{64}$/.test(actionId)) throw new ShareError('listing_not_found',404);

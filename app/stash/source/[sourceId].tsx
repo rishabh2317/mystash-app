@@ -19,7 +19,7 @@ import { useCartOptional } from '@/contexts/CartContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { findApi } from '@/src/services/findApi';
 import type { FindItem, FindSourceResult } from '@/src/services/findClient';
-import { fetchAllPlaces } from '@/src/services/placesApi';
+import { hydratePlaceStashPage } from '@/src/ui/stashPlaces';
 import { findDetailPath, findSourceLabel, safeFindUrl } from '@/src/ui/find';
 import { productPagePath } from '@/src/ui/productPage';
 import { placesColumnCount } from '@/src/ui/stashPlaces';
@@ -59,25 +59,21 @@ export default function StashSourceScreen() {
       refreshing: !append && same && previous.loaded, more: append,
       error: append ? previous.error : false, moreError: false }));
     try {
-      const page = await findApi.sourceResults(id, { cursor: cursor ?? undefined, limit: 50 }, owner);
+      const page = await findApi.sourceResults(id, { cursor: cursor ?? undefined, limit: 50,previews:true }, owner);
       if (token !== generation.current || ownerRef.current !== owner) return;
+      const places=hydratePlaceStashPage(page.placePreviews).items;
       if (append) {
         if (page.nextCursor === cursor) throw new Error('Source results cursor did not advance');
-        setState(previous => ({ ...previous, items: mergeSourceResults(previous.items, page.items),
+        setState(previous => ({ ...previous, items: mergeSourceResults(previous.items, page.items), places:[...previous.places,...places],
           cursor: page.nextCursor, more: false, moreError: false }));
       } else {
-        void findApi.detail(id, owner).then(detail=>{
-          if (token===generation.current && ownerRef.current===owner) setState(previous=>({...previous,source:detail}));
+        void findApi.batch([id], owner).then(result=>{
+          if (token===generation.current && ownerRef.current===owner) setState(previous=>({...previous,source:result.items[0]??null}));
         }).catch(()=>{});
         if (token !== generation.current || ownerRef.current !== owner) return;
         setState({ owner, id, items: page.items, cursor: page.nextCursor, source: same ? before.source : null,
-          places: same ? before.places : [], loaded: true, loading: false, refreshing: false, more: false, error: false, moreError: false });
-        // Places enrichment is optional. Show source results immediately even when the Stash listing is slow or offline.
-        if (page.items.some(row => row.kind === 'place'))
-          void fetchAllPlaces(() => token === generation.current && ownerRef.current === owner).then(result => {
-            if (token === generation.current && ownerRef.current === owner)
-              setState(previous => previous.owner === owner && previous.id === id ? { ...previous, places: result.items } : previous);
-          }).catch(() => {});
+          places, loaded: true, loading: false, refreshing: false, more: false, error: false, moreError: false });
+
       }
     } catch {
       if (token === generation.current && ownerRef.current === owner)

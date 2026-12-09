@@ -74,8 +74,8 @@ export function uncertaintyForReason(reason: PlaceUnresolvedReason | null): Plac
 export class PlaceService {
   constructor(private readonly repository: PlaceRepository) {}
 
-  async listForUser(userId: string, page?: PlacePageOptions): Promise<PlaceListView> {
-    const snapshot = await this.repository.loadStash(userId);
+  async listForUser(userId: string, page?: PlacePageOptions, saveIds?:string[]): Promise<PlaceListView> {
+    const snapshot = await this.repository.loadStash(userId,saveIds);
     const { saves, media: mediaBySource } = snapshot;
     const hypotheses = new Map(snapshot.hypotheses.map(h => [h.id, h]));
     const places = new Map(snapshot.places.map(p => [p.id, p]));

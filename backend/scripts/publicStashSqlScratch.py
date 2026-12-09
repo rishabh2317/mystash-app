@@ -75,6 +75,22 @@ try:
  assert photo('a')
  assert sql("select has_function_privilege('anon','public_photo_admit(text)','EXECUTE')").strip()=='f'
  print('PASS concurrent cross-client paid photo limits, expiry and service-only access')
+ sql((ROOT/'supabase/migrations/20261210040000_source_place_previews.sql').read_text())
+ sql('''do $$ declare owner uuid:='11111111-1111-4111-8111-111111111111'; imp uuid:=gen_random_uuid();
+   mention uuid:=gen_random_uuid(); save uuid:='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+ begin
+   insert into user_imports(id,user_id) values(imp,owner);
+   update user_place_saves set removed_at=null where id=save;
+   insert into user_place_save_sources(save_id,user_id,content_source_place_id,user_import_id)
+     values(save,owner,mention,imp);
+   insert into user_place_save_sources(save_id,user_id,content_source_place_id,user_import_id)
+     select save,owner,gen_random_uuid(),gen_random_uuid() from generate_series(1,10000);
+   if find_source_preview_save_ids(owner,imp,array[mention])<>array[save] then raise exception 'missing tied save';end if;
+   if cardinality(find_source_preview_save_ids(gen_random_uuid(),imp,array[mention]))<>0 then raise exception 'owner scope';end if;
+   update user_imports set hidden_at=now() where id=imp;
+   if cardinality(find_source_preview_save_ids(owner,imp,array[mention]))<>0 then raise exception 'hidden import';end if;
+ end $$;''')
+ print('PASS source-page selection with 10000 unrelated ties, hidden source and wrong account')
  if '--with-pool-burst' in sys.argv:
   finops=Path(sys.argv[-1])
   assert finops.parent==Path('/tmp') and finops.name.startswith('finops-')

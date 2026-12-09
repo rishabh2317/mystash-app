@@ -47,7 +47,7 @@ export type FindSourceSummary = { merchantProviders?:string[]; id: string; creat
   savedProducts: number; savedPlaces: number; youtubeId?: string | null; images: (string | null)[] };
 export type FindSourceSummaryPage = { items: FindSourceSummary[]; nextCursor: string | null };
 export type FindSourceResult = { kind: 'product'; result: FindProduct | FindSavedSuggestion } | { kind: 'place'; result: FindPlace };
-export type FindSourceResultPage = { items: FindSourceResult[]; nextCursor: string | null };
+export type FindSourceResultPage = { placePreviews?: import('../../place/PlaceService').PlaceListView; items: FindSourceResult[]; nextCursor: string | null };
 
 
 export function readFindCounts(value: unknown): FindCounts {
