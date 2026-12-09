@@ -90,6 +90,14 @@ export type SearchRuntimeSnapshot = {
  * Safe runtime description for startup logs. Does not instantiate OpenAI
  * (that requires OPENAI_API_KEY) and never returns secrets.
  */
+function endpointOrigin(value: string | undefined): string | null {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) ? url.origin : null;
+  } catch { return null; }
+}
+
 export function describeSearchRuntime(forceInMemory?: boolean): SearchRuntimeSnapshot {
   const backend = resolveSearchIndexBackend(forceInMemory);
   const kind = (getEnv('EMBEDDING_PROVIDER') ?? 'local').toLowerCase();
@@ -103,7 +111,7 @@ export function describeSearchRuntime(forceInMemory?: boolean): SearchRuntimeSna
     embeddingProvider,
     embeddingModelId,
     embeddingDimension,
-    opensearchUrl: backend === 'opensearch' ? getEnv('OPENSEARCH_URL') ?? null : null,
+    opensearchUrl: backend === 'opensearch' ? endpointOrigin(getEnv('OPENSEARCH_URL')) : null,
   };
 }
 
@@ -169,14 +177,14 @@ export function createSearchService(opts?: SearchRuntimeOptions): SearchService 
       void os.startStartupCheck()
         .then(() => {
           logger.info(
-            { backend: 'opensearch', opensearchUrl: url },
+            { backend: 'opensearch', opensearchUrl: endpointOrigin(url) },
             'search OpenSearch indexes/aliases ensured',
           );
         })
         .catch((err: unknown) => {
           /* Never swap to InMemory — first query/ops will also surface the error. */
           logger.error(
-            { err, backend: 'opensearch', opensearchUrl: url },
+            { errorType: err instanceof Error ? err.name : 'Error', backend: 'opensearch', opensearchUrl: endpointOrigin(url) },
             'search OpenSearch ensureIndexes failed; not falling back to InMemory',
           );
         });

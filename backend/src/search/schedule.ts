@@ -119,10 +119,10 @@ export async function pageCreatorCollections(read:(after:string|null)=>Promise<s
   }
 }
 
-export async function drainSearchOutbox(db:ReturnType<typeof createSupabaseAdmin>){
+export async function drainSearchOutbox(db:ReturnType<typeof createSupabaseAdmin>, projector?: Pick<ReturnType<typeof getSharedSearchService>, 'projectVersion'>){
   const {data,error}=await db.rpc('search_projection_claim');
   if(error)throw error;
-  const service=getSharedSearchService();
+  const service=projector ?? getSharedSearchService();
   for(const row of data??[]){
     await service.projectVersion(row.kind,row.entity,row.revision,row.doc);
     const ack=await db.rpc('search_projection_ack',{p_kind:row.kind,p_id:row.entity,p_revision:row.revision});

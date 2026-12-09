@@ -108,6 +108,8 @@ describe('Search factory backend selection', () => {
     assert.equal(snap.embeddingDimension, 384);
     assert.equal(snap.embeddingModelId, 'local-feature-hash');
     assert.equal(snap.opensearchUrl, 'http://127.0.0.1:9200');
+    process.env.OPENSEARCH_URL = 'https://fixture:fixture@search.example/private?token=fixture';
+    assert.equal(describeSearchRuntime().opensearchUrl, 'https://search.example');
   });
 
   it('selects OpenSearch when SEARCH_INDEX_BACKEND=opensearch even if URL is unreachable', () => {

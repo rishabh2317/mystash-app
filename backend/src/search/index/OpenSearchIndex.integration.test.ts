@@ -245,6 +245,13 @@ describe('OpenSearchIndex integration', () => {
     assert.ok(hits.length >= 3);
   });
 
+  it('rejects a partial physical-generation rebuild when a document violates its mapping', async () => {
+    const physical = (await index.resolveAlias(index.aliasName('product')))!.physical;
+    const good = buildProductSearchDocument({ catalogProductId:'bulk-valid',name:'Fixture gadget',popularity:1 });
+    const invalid = { ...good, id:'bulk-invalid', popularity:{fixture:'invalid'} } as unknown as typeof good;
+    await assert.rejects(index.upsertManyIntoPhysical(physical,[good,invalid]),/item errors/);
+  });
+
   it('rejects incompatible embedding space', async () => {
     await assert.rejects(
       () =>

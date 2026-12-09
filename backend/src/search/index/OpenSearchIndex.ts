@@ -85,10 +85,12 @@ export class OpenSearchIndex implements SearchIndexPort {
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!res.ok) {
-      const text = await res.text();
-      let missingDocument=false;
-      if(res.status===404){try{missingDocument=JSON.parse(text).result==='not_found';}catch{/* non-JSON error */}}
-      throw new IndexRequestError(res.status,missingDocument,`OpenSearch ${method} ${path} → ${res.status}: ${text.slice(0,800)}`);
+      const problem = await res.json().catch(() => null) as {
+        found?: boolean; result?: string; error?: {type?:string};
+      } | null;
+      const missingDocument = res.status === 404 && (problem?.found === false || problem?.result === 'not_found');
+      const detail = problem?.error?.type === 'resource_already_exists_exception' ? ' resource_already_exists_exception' : '';
+      throw new IndexRequestError(res.status,missingDocument,`OpenSearch ${method} returned HTTP ${res.status}${detail}`);
     }
     if (res.status === 204) return null;
     const ct = res.headers.get('content-type') ?? '';
@@ -486,20 +488,7 @@ export class OpenSearchIndex implements SearchIndexPort {
       );
       lines.push(JSON.stringify(this.sourceBody(doc)));
     }
-    const headers: Record<string, string> = { 'Content-Type': 'application/x-ndjson' };
-    if (this.authHeader) headers.Authorization = this.authHeader;
-    const res = await fetch(`${this.cfg.node.replace(/\/$/, '')}/_bulk?refresh=true`, {
-      method: 'POST',
-      headers,
-      body: lines.join('\n') + '\n',
-    });
-    if (!res.ok) {
-      throw new Error(`OpenSearch bulk failed: ${res.status}`);
-    }
-    const parsed = (await res.json()) as { errors?: boolean; items?: unknown[] };
-    if (parsed.errors) {
-      throw new Error(`OpenSearch bulk completed with item errors`);
-    }
+    await this.sendBulk(lines);
   }
 
   /** Bulk into a specific physical generation (rebuild path). */
@@ -513,14 +502,18 @@ export class OpenSearchIndex implements SearchIndexPort {
       lines.push(JSON.stringify(this.sourceBody(doc)));
     }
     if (lines.length === 0) return;
-    const headers: Record<string, string> = { 'Content-Type': 'application/x-ndjson' };
+    await this.sendBulk(lines);
+  }
+
+  private async sendBulk(lines: string[]) {
+    const headers: Record<string,string> = { 'Content-Type':'application/x-ndjson' };
     if (this.authHeader) headers.Authorization = this.authHeader;
     const res = await fetch(`${this.cfg.node.replace(/\/$/, '')}/_bulk?refresh=true`, {
-      method: 'POST',
-      headers,
-      body: lines.join('\n') + '\n',
+      method:'POST', headers, body:lines.join('\n')+'\n',
     });
     if (!res.ok) throw new Error(`OpenSearch bulk failed: ${res.status}`);
+    const result = await res.json() as { errors?: boolean };
+    if (result.errors !== false) throw new Error('OpenSearch bulk completed with item errors');
   }
 
   async delete(entityType: SearchEntityType, id: string): Promise<void> {
@@ -544,8 +537,9 @@ export class OpenSearchIndex implements SearchIndexPort {
       )) as { _source?: { document?: SearchDocument; embedding?: number[] } };
       const document = raw._source?.document;
       return document ? { ...document, embedding: raw._source?.embedding ?? document.embedding } as SearchDocument : null;
-    } catch {
-      return null;
+    } catch (error) {
+      if (error instanceof IndexRequestError && error.missingDocument) return null;
+      throw error;
     }
   }
 

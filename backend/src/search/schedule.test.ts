@@ -27,3 +27,16 @@ test('OpenSearch keeps a fenced revocation and propagates an unavailable index',
  status=409;await index.projectVersion('creator','fixture','2000000000000000',null);
  status=503;await assert.rejects(index.projectVersion('creator','fixture','2000000000000000',null));
 });
+
+test('distinguishes a missing document from an unavailable alias without exposing error payloads', async t => {
+  const {OpenSearchIndex}=await import('./index/OpenSearchIndex');
+  const index=new OpenSearchIndex({node:'http://localhost:9200',indexPrefix:'test-status',
+    embeddingSpace:{embeddingModelId:'fixture',embeddingVersion:'1',embeddingDimension:8}});
+  t.mock.method(index,'ensureIndexes',async()=>{});
+  let body:unknown={found:false};
+  t.mock.method(global,'fetch',async()=>new Response(JSON.stringify(body),{status:404}));
+  assert.equal(await index.get('creator','synthetic'),null);
+  body={error:{type:'index_not_found_exception',reason:'private fixture canary'}};
+  await assert.rejects(index.get('creator','synthetic'), error =>
+    error instanceof Error && error.message.includes('404') && !error.message.includes('canary'));
+});
