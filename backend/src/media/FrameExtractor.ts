@@ -9,7 +9,7 @@ import type { FrameRef } from '../domain/types';
 import { ingestLog } from '../pipeline/ingestLog';
 
 export function runMediaTool(cmd: string, args: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
-  return measured('local',cmd === 'ffmpeg' ? 'ffmpeg' : 'ffprobe', () => new Promise<{code:number; stdout:string; stderr:string}>((resolve) => {
+  return measured('local',cmd === 'zbarimg' ? 'barcode_decode' : cmd === 'ffmpeg' ? 'ffmpeg' : 'ffprobe', () => new Promise<{code:number; stdout:string; stderr:string}>((resolve) => {
     assertImportWorkActive();
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';

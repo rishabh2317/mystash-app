@@ -35,7 +35,7 @@ export const PRODUCT_PAGE_COPY = {
   specs: 'Specifications',
   offers: 'Where to get it',
   pricesFrom: 'Prices from',
-  bestPrice: 'Best available price',
+  bestPrice: 'Lowest listed item price',
   pricesCheckedNow: 'Prices checked just now',
   soldBy: 'Sold by',
   unavailable: 'Unavailable',
@@ -139,47 +139,31 @@ export function productPageSections(page: ProductPageView): {
   };
 }
 
-/** Lowest priced offer label among those with a parseable price — for “Prices from …”. */
-export function productPagePricesFromLabel(
-  offers: Pick<ProductPageOffer, 'price' | 'currency' | 'variant'>[],
-): string | null {
-  let best: { price: string; currency: string | null; value: number } | null = null;
-  for (const offer of offers) {
-    if ((offer.variant && offer.variant.status !== 'matching') || !offer.price?.trim()) continue;
-    const value = Number.parseFloat(offer.price.replace(/,/g, ''));
-    if (!Number.isFinite(value)) continue;
-    if (!best || value < best.value) {
-      best = { price: offer.price, currency: offer.currency, value };
-    }
-  }
-  if (!best) return null;
-  const formatted = productPagePriceLabel({ price: best.price, currency: best.currency });
-  return formatted ? `${PRODUCT_PAGE_COPY.pricesFrom} ${formatted}` : null;
+type PriceCandidate = Pick<ProductPageOffer,'price'|'currency'|'variant'> & {
+  comparisonKey?: string; freshness?: string; action?: ProductPageOffer['action'];
+};
+
+function pricedOffers(offers: PriceCandidate[]) {
+  return offers.filter(o=>o.action!=='none' && (!o.variant || o.variant.status==='matching') &&
+    /^\d+(?:\.\d+)?$/.test((o.price??'').trim()) && /^[A-Z]{3}$/.test(o.currency??''));
 }
 
-/**
- * “Best available price …” only when ≥2 priced offers and a clear lowest.
- * Otherwise null (caller can fall back to prices-from).
- */
-export function productPageBestPriceLabel(
-  offers: Pick<ProductPageOffer, 'price' | 'currency' | 'variant'>[],
-): string | null {
-  const priced = offers
-    .map((offer) => {
-      if ((offer.variant && offer.variant.status !== 'matching') || !offer.price?.trim()) return null;
-      const value = Number.parseFloat(offer.price.replace(/,/g, ''));
-      if (!Number.isFinite(value)) return null;
-      return { price: offer.price, currency: offer.currency, value };
-    })
-    .filter((row): row is { price: string; currency: string | null; value: number } => Boolean(row));
-  if (priced.length < 2) return null;
-  priced.sort((a, b) => a.value - b.value);
-  if (priced[0]!.value >= priced[1]!.value) return null;
-  const formatted = productPagePriceLabel({
-    price: priced[0]!.price,
-    currency: priced[0]!.currency,
-  });
-  return formatted ? `${PRODUCT_PAGE_COPY.bestPrice} ${formatted}` : null;
+export function productPagePricesFromLabel(offers: PriceCandidate[]): string | null {
+  const rows = pricedOffers(offers);
+  if (rows.length !== 1) return null;
+  const label = productPagePriceLabel(rows[0]!);
+  return label ? `${PRODUCT_PAGE_COPY.pricesFrom} ${label}` : null;
+}
+
+export function productPageBestPriceLabel(offers: PriceCandidate[]): string | null {
+  const rows = pricedOffers(offers);
+  const first = rows[0];
+  if (!first?.comparisonKey || rows.length<2 || rows.some(r=>r.freshness!=='live' ||
+      r.comparisonKey!==first.comparisonKey || r.currency!==first.currency)) return null;
+  const ordered = rows.sort((a,b)=>Number(a.price)-Number(b.price));
+  if (Number(ordered[0]!.price)===Number(ordered[1]!.price)) return null;
+  const label=productPagePriceLabel(ordered[0]!);
+  return label ? `${PRODUCT_PAGE_COPY.bestPrice} ${label}` : null;
 }
 
 export function productPageBuyingFreshnessLine(

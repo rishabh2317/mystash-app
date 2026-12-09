@@ -68,6 +68,8 @@ type Props = {
 };
 
 type OfferDisplay = ProductPageOffer & {
+  comparisonKey?:string;
+  checkedAt?:string|null;
   freshness: 'loading' | 'live' | 'stale' | 'stored';
   merchantUrl?: string | null;
 };
@@ -96,6 +98,8 @@ function mergeLiveOffer(
       availability: live.availability ?? base.availability,
       merchant: live.merchantName ?? base.merchant,
       freshness: 'live',
+      comparisonKey:live.comparisonKey,
+      checkedAt:live.fetchedAt,
       merchantUrl: live.merchantUrl,
     };
   }
@@ -335,7 +339,8 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
                   ? productPagePriceFreshnessLabel(offer.freshness)
                   : null;
               const offerPrice = productPagePriceLabel(offer);
-              const metaBits = [availability, freshness].filter(Boolean);
+              const checked = offer.checkedAt && Number.isFinite(Date.parse(offer.checkedAt)) ? 'Checked '+new Date(offer.checkedAt).toLocaleString() : null;
+              const metaBits = [availability, freshness, checked].filter(Boolean);
               return (
                 <View
                   key={offer.id}

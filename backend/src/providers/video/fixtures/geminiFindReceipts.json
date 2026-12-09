@@ -1,0 +1,143 @@
+{
+  "cafe": {
+    "brand": "",
+    "colour": "",
+    "inscription": "Altaf's Cafe",
+    "inscriptionLocation": "Signage on the wall and structure",
+    "item": "cafe",
+    "kind": "place",
+    "landmarkFeatures": [
+      "mountain view balcony seating",
+      "wall mural with colorful sun and face artwork"
+    ],
+    "material": "",
+    "model": "",
+    "seconds": 2,
+    "visibleEvidence": "Exterior view of Altaf's Cafe with outdoor seating and mountain view in Kodaikanal"
+  },
+  "gateway": {
+    "brand": "",
+    "colour": "",
+    "inscription": "",
+    "inscriptionLocation": "",
+    "item": "Gateway of India monument in Mumbai",
+    "kind": "place",
+    "landmarkFeatures": [
+      "basalt arch monument",
+      "harbor waterfront setting"
+    ],
+    "material": "",
+    "model": "",
+    "seconds": 5,
+    "visibleEvidence": "View of the Gateway of India arch monument and Mumbai harbor from the water"
+  },
+  "rows": [
+    {
+      "landmarkFeatures": [],
+      "colour": "light blue",
+      "material": "",
+      "kind": "product",
+      "item": "jeans",
+      "visibleEvidence": "Clear view of the unfolded light blue jeans showing labels and tags",
+      "seconds": 1,
+      "inscription": "Levi's CINCH BAGGY",
+      "inscriptionLocation": "on the paper tag",
+      "brand": "Levi's",
+      "model": "Cinch Baggy"
+    },
+    {
+      "landmarkFeatures": [],
+      "colour": "",
+      "material": "",
+      "kind": "product",
+      "item": "blouse",
+      "visibleEvidence": "Blouse displayed on mannequin",
+      "seconds": 2,
+      "inscription": "7521/263/700",
+      "inscriptionLocation": "top left corner of the screen",
+      "brand": "",
+      "model": ""
+    },
+    {
+      "landmarkFeatures": [],
+      "colour": "",
+      "material": "",
+      "kind": "product",
+      "item": "skirt",
+      "visibleEvidence": "skirt displayed on mannequin",
+      "seconds": 4,
+      "inscription": "8031/774/800",
+      "inscriptionLocation": "top left of the screen",
+      "brand": "",
+      "model": ""
+    },
+    {
+      "landmarkFeatures": [],
+      "colour": "",
+      "material": "",
+      "kind": "product",
+      "item": "bag",
+      "visibleEvidence": "fringed bag hanging on stand",
+      "seconds": 5,
+      "inscription": "8032/910/824",
+      "inscriptionLocation": "top left of the screen",
+      "brand": "",
+      "model": ""
+    },
+    {
+      "landmarkFeatures": [],
+      "colour": "",
+      "material": "",
+      "kind": "product",
+      "item": "sweater",
+      "visibleEvidence": "embroidered sweater hanging on hanger",
+      "seconds": 8,
+      "inscription": "3920/829/805",
+      "inscriptionLocation": "top left of the screen",
+      "brand": "",
+      "model": ""
+    },
+    {
+      "landmarkFeatures": [],
+      "colour": "",
+      "material": "",
+      "kind": "product",
+      "item": "coat",
+      "visibleEvidence": "belted coat hanging on hanger",
+      "seconds": 10,
+      "inscription": "2745/319/800",
+      "inscriptionLocation": "top left of the screen",
+      "brand": "",
+      "model": ""
+    },
+    {
+      "landmarkFeatures": [],
+      "colour": "",
+      "material": "leather",
+      "kind": "product",
+      "item": "dress",
+      "visibleEvidence": "leather dress hanging on hanger",
+      "seconds": 13,
+      "inscription": "9079/981/700",
+      "inscriptionLocation": "top left of the screen",
+      "brand": "",
+      "model": ""
+    }
+  ],
+  "lords": {
+    "brand": "",
+    "colour": "",
+    "inscription": "",
+    "inscriptionLocation": "",
+    "item": "cricket stadium",
+    "kind": "place",
+    "landmarkFeatures": [
+      "futuristic white pod media centre",
+      "historic red brick pavilion"
+    ],
+    "material": "",
+    "model": "",
+    "seconds": 0,
+    "visibleEvidence": "panoramic view of Lord's Cricket Ground with the distinctive futuristic JP Morgan Media Centre visible in the background"
+  }
+}

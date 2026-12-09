@@ -156,8 +156,8 @@ describe('product page presentation', () => {
     );
     assert.equal(
       productPageBestPriceLabel([
-        { price: '299', currency: 'INR' },
-        { price: '199', currency: 'INR' },
+        { price: '299', currency: 'INR', comparisonKey:'00012345678905:NewCondition:IN:INR',freshness:'live' },
+        { price: '199', currency: 'INR', comparisonKey:'00012345678905:NewCondition:IN:INR',freshness:'live' },
       ]),
       `${PRODUCT_PAGE_COPY.bestPrice} INR 199`,
     );
@@ -446,4 +446,13 @@ it('preserves variant labels and compares prices only for matching offers', () =
   assert.deepEqual(page.offers.map(offer => offer.variant?.label), ['500 ml', 'Another size · 250 ml', 'Check size at store']);
   assert.equal(productPageBestPriceLabel(page.offers), null);
   assert.equal(productPagePricesFromLabel(page.offers), `${PRODUCT_PAGE_COPY.pricesFrom} INR 299`);
+});
+
+it('suppresses price rankings when merchant observations are incomparable',()=>{
+  const live={comparisonKey:'00012345678905:NewCondition:IN:INR',price:'299',currency:'INR',freshness:'live'};
+  for(const other of [{...live,price:'99',currency:'USD'},{...live,price:'99',comparisonKey:undefined},
+    {...live,price:'99',comparisonKey:'00012345678905:UsedCondition:IN:INR'},{...live,price:'99',freshness:'stale'}]) {
+    assert.equal(productPageBestPriceLabel([live,other]),null);
+    assert.equal(productPagePricesFromLabel([live,other]),null);
+  }
 });

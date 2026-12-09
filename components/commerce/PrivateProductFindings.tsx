@@ -90,9 +90,8 @@ export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, 
         onPress={() => router.push(`/stash/private-product/${finding.id}` as Href)}
         style={({ pressed }) => ({ opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
         <View>
-        {finding.imageUrl
-          ? <FindImage url={finding.imageUrl} cacheKey={finding.id} style={imageStyle} />
-          : <PrivateFindImage id={finding.id} savedFinding style={imageStyle} />}
+        {<FindImage url={finding.imageUrl} cacheKey={finding.id} style={imageStyle}
+            fallback={<PrivateFindImage id={finding.id} similarImage={finding.similarImage} savedFinding style={imageStyle}/>}/>}
           <CardMediaActions title={finding.title} sourceImage={sourceImage} onPlay={onOpenSource} onRemove={onRemove} />
         </View>
         <View style={{ height: StyleSheet.hairlineWidth, marginTop: inset, backgroundColor: tokens.color.divider }} />

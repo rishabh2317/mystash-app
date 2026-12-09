@@ -44,8 +44,8 @@ export function PlaceCard({ item, sourceImageId, onOpenImage, importId, leadId, 
     <Card {...(onPress?{onPress,accessibilityRole:'button' as const,accessibilityLabel:`Open ${item.name}`}:{})} ref={exposureRef} collapsable={false} style={[styles.card, outlineCardChrome(tokens), {
       borderRadius: tokens.radius.lg, padding: PRODUCT_CARD_LAYOUT.relatedInset,
     }]}>
-      {media ?? <PlaceImage placeId={item.kind==='resolved'?item.id:null}
-        sourcePreview={item.image?.kind==='source'||item.image?.kind==='frame'?item.image.url:item.sourceVideo?.thumbnailUrl} importId={importId} leadId={item.kind==='unresolved'?leadId ?? item.sources?.[0]?.contentSourcePlaceId:null} name={view.name} style={StyleSheet.absoluteFill}>
+      {media ?? <PlaceImage placeId={!publicRead&&item.kind==='resolved'?item.id:null}
+        sourcePreview={publicRead?null:item.image?.kind==='source'||item.image?.kind==='frame'?item.image.url:null} importId={importId} leadId={!publicRead&&item.kind==='unresolved'?leadId ?? item.sources?.[0]?.contentSourcePlaceId:null} name={view.name} style={StyleSheet.absoluteFill}>
         {({ image, attribution }) => <>
           <View style={[styles.media, { borderRadius: tokens.radius.md, backgroundColor: tokens.color.surfaceSubtle }]}>
             {image}

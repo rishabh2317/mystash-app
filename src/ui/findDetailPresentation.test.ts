@@ -109,3 +109,11 @@ test('a private product with merchant links shows its saved state and reserves s
   detail.products[0].listingActions = [];
   assert.equal(findDetailRows(detail)[0].discovery?.label, 'Search Google');
 });
+
+test('an unsaved grounded place has an immediate search action with its locality',()=>{
+ const detail=findDetailFixture();
+ detail.places=[{id:'place-id',placeId:null,name:'Cafe & Co',resolution:'unresolved',city:'Pune',locality:null,saved:false,removed:false}];
+ const place=findDetailRows(detail).find(row=>row.key==='place:place-id')!;
+ assert.equal(place.placeSearch?.label,'Search Maps');
+ assert.equal(new URL(place.placeSearch!.url).searchParams.get('query'),'Cafe & Co, Pune');
+});

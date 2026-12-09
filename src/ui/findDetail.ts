@@ -29,9 +29,10 @@ export function findDetailStatus(item: FindItem & Partial<Pick<FindScreenDetail,
   return {label:'Look what we found!',message:saved?'Your saved finds are ready in My Stash.':'Your discoveries are shown below.',icon:'checkmark-circle-outline',tone:'success'};
 }
 export function canRetryFindSaving(item: FindItem): boolean { return item.outcome.stashSync === 'failed' && item.outcome.canRetrySaving; }
-export type FindDetailRow = { listingActions?:import('../../backend/src/user-import/find/contract').FindProduct['listingActions']; key: string; title: string; subtitle: string; image: string | null; saved?: boolean; removed?: boolean;
+export type FindDetailRow = { similarImage?:string; listingActions?:import('../../backend/src/user-import/find/contract').FindProduct['listingActions']; key: string; title: string; subtitle: string; image: string | null; saved?: boolean; removed?: boolean;
   matchLabel?: 'Product description' | 'Exact match' | 'Possible match' | 'Similar styles';
   placeId?:string|null;
+  placeSearch?: {url:string;label:string};
   photoLeadId?:string|null;
   catalogProductId?: string | null;
   openProductId?: string | null; membership?: { kind: 'products' | 'places' | 'suggestion' | 'finding'; id: string; identity?: string; candidate?: string };
@@ -43,12 +44,12 @@ export function findDetailRows(detail: FindScreenDetail, options: ReviewProduct[
   const exact = (product: FindScreenDetail['products'][number]) => Boolean(product.identityKey) && product.matchKind === 'exact';
   const ordered = [...detail.products.filter(exact), ...detail.products.filter(product => !exact(product))];
   for (const product of ordered) {
-    if (product.identityKey && identities.has(product.identityKey)) continue;
+    if (!product.distinctInstance && product.identityKey && identities.has(product.identityKey)) continue;
     if (product.identityKey) identities.add(product.identityKey);
     const hasListings = Boolean(product.listingActions?.length);
-    rows.push({listingActions:product.listingActions, discovery: product.identityKey || hasListings ? null : product.discovery, key: `product:${product.id}`, title: product.title, image: product.imageUrl,
+    rows.push({similarImage:product.similarImage,listingActions:product.listingActions, discovery: product.identityKey || hasListings ? null : product.discovery, key: `product:${product.id}`, title: product.title, image: product.imageUrl,
       matchLabel: hasListings ? undefined : product.identityKey ? 'Exact match' : product.discovery ? 'Product description' : product.matchKind === 'possible' ? 'Possible match' : undefined,
-      subtitle: hasListings ? (product.identityKey ? 'Exact match' : 'Possible match') : product.offersPending ? 'Checking merchant listings…' : product.discovery && !product.identityKey ? (product.discovery.kind==='google_search'?'Exact item not confirmed':'Brand identified · Exact item not confirmed') : product.identityKey ? product.saved ? 'In My Stash' : product.removed ? 'Removed from My Stash' : 'Automatic saving is pending' : product.matchKind === 'possible' ? 'Exact style not confirmed. Not automatically saved.' : product.matchKind === 'similar' ? 'No exact match. Similar options may be available.' : 'Not identified confidently',
+      subtitle: hasListings ? (product.identityKey ? 'Exact match' : 'Possible match') : product.offersPending ? 'Checking merchant listings…' : product.discovery && !product.identityKey ? (['retailer_search','google_search'].includes(product.discovery.kind)?'Exact item not confirmed':'Brand identified · Exact item not confirmed') : product.identityKey ? product.saved ? 'In My Stash' : product.removed ? 'Removed from My Stash' : 'Automatic saving is pending' : product.matchKind === 'possible' ? 'Exact style not confirmed. Not automatically saved.' : product.matchKind === 'similar' ? 'No exact match. Similar options may be available.' : 'Not identified confidently',
       saved: !product.identityKey ? product.privateSaved : product.saved, removed: product.removed, catalogProductId: product.identityKey && product.matchKind === 'exact' ? product.catalogProductId : null, openProductId: product.identityKey ? product.catalogProductId ?? product.discoveredProductId : null,
       ...((product.privateFinding || (!product.identityKey && product.privateSaved)) ? {membership:{kind:'finding' as const,id:product.id}} : product.identityKey ? { membership: { kind: 'products' as const, id: product.id, identity: product.identityKey } } : {}) });
   }
@@ -60,6 +61,9 @@ export function findDetailRows(detail: FindScreenDetail, options: ReviewProduct[
       ...({ membership: { kind: 'suggestion' as const, id: selected.sourceProductId, identity: selected.identityKey, candidate: selected.candidateKey } }) });
   }
   for (const place of detail.places) rows.push({ key: `place:${place.id}`, title: place.name, image: null,placeId:place.resolution==='resolved'?place.placeId:null,photoLeadId:place.resolution==='resolved'?null:place.id,
+    placeSearch: place.placeId && place.mapsUrl ? {label:'Open Maps',url:place.mapsUrl} : place.locality || place.city
+      ? {label:'Search Maps',url:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([place.name,place.locality,place.city].filter(Boolean).join(', '))}
+      : {label:'Search Google',url:'https://www.google.com/search?q='+encodeURIComponent(place.name)},
     subtitle: [place.resolution === 'resolved' ? 'Place identified' : 'Unverified place', [place.locality,place.city].filter(Boolean).join(', '), place.saved ? 'In My Stash' : place.removed ? 'Removed from My Stash' : 'Automatic saving is pending'].filter(Boolean).join(' · '),
     saved: place.saved, removed: place.removed, ...({ membership: { kind: 'places' as const, id: place.id } }) });
   for (const product of options) for (const candidate of product.assessment?.suggestions ?? []) {
@@ -67,6 +71,14 @@ export function findDetailRows(detail: FindScreenDetail, options: ReviewProduct[
     rows.push({ key: `option:${product.sourceProductId}:${candidate.key}`, title: candidate.title, image: candidate.image,
       matchLabel: candidate.kind === 'possible' ? 'Possible match' : candidate.kind === 'similar_styles' ? 'Similar styles' : undefined,
       subtitle: candidate.kind === 'possible' ? 'Exact style not confirmed · Save if useful' : candidate.kind === 'similar_styles' ? 'Alternative, not confirmed in this video' : 'Similar product · Save only if it’s useful to you', candidate: { sourceId: product.sourceProductId, key: candidate.key } });
+  }
+  const target=detail.noteTarget;
+  if(target) {
+    const at=rows.findIndex(row=>row.key===`product:${target}` || row.key===`place:${target}`);
+    if(at>=0) {
+      const [best]=rows.splice(at,1);
+      rows.unshift({...best,subtitle:['Closest to your note',best.subtitle].filter(Boolean).join(' · ')});
+    }
   }
   return rows;
 }

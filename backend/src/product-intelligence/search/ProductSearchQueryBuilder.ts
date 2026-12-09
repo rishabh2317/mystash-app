@@ -35,8 +35,10 @@ export function buildProductSearchQuery(
   options?: { merchantOnly?: boolean; identityFirst?: boolean },
 ): ProductSearchQuery {
   const observation = observationFromEvidence(draft.evidence);
+  const code = draft.evidence?.videoIdentityEvidence === 'gemini_visual' && typeof draft.evidence.discoveryStyleCode === 'string'
+    ? draft.evidence.discoveryStyleCode : '';
   if (options?.identityFirst && observation) {
-    const terms: string[] = [];
+    const terms: string[] = code ? [code] : [];
     const title = normalizeProductIdentityTokens(product.name);
     for (const attribute of offerAttributes(draft.evidence, product.category)) {
       const variant = normalizeProductIdentityTokens(attribute.value).map(token => token.toLowerCase());
@@ -100,7 +102,7 @@ export function buildProductSearchQuery(
   }
   // Image discovery retains its original query. Shopping reserves the complete
   // explicit model before spending the remaining budget on descriptive words.
-  const reserved: string[] = [];
+  const reserved: string[] = options?.merchantOnly && code ? [code] : [];
   if (options?.merchantOnly) {
     addIdentityTokens(reserved, product.brand);
     addIdentityTokens(reserved, product.model);

@@ -39,6 +39,9 @@ function hydrateResult(raw: unknown): LivePriceResult | null {
       : 'invalid';
   return {
     offerId,
+    ...(source==='live' && status==='success' && typeof row.comparisonKey==='string' &&
+      /^\d{14}:(NewCondition|UsedCondition|RefurbishedCondition):[A-Z]{2}:[A-Z]{3}$/.test(row.comparisonKey)
+      ? {comparisonKey:row.comparisonKey} : {}),
     merchantName: asString(row.merchantName),
     merchantUrl,
     price: asString(row.price),

@@ -83,6 +83,7 @@ export function FindDetailView(props: FindDetailViewProps) {
     {props.error || props.actionError ? <FailureState error={props.actionError ?? props.error} variant="inline" onRetry={props.onRefresh} /> : null}
     <Text accessibilityRole="header" style={typeStyle(tokens,'sectionTitle')}>Your finds</Text>
     {data.products.some(p=>p.matchKind==='possible' && !p.listingActions?.length) ? <Text style={typeStyle(tokens,'caption')}>{findSuggestionCounts(data,props.options).confirmed} confirmed products · {data.outcome.discoveryProducts??findSuggestionCounts(data,props.options).possible} {data.outcome.discoveryProducts?'search suggestions':'possible matches'}{props.optionsLoaded ? ` · ${findSuggestionCounts(data,props.options).styles} similar styles` : ''}{findSuggestionCounts(data,props.options).selected ? ` · ${findSuggestionCounts(data,props.options).selected} saved suggestions` : ''}</Text> : null}
+    {Boolean(data.noteTies?.length) && <Text style={typeStyle(tokens,'caption')}>Several finds match your note. Choose the one you meant.</Text>}
     {!rows.length ? (data.outcome.extractionActive ? <Text style={typeStyle(tokens,'bodyMuted')}>Results will appear as they become available.</Text> : <EmptyState icon="sparkles-outline" title="No products or places to show." />) : null}
   </View>;
   return <FlatList data={rows} keyExtractor={row => row.key} contentContainerStyle={{ padding: tokens.space.md, paddingBottom: tokens.space.xl, gap: tokens.space.sm }}
@@ -101,16 +102,26 @@ export function FindDetailView(props: FindDetailViewProps) {
                 <Text style={typeStyle(tokens, 'tileMeta')}>In My Stash</Text>
               </View>
         )}
-        {row.openProductId && !row.listingActions?.length ? <FindCardAction label="Buying options" icon="bag-handle-outline" accessibilityLabel={`Buying options, ${row.title}`} onPress={()=>props.onShop(row)} /> : row.key.startsWith('place:') && row.saved ? <FindCardAction label="View on Google" icon="open-outline" accessibilityLabel={`View ${row.title} on Google`} onPress={()=>props.onPlace(row)} /> : null}
+        {row.openProductId && !row.listingActions?.length ? <FindCardAction label="Buying options" icon="bag-handle-outline" accessibilityLabel={`Buying options, ${row.title}`} onPress={()=>props.onShop(row)} /> : row.placeSearch ? <FindCardAction label={row.placeSearch.label} icon="open-outline" accessibilityLabel={`View ${row.title} on Google`} onPress={()=>props.onPlace(row)} /> : null}
+        {!row.saved && !row.removed && row.membership && data.noteTies?.includes(row.membership.id) ?
+          <FindCardAction label="Stash this match" icon="bookmark-outline" accessibilityLabel={`Stash ${row.title}`}
+            onPress={()=>props.onMembership(row.membership!,true)}/> : null}
         {row.removed && row.membership ? <Pressable accessibilityRole="button" accessibilityLabel={`Restore ${row.title} to My Stash`} disabled={Boolean(pending)} onPress={()=>props.onMembership(row.membership!,true)} style={{minHeight:48,justifyContent:'center'}}><Text style={[typeStyle(tokens,'tileTitle'),{color:tokens.color.text}]}>Restore to My Stash</Text></Pressable>:null}
         {row.candidate ? <View><ActionButton wrapLabel minTouchHeight={48} label={row.matchLabel==='Possible match'?'Save possible match':row.matchLabel==='Similar styles'?'Save similar style':'Save similar product'} pending={pending===row.key} disabled={Boolean(pending)} onPress={()=>props.onDecide(row.candidate!.sourceId,row.candidate!.key,'save')}/><ActionButton wrapLabel minTouchHeight={48} label="Dismiss suggestion" variant="quiet" disabled={Boolean(pending)} onPress={()=>props.onDecide(row.candidate!.sourceId,row.candidate!.key,'dismiss')}/></View>:null}
       </View>
       {row.membership && !row.removed && (row.membership.kind!=='finding'||row.saved) ? <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${row.title} from My Stash`} accessibilityState={{disabled:Boolean(pending)}} disabled={Boolean(pending)} onPress={()=>props.onMembership(row.membership!,false)} style={{width:44,height:44,alignItems:'center',justifyContent:'center',alignSelf:'flex-start'}}><Ionicons name="trash-outline" size={18} color={tokens.color.textMuted}/></Pressable>:null}
 </>;
-      const thumbnail=(() => { const thumbnail = !row.image && row.key.startsWith('product:') ? <PrivateFindImage id={data.id} productId={data.sourceType==='image'?undefined:row.key.slice('product:'.length)} style={{width:64,height:64,borderRadius:tokens.radius.md}} /> : safeFindUrl(row.image) ? <FindImage url={row.image} cacheKey={row.key} style={{width:64,height:64,borderRadius:tokens.radius.md}} /> : <View style={{width:64,height:64,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle,alignItems:'center',justifyContent:'center'}}><Ionicons name={row.key.startsWith('place:')?'location-outline':'cube-outline'} size={24} color={tokens.color.textMuted}/></View>; return row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title} image`} onPress={()=>props.onProduct(row.openProductId!)}>{thumbnail}</Pressable> : thumbnail; })();
+      const thumbnailStyle={width:64,height:64,borderRadius:tokens.radius.md};
+      const privatePreview=row.key.startsWith('product:') ? <PrivateFindImage id={data.id} similarImage={row.similarImage}
+        productId={data.sourceType==='image'?undefined:row.key.slice('product:'.length)} style={thumbnailStyle}/> : undefined;
+      const productImage=<FindImage url={row.image} cacheKey={row.key} style={thumbnailStyle}
+        fallback={privatePreview} placeholder="bag-handle-outline"/>;
+      const thumbnail=row.openProductId ? <Pressable accessibilityRole="button"
+        accessibilityLabel={`View product ${row.title} image`} onPress={()=>props.onProduct(row.openProductId!)}>
+        {productImage}</Pressable> : productImage;
       return <MeasuredFindResult row={row} style={{ ...outlineCardChrome(tokens), borderWidth: tokens.stroke.thin, borderRadius: tokens.radius.lg, padding: tokens.space.sm }}>
         <View style={{flexDirection:'row', gap:tokens.space.sm, alignItems:'center'}}>
-        {row.key.startsWith('place:') ? <PlaceImage sourcePreview={data.thumbnailUrl} placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>
+        {row.key.startsWith('place:') ? <PlaceImage sourcePreview={data.places.length===1 && !data.products.length ? data.thumbnailUrl : null} placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>
           {({image,attribution})=>content(image,attribution)}
         </PlaceImage> : content(thumbnail)}
         </View>

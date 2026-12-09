@@ -111,11 +111,10 @@ function SavedFind({ productId, signedIn, authLoading }: { productId: string; si
     ) : null} />
     <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 640, alignSelf: 'center', padding: tokens.space.md, paddingBottom: insets.bottom + tokens.space.lg, gap: tokens.space.xl }}>
       {item ? <>
-        <ProductIdentity title={item.title} brand={item.brand} renderImage={style => item.imageUrl
-          ? <FindImage url={item.imageUrl} cacheKey={item.id} style={style} />
-          : <PrivateFindImage id={item.id} productId={item.id} savedFinding style={style} />}>
+        <ProductIdentity title={item.title} brand={item.brand} renderImage={style => <FindImage url={item.imageUrl} cacheKey={item.id} style={style}
+          fallback={<PrivateFindImage id={item.id} similarImage={item.similarImage} savedFinding style={style}/>}/>}>
           <Text style={typeStyle(tokens, 'tileMeta')}>Private · Saved from Find</Text>
-          <Text style={typeStyle(tokens, 'bodyMuted')}>Exact product unconfirmed</Text>
+          <Text style={typeStyle(tokens, 'bodyMuted')}>{item.exact?'Exact match':'Exact product unconfirmed'}</Text>
         </ProductIdentity>
         {shopping && shopping !== 'error' && shopping.kind === 'listings' ? (
           <FindMerchantLinks title={item.title} listings={shopping.listings} disabled={!!pending} onOpen={listing =>
@@ -126,7 +125,14 @@ function SavedFind({ productId, signedIn, authLoading }: { productId: string; si
             : !shopping ? <Text style={typeStyle(tokens, 'tileMeta')}>Checking shopping options…</Text>
             : <CardActionButton label={shopping.kind === 'store' ? 'View listing · ' + shopping.label : shopping.label}
                 sources={[shopping.url]} icon="search-outline" accessibilityLabel={shopping.label + ', ' + item.title}
-                disabled={!!pending} onPress={() => void openShopping(() => shopping.url)} />}
+                disabled={!!pending} onPress={() => void openShopping(async () => {
+                  const current=await savedFindShopping(item,findApi);
+                  if(current.kind==='listings' || current.url!==shopping.url) {
+                    if(active.current)setShopping(current);
+                    throw new Error('Shopping destination revised');
+                  }
+                  return current.url;
+                })} />}
         </View>}
         {item.observation?.attributes.length ? <View style={{ gap: tokens.space.sm }}>
           <Text style={typeStyle(tokens, 'sectionTitle')}>Product details</Text>

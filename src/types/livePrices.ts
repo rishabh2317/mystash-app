@@ -8,6 +8,7 @@ export type LivePriceStatus =
   | 'invalid';
 
 export type LivePriceResult = {
+  comparisonKey?: string;
   offerId: string;
   merchantName: string | null;
   merchantUrl: string;

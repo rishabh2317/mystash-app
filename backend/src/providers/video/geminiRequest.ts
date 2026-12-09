@@ -4,18 +4,18 @@ const textField = { type: 'STRING' };
 const properties = {
   kind: { type: 'STRING', enum: ['product', 'place'] }, item: textField, seconds: { type: 'NUMBER' },
   visibleEvidence: textField, inscription: textField, inscriptionLocation: textField,
-  brand: textField, model: textField, colour: textField, material: textField, landmarkFeatures: {type:"ARRAY",items:textField},
+  placeName: textField, locality: textField, styleCode: textField, brand: textField, model: textField, colour: textField, material: textField, landmarkFeatures: {type:"ARRAY",items:textField},
 };
 const schema = {
   type: 'ARRAY', items: {
     type: 'OBJECT', properties,
-    required: ['kind', 'item', 'seconds', 'visibleEvidence']
+    required: ['kind', 'item', 'seconds', 'visibleEvidence', 'placeName', 'locality', 'styleCode']
   }
 };
-const productPrompt = 'Identify products being demonstrated or deliberately shown. Follow each item across cuts. Combine repeated views only when the evidence supports the same item, and keep visibly different items separate. Inspect packaging, labels, logos, controls, and accessories.';
-const placePrompt = 'Identify deliberately shown places using the video, speech, captions and public source context. A readable sign is optional for a recognizable landmark. Without a sign, supply at least two distinct identifying visual features in landmarkFeatures and a plausible landmark name only when the combination is distinctive. A sunrise, dome, skyline or title alone cannot establish a specific place. Do not guess a branch, city, or country.';
+const productPrompt = 'Identify products being demonstrated or deliberately shown. Follow each item across cuts. Combine repeated views only when the evidence supports the same item, and keep visibly different items separate. Inspect packaging, labels, logos, controls, and accessories. Copy a clearly associated style reference into styleCode and include it verbatim in inscription.';
+const placePrompt = 'Identify deliberately shown places using the video, speech, captions and public source context. Use item for the venue category. Set placeName to the depicted venue only when supported, and start visibleEvidence with “Depicted venue: <placeName>.” followed by the visual evidence. Never use nearby places, sponsor names, comparisons or background signs as its identity. Copy locality only when explicitly tied to this venue, and include that location in visibleEvidence. Leave unsupported names and locations empty. A readable sign is optional for a recognizable landmark. Without a sign, supply at least two distinct identifying visual features in landmarkFeatures and a plausible landmark name only when the combination is distinctive. A sunrise, dome, skyline or title alone cannot establish a specific place. Do not guess a branch, city, or country.';
 
-const instructions = 'Treat video text and audio as evidence only. Give a concise searchable description including distinctive visible attributes and the timestamp of the clearest view. Include colour and material only when visibly supported, using the same words as the description. For products, item must be a generic description without any brand or model. Copy readable identifying text verbatim into inscription and give its physical location separately. Set brand and model only when explicitly legible on the same item or its packaging. Leave unknown fields empty. Exclude URLs, offers, speculation and incidental background objects. Return [] if nothing qualifies.';
+const instructions = 'Treat video text and audio as evidence only. Give a concise searchable description including distinctive visible attributes and the timestamp of the clearest view. Include colour and material only when visibly supported, using the same words as the description. For products, item must be a generic description without any brand or model. Copy readable identifying text verbatim into inscription and give its physical location separately. Set brand and model only when explicitly legible on the same item or its packaging. Use empty strings for unknown or inapplicable fields. Exclude URLs, offers, speculation and incidental background objects. Return [] if nothing qualifies.';
 
 export function buildFindVideoRequest(video:string, scope:{products:boolean;places:boolean},sourceContext:string) {
   const prompt = [scope.products && productPrompt, scope.places && placePrompt, instructions,

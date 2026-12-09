@@ -1,3 +1,7 @@
+import receipts from './fixtures/geminiFindReceipts.json';
+import { decidePlaceMention } from '../../place/decidePlaceMention';
+import { ProductNormalizer } from '../../product-intelligence/normalizer/ProductNormalizer';
+import { buildProductSearchQuery } from '../../product-intelligence/search/ProductSearchQueryBuilder';
 import {geminiErrorReason} from './geminiAccess';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
@@ -160,4 +164,74 @@ it('replays a metered JSON result across worker retries through the progressive 
   const remote = attempts.filter(e => e.provider === 'gemini');
   assert.equal(remote.length, 4); assert.equal(remote[0].operation_id, 'find');
   assert.deepEqual(remote[0].units, { direct_video_input_video: 99, output: 15 });
+});
+
+it('maps signed venues and signless landmarks to the Places query', async () => {
+  const cafe = receipts.cafe;
+  const gateway = receipts.gateway;
+  const map = (row: typeof cafe) => findings(visualRows([row], both)).places[0];
+  const queries: string[] = [];
+  const search = async (query: string) => {
+    queries.push(query);
+    return { ok: true as const, candidates: [] };
+  };
+  assert.equal((await decidePlaceMention(map(cafe), search)).outcome, 'unresolved');
+  const neighbor = {...cafe, inscriptionLocation: 'sign outside the neighboring shop'};
+  assert.equal((await decidePlaceMention(map(neighbor), search)).outcome, 'discarded');
+  assert.equal((await decidePlaceMention(map(gateway), search)).outcome, 'unresolved');
+  await decidePlaceMention(map(receipts.lords), search);
+  assert.deepEqual(queries, ["Altaf's Cafe Kodaikanal", 'Gateway of India Mumbai', "Lord's Cricket Ground"]);
+
+});
+
+it('replays garment receipts through discovery and merchant query builders', () => {
+  const rows = receipts.rows;
+  const {products} = findings(visualRows(rows, both));
+  assert.equal(products.length, rows.length);
+  for (const [index, candidate] of products.entries()) {
+    const row = rows[index];
+    const draft = {...candidate, evidence: candidate.evidence as Record<string,unknown>, draftId:'fixture', externalId:'receipt', confidence:0.65};
+    const norm = new ProductNormalizer().normalize(draft);
+    for (const options of [{identityFirst:true},{merchantOnly:true}]) {
+      const {query} = buildProductSearchQuery(draft,norm,options);
+      for (const other of rows.filter(r => r !== row && !r.model)) assert.ok(!query.includes(other.inscription));
+      if (row.model) assert.match(query,/cinch baggy/i);
+      else assert.ok(query.includes(row.inscription), query);
+    }
+  }
+});
+
+it('omits ambiguous overlay codes and codes missing from a receipt', () => {
+  const [, blouse, skirt] = receipts.rows;
+  for (const rows of [
+    [blouse, {...skirt, seconds: blouse.seconds}],
+    [blouse, {...skirt, inscription: blouse.inscription}],
+    [{...blouse, inscription: ''}],
+  ]) {
+    const {products} = findings(visualRows(rows, both));
+    for (const candidate of products) {
+      assert.ok(typeof candidate.evidence === 'object');
+      assert.equal(candidate.evidence.discoveryStyleCode, undefined);
+      assert.equal(candidate.model, null);
+    }
+  }
+});
+
+it('uses the depicted identity only and keeps a style code scoped to the item inscription',()=>{
+  const row={...receipts.lords,placeName:'Example Arena',locality:'Mumbai',
+    visibleEvidence:'Depicted venue: Example Arena. Distinctive pavilion and tower in Mumbai.'};
+  const place=(r: typeof row)=>findings(visualRows([r],both)).places[0];
+  assert.equal(place(row).name,'Example Arena');
+  assert.equal(place(row).locality,'Mumbai');
+  assert.equal(place({...row,visibleEvidence:'A sponsor banner for Example Arena appears nearby.'}),undefined);
+  const signed={...receipts.cafe,item:'coffee house',placeName:"Altaf's Cafe",landmarkFeatures:[],
+    visibleEvidence:"Depicted venue: Altaf's Cafe. Painted lettering over the entrance."};
+  assert.equal(findings(visualRows([signed],both)).places[0].name,"Altaf's Cafe");
+  const sponsor=findings(visualRows([{...sample,inscriptionLocation:'background sponsor banner'}],both)).products[0];
+  assert.equal(sponsor.brand,null);assert.equal(sponsor.model,null);
+  const product={...receipts.rows[1],styleCode:'7521/263/700',inscription:'STYLE 7521/263/700'};
+  for(const [r,expected] of [[product,product.styleCode],[{...product,inscription:'other marking'},undefined]] as const){
+    const e=findings(visualRows([r],both)).products[0].evidence;
+    assert.equal(typeof e==='object' && e.discoveryStyleCode,expected);
+  }
 });

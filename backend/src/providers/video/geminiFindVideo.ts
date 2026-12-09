@@ -4,6 +4,7 @@ import { currentOperation, measured, meteringEnabled, localEvent } from '../../f
 import { assertImportWorkActive, importProviderFetch, importWorkContext } from '../../user-import/workContext';
 import type { BranchScope } from '../../user-import/share/branchScope';
 import type { ExtractedPlaceMention } from '../../place/parseReasonerPayload';
+import { placeNameIsSpecific } from '../../place/placeNameIsSpecific';
 import { videoUsage } from './directVideoUsage';
 import { type DownloadedVideo } from './VideoProvider';
 
@@ -11,6 +12,7 @@ import {geminiErrorReason, regionalVideoRequest} from './geminiAccess';
 import {buildFindVideoRequest,findVideoModel as model,modelEndpoint} from './geminiRequest';
 type VisualRow = {
   kind: 'place' | 'product'; item: string; seconds: number; visibleEvidence: string;
+  placeName?: string; locality?: string; styleCode?: string;
   landmarkFeatures: string[]; inscription: string; inscriptionLocation: string; brand: string; model: string; colour: string; material: string
 };
 function clean(value: unknown, max: number) {
@@ -19,6 +21,40 @@ function clean(value: unknown, max: number) {
 const words = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 function contains(quote: string, value: string) {
   return words(value).length >= 2 && (' ' + words(quote) + ' ').includes(' ' + words(value) + ' ');
+}
+// Only a sign on the depicted venue can supply a missing venue name.
+function signedVenue(item: string, inscription: string, location: string, scene: string, candidate?: string) {
+  if ((placeNameIsSpecific(item) && !(candidate && words(candidate) === words(inscription))) || !placeNameIsSpecific(inscription) || inscription.length > 120) return false;
+  const sceneNamesVenue = ['depicted venue', 'view of', 'exterior of', 'entrance to', 'inside', 'outside', 'named', 'called']
+    .some(prefix => contains(scene, prefix + ' ' + inscription));
+  const signNamesVenue = contains(inscription, item) && contains(scene, inscription);
+  return (sceneNamesVenue || signNamesVenue) && /\b(sign(?:age|board)?|facade|façade|entrance|storefront)\b/i.test(location)
+    && !/\b(adjacent|nearby|neighbo[u]?ring|next door|across|background|sponsor(?:ed)?|advert(?:isement|ising)?|fridge|billboard|poster)\b/i.test(location + ' ' + scene);
+}
+
+// New responses explicitly label the subject. Old receipts may identify it only
+// in the opening scene description. Never mine names from the rest of the scene.
+function landmarkSubject(row: VisualRow): string {
+  if (row.landmarkFeatures.length < 2) return '';
+  if (row.placeName !== undefined) {
+    return row.placeName && row.visibleEvidence.startsWith('Depicted venue: '+row.placeName+'.') && placeNameIsSpecific(row.placeName) ? row.placeName : '';
+  }
+  if (row.inscription) return '';
+  const subject = /^(?:(?:panoramic|aerial|exterior|wide|interior) )?[Vv]iew of (?:the )?(.+?)(?= with | showing | from | in |[.,;!?]|$)/u.exec(row.visibleEvidence)?.[1];
+  return subject && /^(?:[\p{Lu}][\p{L}’'-]*)(?: (?:of|the|de|and|[\p{Lu}][\p{L}’'-]*))*$/u.test(subject)
+    && placeNameIsSpecific(subject) ? subject : '';
+}
+
+function placeIdentity(row: VisualRow) {
+  const signed = signedVenue(row.item, row.inscription, row.inscriptionLocation, row.visibleEvidence, row.placeName);
+  // Split only an explicitly stated trailing location. Preserve proper names such as Washington Monument.
+  const trailingLocation = / in ([\p{Lu}][\p{L}'’-]*(?: [\p{Lu}][\p{L}'’-]*){0,3})[.!]?$/u;
+  const suffix = trailingLocation.exec(row.item);
+  const locality = row.placeName !== undefined ? row.locality || null : suffix?.[1] ?? trailingLocation.exec(row.visibleEvidence)?.[1] ?? null;
+  const base = suffix ? row.item.slice(0, suffix.index) : row.item;
+  const subject = landmarkSubject(row);
+  const name = signed ? row.inscription : subject || (row.placeName !== undefined ? '' : suffix && row.landmarkFeatures.length >= 2 ? base.replace(/ monument$/, '') : base);
+  return { name, locality, category: signed ? row.item : row.landmarkFeatures.length >= 2 ? 'landmark' : null };
 }
 export function visualRows(value: unknown, scope: BranchScope): VisualRow[] {
   if (!Array.isArray(value) || value.length > 16) throw new Error('Invalid Gemini observation list');
@@ -38,20 +74,39 @@ export function visualRows(value: unknown, scope: BranchScope): VisualRow[] {
           return [words(feature),feature] as [string,string];
         }).filter(([normalized]:[string,string]) => normalized.length >= 6)).values()]
       : [];
-    if (row.kind === 'place' && !grounded(item) && features.length < 2) continue;
-    const brand = grounded(row.brand), model = grounded(row.model);
+    if (row.kind === 'place' && !grounded(item) && features.length < 2 && !signedVenue(item, inscription, inscriptionLocation, visibleEvidence, clean(row.placeName,120))) continue;
+    const unrelatedMark = /\b(?:background|unrelated|watermark|sponsor(?:ed)?|neighbo[u]?ring)\b/i.test(inscriptionLocation);
+    const brand = unrelatedMark ? '' : grounded(row.brand), model = unrelatedMark ? '' : grounded(row.model);
     if ([row.brand, row.model].some(v => clean(v, 80) && !grounded(v) && contains(item, v))) continue;
     const appearance = (value: unknown) => {
       const attribute = clean(value, 32);
       return /^[\p{L} -]+$/u.test(attribute) && contains(item + ' ' + visibleEvidence, attribute) ? attribute : '';
     };
-    rows.push({ landmarkFeatures: features, colour: appearance(row.colour), material: appearance(row.material), kind: row.kind, item, visibleEvidence, seconds: row.seconds, inscription, inscriptionLocation, brand, model });
+    const placeName = row.kind === 'place' ? clean(row.placeName,120) : '';
+    const locality = clean(row.locality,80);
+    const subjectContext = placeName && visibleEvidence.startsWith('Depicted venue: '+placeName+'.');
+    const ownLocality = subjectContext && locality && visibleEvidence.includes(' in '+locality) &&
+      !/nearby|background|neighboring|neighbouring|sponsor/i.test(visibleEvidence) ? locality : '';
+    const styleCode = row.kind === 'product' ? clean(row.styleCode,32) : '';
+    rows.push({ ...(row.kind === 'place' && typeof row.placeName === 'string' && {placeName}), ...(ownLocality && {locality:ownLocality}),
+      ...(styleCode && inscription.split(/\s+/u).includes(styleCode) && {styleCode}), landmarkFeatures: features, colour: appearance(row.colour), material: appearance(row.material), kind: row.kind, item, visibleEvidence, seconds: row.seconds, inscription, inscriptionLocation, brand, model });
   }
   if (value.length && !rows.length) throw new Error('No usable Gemini observations');
   return [...new Map(rows.map(r => [JSON.stringify(r), r])).values()];
 }
 // Keep unnamed scenery in the observation receipt without dispatching a named-place lookup.
 const genericLandscapeWords = new Set('a the at of mountain mountains volcanic volcano summit peak rocky slope sunrise sunset viewpoint clouds sea beach lake forest hill hills cliff ridge landscape'.split(' '));
+// A style reference is a discovery hint only. It cannot establish brand, variant or offer identity.
+function discoveryCode(row: VisualRow, rows: VisualRow[]) {
+  const code = row.styleCode || row.inscription;
+  if (!/^(?=.{6,32}$)(?=.*\d)[A-Z0-9]{2,12}(?:[-/][A-Z0-9]{2,12}){1,3}$/.test(code)) return;
+  if (/^\d{4}[-/]\d{2}[-/]\d{2}$/.test(code)) return;
+  if (!/\b(screen|overlay|tag|label|packaging)\b/i.test(row.inscriptionLocation)) return;
+  if (/\b(background|other|neighbo[u]?ring|unrelated|watermark|sponsor(?:ed)?)\b/i.test(row.inscriptionLocation)) return;
+  const ambiguous = rows.some(other => other !== row && other.kind === 'product'
+    && ((other.styleCode || other.inscription) === code || other.seconds === row.seconds && /screen|overlay/i.test(row.inscriptionLocation)));
+  return ambiguous ? undefined : code;
+}
 export function findings(rows: VisualRow[]) {
   const products: ProductCandidate[] = [], places: ExtractedPlaceMention[] = [];
   for (const row of rows) {
@@ -62,7 +117,7 @@ export function findings(rows: VisualRow[]) {
     if (row.kind === 'product') products.push({
       name: row.item, category: 'Other', brand: row.brand || null, model: row.model || null,
       confidence: 0.65, sources: ['VISION'], evidence: {
-        ...evidence, videoIdentityEvidence: 'gemini_visual',
+        ...evidence, videoIdentityEvidence: 'gemini_visual', discoveryStyleCode: discoveryCode(row, rows),
         observation: {
           version: 1, identification: 'partial', visibleName: null, productType: row.item,
           subcategory: null, productLine: null, identifiers: [], attributes: [...(['colour', 'material'] as const).filter(k => row[k]).map(attribute => ({
@@ -75,10 +130,12 @@ export function findings(rows: VisualRow[]) {
         identification: { version: 1, kind: 'possible', reason: 'merchant_confirmation_required' }
       }
     });
-    else if (row.inscription || !words(row.item).split(' ').every(word => genericLandscapeWords.has(word))) places.push({
-      name: row.item, category: row.landmarkFeatures.length >= 2 ? 'landmark' : null, locality: null, city: null, region: null, country: null,
-      mentionedAddress: null, confidence: 0.65, evidence, sources: ['VISION']
-    });
+    else {
+      const identity = placeIdentity(row);
+      if (!identity.name || (!row.inscription && words(identity.name).split(' ').every(word => genericLandscapeWords.has(word)))) continue;
+      places.push({...identity, city: null, region: null, country: null,
+        mentionedAddress: null, confidence: 0.65, evidence, sources: ['VISION']});
+    }
   }
   return { products, places };
 }
