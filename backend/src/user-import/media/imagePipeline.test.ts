@@ -32,7 +32,7 @@ test('image fixture uses the leased worker, strict product resolution and automa
   let hidden=false,ocr=true,extractions=0;
   const imports={listByContentSourceId:async()=>hidden?[]:[{id:imported,userId:owner}],findById:async()=>({id:imported,userId:owner,hiddenAt:hidden?'hidden':null})};
   const catalogRepo=new InMemoryCatalogRepository();
-  const catalogProduct={id:productId,name:'Sony WH-1000XM5',normalizedName:'sony wh 1000xm5',brand:'Sony',model:'WH-1000XM5',category:'headphones',status:'ACTIVE',verificationStatus:'VERIFIED',preferredShoppingUrl:'https://shop.example/sony-wh1000xm5',merchantUrl:'https://shop.example/sony-wh1000xm5',metadata:{},canonicalSlug:'sony-xm5',imageUrl:null,price:null,currency:null} as CatalogProduct;
+  const catalogProduct={id:productId,name:'Sony WH-1000XM5',normalizedName:'sony wh 1000xm5',brand:'Sony',model:'WH-1000XM5',category:'headphones',status:'ACTIVE',verificationStatus:'VERIFIED',preferredShoppingUrl:'https://shop.example/sony-wh1000xm5',merchantUrl:'https://shop.example/sony-wh1000xm5',metadata:{},canonicalSlug:'sony-xm5',imageUrl:'https://fixture.invalid/catalog/sony-wh-1000xm5.jpg',price:null,currency:null} as CatalogProduct;
   catalogRepo.seed(catalogProduct);const catalog=new CatalogService(catalogRepo),cartRepo=new InMemoryCartRepository();
   const cart=new CartService(cartRepo,{resolveActiveProduct:id=>catalog.resolveActiveProduct(id),getById:id=>catalog.getById(id),getProductsByIds:async()=>new Map([[productId,catalogProduct]])});
   const discoveredRepo=new InMemoryDiscoveredProductRepository(),discovered=new DiscoveredProductService(discoveredRepo);

@@ -22,7 +22,7 @@ const mention: ExtractedPlaceMention = {
   mentionedAddress: null, category: null, confidence: 0.9, evidence: {}, sources: ['METADATA'],
 };
 
-function harness(options: { persistedCheck?:()=>Promise<boolean>; productName?:string; products?: boolean; places?: boolean; productGate?: () => Promise<void>; placeGate?: () => Promise<void> } = {}) {
+function harness(options: { persistedCheck?:()=>Promise<boolean>; missingExactPhoto?:boolean; productName?:string; products?: boolean; places?: boolean; productGate?: () => Promise<void>; placeGate?: () => Promise<void> } = {}) {
   const sources = new InMemoryContentSourceRepository();
   const imports = new InMemoryUserImportRepository();
   const places = new InMemoryPlaceRepository();
@@ -54,7 +54,7 @@ function harness(options: { persistedCheck?:()=>Promise<boolean>; productName?:s
       productCalls++;
       await options.productGate?.();
       for (const product of await sources.listProducts(id)) {
-        await sources.bindProductResolution(product.id, { catalogProductId: PRODUCT, discoveredProductId: null });
+        await sources.bindProductResolution(product.id, { catalogProductId: PRODUCT, discoveredProductId: null, image: options.missingExactPhoto ? null : "https://fixture.invalid/exact-camera.jpg" });
       }
       return (await sources.listProducts(id)).length;
     } },
@@ -235,6 +235,7 @@ it('completion racing the progress request cannot return COMPLETE with a stale z
     await new Promise((resolve) => setImmediate(resolve));
   }
   h.progress.get = async (id) => {
+    h.progress.get = original; // Only the reader pauses. The worker must be able to read progress.
     release();
     await processing;
     return original(id);
@@ -306,4 +307,17 @@ it('persistence uncertainty never suppresses recovery despite a saved-looking pl
  await assert.rejects(h.process(record,0),/branch unavailable/);
  assert.equal((await h.sources.findById(record.contentSourceId!))?.processingStatus,'PROCESSING');
  assert.equal((await h.service.listRecent(USER))[0].hasInFlight,true);
+});
+
+it('retains a bound product and reports a failed branch when its exact photo is missing', async () => {
+  const h = harness({products: true, missingExactPhoto: true});
+  const {record} = await h.service.submit(USER, {rawInput: URL});
+  await h.process(record);
+  const source = await h.sources.findById(record.contentSourceId!);
+  assert.equal(source?.processingStatus, 'FAILED');
+  assert.equal(source?.failureReason, 'exact_product_photo_unavailable');
+  const [product] = await h.sources.listProducts(record.contentSourceId!);
+  assert.equal(product.catalogProductId, PRODUCT);
+  assert.equal(product.image, null);
+  assert.equal(h.calls().extractionCalls, 1);
 });
