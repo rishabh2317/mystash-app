@@ -7,7 +7,7 @@ const resolve = require('../app.config.js');
 const eas = require('../eas.json');
 
 function withEnv(values, run) {
-  const keys = ['EAS_BUILD_PROFILE', 'EAS_BUILD', 'GOOGLE_SERVICES_JSON', 'MYSTASH_QA_FIREBASE_PROJECT_ID'];
+  const keys = ['EAS_BUILD_PROFILE', 'EAS_BUILD', 'GOOGLE_SERVICES_JSON', 'MYSTASH_QA_FIREBASE_PROJECT_ID','MYSTASH_PRODUCTION_FIREBASE_PROJECT_ID','EAS_BUILD_PLATFORM'];
   const previous = Object.fromEntries(keys.map(k => [k, process.env[k]]));
   try { for (const k of keys) { if (values[k] === undefined) delete process.env[k]; else process.env[k] = values[k]; } return run(); }
   finally { for (const k of keys) { if (previous[k] === undefined) delete process.env[k]; else process.env[k] = previous[k]; } }
@@ -42,4 +42,20 @@ test('QA accepts only Firebase client configuration for the approved project and
     writeFileSync(file, JSON.stringify(valid)); const next = resolve({ config });
     assert.equal(next.android.googleServicesFile, file); assert.deepEqual({ ...next, android: config.android }, config);
   }); } finally { rmSync(directory, { recursive: true, force: true }); }
+});
+
+test('production Android can consume its own client configuration without inheriting a QA project', () => {
+  const directory = mkdtempSync(path.join(require('node:os').tmpdir(), 'mystash-prod-config-'));
+  const file = path.join(directory,'google-services.json');
+  const env = {EAS_BUILD_PROFILE:'production',EAS_BUILD_PLATFORM:'android',EAS_BUILD:'true',
+    GOOGLE_SERVICES_JSON:file,MYSTASH_PRODUCTION_FIREBASE_PROJECT_ID:'production-fixture'};
+  try {
+    const google = {project_info:{project_id:'qa-fixture'},client:[{client_info:{android_client_info:{package_name:config.android.package}}}]};
+    writeFileSync(file,JSON.stringify(google));
+    withEnv(env,()=>assert.throws(()=>resolve({config}),/approved project/));
+    google.project_info.project_id='production-fixture';
+    writeFileSync(file,JSON.stringify(google));
+    withEnv(env,()=>assert.equal(resolve({config}).android.googleServicesFile,file));
+    withEnv({...env,EAS_BUILD_PLATFORM:'ios',GOOGLE_SERVICES_JSON:undefined},()=>assert.deepEqual(resolve({config}),config));
+  } finally { rmSync(directory,{recursive:true,force:true}); }
 });

@@ -33,7 +33,7 @@ import {
   NOTIFICATIONS_COPY,
   NOTIFICATIONS_PAGE_SIZE,
   formatNotificationTime,
-  markItemsReadLocally,
+  applyReadAcknowledgement,
   mergeNotificationPages,
   refreshNotificationWindow,
   notificationAvatarUrl,
@@ -61,7 +61,7 @@ function AccountInbox() {
   }, [router, target, tap]));
   const { tokens } = useThemeMode();
   const { user, loading: authLoading } = useAuth();
-  const { enabled, unread, setUnread, refreshUnread } = useNotificationsContext();
+  const { enabled, refreshUnread } = useNotificationsContext();
   const {showFailure,notice:failureNotice}=useFailureNotice(user?.id);
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -76,6 +76,7 @@ function AccountInbox() {
   const tail = useRef<string | null>(null);
   const expanded = useRef(false);
   const markBusy = useRef(false);
+  const opening = useRef(new Set<string>());
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
   const userId = user?.id ?? null;
@@ -87,7 +88,7 @@ function AccountInbox() {
       paging.current = null;
       setState(mode);setLoadError(null);setMoreError(null);
       try {
-        const page = await listNotifications({ limit: NOTIFICATIONS_PAGE_SIZE });
+        const page = await listNotifications({ limit: NOTIFICATIONS_PAGE_SIZE, owner:userId });
         if (gen !== generation.current) return;
         const window = refreshNotificationWindow(currentRows.current, page.items,
           mode === 'refreshing' && expanded.current && page.nextCursor !== null);
@@ -100,7 +101,7 @@ function AccountInbox() {
         setHeadCursor(page.headCursor);
         setState('idle');
         if (page.headCursor && page.items.some((i) => !i.seen)) {
-          void markNotificationsSeen(page.headCursor).catch(() => undefined);
+          void markNotificationsSeen(page.headCursor, userId).catch(() => undefined);
         }
       } catch (error) {
         if (gen === generation.current) {setLoadError(error);setState('error');}
@@ -122,7 +123,7 @@ function AccountInbox() {
     const gen = generation.current;
     setState('more');setMoreError(null);
     try {
-      const page = await listNotifications({ cursor: nextCursor, limit: NOTIFICATIONS_PAGE_SIZE });
+      const page = await listNotifications({ cursor: nextCursor, limit: NOTIFICATIONS_PAGE_SIZE, owner:userId });
       if (gen !== generation.current) return;
       setItems((prev) => mergeNotificationPages(prev, page.items));
       tail.current = page.nextCursor;
@@ -134,21 +135,25 @@ function AccountInbox() {
     } finally {
       if (gen === generation.current) paging.current = null;
     }
-  }, [nextCursor, state]);
+  }, [nextCursor, state, userId]);
 
   const onOpen = useCallback(
     (item: NotificationItem) => {
-      if (!item.read) {
-        setItems((prev) => markItemsReadLocally(prev, new Set([item.id])));
-        setUnread({ unread: Math.max(0, unread.unread - 1), capped: false });
-      }
-      void recordNotificationOpened(item.id)
-        .catch(() => undefined)
-        .finally(() => void refreshUnread());
+      if (!userId || opening.current.has(item.id)) return;
+      opening.current.add(item.id);
+      void recordNotificationOpened(item.id, undefined, userId)
+        .then(() => {
+          if (mounted.current) setItems(previous => applyReadAcknowledgement(previous, item));
+        })
+        .catch(error => { if (mounted.current) showFailure(error); })
+        .finally(() => {
+          opening.current.delete(item.id);
+          if (mounted.current) void refreshUnread();
+        });
       const href = notificationDestination(item.deepLink);
       if (href !== NOTIFICATIONS_HREF) router.push(href as Href);
     },
-    [refreshUnread, router, setUnread, unread.unread],
+    [refreshUnread, router, showFailure, userId],
   );
 
   const onMarkAllRead = useCallback(async () => {
@@ -156,7 +161,7 @@ function AccountInbox() {
     const displayed = new Map(items.map(item => [item.id, item.updatedAt]));
     markBusy.current = true;
     try {
-      await markNotificationsRead({ all: true, before: headCursor });
+      await markNotificationsRead({ all: true, before: headCursor }, userId);
       if (mounted.current) setItems(previous => previous.map(item =>
         displayed.get(item.id) === item.updatedAt ? { ...item, read: true, seen: true } : item));
     } catch (error) {
@@ -168,7 +173,7 @@ function AccountInbox() {
         void refreshUnread();
       }
     }
-  }, [headCursor, items, loadFirst, refreshUnread, showFailure]);
+  }, [headCursor, items, loadFirst, refreshUnread, showFailure, userId]);
 
   const hasUnread = items.some((i) => !i.read);
   const sections = sectionNotifications(items);

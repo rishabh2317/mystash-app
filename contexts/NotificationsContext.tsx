@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
 
+import { createOwnerReadFence } from '@/src/state/ownerReadFence';
 import { useAuth } from '@/contexts/AuthContext';
 import { notificationsEnabled } from '@/src/notifications/linking';
 import { fetchUnreadCount, type UnreadCount } from '@/src/services/notificationsApi';
@@ -10,8 +11,6 @@ type NotificationsContextValue = {
   enabled: boolean;
   unread: UnreadCount;
   refreshUnread: () => Promise<void>;
-  /** Optimistic local update after mark-read; the next poll reconciles. */
-  setUnread: (next: UnreadCount) => void;
 };
 
 const ZERO: UnreadCount = { unread: 0, capped: false };
@@ -20,32 +19,32 @@ const NotificationsContext = createContext<NotificationsContextValue>({
   enabled: false,
   unread: ZERO,
   refreshUnread: async () => {},
-  setUnread: () => {},
 });
 
 export function NotificationsProvider({ children }: { children: React.ReactNode }) {
   const { user } = useAuth();
   const enabled = notificationsEnabled();
   const userId = user?.id ?? null;
-  const [unread, setUnreadState] = useState<UnreadCount>(ZERO);
-  const generation = useRef(0);
+  const [snapshot, setSnapshot] = useState<{ owner: string; count: UnreadCount } | null>(null);
+  const [fence] = useState(createOwnerReadFence);
+  fence.configure(userId);
+  const unread = snapshot?.owner === userId && snapshot ? snapshot.count : ZERO;
   const appState = useRef<AppStateStatus>(AppState.currentState);
 
   const refreshUnread = useCallback(async () => {
-    if (!enabled || !userId) return;
-    const gen = generation.current;
+    if (!enabled || !userId || !fence.isOwner(userId)) return;
+    const read = fence.begin();
     try {
-      const next = await fetchUnreadCount();
-      if (gen === generation.current) setUnreadState(next);
+      const next = await fetchUnreadCount(userId);
+      if (fence.accepts(read)) setSnapshot({owner:userId,count:next});
     } catch {
       /* keep the last known count; the next poll retries */
     }
-  }, [enabled, userId]);
+  }, [enabled, userId, fence]);
 
   // A different signed-in user must never see the previous user's count.
   useEffect(() => {
-    generation.current += 1;
-    setUnreadState(ZERO);
+    setSnapshot(null);
     if (enabled && userId) void refreshUnread();
   }, [enabled, userId, refreshUnread]);
 
@@ -76,11 +75,10 @@ export function NotificationsProvider({ children }: { children: React.ReactNode 
     };
   }, [enabled, userId, refreshUnread]);
 
-  const setUnread = useCallback((next: UnreadCount) => setUnreadState(next), []);
 
   const value = useMemo(
-    () => ({ enabled, unread: enabled && userId ? unread : ZERO, refreshUnread, setUnread }),
-    [enabled, userId, unread, refreshUnread, setUnread],
+    () => ({ enabled, unread: enabled && userId ? unread : ZERO, refreshUnread }),
+    [enabled, userId, unread, refreshUnread],
   );
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>;
 }

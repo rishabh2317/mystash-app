@@ -138,6 +138,11 @@ export function refreshNotificationWindow(existing: NotificationItem[], head: No
   return {rows: mergeNotificationPages(head, existing.slice(overlap + 1)), preserved: true};
 }
 
+export function applyReadAcknowledgement(items: NotificationItem[], opened: Pick<NotificationItem,'id'|'updatedAt'>) {
+  return items.map(row => row.id === opened.id && row.updatedAt === opened.updatedAt && !row.read
+    ? { ...row, read:true, seen:true } : row);
+}
+
 export function markItemsReadLocally(items: NotificationItem[], ids: ReadonlySet<string> | 'all'): NotificationItem[] {
   return items.map((i) => (i.read || (ids !== 'all' && !ids.has(i.id)) ? i : { ...i, read: true, seen: true }));
 }

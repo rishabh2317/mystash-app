@@ -8,6 +8,7 @@ import {
   NOTIFICATIONS_COPY,
   formatNotificationTime,
   markItemsReadLocally,
+  applyReadAcknowledgement,
   mergeNotificationPages,
   refreshNotificationWindow,
   notificationAvatarUrl,
@@ -144,4 +145,15 @@ describe('notifications Release A wiring', () => {
       assert.doesNotMatch(source, /expo-notifications|requestPermissionsAsync/, file);
     }
   });
+});
+
+it('acknowledges only the notification revision that the user opened', () => {
+  const original = item('a',{updatedAt:'2026-12-09T00:00:00Z'});
+  const newer = {...original,updatedAt:'2026-12-10T00:00:00Z'};
+  const other = item('b');
+  assert.deepEqual(applyReadAcknowledgement([newer,other],original),[newer,other]);
+  const [ack,untouched] = applyReadAcknowledgement([original,other],original);
+  assert.equal(ack.read,true);
+  assert.equal(ack.seen,true);
+  assert.equal(untouched,other);
 });

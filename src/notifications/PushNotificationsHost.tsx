@@ -88,7 +88,7 @@ export function PushNotificationsHost() {
       const data = parsePushData(response.notification.request.content.data);
       const signedIn = Boolean(userIdRef.current);
       if (signedIn && data) {
-        void recordNotificationOpened(data.nid, data.did ? { deliveryId: data.did } : undefined)
+        void recordNotificationOpened(data.nid, data.did ? { deliveryId: data.did } : undefined, userIdRef.current)
           .catch(() => undefined)
           .finally(() => void refreshUnread());
       }

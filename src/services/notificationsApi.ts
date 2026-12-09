@@ -49,15 +49,17 @@ function apiBase(): string {
   return base;
 }
 
-async function bearerToken(): Promise<string> {
+async function bearerToken(expectedOwner?: string | null): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
+  if (expectedOwner !== undefined && (!expectedOwner || data.session?.user.id !== expectedOwner))
+    throw new NotificationsApiError('Notification account changed', 401);
   if (!token) throw new NotificationsApiError('Not authenticated', 401);
   return token;
 }
 
-async function authedJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const token = await bearerToken();
+async function authedJson<T>(path: string, init?: RequestInit, expectedOwner?: string | null): Promise<T> {
+  const token = await bearerToken(expectedOwner);
   const res = await fetch(`${apiBase()}${path}`, {
     ...init,
     headers: {
@@ -74,12 +76,12 @@ async function authedJson<T>(path: string, init?: RequestInit): Promise<T> {
   return (await res.json()) as T;
 }
 
-export async function listNotifications(params: { cursor?: string | null; limit?: number } = {}): Promise<NotificationsPage> {
+export async function listNotifications(params: { cursor?: string | null; limit?: number; owner?: string | null } = {}): Promise<NotificationsPage> {
   const query = new URLSearchParams();
   if (params.cursor) query.set('cursor', params.cursor);
   if (params.limit) query.set('limit', String(params.limit));
   const qs = query.toString();
-  const page = await authedJson<Partial<NotificationsPage>>(`/users/me/notifications${qs ? `?${qs}` : ''}`);
+  const page = await authedJson<Partial<NotificationsPage>>(`/users/me/notifications${qs ? `?${qs}` : ''}`, undefined, params.owner);
   return {
     items: Array.isArray(page.items) ? page.items : [],
     nextCursor: page.nextCursor ?? null,
@@ -87,13 +89,14 @@ export async function listNotifications(params: { cursor?: string | null; limit?
   };
 }
 
-export async function fetchUnreadCount(): Promise<UnreadCount> {
-  const body = await authedJson<Partial<UnreadCount>>('/users/me/notifications/unread-count');
+export async function fetchUnreadCount(owner?: string | null): Promise<UnreadCount> {
+  const body = await authedJson<Partial<UnreadCount>>('/users/me/notifications/unread-count', undefined, owner);
   return { unread: Math.max(0, Number(body.unread) || 0), capped: Boolean(body.capped) };
 }
 
 export async function markNotificationsRead(
   selector: { ids: string[] } | { all: true; before?: string | null },
+  owner?: string | null,
 ): Promise<number> {
   const body =
     'ids' in selector
@@ -102,15 +105,15 @@ export async function markNotificationsRead(
   const res = await authedJson<{ updated?: number }>('/users/me/notifications/read', {
     method: 'POST',
     body: JSON.stringify(body),
-  });
+  }, owner);
   return res.updated ?? 0;
 }
 
-export async function markNotificationsSeen(upTo: string): Promise<number> {
+export async function markNotificationsSeen(upTo: string, owner?: string | null): Promise<number> {
   const res = await authedJson<{ updated?: number }>('/users/me/notifications/seen', {
     method: 'POST',
     body: JSON.stringify({ upTo }),
-  });
+  }, owner);
   return res.updated ?? 0;
 }
 
@@ -118,11 +121,12 @@ export async function markNotificationsSeen(upTo: string): Promise<number> {
 export async function recordNotificationOpened(
   id: string,
   push?: { deliveryId: string; action?: string | null },
+  owner?: string | null,
 ): Promise<void> {
   await authedJson<{ ok: boolean }>(`/users/me/notifications/${encodeURIComponent(id)}/opened`, {
     method: 'POST',
     ...(push ? { body: JSON.stringify({ deliveryId: push.deliveryId, action: push.action ?? null }) } : {}),
-  });
+  }, owner);
 }
 
 export type PushRegistrationBody = {
