@@ -142,3 +142,7 @@ Local verification: publicStashSqlScratch.py seeded 10,000 canonical venue saves
 ## December 10 · #14 Find outcome counts
 
 The release-schema fixture compares full outcome objects and source, status and saved-kind responses across the migration. The database now batches product and private membership aggregation across the requested keys. Filtered pages share the exact counts pass and hydrate only returned keys. On the same local 10,000-Find sparse fixture the counts query took 3,353 ms before and 1,529 ms after. This remains too expensive to claim thousands of simultaneous cold requests. The remaining gap is indexed, transactionally maintained outcomes with invalidation on all dependent writes.
+
+## December 10 · #21 Interrupted Find branch recovery
+
+An expired worker lease can be reclaimed with a queue attempt count of zero. With finished extraction evidence, the processor now preserves whichever branch completed and retries the interrupted branch in either order. Two local tests killed the real processor with SIGKILL between branch completions and resumed in a fresh process over serialized fixture repositories and a simulated expired lease. Both yielded one product and one place without repeating the completed branch provider. These tests use a file checkpoint, separate from the existing PostgreSQL lease-fencing tests. Backend typecheck and 57 adjacent tests passed.

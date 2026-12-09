@@ -153,11 +153,12 @@ export class ContentSourceProcessor {
     let reporting: ImportProgress | undefined = ownedReporting;
     try {
       const previous = previousReporting ?? (ownedReporting ? null : await this.deps.progress?.get(claimed.id));
-      // Retry only the failed downstream branch using already-persisted evidence.
-      // Shared extraction failures mark both failed and still follow the original path.
-      const resume = previous && previous.coverage?.products!==false && previous.coverage?.places!==false && previous.evidenceComplete !== false && previous.extractionVersion === importExtractionVersion() && ((previous.products === 'complete' && previous.places === 'failed')
-        || (previous.places === 'complete' && (previous.products === 'failed'
-          || (previous.products === 'running' && ctx.attemptsMade > 0)))) ? previous : null;
+      // A new lease can take over a stalled job before BullMQ increments attemptsMade.
+      // Only reuse a finished branch when extraction persisted its evidence first.
+      const resume = previous && previous.coverage?.products !== false && previous.coverage?.places !== false
+        && previous.evidenceComplete === true && previous.extractionVersion === importExtractionVersion()
+        && ((previous.products === 'complete') !== (previous.places === 'complete'))
+        ? previous : null;
       reporting ??= await this.deps.progress?.begin(claimed.id);
       const scoped=process.env.FIND_SCOPED_BRANCHES_ENABLED==='true';
       const scope=scoped?requestedBranches(imports):{products:true,places:true};
