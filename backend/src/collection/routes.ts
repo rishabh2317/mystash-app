@@ -1,3 +1,4 @@
+import { admitCreate } from '../workers/createDispatch';
 import { withOperation } from '../finops/meter';
 import { hiddenCreators } from '../user/profileVisibility';
 import type { Express, Request, Response } from 'express';
@@ -6,7 +7,6 @@ import { createSupabaseAdmin } from '../supabase';
 import { createCollectionService, CollectionServiceError } from './factory';
 import { ensureCollectionForIngest } from './ingestBridge';
 import { detectPlatform } from '../pipeline/detect';
-import { enqueueIngestPipeline } from '../workers/queue';
 import { logger } from '../logger';
 import { createUserService } from '../user/factory';
 import {
@@ -66,23 +66,33 @@ export function registerCollectionRoutes(app: Express): void {
           return;
         }
 
-        const { data: ingestRow, error: insErr } = await admin
-          .from('ingest_requests')
-          .insert({
-            user_id: user.id,
-            source_url: sourceUrl,
-            platform,
-            status: 'processing',
-            stash_score: 4.5,
-            video_title: body.title?.trim() || null,
-          })
-          .select('id')
-          .single();
-        if (insErr || !ingestRow) {
-          res.status(500).json({ error: 'Could not create ingest', detail: insErr?.message });
-          return;
+        const dispatchTraceId = body.enqueue_ingest === false ? undefined : crypto.randomUUID();
+        let ingestId: string;
+        if (dispatchTraceId) {
+          if (!res.locals.createReceiptAttempt) throw new Error('Missing Create receipt');
+          const prepared = await admin.rpc('create_dispatch_prepare', {
+            p_user: user.id, p_url: sourceUrl, p_original: sourceUrl, p_platform: platform,
+            p_title: body.title?.trim() || null, p_thumbnail: null, p_trace: dispatchTraceId,
+            p_receipt: res.locals.createReceiptAttempt,
+          });
+          if (prepared.error || !prepared.data) throw Object.assign(new Error('Create admission unavailable'), {statusCode:503});
+          if (prepared.data.busy) { res.set('Retry-After','2').status(409).json({error:'create_already_processing'}); return; }
+          ingestId = prepared.data.id;
+          if (prepared.data.existing) {
+            const dispatch = await admin.from('create_dispatch').select('generation').eq('ingest_id',ingestId).maybeSingle();
+            if (dispatch.error) throw dispatch.error;
+            if (!dispatch.data) await admitCreate(admin, ingestId, dispatchTraceId, {retry: prepared.data.status === 'failed'});
+            res.status(201).json({ collection: await svc.getAggregate(prepared.data.collection_id), ingestId });
+            return;
+          }
+        } else {
+          const { data, error } = await admin.from('ingest_requests').insert({
+            user_id: user.id, source_url: sourceUrl, platform, status:'processing',
+            stash_score:4.5, video_title:body.title?.trim() || null,
+          }).select('id').single();
+          if (error || !data) throw new Error('Could not create ingest');
+          ingestId = data.id;
         }
-        const ingestId = String(ingestRow.id);
         const collectionId = await ensureCollectionForIngest(admin, {
           user: {
             id: user.id,
@@ -95,18 +105,8 @@ export function registerCollectionRoutes(app: Express): void {
           title: body.title ?? null,
           originType: 'url_ingest',
           startProcessing: true,
+          dispatchTraceId,
         });
-
-        if (body.enqueue_ingest !== false) {
-          try {
-            await enqueueIngestPipeline({
-              ingestRequestId: ingestId,
-              traceId: crypto.randomUUID(),
-            });
-          } catch (e) {
-            logger.warn({ err: e, ingestId }, 'collections.create_enqueue_failed');
-          }
-        }
 
         const agg = await svc.getAggregate(collectionId);
         res.status(201).json({ collection: agg, ingestId });

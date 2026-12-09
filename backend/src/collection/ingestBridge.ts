@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { admitCreate } from '../workers/createDispatch';
 import type { AuthUserLike } from './auth';
 import { createCollectionService } from './factory';
 import type { CollectionOriginType } from './domain/types';
@@ -21,6 +22,7 @@ export async function ensureCollectionForIngest(
     originType?: CollectionOriginType;
     qualityScore?: number | null;
     startProcessing?: boolean;
+    dispatchTraceId?: string;
   },
 ): Promise<string> {
   const users = createUserService(admin);
@@ -62,11 +64,16 @@ export async function ensureCollectionForIngest(
     });
   }
 
-  await admin
+  if (params.dispatchTraceId) {
+    await admitCreate(admin, params.ingestId, params.dispatchTraceId, { collectionId: collection.id });
+    return collection.id;
+  }
+  const { error } = await admin
     .from('ingest_requests')
     .update({ collection_id: collection.id, updated_at: new Date().toISOString() })
     .eq('id', params.ingestId);
 
+  if (error) throw error;
   return collection.id;
 }
 
@@ -284,23 +291,6 @@ export async function notifyMediaProcessingStarted(
   } catch {
     /* legacy ingest without media */
   }
-}
-
-/**
- * Re-run a failed ingest on the same Collection (media failed → processing).
- * Does not create a new Collection or ingest_requests row.
- */
-export async function resumeFailedIngestForRetry(
-  admin: SupabaseClient,
-  params: { ingestId: string; collectionId: string | null },
-): Promise<void> {
-  await admin
-    .from('ingest_requests')
-    .update({ status: 'processing', updated_at: new Date().toISOString() })
-    .eq('id', params.ingestId);
-
-  if (!params.collectionId) return;
-  await notifyMediaProcessingStarted(admin, params.collectionId, params.ingestId);
 }
 
 /** Worker-safe: sync metadata and complete/fail media processing. */

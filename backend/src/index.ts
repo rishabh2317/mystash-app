@@ -26,8 +26,7 @@ import { requireAuthUser } from './auth/requireAuth';
 import { createSupabaseAdmin } from './supabase';
 import { handlePublishIngest } from './publish';
 import { logger } from './logger';
-import { enqueueIngestPipeline } from './workers/queue';
-import { runProgressiveIngestPipeline } from './stages/orchestrator';
+import { admitCreate } from './workers/createDispatch';
 import { startEmbeddedIngestPipelineWorker } from './workers/ingestPipelineWorker';
 import { getBullmqCommandRedis } from './workers/redisConnection';
 import { ingestionReadiness } from './workers/ingestionRuntime';
@@ -137,7 +136,7 @@ logSearchRuntime();
 
 /**
  * Same contract as Edge `ingest-url`: Bearer user JWT; creates `ingest_requests` and returns immediately.
- * Extraction runs in-process via `runBackendIngestPipeline` (no Edge timeout).
+ * Automatic extraction is accepted through the transactional Create outbox.
  */
 /**
  * Manual curation: video URL + 1–5 unique product page URLs.
@@ -347,17 +346,39 @@ app.post('/ingest', async (req, res) => {
       externalId: identity.externalId,
     });
 
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
-    const { data: existing } = await admin
-      .from('ingest_requests')
-      .select('id, status, collection_id')
-      .eq('user_id', user.id)
-      .in('source_url', [...new Set([canonicalUrl, sourceUrl])])
-      .in('status', ['draft', 'processing', 'ready_for_review', 'review_required', 'failed'])
-      .gte('created_at', since)
-      .order('created_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const customTitle = String(body.video_title ?? body.videoTitle ?? '').trim();
+    const videoTitle =
+      customTitle.slice(0, 200) || (platform === 'youtube' ? 'YouTube Short' : 'Instagram Reel');
+
+    let preparedId: string | undefined;
+    let existing: { id: string; status: string; collection_id: string | null } | null = null;
+    if (productAcquisition === 'automatic') {
+      const prepared = await admin.rpc('create_dispatch_prepare', {
+        p_user: user.id, p_url: canonicalUrl, p_original: sourceUrl, p_platform: platform,
+        p_title: videoTitle, p_thumbnail: thumbnail, p_trace: httpTraceId,
+      });
+      if (prepared.error || !prepared.data) throw Object.assign(new Error('Create admission unavailable'), {statusCode: 503});
+      if (prepared.data.busy) {
+        res.set('Retry-After', '2').status(409).json({error:'create_already_processing'});
+        return;
+      }
+      if (prepared.data.existing) existing = prepared.data;
+      else preparedId = prepared.data.id;
+    } else {
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const { data, error } = await admin
+        .from('ingest_requests')
+        .select('id, status, collection_id')
+        .eq('user_id', user.id)
+        .in('source_url', [...new Set([canonicalUrl, sourceUrl])])
+        .in('status', ['draft', 'processing', 'ready_for_review', 'review_required', 'failed'])
+        .gte('created_at', since)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (error) throw error;
+      existing = data;
+    }
 
     if (existing?.id && existing.status === 'failed') {
       if (productAcquisition === 'manual') {
@@ -384,28 +405,10 @@ app.post('/ingest', async (req, res) => {
         });
         return;
       }
-      const { resumeFailedIngestForRetry } = await import('./collection/ingestBridge');
-      await resumeFailedIngestForRetry(admin, {
-        ingestId: existing.id,
-        collectionId: (existing.collection_id as string) || null,
-      });
-      try {
-        await enqueueIngestPipeline({ ingestRequestId: existing.id, traceId: httpTraceId });
-        ingestLog('info', 'ingest.failed_retry_enqueued', {
-          httpTraceId,
-          ingestId: existing.id,
-        });
-      } catch (enqueueErr) {
-        ingestLog('warn', 'ingest.failed_retry_enqueue_fallback', {
-          httpTraceId,
-          ingestId: existing.id,
-          message: (enqueueErr as Error).message?.slice(0, 200),
-        });
-        setImmediate(() => {
-          void runProgressiveIngestPipeline(admin, existing.id, httpTraceId).catch((err) => {
-            logger.error({ err, ingestId: existing.id }, 'ingest.background_pipeline_failed');
-          });
-        });
+      await admitCreate(admin, existing.id, httpTraceId, { retry: true });
+      if (existing.collection_id) {
+        const { notifyMediaProcessingStarted } = await import('./collection/ingestBridge');
+        await notifyMediaProcessingStarted(admin, existing.collection_id, existing.id);
       }
       res.json({
         ingestId: existing.id,
@@ -487,35 +490,7 @@ app.post('/ingest', async (req, res) => {
       const rowStatus = ir?.status ?? 'draft';
       const extractionPending = rowStatus === 'processing' && products.length === 0;
 
-      // Recover stuck "processing" rows (e.g. Redis was down when first enqueued).
-      if (extractionPending) {
-        try {
-          await enqueueIngestPipeline({ ingestRequestId: existing.id, traceId: httpTraceId });
-          ingestLog('info', 'ingest.duplicate_reenqueued', {
-            httpTraceId,
-            ingestId: existing.id,
-          });
-        } catch (enqueueErr) {
-          const msg = (enqueueErr as Error).message?.slice(0, 200) ?? '';
-          if (/already exists|JobId/i.test(msg)) {
-            ingestLog('info', 'ingest.duplicate_job_already_queued', {
-              httpTraceId,
-              ingestId: existing.id,
-            });
-          } else {
-            ingestLog('warn', 'ingest.duplicate_reenqueue_failed', {
-              httpTraceId,
-              ingestId: existing.id,
-              message: msg,
-            });
-            setImmediate(() => {
-              void runProgressiveIngestPipeline(admin, existing.id, httpTraceId).catch((err) => {
-                logger.error({ err, ingestId: existing.id }, 'ingest.background_pipeline_failed');
-              });
-            });
-          }
-        }
-      }
+      if (rowStatus === 'processing') await admitCreate(admin, existing.id, httpTraceId);
 
       ingestLog('info', 'ingest.duplicate_response', {
         httpTraceId,
@@ -550,13 +525,9 @@ app.post('/ingest', async (req, res) => {
       return;
     }
 
-    const customTitle = String(body.video_title ?? body.videoTitle ?? '').trim();
-    const videoTitle =
-      customTitle.slice(0, 200) || (platform === 'youtube' ? 'YouTube Short' : 'Instagram Reel');
-
     const initialStatus = productAcquisition === 'manual' ? 'review_required' : 'processing';
 
-    const { data: ingestRow, error: insErr } = await admin
+    const { data: ingestRow, error: insErr } = preparedId ? {data:{id:preparedId},error:null} : await admin
       .from('ingest_requests')
       .insert({
         user_id: user.id,
@@ -593,6 +564,7 @@ app.post('/ingest', async (req, res) => {
         thumbnailUrl: thumbnail,
         originType: platform === 'instagram' ? 'import_instagram' : 'url_ingest',
         qualityScore: 4.5,
+        dispatchTraceId: productAcquisition === 'manual' ? undefined : httpTraceId,
         startProcessing: productAcquisition !== 'manual',
       });
       ingestLog('info', 'ingest.collection_linked', {
@@ -603,7 +575,7 @@ app.post('/ingest', async (req, res) => {
       });
     } catch (collErr) {
       logger.error({ err: collErr, ingestId }, 'ingest.collection_create_failed');
-      res.status(500).json({
+      res.status((collErr as {statusCode?: number}).statusCode ?? 500).json({
         error: 'Could not create collection',
         detail: (collErr as Error).message,
       });
@@ -640,26 +612,6 @@ app.post('/ingest', async (req, res) => {
       return;
     }
 
-    try {
-      await enqueueIngestPipeline({ ingestRequestId: ingestId, traceId: httpTraceId });
-      ingestLog('info', 'ingest.enqueued_bullmq', {
-        httpTraceId,
-        ingestId,
-        platform,
-      });
-    } catch (enqueueErr) {
-      ingestLog('warn', 'ingest.bullmq_enqueue_failed_fallback', {
-        httpTraceId,
-        ingestId,
-        message: (enqueueErr as Error).message?.slice(0, 200),
-      });
-      setImmediate(() => {
-        void runProgressiveIngestPipeline(admin, ingestId, httpTraceId).catch((err) => {
-          logger.error({ err, ingestId }, 'ingest.background_pipeline_failed');
-        });
-      });
-    }
-
     res.json({
       ingestId,
       sourceUrl: canonicalUrl,
@@ -682,7 +634,7 @@ app.post('/ingest', async (req, res) => {
       message: (e as Error).message?.slice(0, 400) ?? 'unknown',
     });
     logger.error(e);
-    res.status(500).json({ error: (e as Error).message ?? 'Server error' });
+    res.status((e as {statusCode?: number}).statusCode ?? 500).json({ error: (e as Error).message ?? 'Server error' });
   }
 });
 

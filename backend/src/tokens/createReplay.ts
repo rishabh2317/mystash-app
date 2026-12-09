@@ -22,15 +22,30 @@ export const protectCreateReplay:RequestHandler=async(req,res,next)=>{
     const {data,error}=await db.rpc('create_action_claim',{p_user:user.id,p_key:requestKey,p_hash:hash,p_attempt:attempt,p_legacy:!key});
     if(error)throw error;
     if(data.state==='replay'){res.status(data.status).json(data.body);return;}
-    if(data.state!=='new'){res.status(409).json({error:data.state==='pending'?'create_already_processing':'idempotency_conflict'});return;}
+    const durableCollection = /^\/collections\/?$/.test(req.path) && typeof req.body?.source_url==='string'
+      && Boolean(req.body.source_url.trim()) && req.body.enqueue_ingest!==false;
+    let receiptAttempt=attempt;
+    if(durableCollection && data.state==='pending'){
+      const receipt=await db.from('create_action_receipts').select('attempt').eq('user_id',user.id)
+        .eq('request_key',requestKey).eq('payload_hash',hash).single();
+      if(receipt.error)throw receipt.error;
+      receiptAttempt=receipt.data.attempt;
+    } else if(data.state!=='new'){res.status(409).json({error:data.state==='pending'?'create_already_processing':'idempotency_conflict'});return;}
+    if(durableCollection)res.locals.createReceiptAttempt=receiptAttempt;
     const send=res.json.bind(res);
     res.json=(body:unknown)=>{
       const status=res.statusCode;
+      if(durableCollection && status>=400)return send(body);
       void (async()=>{
         const saved=await db.from('create_action_receipts').update({status,response:body}).eq('user_id',user.id)
-          .eq('request_key',requestKey).eq('attempt',attempt).is('status',null).select('attempt').single();
+          .eq('request_key',requestKey).eq('attempt',receiptAttempt).is('status',null).select('attempt').maybeSingle();
         if(saved.error)throw saved.error;
-        if(!res.destroyed)send(body);
+        if(!saved.data){
+          const prior=await db.from('create_action_receipts').select('status,response').eq('user_id',user.id)
+            .eq('request_key',requestKey).eq('attempt',receiptAttempt).single();
+          if(prior.error||!prior.data.status)throw Error('Create receipt unavailable');
+          if(!res.destroyed){res.status(prior.data.status);send(prior.data.response);}
+        } else if(!res.destroyed)send(body);
       })().catch(()=>{if(!res.headersSent&&!res.destroyed){res.status(503);send({error:'create_receipt_unavailable'});}});
       return res;
     };

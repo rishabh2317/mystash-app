@@ -18,6 +18,8 @@ export const ENQUEUE_TIMEOUT_MS = 5_000;
 export const QUEUE_READY_TIMEOUT_MS = 2_500;
 
 export type IngestPipelineJobData = {
+  dispatchGeneration?: string;
+  dispatchAttempt?: number;
   tokenChildId?:string;
   ingestRequestId: string;
   traceId: string;

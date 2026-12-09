@@ -116,3 +116,112 @@ def check_wallet(sql, migrations, user):
     print('PASS delayed child beyond expiry; concurrent Create claim, mismatch, and replay')
     print('PASS USD pilot defaults, pinned Create policy, child expense and public photo exclusion')
     print('PASS wallet concurrency, top-up replay, held-share retry, empty settlement, quote cap, refill, crash release and ledger reconciliation')
+
+    # Exercise the actual migration, wallet triggers and dispatch transactions.
+    sql("alter table ingest_requests add primary key(id), add column updated_at timestamptz default now(), add column created_at timestamptz default now(), add column source_url text, add column video_title text, add column thumbnail text, add column stash_score numeric, alter column id set default gen_random_uuid()")
+    sql((migrations/'20261210000000_create_dispatch.sql').read_text())
+    op, trace, collection, runner = map(str, [uuid4() for _ in range(4)])
+    sql(f"select token_topup('{user}',100000,'{uuid4()}','{user}','dispatch fixture')")
+    sql(f"insert into ingest_requests(id,user_id,platform,status) values('{op}','{user}','youtube','processing')")
+    accept=f"select create_dispatch_admit('{op}','{trace}','{collection}',false,true)"
+    with ThreadPoolExecutor(2) as pool:
+        gens=list(pool.map(sql,[accept,accept]))
+    gen=gens[0]
+    assert gen==gens[1] and sql(f"select collection_id from ingest_requests where id='{op}'")==collection
+    assert sql(f"select count(*) from token_child_work where job_id='{op}'")=='1'
+    # Lost relay, lost Redis data and a delayed add all replay the same generation.
+    assert sql("select generation from create_dispatch_due()")==gen
+    assert sql("select count(*) from create_dispatch_due()")=='0'
+    sql("update create_dispatch set next_delivery=now()")
+    assert sql("select generation from create_dispatch_due()")==gen
+    claim=f"select create_dispatch_start('{op}','{gen}','{runner}',0)"
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(sql,[claim,claim]))==['f','t']
+    assert sql(f"select create_dispatch_end('{op}','{gen}',gen_random_uuid(),true)")=='stale'
+    assert sql(f"select create_dispatch_end('{op}','{gen}','{runner}',true)")=='pending'
+    assert sql(claim)=='f'
+    assert sql(claim.replace(',0)',',1)'))=='t'
+    sql("update create_dispatch set updated_at=now()-interval '6 minutes'")
+    assert sql("select create_dispatch_expired()")==op
+    assert sql(claim.replace(',0)',',2)'))=='f'
+    sql(f"update ingest_requests set status='ready_for_review' where id='{op}'")
+    assert sql(f"select create_dispatch_end('{op}','{gen}','{runner}',false)")=='complete'
+    assert sql(f"select finished_at is not null from token_child_work where job_id='{op}'")=='t'
+    assert sql(accept)==gen
+    for _ in range(2):
+        sql(f"select token_finish('{op}')")
+    assert sql(f"select count(*) from token_entries where operation_id='{op}' and reason='reservation'")=='1'
+    assert sql("select has_function_privilege('authenticated','create_dispatch_due()','execute')")=='f'
+    print('PASS transactional Create link and dispatch, concurrent admission/claim, relay loss, stale execution, bounded replay and single wallet reservation')
+
+    import json
+    setup_trace=str(uuid4())
+    def prepare(trace):
+        return json.loads(sql(f"select create_dispatch_prepare('{user}','fixture','fixture','youtube','title',null,'{trace}')"))
+    with ThreadPoolExecutor(2) as pool:
+        replies=list(pool.map(prepare,[setup_trace,setup_trace]))
+    assert sum(r.get('busy',False) for r in replies)==1
+    setup=next(r['id'] for r in replies if 'id' in r)
+    sql(f"update create_dispatch set updated_at=now()-interval '3 minutes' where ingest_id='{setup}'")
+    newer=str(uuid4())
+    assert prepare(newer)=={'id':setup,'existing':False}
+    accept_setup=f"select create_dispatch_admit('{setup}','{newer}','{uuid4()}',false,true)"
+    assert sql(accept_setup)
+    assert prepare(str(uuid4()))['id']==setup
+    assert sql("select count(*) from ingest_requests where source_url='fixture'")=='1'
+    print('PASS legacy URL concurrency, abandoned setup recovery and replay after a lost success response')
+    # A whole retry generation cannot exceed the existing three attempts, even
+    # if Redis forgets its counters. A callback from an old generation is inert.
+    g=sql(f"select generation from create_dispatch where ingest_id='{setup}'")
+    for n in range(3):
+        args=f"'{setup}','{g}','{runner}'"
+        assert sql(f"select create_dispatch_start({args},{n})")=='t'
+        assert sql(f"select create_dispatch_end({args},true)")==('complete' if n==2 else 'pending')
+    assert sql(f"select status from ingest_requests where id='{setup}'")=='failed'
+    sql(f"select token_finish('{setup}')")
+    again=sql(f"select create_dispatch_admit('{setup}','{newer}',null,true,true)")
+    assert again and again!=g
+    assert sql(f"select create_dispatch_start('{setup}','{g}','{runner}',3)")=='f'
+    print('PASS durable execution retry budget and stale-generation fence')
+
+    import sys
+    if '--with-create-redis' in sys.argv:
+        import subprocess
+        import time
+        from pathlib import Path
+        socket_dir=sql("show unix_socket_directories")
+        assert socket_dir.startswith('/tmp/finops-')
+        socket=Path(socket_dir)/'redis.sock'
+        backend=migrations.parents[1]/'backend'
+        sql("create table create_dispatch_fixture_runs(id uuid primary key)")
+        for phase in ['enqueue','consume']:
+            server=subprocess.Popen(['redis-server','--port','0','--unixsocket',str(socket),
+                '--dir',socket_dir,'--save','','--appendonly','no'],stdout=subprocess.DEVNULL)
+            try:
+                for _ in range(100):
+                    if socket.exists(): break
+                    time.sleep(.05)
+                if phase=='consume':
+                    # The first Redis and producer are gone. Only the committed outbox remains.
+                    assert subprocess.check_output(['redis-cli','-s',str(socket),'dbsize'],text=True).strip()=='0'
+                    sql(f"update create_dispatch set next_delivery=now() where ingest_id='{setup}'")
+                subprocess.run(['node','--import','tsx','scripts/createDispatchRedisCheck.ts',
+                    socket_dir,setup,again,phase],cwd=backend,check=True,timeout=30)
+            finally:
+                server.terminate()
+                server.wait(timeout=10)
+        assert sql(f"select state from create_dispatch where ingest_id='{setup}'")=='complete'
+        print('PASS actual Redis loss and producer restart, recovered BullMQ delivery and single executor completion')
+
+    # Simulate the HTTP process exiting after durable collection admission but
+    # before the response receipt was written. A replay must reuse its ingest.
+    receipt,collection_trace,linked=map(str,[uuid4(),uuid4(),uuid4()])
+    assert sql(f"select create_action_claim('{user}','collection-fixture','hash','{receipt}',false)->>'state'")=='new'
+    prepare_collection=f"select create_dispatch_prepare('{user}','fixture','fixture','youtube','title',null,'{collection_trace}','{receipt}')"
+    assert json.loads(sql(prepare_collection))=={'id':receipt,'existing':False}
+    assert json.loads(sql(prepare_collection))=={'busy':True}
+    assert sql(f"select create_dispatch_admit('{receipt}','{collection_trace}','{linked}',false,true)")
+    replay=json.loads(sql(prepare_collection))
+    assert replay['existing'] and replay['id']==receipt and replay['collection_id']==linked
+    assert sql(f"select count(*) from token_child_work where job_id='{receipt}'")=='1'
+    print('PASS collection action receipt recovers the committed collection without a second ingest')

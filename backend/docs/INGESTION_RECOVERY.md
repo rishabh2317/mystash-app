@@ -53,3 +53,15 @@ The proposed single-product SG live repair was **declined by the user before the
 A newly processed Fold3 phone query selected an Amazon URL whose path describes a protective case. This is an unresolved merchant-identity/accessory-quality finding, not proof that all completed products have correct Buy destinations. No merchant-page fetch, additional provider call, data rewrite or broader quality change was performed after the interruption. Investigate with recorded candidates and metadata before changing further matching policy.
 
 Verification: 170 focused ingestion, shopping, publication and frontend regression tests passed; backend/client TypeScript passed; lint had zero errors and the same 23 existing warnings. Live availability and completed queue work are distinct from full merchant-match quality validation.
+
+## Automatic Create dispatch
+
+The new API records the collection link and the dispatch generation in one database transaction before acknowledging extraction. The ingest worker relays pending rows to BullMQ. A lost add response or Redis restart leaves the same generation eligible for delivery. The database grants execution to one runner per attempt and retains the three-attempt ceiling across Redis restarts. Manual creation and collections with extraction disabled keep their existing behavior.
+
+Apply migration `20261210000000_create_dispatch.sql` before using the new runtime. For cutover, drain old Create writers and consumers, upgrade consumers before admitting new traffic, then start the new writers. Old binaries do not understand generation-tagged jobs. Keep the new consumer during rollback until its admitted rows and queue deliveries are drained. Installing the migration alone creates no jobs for historical rows.
+
+Monitor the count and oldest age of pending and preparing rows in `create_dispatch`. A repeated request can reclaim interrupted collection setup after two minutes. A worker checks overdue running claims every minute. Five minutes without a heartbeat moves a claim to review and emits `create.dispatch.reconciliation_required`. A delayed original runner can still finish its own claim. The system keeps its Token child open during ambiguity.
+
+For a review row, establish that the original process has ended, then inspect the ingest status, operation receipts, downstream children and any unresolved provider intents. If the original runtime could still write, leave the claim fenced. Once the runner is gone and the evidence is reconciled, an operator can finalize that exact ingest, generation and runner through the service-only `create_dispatch_end` RPC with `p_failed=false`. A terminal ingest keeps its outcome. An unfinished processing ingest becomes failed and requires an explicit business retry. The RPC closes only its own Token child. Normal settlement handles the ledger.
+
+Run the isolated regression with `python3 backend/scripts/finopsSqlScratch.py --with-create-redis`. It uses disposable PostgreSQL and Redis Unix sockets and synthetic provider work.
