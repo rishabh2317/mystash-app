@@ -85,7 +85,7 @@ export default function PublicItemEditorial(){
    {preview?<p className="stash-preview-notice">Private preview</p>:null}
    {current?.error?<div className="editorial-empty" role="alert"><h1>Find unavailable</h1><p>{current.error}</p><button type="button" onClick={()=>void load()}>Try again</button></div>:!page&&!place?<div className="editorial-loading" role="status"><span/>Gathering the details…</div>:<>
     <div className="stash-detail-main">
-     {page?<ProductGallery key={`${scope}:${page.productId}`} page={page}/>:place?<div className="stash-detail-place-photo"><PublicPhoto key={scope} stash={stash} preview={preview} item={{id,title:place.name,city:place.city,country:place.country}} href={maps||collection} navigate={maps?()=>{}:navigate}/></div>:null}
+     {page?<ProductGallery key={`${scope}:${page.productId}`} page={page}/>:place?<div className="stash-detail-place-photo"><PublicPhoto allowGoogle key={scope} stash={stash} preview={preview} item={{id,title:place.name,city:place.city,country:place.country}} href={maps||collection} navigate={maps?()=>{}:navigate}/></div>:null}
      <div className="stash-detail-copy"><p className="editorial-eyebrow">{kind==='product'?[page?.brand,page?.category].filter(Boolean).join(' · ')||'A good find':place?.category||'A place for your someday'}</p><h1>{title}</h1>
       {price?<p className="stash-detail-price">{price}</p>:null}
       {page?.description?<p className="stash-detail-description">{page.description}</p>:null}

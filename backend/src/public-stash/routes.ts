@@ -1,3 +1,6 @@
+import {getEnv} from '../env';
+import {meteringEnabled,withOperation,type MeterStore} from '../finops/meter';
+import {GooglePlacePhotoProvider} from '../place/photos/GooglePlacePhotoProvider';
 import {hiddenCreators} from '../user/profileVisibility';
 import {logger} from '../logger';
 import {attributionLink} from '../place/photos/contract';
@@ -32,9 +35,10 @@ export async function publicStashRateAllowed(req:Request,max=120){
 }
 
 function fail(res:Response,error:unknown){const status=error instanceof StashError?error.status:503;res.status(status).json({error:status===409?'Refresh publication state and try again.':status===400?'Invalid Public Stash request.':'Stash unavailable'});}
-export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;authenticate?:typeof requireAuthUserId}={}){
+export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;authenticate?:typeof requireAuthUserId;meter?:MeterStore}={}){
  const db=deps.db??createSupabaseAdmin(),svc=new PublicStashService(db),products=createProductPageService(db);
  let redirect:ReturnType<typeof createProductRedirectHandler>|null=null;
+ const googlePhotos=new GooglePlacePhotoProvider({apiKey:getEnv('GOOGLE_PLACES_API_KEY')});
  const photos=new StoredVenuePhoto(db), placeRepo=new SupabasePlaceRepository(db);
  const wrap=(fn:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{
   res.setHeader('Cache-Control','private, no-store, max-age=0');
@@ -94,6 +98,18 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
   const image=canonical && await photos.read(place.id, venuePhotoIdentity(canonical));
   res.json({image});
 
+ }));
+ app.post('/public-stashes/:publicId/places/:placeId/photo/google',wrap(async(req,res)=>{
+  const viewer=await preview(req,res);
+  if(req.query.preview==='1'&&!viewer)return;
+  const place=await svc.item(uuid(req.params.publicId),'place','place',uuid(req.params.placeId),viewer);
+  if(crawler(req)||place.provider!=='google'||!meteringEnabled()){res.json({image:null});return;}
+  if(!await rateKey('public-photo:'+req.ip,6)||!await rateKey('public-photo-global',60)){
+    res.status(429).json({error:'Please try again shortly'});return;
+  }
+  const image=await withOperation({id:randomUUID(),kind:'presentation',action:'public_place_photo'},
+    ()=>googlePhotos.photo(place.providerPlaceId,640),0,deps.meter);
+  res.json({image});
  }));
  app.post('/public-stashes/:publicId/items/save',wrap(async(req,res)=>{
   const user=await owner(req,res,60);if(!user)return;const item=itemInput(req.body),stash=uuid(req.params.publicId);
