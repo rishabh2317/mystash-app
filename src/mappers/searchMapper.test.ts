@@ -100,3 +100,10 @@ describe('searchMapper', () => {
     assert.equal(mapped.shortDescription, 'Brand: Sony');
   });
 });
+
+it('patches typed hits by ID without inserting removed hits or moving later pages', async () => {
+  const {patchSearchProductRows, mapSearchProductCardThin} = await import('./searchMapper');
+  const row = (id: string, title: string) => mapSearchProductCardThin({id, title, entityType: 'product'} as Parameters<typeof mapSearchProductCardThin>[0])!;
+  const updated = patchSearchProductRows([row('b','thin'), row('a','second')], [row('removed','old'), row('b','full')]);
+  assert.deepEqual(updated.map(r => [r.id, r.title]), [['b','full'], ['a','second']]);
+});

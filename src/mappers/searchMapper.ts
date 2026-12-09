@@ -101,3 +101,9 @@ export function dedupeById<T>(items: T[], keyOf: (item: T) => string): T[] {
   }
   return out;
 }
+
+/** Enrichment may finish after pagination. Keep current membership and order. */
+export function patchSearchProductRows(current: CatalogProductViewModel[], enriched: CatalogProductViewModel[]) {
+  const byId = new Map(enriched.map(row => [row.id, row]));
+  return current.map(row => byId.get(row.id) ?? row);
+}

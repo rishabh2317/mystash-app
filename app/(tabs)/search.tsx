@@ -29,6 +29,8 @@ import {
   dedupeById,
   mapSearchCollectionCard,
   mapSearchCreatorCard,
+  mapSearchProductCardThin,
+  patchSearchProductRows,
 } from '@/src/mappers/searchMapper';
 import { hydrateSearchProducts } from '@/src/mappers/searchProductHydration';
 import {
@@ -88,11 +90,11 @@ const EMPTY_DISCOVER: SearchDiscoverLanding = {
 
 const SEARCH_PLACEHOLDER = 'Search products, creators, collections';
 
-async function cardsToSections(cards: {
+function cardsToSections(cards: {
   collections: SearchResultCard[];
   creators: SearchResultCard[];
   products: SearchResultCard[];
-}): Promise<SearchSections> {
+}): SearchSections {
   const collections = dedupeById(
     cards.collections
       .map(mapSearchCollectionCard)
@@ -105,7 +107,8 @@ async function cardsToSections(cards: {
       .filter((c): c is CreatorViewModel => c != null),
     (c) => c.userId,
   );
-  const products = dedupeById(await hydrateSearchProducts(cards.products), (p) => p.id);
+  const products = dedupeById(cards.products.map(mapSearchProductCardThin)
+    .filter((row): row is CatalogProductViewModel => row !== null), row => row.id);
   return { collections, creators, products };
 }
 
@@ -155,6 +158,7 @@ export default function SearchScreen() {
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([]);
   const [showSuggestions, setShowSuggestions] = useState(false);
   const sessionRef = useRef(session), inputRef = useRef(input), queryEpoch = useRef(0);
+  const pageSeries = useRef<Record<SearchEntityType, number>>({collection: 0, creator: 0, product: 0});
   const tabRequestRef = useRef<Record<SearchEntityType, number>>({ collection: 0, creator: 0, product: 0 });
   const busyRef = useRef<Record<SearchEntityType, boolean>>({ collection: false, creator: false, product: false });
   const previousOwnerRef = useRef(`${user?.id ?? 'guest'}:0`);
@@ -274,6 +278,8 @@ export default function SearchScreen() {
       || (!append && current.loaded && !opts?.force)) return;
     const cursor = append ? current.nextCursor : null;
     const epoch = queryEpoch.current, request = ++tabRequestRef.current[category];
+    if (!append) pageSeries.current[category]++;
+    const series = pageSeries.current[category], requestScope = scopeRef.current;
     busyRef.current[category] = true;
     updateTab(query, category, tab => ({ ...tab, loading: !append && !tab.loaded,
       refreshing: !append && tab.loaded, loadingMore: append, error: null }));
@@ -288,12 +294,21 @@ export default function SearchScreen() {
         cursor,
       });
       if (!searchResponseIsCurrent(sessionRef.current, inputRef.current, query, epoch, queryEpoch.current, request, tabRequestRef.current[category])) return;
-      const mapped = await cardsToSections(partitionResults(res.results));
+      const cards = partitionResults(res.results);
+      const mapped = cardsToSections(cards);
       if (!searchResponseIsCurrent(sessionRef.current, inputRef.current, query, epoch, queryEpoch.current, request, tabRequestRef.current[category])) return;
       if (!append) measurementRef.current[category] = { requestId: res.measurementRequestId ?? null, results: res.results };
       updateTab(query, category, tab => ({ ...tab, sections: append ? mergeSearchSections(tab.sections, mapped) : mapped,
         nextCursor: res.nextCursor, zeroResult: !append && Boolean(res.zeroResult),
         intent: typeof res.intent === 'string' ? res.intent : null, error: null, loaded: true }));
+      if (cards.products.length) {
+        void hydrateSearchProducts(cards.products).then(products => {
+          if (scopeRef.current !== requestScope || queryEpoch.current !== epoch ||
+              inputRef.current.trim() !== query || pageSeries.current[category] !== series) return;
+          updateTab(query, category, tab => ({ ...tab, sections: { ...tab.sections,
+            products: patchSearchProductRows(tab.sections.products, products) } }));
+        }).catch(() => { /* The indexed cards remain actionable. */ });
+      }
     } catch (e) {
       if (!searchResponseIsCurrent(sessionRef.current, inputRef.current, query, epoch, queryEpoch.current, request, tabRequestRef.current[category])) return;
       updateTab(query, category, tab => ({ ...tab, loaded: true, error: apiFailureMessage(e) }));
