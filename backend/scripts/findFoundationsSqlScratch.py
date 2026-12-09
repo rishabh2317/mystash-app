@@ -285,7 +285,8 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             for change in ('20261208130000_share_accept_with_intent.sql',
                            '20261208140000_find_branch_coverage.sql','20261208150000_find_note_target.sql',
                            '20261208160000_find_visual_recovery.sql','20261208170000_place_official_photo.sql',
-                           '20261208180000_find_progressive_offer_revision.sql','20261208190000_find_identity_refinement.sql'):
+                           '20261208180000_find_progressive_offer_revision.sql','20261208190000_find_identity_refinement.sql',
+                           '20261209220000_exact_product_photo_outcome.sql'):
                 sql((root/'supabase/migrations'/change).read_text())
             lease='88888888-8888-4888-8888-888888888888'
             sql(f"UPDATE user_imports SET interest_note='ice cream',interest_kind='product',intent_revision=intent_revision+1 WHERE id='{imported}'")
@@ -343,6 +344,14 @@ INSERT INTO users(id) SELECT id FROM auth.users;
                 assert destination==('' if action=='old' else 'https://fixture.invalid/current')
             assert refined_card()['removed'] and not refined_card()['saved']
             print('PASS stable exact card, owner save and tombstone, late offer rejection and current revision revalidation')
+            sql(f"UPDATE content_sources SET processing_status='FAILED', failure_reason='exact_product_photo_unavailable' WHERE id='{source}'")
+            def photo_outcome():
+                return json.loads(sql(f"SELECT m->'outcome' FROM find_outcome_memberships('{owner}',ARRAY['{imported}'::uuid]) m"))
+            assert photo_outcome()['category']=='attention' and photo_outcome()['canRetryExtraction']
+            sql(f"UPDATE user_imports SET interest_kind='place' WHERE id='{imported}'")
+            assert photo_outcome()['result']!='partial' or photo_outcome()['category']!='attention'
+            sql(f"UPDATE content_sources SET processing_status='READY', failure_reason=NULL WHERE id='{source}'")
+            print('PASS exact photo failure is retryable and scoped to product requests')
             print('PASS revised identity revokes old merchant actions')
             print('PASS visual recovery requires an observed identity rejection and admits one attempt')
 

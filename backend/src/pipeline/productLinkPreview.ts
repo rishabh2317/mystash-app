@@ -107,6 +107,18 @@ function extractImage(html: string, pageUrl: string): string | null {
   }
   const fromLd = tryJsonLdImage(html, pageUrl);
   if (fromLd) return fromLd;
+  // Some Amazon PDPs expose the selected variant only in the main image element.
+  if (/(^|\.)amazon\.(?:in|com|co\.uk|de|fr|ca|com\.au)$/.test(new URL(pageUrl).hostname)) {
+    for (const [tag] of html.matchAll(/<img\b[^>]*>/gi)) {
+      if (!/\sid=["']landingImage["']/i.test(tag)) continue;
+      for (const attr of ['data-old-hires', 'src']) {
+        const raw = tag.match(new RegExp(`\\s${attr}=["']([^"']+)["']`, 'i'))?.[1];
+        if (!raw) continue;
+        const url = absolutizeImageUrl(decodeBasicEntities(raw), pageUrl);
+        if (url && /^https:\/\/(?:m\.media-amazon\.com|images(?:-[a-z]+)?\.ssl-images-amazon\.com)\/images\/I\//i.test(url)) return url;
+      }
+    }
+  }
   return null;
 }
 

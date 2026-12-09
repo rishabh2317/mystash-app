@@ -242,6 +242,8 @@ export type UpdateCatalogInput = {
 };
 
 export type AiDraftInput = {
+  /** Internal Find repair of an already bound identity. */
+  recoverBoundPhoto?: boolean;
   draftId: string;
   externalId: string;
   name: string;

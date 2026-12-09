@@ -28,7 +28,7 @@ export type WebEnrichmentPort = {
 
 export type ContentSourceResolutionPort = {
   /** Returns how many candidates were bound to a catalog or discovered product. */
-  resolveAndFanOut(contentSourceId: string, userImportId?: string, productIds?:readonly string[]): Promise<number>;
+  resolveAndFanOut(contentSourceId: string, userImportId?: string, productIds?:readonly string[], repairBoundPhotos?: boolean): Promise<number>;
   enqueueMerchantEnrichment?(
     contentSourceId: string,
     userImportId: string,

@@ -265,7 +265,7 @@ export class ProductResolver {
       return result;
     }
 
-    const localHit = requireMerchantPage ? null : await this.catalog.localSearch(norm);
+    const localHit = requireMerchantPage || (!promoteOnMiss && draft.recoverBoundPhoto) ? null : await this.catalog.localSearch(norm);
     const localIdentityOk =
       !localHit ||
       (isProductIdentityCompatible(identityExpectation(norm), {
@@ -648,7 +648,12 @@ export class ProductResolver {
     }
 
     // Preserve the exact legacy image pool, merge, gallery order and fallback.
-    const imageMerged = mergeEnrichedCandidates(imageCandidates);
+    const photoCandidates = promoteOnMiss ? imageCandidates : imageCandidates.filter(candidate =>
+      assessMerchantIdentity(identityExpectation(norm), {
+        title: candidate.title, brand: candidate.brand, model: candidate.model, merchantUrl: candidate.merchantUrl,
+        attributes: candidate.attributes, variantContext: candidate.variantContext, gtin: candidate.gtin, mpn: candidate.mpn,
+      }).ok);
+    const imageMerged = mergeEnrichedCandidates(photoCandidates);
     const merged = { ...mergeEnrichedCandidates(metadataCandidates), heroImage: imageMerged.heroImage, gallery: imageMerged.gallery };
     for (const field of ['heroImage', 'gallery'] as const) {
       if (imageMerged.metadataSourceMap[field]) merged.metadataSourceMap[field] = imageMerged.metadataSourceMap[field];

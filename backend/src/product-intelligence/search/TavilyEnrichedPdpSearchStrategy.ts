@@ -387,6 +387,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     await readPages(initial, Math.min(remaining, PRODUCT_BUDGET.pages - 1));
     const verifiedPages = qualifyMerchantEvidenceSet(identity, evidence).filter(item => item.state === 'PAGE_VERIFIED');
     const hasVerifiedPage = verifiedPages.length > 0;
+    const needsPhoto = hasVerifiedPage && !mergeEnrichedCandidates(candidates).heroImage;
     const needsRequestedVariant = attributes.length > 0 && !verifiedPages.some(item => item.variant?.status === 'matching');
     const variantQuery = hints.variantQuery && hints.variantQuery.toLowerCase() !== query.toLowerCase()
       ? hints.variantQuery
@@ -399,7 +400,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     let targetedQueryCount = 0;
     let searchFailureCount = Number(primary.kind === 'Failed');
     if (remaining > 0 && (!hasVerifiedPage || (needsRequestedVariant && variantQuery)
-      || (candidates.length < 2 && !hasUnreadInitial))) {
+      || ((needsPhoto || candidates.length < 2) && !hasUnreadInitial))) {
       const retailerQuery = merchantSearchQueries(query, country, identity.category)[0]
         ?? amazonPreferredSearchQuery(query, country);
       // Recover broad family coverage first, then seek corroboration from a suitable retailer.
@@ -421,7 +422,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
 
     // After an unproductive first wave, prefer a new route over another attempt at the same results.
     const recovered = shortlist(targeted);
-    await readPages(hasVerifiedPage && !needsRequestedVariant
+    await readPages(hasVerifiedPage && !needsRequestedVariant && !needsPhoto
       ? [...initial, ...recovered]
       : [...recovered, ...initial], remaining);
 

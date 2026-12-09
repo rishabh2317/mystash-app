@@ -302,6 +302,14 @@ export class ContentSourceProcessor {
       }
 
       const attachedCount = typeof productOutcome.value === 'number' ? productOutcome.value : 0;
+      if (scope.products && this.deps.resolution && (await liveInterest()).products) {
+        const products = await this.deps.sources.listProducts(claimed.id);
+        if (products.some(p => (p.catalogProductId || p.discoveredProductId) && !/^https?:\/\//i.test(p.image ?? ''))) {
+          if (reporting) await this.deps.progress?.finish(claimed.id, reporting.attemptId, 'products', 'failed');
+          // Keep the card and allow explicit retry without replaying a paid extraction automatically.
+          throw new ContentSourceTerminalError('exact_product_photo_unavailable', 'exact_product_photo_unavailable');
+        }
+      }
       const ready = await this.deps.sources.markReady(claimed.id, {
         lastProcessedAt: this.now().toISOString(),
         candidateCount: attachedCount,
@@ -431,7 +439,7 @@ export class ContentSourceProcessor {
 
   private async resolveProducts(contentSourceId: string, userImportId?: string, productIds?:readonly string[]): Promise<number> {
     if (!this.deps.resolution) return 0;
-    const attached = await this.deps.resolution.resolveAndFanOut(contentSourceId, userImportId, productIds);
+    const attached = await this.deps.resolution.resolveAndFanOut(contentSourceId, userImportId, productIds, true);
     return Number.isInteger(attached) ? attached : 0;
   }
 
@@ -600,7 +608,7 @@ export class ContentSourceProcessor {
     },
     optionalFailure = false,
   ): Promise<void> {
-    const message = privateImageContext.getStore() ? 'Private image processing failed' : err instanceof Error ? err.message.slice(0, 200) : 'processing_failed';
+    const message = err instanceof ContentSourceTerminalError && err.code === 'exact_product_photo_unavailable' ? err.code : privateImageContext.getStore() ? 'Private image processing failed' : err instanceof Error ? err.message.slice(0, 200) : 'processing_failed';
     if (optionalFailure) {
       const products = await this.deps.sources.listProducts(source.id);
       const candidateCount = products.filter(p=>p.catalogProductId || p.discoveredProductId).length;

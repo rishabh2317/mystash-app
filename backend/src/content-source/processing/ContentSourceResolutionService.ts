@@ -80,10 +80,10 @@ export class ContentSourceResolutionService {
    * fan already-bound products into each importer's Bag.
    * Returns the number of bound products.
    */
-  async resolveAndFanOut(contentSourceId: string, userImportId?: string, productIds?:readonly string[]): Promise<number> {
+  async resolveAndFanOut(contentSourceId: string, userImportId?: string, productIds?:readonly string[], repairBoundPhotos = false): Promise<number> {
     const source=await this.sources.findById(contentSourceId);
-    if(source?.mediaKind==='IMAGE'&&!privateImageContext.getStore())return privateImageContext.run(true,()=>this.resolveAndFanOut(contentSourceId,userImportId,productIds));
-    await withFindBudget(()=>this.validateAndAttach(contentSourceId, userImportId, productIds));
+    if(source?.mediaKind==='IMAGE'&&!privateImageContext.getStore())return privateImageContext.run(true,()=>this.resolveAndFanOut(contentSourceId,userImportId,productIds,repairBoundPhotos));
+    await withFindBudget(()=>this.validateAndAttach(contentSourceId, userImportId, productIds, repairBoundPhotos));
     await this.fanOutAll(contentSourceId);
     const products = await this.sources.listProducts(contentSourceId);
     return products.filter((product) => product.catalogProductId || product.discoveredProductId).length;
@@ -157,7 +157,7 @@ export class ContentSourceResolutionService {
     );
   }
 
-  private async validateAndAttach(contentSourceId: string, userImportId?: string, productIds?:readonly string[]): Promise<void> {
+  private async validateAndAttach(contentSourceId: string, userImportId?: string, productIds?:readonly string[], repairBoundPhotos = false): Promise<void> {
     const source = await this.sources.findById(contentSourceId);
     if (!source) return;
     const products = await this.sources.listProducts(source.id);
@@ -168,7 +168,7 @@ export class ContentSourceResolutionService {
     for (const product of products) {
       if(productIds && !productIds.includes(product.id))continue;
       const draft = await this.draftForResolve(product, countryImportId, null);
-      if(product.evidence.refinedFinding===true && product.evaluatedMarkets?.includes(draft.commerceCountry??''))continue;
+      if(product.evidence.refinedFinding===true && (product.image || (!product.catalogProductId && !product.discoveredProductId)) && product.evaluatedMarkets?.includes(draft.commerceCountry??''))continue;
       const expectation = userIdentityExpectation(draft);
       const lineTokens = lineTokensForDraft(draft);
       if (!hypothesisMayResolve(product, source.mediaKind === 'IMAGE')) {
@@ -196,10 +196,9 @@ export class ContentSourceResolutionService {
           lineTokens,
         );
         if (catalogOk) {
-          await this.copyBoundImage(
-            product,
-            (await this.resolver.getCatalogProduct?.(product.catalogProductId))?.imageUrl,
-          );
+          const stored = (await this.resolver.getCatalogProduct?.(product.catalogProductId))?.imageUrl;
+          if (repairBoundPhotos) await this.restoreBoundImage(product, draft, stored);
+          else await this.copyBoundImage(product, stored);
           continue;
         }
         await this.sources.bindProductResolution(product.id, {
@@ -214,7 +213,8 @@ export class ContentSourceResolutionService {
         );
         if (discoveredOk) {
           const record = await this.discovered.getById(product.discoveredProductId);
-          await this.copyBoundImage(product, record?.imageUrl);
+          if (repairBoundPhotos) await this.restoreBoundImage(product, draft, record?.imageUrl);
+          else await this.copyBoundImage(product, record?.imageUrl);
           continue;
         }
         await this.sources.bindProductResolution(product.id, {
@@ -232,7 +232,7 @@ export class ContentSourceResolutionService {
       if (visual && !confirmed && (product.catalogProductId || product.discoveredProductId)) {
         await this.sources.bindProductResolution(product.id,{catalogProductId:null,discoveredProductId:null});
       }
-      await this.bindResolvedFind(confirmed ? product : {...product,catalogProductId:null,discoveredProductId:null}, confirmed ? result : undefined, listingOnly, source.mediaKind === 'IMAGE', expectation, lineTokens, processorVersion);
+      await this.bindResolvedFind(confirmed ? product : {...product,catalogProductId:null,discoveredProductId:null}, confirmed ? result : undefined, listingOnly, source.mediaKind === 'IMAGE', expectation, lineTokens, processorVersion, draft);
       await this.sources.storeShoppingActions(product.id,decision,undefined,product.identityRevision);
       logger.info({event:'find.offers.persisted',draftId:product.id,mediaKind:source.mediaKind,market:decision.country,
         outcome:decision.status,reason:decision.reason,actionCount:decision.actions.length},'find.offers.persisted');
@@ -242,7 +242,7 @@ export class ContentSourceResolutionService {
 
   private async bindResolvedFind(product: ContentSourceProductRecord, result: ResolveDraftResult | undefined,
     listingOnly: boolean, privateImage: boolean, expectation: ReturnType<typeof userIdentityExpectation>,
-    lineTokens: string[], processorVersion: string): Promise<void> {
+    lineTokens: string[], processorVersion: string, draft: AiDraftInput): Promise<void> {
     await this.assessReview(product, result);
     if (listingOnly || !result || !isAttachableUserDecision(result.decision)) return;
 
@@ -259,6 +259,10 @@ export class ContentSourceResolutionService {
         discoveredProductId: null,
         image: httpImageUrl(product.image) ?? httpImageUrl(catalog?.imageUrl),
       });
+      if (!httpImageUrl(product.image) && !httpImageUrl(catalog?.imageUrl)) {
+        await this.restoreBoundImage({ ...product, catalogProductId: result.catalogProductId, discoveredProductId: null },
+          draft);
+      }
       return;
     }
 
@@ -297,6 +301,22 @@ export class ContentSourceResolutionService {
     if (privateImageContext.getStore()) return;
     try { await this.reviewAssessment?.(product, result); }
     catch { assertImportWorkActive(); logger.warn({ event: 'share.assessment.deferred', sourceProductId: product.id }, 'share.assessment.deferred'); }
+  }
+
+  private async restoreBoundImage(product: ContentSourceProductRecord, draft: AiDraftInput, stored?: string | null) {
+    if (httpImageUrl(product.image)) return;
+    if (httpImageUrl(stored)) return this.copyBoundImage(product, stored);
+    const result = await this.resolveDraft({ ...draft, recoverBoundPhoto: true });
+    const recovered = result?.discovered;
+    if (!result || !recovered || !isAttachableUserDecision(result.decision) ||
+        !discoveredDraftMatchesExpectation(recovered, userIdentityExpectation(draft), lineTokensForDraft(draft))) return;
+    const permitted = privateImageContext.getStore() ? publicMerchantIdentity(recovered) : recovered;
+    if (!permitted?.imageUrl) return;
+    if (product.discoveredProductId) {
+      const existing = await this.discovered.getById(product.discoveredProductId);
+      if (existing?.identityKey === permitted.identityKey) await this.discovered.getOrCreate(permitted);
+    }
+    await this.copyBoundImage(product, permitted.imageUrl);
   }
 
   private async copyBoundImage(

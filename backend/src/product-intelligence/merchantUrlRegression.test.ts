@@ -167,3 +167,15 @@ test('merchant previews keep the original body limit and a hard cap on an oversi
     assert.equal(result?.image, null);
   }
 });
+
+test('JBL exact-model Find reads the main Amazon photo and ignores recommendation images', async () => {
+  const title = 'JBL Tour Pro 3';
+  const photo = 'https://m.media-amazon.com/images/I/fixture-jbl.jpg';
+  transport(`<title>${title}</title><script type="application/ld+json">${JSON.stringify({
+    '@type':'Product',name:title,brand:'JBL',model:'Tour Pro 3',
+  })}</script><img src="https://m.media-amazon.com/images/I/unrelated.jpg">
+  <img data-old-hires="${photo}" id="landingImage" src="data:image/gif;base64,x">`);
+  const system = resolver('https://www.amazon.in/JBL-Bluetooth-Headphones-Intelligent-Cancelling/dp/B0DDTVL8V2', title);
+  const [result] = await system.resolver.resolveForUserImport([{...draft,name:title,brand:'JBL',model:'Tour Pro 3',category:'electronics'}]);
+  assert.equal(result.discovered?.imageUrl, photo);
+});

@@ -1145,3 +1145,22 @@ it('late exact evidence refines the early row while another visible instance kee
   assert.equal(rows.find(r=>r.id===other)?.name,'Black backpack');
   assert.deepEqual(calls[1],[original]);
 });
+
+for (const image of [null, 'https://cdn.example/jbl.jpg']) {
+  it(`gates exact product completion on its stored photo (image=${image})`, async () => {
+    const harness = createHarness({
+      userImports: {listByContentSourceId:async()=>[{id:IMPORT_A,userId:USER_A}]},
+      video: async () => videoResult({ products: [TWO_PRODUCTS[0]!] }),
+      resolution: { resolveAndFanOut: async (sourceId) => {
+        const [row] = await harness.sources.listProducts(sourceId);
+        await harness.sources.bindProductResolution(row.id, {catalogProductId:null,discoveredProductId:USER_A,image});
+        return 1;
+      }},
+    });
+    const source = await insertQueued(harness.sources, 'VIDEO');
+    await harness.processor.process({contentSourceId:source.id,userImportId:IMPORT_A,traceId:TRACE});
+    const stored = await harness.sources.findById(source.id);
+    assert.equal(stored?.processingStatus, image ? 'READY' : 'FAILED');
+    assert.equal((await harness.sources.listProducts(source.id))[0]?.discoveredProductId, USER_A);
+  });
+}
