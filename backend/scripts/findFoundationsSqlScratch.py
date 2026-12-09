@@ -429,6 +429,32 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             if verify_history_plans:
                 print(f'10,000 source-less Find counts RPC: {baseline_ms} ms before, {counts_request()} ms after')
                 assert json.loads(sql(f"SELECT find_query('{plan_owner}','counts',20,NULL,NULL,'all',NULL)"))['counts']['attention'] == 10000
+            if verify_history_plans:
+                # The sparse benchmark above only covers pending imports without a source.
+                # Exercise 10,000 distinct READY web sources, each with a resolved catalog product.
+                sql(f"""INSERT INTO content_sources(id,platform,external_id,canonical_url,media_kind,processing_status,pipeline_version)
+                   SELECT md5('linked-source-'||n)::uuid,'web','linked-'||n,'https://fixture.invalid/'||n,'WEB_PAGE','READY','fixture'
+                   FROM generate_series(1,10000) n;
+                   INSERT INTO content_source_products(content_source_id,position,external_id,name,extraction_method,processor_version,catalog_product_id)
+                   SELECT md5('linked-source-'||n)::uuid,0,'product','Fixture product','cache','fixture','{product}'
+                   FROM generate_series(1,10000) n;
+                   UPDATE user_imports SET content_source_id=md5('linked-source-'||split_part(dedupe_key,'-',3))::uuid,
+                     stash_sync_state='complete' WHERE user_id='{plan_owner}';
+                   INSERT INTO cart_items(user_id,catalog_product_id) VALUES ('{plan_owner}','{product}');
+                   UPDATE user_imports SET stash_sync_state=CASE WHEN split_part(dedupe_key,'-',3)::integer % 2=0 THEN 'complete' ELSE 'pending' END
+                    WHERE user_id='{plan_owner}';
+                   ANALYZE user_imports; ANALYZE content_sources; ANALYZE content_source_products;""")
+                linked_before=counts_request()
+                linked_counts=sql(f"SELECT find_query('{plan_owner}','counts',20,NULL,NULL,'all',NULL)->'counts'")
+                assert json.loads(linked_counts)['saved']==10000 and json.loads(linked_counts)['completed']==5000, linked_counts
+            sql((root/'supabase/migrations/20261210170000_find_batch_status_flags.sql').read_text())
+            assert outcome_rows()==before and all_pages(owner)==previous_pages and saved_kind_pages()==prior_pages
+            assert sql("SELECT count(*) FROM jsonb_array_elements($fixtures$"+corpus+
+                       "$fixtures$::jsonb) c WHERE find_project_outcome(c->'row',(c->>'now')::timestamptz) IS DISTINCT FROM c->'expected'")=='0'
+            if verify_history_plans:
+                linked_after=counts_request()
+                assert sql(f"SELECT find_query('{plan_owner}','counts',20,NULL,NULL,'all',NULL)->'counts'")==linked_counts
+                print(f'10,000 distinct source-linked Finds with saved products: {linked_before} ms before, {linked_after} ms after; counts {linked_counts}')
             print('PASS batched full-release outcome and private finding parity')
 
         if verify_readiness:
