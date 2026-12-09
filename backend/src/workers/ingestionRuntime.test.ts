@@ -88,3 +88,11 @@ it('all workers in the shared ingestion process use reconnecting connections', (
     assert.doesNotMatch(text.slice(text.indexOf('new Worker')), /connection: getBullmqConnection\(\)(\.duplicate\(\))?/);
   }
 });
+
+it('estimates drain capacity from eligible backlog, head age and observed service time',async()=>{
+  const {drainReplicaEstimate}=await import('./ingestionRuntime');
+  assert.equal(drainReplicaEstimate(100,0,undefined,2,60000),null);
+  assert.equal(drainReplicaEstimate(100,10000,2000,2,60000),2);
+  assert.equal(drainReplicaEstimate(100,90000,2000,2,60000),7);
+  assert.equal(drainReplicaEstimate(0,0,2000,2,60000),1);
+});

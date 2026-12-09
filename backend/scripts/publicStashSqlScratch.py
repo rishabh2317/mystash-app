@@ -1,6 +1,6 @@
 """Real PostgreSQL tests on a disposable, Unix-socket-only cluster. No remote access."""
 from pathlib import Path
-import os, subprocess, tempfile, shutil, concurrent.futures
+import os, subprocess, tempfile, shutil, concurrent.futures, sys, time
 ROOT=Path(__file__).resolve().parents[2]
 work=Path(tempfile.mkdtemp(prefix='mystash-public-stash-pg-'))
 env={**os.environ,'PGOPTIONS':'-c client_min_messages=warning'}
@@ -62,6 +62,31 @@ try:
  if sum(decisions)!=1:raise AssertionError('Conflicting publication versions did not serialize')
  final=int(sql("SELECT publication_version FROM cart_items WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';").strip())
  if final!=initial+1:raise AssertionError('Explicit decision did not advance version')
+
+ if '--with-pool-burst' in sys.argv:
+  finops=Path(sys.argv[-1])
+  assert finops.parent==Path('/tmp') and finops.name.startswith('finops-')
+  sql("""update public_stashes set visibility='public' where user_id='11111111-1111-4111-8111-111111111111';
+    alter table collections add column feed_eligible boolean default true;
+    create table videos(id uuid primary key,collection_id uuid,created_at timestamptz default now());
+    alter table videos enable row level security;
+    insert into collections(id,status,visibility,moderation_state) values
+      ('00000000-0000-4000-8000-000000000007','published','public','clear');
+    insert into videos(id,collection_id) select gen_random_uuid(),'00000000-0000-4000-8000-000000000007'
+      from generate_series(1,100);""")
+  sql((ROOT/'supabase/migrations/20261106120000_watch_feed_visibility.sql').read_text())
+  socket=finops/'pool-test.sock'
+  server=subprocess.Popen(['redis-server','--port','0','--unixsocket',str(socket),'--dir',str(finops),
+      '--save','','--appendonly','no'],stdout=subprocess.DEVNULL)
+  try:
+   for _ in range(100):
+    if socket.exists():break
+    time.sleep(.03)
+   subprocess.run(['node','--import','tsx','scripts/fleetBurstCheck.ts',str(socket),str(work),port,str(finops)],
+                  cwd=ROOT/'backend',timeout=90,check=True)
+  finally:
+   server.terminate()
+   server.wait(timeout=10)
 
  print('Public Stash SQL: privacy, grants, explicit selection, unsave, restore, direct Place save, version conflict, soft deletion and concurrent unsave checks passed.')
 except subprocess.CalledProcessError as e:

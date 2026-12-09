@@ -1,3 +1,4 @@
+import {checkPoolJob} from '../../workers/poolAdmission';
 import { Worker } from 'bullmq';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '../../logger';
@@ -14,6 +15,7 @@ export function startCreatorLibrarySyncWorker(admin: SupabaseClient): Worker<Cre
   const worker = new Worker<CreatorLibrarySyncJobData>(
     CREATOR_LIBRARY_SYNC_QUEUE,
     async (job) => {
+      await checkPoolJob(job);
       const service = createCreatorLibraryService(admin);
       try {
         await service.runSyncJob(job.data);

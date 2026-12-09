@@ -1,3 +1,4 @@
+import {checkPoolJob} from '../../workers/poolAdmission';
 import { randomUUID } from 'node:crypto';
 import { currentOperation, withOperation } from '../../finops/meter';
 import { getEnv } from '../../env';
@@ -89,6 +90,7 @@ export function startProductAiReviewWorker(admin: SupabaseClient): Worker<Produc
   const worker = new Worker<ProductAiReviewJobData>(
     PRODUCT_AI_REVIEW_QUEUE,
     async (job) => {
+      await checkPoolJob(job);
       logger.info(
         { productId: job.data.productId, jobId: job.id },
         'ai_review.job.start',

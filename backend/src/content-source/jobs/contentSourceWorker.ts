@@ -1,3 +1,5 @@
+import {checkPoolJob} from '../../workers/poolAdmission';
+import { withFleetExtraction } from '../../workers/fleetExtraction';
 import {childIsOpen} from '../../tokens/childWork';
 import { probeYoutubeFrame, youtubeProbeJob } from '../../providers/video/youtubeProbe';
 import { YoutubeRateLimited } from '../../providers/video/youtubeCooldown';
@@ -80,6 +82,7 @@ export function startContentSourceProcessingWorker(
   const worker = new Worker<ContentSourceQueueJobData>(
     CONTENT_SOURCE_QUEUE,
     async (job: Job<ContentSourceQueueJobData>) => {
+      await checkPoolJob(job);
       if ('tokenChildId' in job.data && !await childIsOpen(job.data.tokenChildId))return;
       if (job.name === youtubeProbeJob) {
         await withFreeTestExtractionSlot(probeYoutubeFrame);
@@ -104,12 +107,12 @@ export function startContentSourceProcessingWorker(
           logger.warn('content_source.enrich.skipped_no_pi');
           return;
         }
-        await enrichment.enrichDiscoveredProduct({
+        await withFleetExtraction(job,admin,'user_imports',data.userImportId,() => enrichment.enrichDiscoveredProduct({
           contentSourceId: data.contentSourceId,
           contentSourceProductId: data.contentSourceProductId,
           discoveredProductId: data.discoveredProductId,
           userImportId: data.userImportId,
-        },job.attemptsMade);
+        },job.attemptsMade));
         logger.info(
           { discoveredProductId: data.discoveredProductId, jobId: job.id },
           'content_source.enrich.done',
@@ -124,8 +127,8 @@ export function startContentSourceProcessingWorker(
         'content_source.job.start',
       );
       try {
-        await withFreeTestExtractionSlot(() => processor.process(data,
-          { attemptsMade: job.attemptsMade, maxAttempts: job.opts.attempts ?? 3 }));
+        await withFleetExtraction(job,admin,'user_imports',userImportId,() => withFreeTestExtractionSlot(() => processor.process(data,
+          { attemptsMade: job.attemptsMade, maxAttempts: job.opts.attempts ?? 3 })));
       } catch (err) {
         if (err instanceof YoutubeRateLimited && !data.youtubeRecovery) {
           await job.updateData({...data, youtubeRecovery:true});

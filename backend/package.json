@@ -7,6 +7,8 @@
     "dev:api-only": "node scripts/devApiOnly.cjs",
     "worker": "tsx watch src/worker.ts",
     "worker:ingestion": "tsx src/ingestionWorker.ts",
+    "start:pool:api": "MYSTASH_POOL_ROLE=api INGEST_WORKER_EMBEDDED=false REDIS_REQUIRED=true NODE_ENV=production node dist/index.js",
+    "start:pool:ingestion": "MYSTASH_POOL_ROLE=ingestion MYSTASH_RENDER_FREE_TEST=false NODE_ENV=production node dist/ingestionWorker.js",
     "start:worker:ingestion": "node dist/ingestionWorker.js",
     "build": "tsc",
     "start": "node dist/index.js",

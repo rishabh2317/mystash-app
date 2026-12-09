@@ -1,3 +1,4 @@
+import {checkPoolJob} from '../../workers/poolAdmission';
 import {openChild,childIsOpen} from '../../tokens/childWork';
 import { currentOperation, withOperation } from '../../finops/meter';
 import { ingestMerchantCountry } from '../merchantCountry';
@@ -106,7 +107,10 @@ async function syncVideoProductFromCatalog(
 export function startProductResolveWorker(admin: SupabaseClient): Worker<ProductResolveJobData> {
   const worker = new Worker<ProductResolveJobData>(
     PRODUCT_RESOLVE_QUEUE,
-    async (job) => {if(!await childIsOpen(job.data.tokenChildId))return;return withOperation({id:job.data.operationId ?? job.data.ingestId,kind:'create',action:'resolve'},async () => {
+    async (job) => {
+      await checkPoolJob(job);
+      if(!await childIsOpen(job.data.tokenChildId))return;
+      return withOperation({id:job.data.operationId ?? job.data.ingestId,kind:'create',action:'resolve'},async () => {
       const { draftId, ingestId, videoProductId } = job.data;
       logger.info({ draftId, ingestId, videoProductId }, 'product.resolve.job.start');
 

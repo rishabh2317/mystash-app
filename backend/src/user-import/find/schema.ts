@@ -4,6 +4,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 /** Read-only preflight: this release requires the matching, separately approved migration. */
 export async function assertFindSchema(db: SupabaseClient): Promise<void> {
   await assertTokenRuntime(db);
+  if(process.env.MYSTASH_POOL_ROLE){
+    const limits=await db.rpc('fleet_limits_ready').abortSignal(AbortSignal.timeout(5000));
+    if(limits.error||limits.data!==true)throw Error('Isolated pools require active fleet provider limits');
+  }
   const { data, error } = await db.rpc('product_observation_schema_version').abortSignal(AbortSignal.timeout(5000));
   if (error || data !== 3) throw new Error('Find schema incompatible; matching migration required before this release');
 }

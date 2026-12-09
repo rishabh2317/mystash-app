@@ -92,3 +92,27 @@ export async function ingestionReadiness(deps: {
 export function stoppedWorkers(workers: { name: string; isRunning(): boolean; isPaused(): boolean }[]): string[] {
   return workers.filter(w => !w.isRunning() && !w.isPaused()).map(w => w.name);
 }
+
+// FIFO queues deliver from the tail. Include due delayed work (including
+// fairness deferrals) using the original submission timestamp.
+export async function queuePressure(redis:Redis, queue:string, now=Date.now()) {
+  const prefix='bull:'+queue;
+  const [depth,delayed,waiting,due,readyDelayed,active]=await Promise.all([
+    redis.llen(prefix+':wait'),redis.zcard(prefix+':delayed'),redis.lindex(prefix+':wait',-1),
+    redis.zrangebyscore(prefix+':delayed','-inf',(now+1)*4096-1,'LIMIT',0,1),
+    redis.zcount(prefix+':delayed','-inf',(now+1)*4096-1),redis.llen(prefix+':active')
+  ]);
+  const times=await Promise.all([waiting,...due].filter((id):id is string=>Boolean(id))
+    .map(id=>redis.hget(prefix+':'+id,'timestamp')));
+  const timestamps=times.map(Number).filter(n=>n>0);
+  return {queue,waiting:depth,delayed,readyDelayed,active,headAgeMs:timestamps.length?Math.max(0,now-Math.min(...timestamps)):0};
+}
+
+// Estimated replicas needed to drain eligible work within the age objective.
+// A missing service-time sample leaves the estimate unknown.
+export function drainReplicaEstimate(backlog:number,headAgeMs:number,serviceMs:number|undefined,
+  concurrency:number,targetMs:number) {
+  if(serviceMs===undefined)return null;
+  const remainingMs=Math.max(targetMs/4,targetMs-headAgeMs);
+  return Math.max(1,Math.ceil(backlog*serviceMs/(concurrency*remainingMs)));
+}

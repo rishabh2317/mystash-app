@@ -1,3 +1,5 @@
+import {checkPoolJob} from './poolAdmission';
+import { withFleetExtraction } from './fleetExtraction';
 import { executeCreateDispatch, executeLegacyIngest, startCreateRelay } from './createDispatch';
 import {childIsOpen} from '../tokens/childWork';
 import { Worker } from 'bullmq';
@@ -16,25 +18,28 @@ import {
 export function startIngestPipelineWorker(): Worker<IngestPipelineJobData> {
   const worker = new Worker<IngestPipelineJobData>(
     INGEST_QUEUE_NAME,
-    async (job) => withFreeTestExtractionSlot(async () => {
+    async (job) => {
+      await checkPoolJob(job);
       const admin = createSupabaseAdmin();
-      if(!await childIsOpen(job.data.tokenChildId))return;
-      const { ingestRequestId, traceId } = job.data;
-      logger.info({ ingestRequestId, traceId, jobId: job.id }, 'ingest.worker.start');
-      const run = (attempt: number) => runClaimedIngest(ingestRequestId, {
-        readStatus: async id => {
-          const { data, error } = await admin.from('ingest_requests').select('status').eq('id', id).maybeSingle();
-          if (error) throw error;
-          return data?.status ?? null;
-        },
-        run: id => runProgressiveIngestPipeline(admin, id, traceId, attempt),
-      });
-      const result = job.data.dispatchGeneration
-        ? await executeCreateDispatch(admin, job.data, run, job.data.dispatchAttempt ?? 0)
-        : await executeLegacyIngest(admin, job.data, job.attemptsMade, () => run(job.attemptsMade));
-      logger.info({ ingestRequestId, result }, 'ingest.worker.done');
-      return result;
-    }),
+      return withFleetExtraction(job,admin,'ingest_requests',job.data.ingestRequestId,() => withFreeTestExtractionSlot(async () => {
+        if(!await childIsOpen(job.data.tokenChildId))return;
+        const { ingestRequestId, traceId } = job.data;
+        logger.info({ ingestRequestId, traceId, jobId: job.id }, 'ingest.worker.start');
+        const run = (attempt: number) => runClaimedIngest(ingestRequestId, {
+          readStatus: async id => {
+            const { data, error } = await admin.from('ingest_requests').select('status').eq('id', id).maybeSingle();
+            if (error) throw error;
+            return data?.status ?? null;
+          },
+          run: id => runProgressiveIngestPipeline(admin, id, traceId, attempt),
+        });
+        const result = job.data.dispatchGeneration
+          ? await executeCreateDispatch(admin, job.data, run, job.data.dispatchAttempt ?? 0)
+          : await executeLegacyIngest(admin, job.data, job.attemptsMade, () => run(job.attemptsMade));
+        logger.info({ ingestRequestId, result }, 'ingest.worker.done');
+        return result;
+      }));
+    },
     {
       connection: duplicateBullmqWorkerRedis('ingest-pipeline-worker'),
       concurrency: 2,

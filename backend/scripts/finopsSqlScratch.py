@@ -5,6 +5,7 @@ import shutil
 from pathlib import Path
 import subprocess
 import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATION = ROOT / "supabase/migrations/20261208120000_finops_metering.sql"
@@ -111,6 +112,11 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
         print('PASS paired quality benchmark with unresolved candidate cost')
         from tokenWalletChecks import check_wallet
         check_wallet(sql,MIGRATION.parent,USER)
+        from fleetSqlChecks import check_fleet
+        check_fleet(sql,MIGRATION.parent)
+        if '--with-pool-burst' in sys.argv:
+            subprocess.run(['python3',str(ROOT/'backend/scripts/publicStashSqlScratch.py'),
+                            '--with-pool-burst',directory],check=True)
         print('FinOps migration, admission, snapshots, cost aggregation, permissions and benchmark SQL passed')
     finally:
         subprocess.run(control + ['-w','stop','-m','immediate'],check=True,stdout=subprocess.DEVNULL)

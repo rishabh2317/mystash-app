@@ -638,7 +638,7 @@ app.post('/ingest', async (req, res) => {
   }
 });
 
-if (getEnv('INGEST_WORKER_EMBEDDED') !== 'false') {
+if (process.env.MYSTASH_POOL_ROLE !== 'api' && getEnv('INGEST_WORKER_EMBEDDED') !== 'false') {
   void (async () => {
     if (!(await findSchemaReady)) return;
     try {
