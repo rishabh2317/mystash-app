@@ -316,6 +316,10 @@ export default function SettingsScreen() {
         />
 
         <View style={{ gap: tokens.space.sm }}>
+          {user.app_metadata?.mystash_token_admin===true?<SettingsSection title="Administration">
+            {process.env.EXPO_PUBLIC_ADMIN_ANALYTICS_ENABLED==='true'?<SettingsRow variant="navigation" title="Admin analytics" icon="stats-chart-outline" onPress={()=>router.push('/admin-analytics' as Href)}/>:null}
+            <SettingsRow variant="navigation" title="Token administration" icon="wallet-outline" onPress={()=>router.push('/settings/token-admin' as Href)}/>
+          </SettingsSection>:null}
           <SettingsSection title={SETTINGS_COPY.preferences}
             disclosure={{ icon: 'options-outline', expanded: expandedGroup === 'preferences', onPress: () => toggleGroup('preferences') }}>
             <SettingsSection title="General">

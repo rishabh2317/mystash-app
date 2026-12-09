@@ -19,6 +19,7 @@ export default function SettingsStackLayout() {
         ),
       }}
     >
+      <Stack.Screen name="token-admin" options={{title:"Token administration"}} />
       <Stack.Screen name="index" options={{ title: SETTINGS_COPY.title }} />
       <Stack.Screen name="edit-profile" options={{ title: SETTINGS_COPY.editProfile }} />
       <Stack.Screen name="creator-onboarding" options={{ title: SETTINGS_COPY.becomeCreator }} />
