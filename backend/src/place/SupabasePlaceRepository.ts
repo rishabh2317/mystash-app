@@ -106,6 +106,7 @@ function mapHypothesis(row: Row): ContentSourcePlaceRecord {
 
 function mapSave(row: Row): UserPlaceSaveRecord {
   return {
+    publicationVersion:Number(row.publication_version??0),published:row.published_at!=null,
     saveOrigin: row.save_origin === 'direct' ? 'direct' : 'import',
     removedAt: (row.removed_at as string) ?? null, explicitActionAt: (row.explicit_action_at as string) ?? null,
     id: String(row.id),
@@ -159,6 +160,17 @@ function mediaUrl(value: unknown): string | null {
 export class SupabasePlaceRepository implements PlaceRepository {
   constructor(private readonly admin: SupabaseClient) {}
 
+  async readRevision(user:string):Promise<string> {
+    const {data,error}=await this.admin.rpc('stash_place_revision',{p_user:user});
+    if(error) throw error;
+    return data;
+  }
+  async readWindow(user:string,before:{stamp:string;id:string}|null,limit:number) {
+    const {data,error}=await this.admin.rpc('stash_place_window',{p_user:user,p_before:before?.stamp??null,p_id:before?.id??null,p_limit:limit});
+    if(error) throw error;
+    return data as {revision:string;keys:string[];members:string[];next:{stamp:string;id:string}|null};
+  }
+
   async setMembership(userId: string, saveId: string, restore: boolean): Promise<UserPlaceSaveRecord> {
     const { data, error } = await this.admin.rpc('find_place_membership', { p_user: userId, p_save: saveId, p_restore: restore });
     if (error?.code === 'P0002') throw new PlaceRepositoryError('Place save not found', 'not_found');
@@ -167,20 +179,24 @@ export class SupabasePlaceRepository implements PlaceRepository {
     return mapSave(data as Row);
   }
 
-  async loadStash(userId: string, saveIds?:string[]): Promise<PlaceStashSnapshot> {
+  async loadStash(userId: string, saveIds?:string[], includeMedia=true): Promise<PlaceStashSnapshot> {
     if(saveIds?.length===0)return {saves:[],sources:[],hypotheses:[],places:[],media:new Map()};
-    const [saveRows, sourceRows] = await Promise.all([
-      readAll((from, to) => {
-        let query = this.admin.from('user_place_saves').select('*').eq('user_id', userId);
-        if(saveIds)query=query.in('id',saveIds);
-        query = query.is('removed_at', null);
-        return query
-        .order('created_at', { ascending: false }).order('id').range(from, to); }),
-      readAll((from,to)=>{
-        let query=this.admin.from('user_place_save_sources').select('*').eq('user_id',userId);
-        if(saveIds)query=query.in('save_id',saveIds);
-        return query.order('created_at').order('id').range(from,to);
-      }),
+    // A group may have more member saves than a single PostgREST URL can carry.
+    const scopedRows=async(table:string,key:string,sort:string,activeOnly:boolean)=>{
+      const rows:Row[]=[];
+      for(const ids of saveIds ? chunks([...new Set(saveIds)]) : [null]) {
+        rows.push(...await readAll((from,to)=>{
+          let query=this.admin.from(table).select('*').eq('user_id',userId);
+          if(ids) query=query.in(key,ids);
+          if(activeOnly) query=query.is('removed_at',null);
+          return query.order(sort,{ascending:!activeOnly}).order('id').range(from,to);
+        }));
+      }
+      return rows;
+    };
+    const [saveRows,sourceRows]=await Promise.all([
+      scopedRows('user_place_saves','id','created_at',true),
+      scopedRows('user_place_save_sources','save_id','created_at',false),
     ]);
     const saves = saveRows.map(mapSave);
     const selectedSaveIds = new Set(saves.map(s => s.id));
@@ -198,7 +214,7 @@ export class SupabasePlaceRepository implements PlaceRepository {
     const [hypotheses, places, media] = await Promise.all([
       readIds('content_source_places', saves.flatMap(s => s.contentSourcePlaceId ? [s.contentSourcePlaceId] : [])),
       readIds('places', saves.flatMap(s => s.placeId ? [s.placeId] : [])),
-      this.findSourceMediaBatch([...saves.flatMap(s => s.contentSourceId ? [s.contentSourceId] : []), ...sources.map(s => s.contentSourceId)]),
+      !includeMedia?new Map<string,PlaceSourceMedia>():this.findSourceMediaBatch([...saves.flatMap(s => s.contentSourceId ? [s.contentSourceId] : []), ...sources.map(s => s.contentSourceId)]),
     ]);
     const imageSources=await imageAttributions(this.admin,userId,[...media].filter(([,value])=>value.privateImage).map(([id])=>id));
     imageSources.forEach((imageAttribution,id)=>media.set(id,{sourceUrl:null,sourceThumbnailUrl:null,frameUrl:null,imageAttribution}));

@@ -46,16 +46,17 @@ export class InMemoryPlaceRepository implements PlaceRepository {
   private redirects = new Map<string, string>();
   sourceMedia = new Map<string, PlaceSourceMedia>();
 
-  async loadStash(userId: string) {
-    const saves = await this.listSavesByUser(userId);
-    const sources = await this.listSourcesByUser(userId);
+  async loadStash(userId: string, saveIds?:string[], includeMedia=true) {
+    const ids=saveIds?new Set(saveIds):null;
+    const saves=(await this.listSavesByUser(userId)).filter(s=>!ids||ids.has(s.id));
+    const sources=(await this.listSourcesByUser(userId)).filter(s=>!ids||ids.has(s.saveId));
     const hypothesisIds = new Set([...saves.map(s => s.contentSourcePlaceId), ...sources.map(s => s.contentSourcePlaceId)]);
     const placeIds = new Set(saves.flatMap(s => s.placeId ? [s.placeId] : []));
     const sourceIds = new Set([...saves.flatMap(s => s.contentSourceId ? [s.contentSourceId] : []), ...sources.map(s => s.contentSourceId)]);
     return { saves, sources,
       hypotheses: [...this.hypotheses.values()].filter(h => hypothesisIds.has(h.id)),
       places: [...this.places.values()].filter(p => placeIds.has(p.id)),
-      media: new Map(await Promise.all([...sourceIds].map(async id => [id, await this.findSourceMedia(id)] as const))),
+      media: new Map(await Promise.all([...(includeMedia?sourceIds:[])].map(async id => [id, await this.findSourceMedia(id)] as const))),
     };
   }
 

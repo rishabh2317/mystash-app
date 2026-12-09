@@ -1,3 +1,4 @@
+import {normalizedPlaceCategory,type PlaceCategoryKey} from './presentationCategories';
 import { isGeographyOnly } from './placeClassification';
 import { placePresentationGroups } from './placePresentationGroups';
 import type { PlaceUnresolvedReason } from './domain/types';
@@ -11,7 +12,7 @@ import {
   pickPlaceListImage,
   type PlaceListImage,
 } from './placeListImage';
-import type { PlaceRepository } from './PlaceRepository';
+import type { PlaceRepository, PlaceStashSnapshot } from './PlaceRepository';
 
 export type PlaceUncertainty = 'insufficient_detail' | 'ambiguous' | 'unconfirmed';
 
@@ -60,10 +61,13 @@ export type PlaceListView = {
   itemCount: number;
   displayItemCount?: number;
   nextCursor?: string | null;
+  publications?: import('../public-stash/contracts').Publication[];
+  facets?:{key:string;title:string;count:number}[];
 };
 
-export type PlacePageOptions = { limit: number; cursor?: string };
+export type PlacePageOptions = { limit: number; cursor?: string; facets?:boolean;window?:boolean;summary?:boolean;category?:PlaceCategoryKey };
 export class PlacePageError extends Error {}
+export class PlacePageChanged extends PlacePageError {}
 
 export function uncertaintyForReason(reason: PlaceUnresolvedReason | null): PlaceUncertainty {
   if (reason === 'name_not_distinctive') return 'insufficient_detail';
@@ -71,15 +75,140 @@ export function uncertaintyForReason(reason: PlaceUnresolvedReason | null): Plac
   return 'unconfirmed';
 }
 
+function displayGroups(items:PlaceListItem[],useSourceLinks:boolean) {
+  const canonicalByHypothesis=new Map<string,Set<string>>();
+  if(useSourceLinks) for(const item of items) if(item.kind==='resolved') {
+    for(const source of item.sources) {
+      const ids=canonicalByHypothesis.get(source.contentSourcePlaceId)??new Set<string>();
+      ids.add(item.placeId);canonicalByHypothesis.set(source.contentSourcePlaceId,ids);
+    }
+  }
+  const groups=new Map<string,PlaceListItem[]>();
+  for(const item of items) {
+    let key=item.kind==='resolved'?`place:${item.placeId}`:`lead:${item.presentationGroupId??item.saveId}`;
+    if(useSourceLinks && item.kind==='unresolved') {
+      const matches=new Set(item.sources.flatMap(source=>[...canonicalByHypothesis.get(source.contentSourcePlaceId)??[]]));
+      if(matches.size===1) key=`place:${[...matches][0]}`;
+    }
+    const rows=groups.get(key)??[];rows.push(item);groups.set(key,rows);
+  }
+  return groups;
+}
+
 export class PlaceService {
+  private readonly categorySummaries = new Map<string,{revision:string;view:PlaceListView}>();
   constructor(private readonly repository: PlaceRepository) {}
 
   async listForUser(userId: string, page?: PlacePageOptions, saveIds?:string[]): Promise<PlaceListView> {
-    const snapshot = await this.repository.loadStash(userId,saveIds);
+    if (page && (!Number.isInteger(page.limit) || page.limit < 1 || page.limit > 100)) throw new PlacePageError('Invalid Places page size');
+    if(page?.window && !page.category && this.repository.readWindow) {
+      let revision:string|undefined;
+      let before:{id:string;stamp:string}|null=null;
+      if(page.cursor) {
+        try {
+          const decoded=JSON.parse(Buffer.from(page.cursor,'base64url').toString());
+          if(decoded.v!==3 || decoded.owner!==userId || typeof decoded.rev!=='string' || typeof decoded.id!=='string' ||
+             !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(decoded.id) ||
+             typeof decoded.stamp!=='string'||!Number.isFinite(Date.parse(decoded.stamp))) throw new Error();
+          revision=decoded.rev;
+          before={id:decoded.id,stamp:decoded.stamp};
+        } catch {throw new PlacePageError('Places changed; refresh the list');}
+      }
+      const win=await this.repository.readWindow(userId,before,page.limit);
+      if(revision!==undefined && revision!==win.revision) throw new PlacePageChanged('Places changed; refresh the list');
+      const snapshot=await this.repository.loadStash(userId,win.members,false);
+      const groups=placePresentationGroups(snapshot.saves,snapshot.hypotheses);
+      const clusters=displayGroups(this.project(snapshot,groups),true);
+      const rank=new Map(win.keys.map((id,i)=>[id,i]));
+      const head=(a:PlaceListItem,b:PlaceListItem)=>b.addedAt.localeCompare(a.addedAt)||b.saveId.localeCompare(a.saveId);
+      const selected=[...clusters.values()].map(rows=>rows.sort(head)).filter(rows=>rank.has(rows[0].saveId))
+        .sort((a,b)=>rank.get(a[0].saveId)!-rank.get(b[0].saveId)!).flatMap(rows=>rows.map(row=>row.saveId));
+      const detailed=await this.repository.loadStash(userId,selected);
+      const hydrated=new Map(this.project(detailed,groups).map(row=>[row.saveId,row]));
+      if(this.repository.readRevision && await this.repository.readRevision(userId)!==win.revision)
+        throw new PlacePageChanged('Places changed; refresh the list');
+      return {items:selected.flatMap(id=>hydrated.get(id)??[]),itemCount:selected.length,
+        publications:detailed.saves.filter(s=>hydrated.has(s.id)).map(s=>({membershipId:s.id,itemId:s.placeId,published:!!s.published,version:s.publicationVersion??0})),
+        nextCursor:win.next?Buffer.from(JSON.stringify({v:3,owner:userId,rev:win.revision,...win.next})).toString('base64url'):null};
+    }
+    const revision=page?.facets && this.repository.readRevision?await this.repository.readRevision(userId):undefined;
+    if(page?.summary && revision!==undefined) {
+      const cached=this.categorySummaries.get(userId);
+      if(cached?.revision===revision) return cached.view;
+    }
+    const snapshot = await this.repository.loadStash(userId,saveIds,!page);
+    const groups = placePresentationGroups(snapshot.saves, snapshot.hypotheses);
+    const items = this.project(snapshot,groups);
+    // Legacy requests keep all records and their original identities. Opt-in
+    // pagination slices display groups together, so refinements never split pages.
+    const grouped=displayGroups(items,!!page?.facets);
+    let cards = [...grouped.entries()];
+    if (!page) return { items, itemCount: items.length, displayItemCount: cards.length };
+    // The immutable membership timestamp and ID survive removal of a page anchor.
+    const order = (a: PlaceListItem, b: {addedAt: string; saveId: string}) =>
+      Date.parse(b.addedAt) - Date.parse(a.addedAt) || a.saveId.localeCompare(b.saveId);
+    for (const [, group] of cards) group.sort(order);
+    cards.sort((a,b) => order(a[1][0], b[1][0]));
+    const facets=new Map<string,{key:string;title:string;count:number}>();
+    const total=cards.length;
+    if(page.facets || page.category) {
+      cards=cards.filter(([,rows])=>{
+        // Grouped leads use the most specific available location on their card.
+        const item=rows.find(row=>row.kind==='resolved')??rows.reduce((prior,row)=>row.kind==='unresolved' && prior.kind==='unresolved'
+          && (row.locationContext?.length??0)>(prior.locationContext?.length??0)?row:prior);
+        const category=normalizedPlaceCategory(item.category);
+        const facet=facets.get(category.key)??{...category,count:0};
+        facet.count++;
+        facets.set(category.key,facet);
+        return !page.category || page.category===category.key;
+      });
+    }
+    if(page.summary && revision!==undefined && await this.repository.readRevision!(userId)!==revision)
+      throw new PlacePageChanged('Places changed; refresh the list');
+    if(page.summary) {
+      const view={items:[],itemCount:items.length,displayItemCount:total,facets:[...facets.values()],nextCursor:null};
+      if(revision!==undefined) {
+        this.categorySummaries.delete(userId);
+        this.categorySummaries.set(userId,{revision,view});
+        if(this.categorySummaries.size>256) this.categorySummaries.delete(this.categorySummaries.keys().next().value!);
+      }
+      return view;
+    }
+    let start = 0;
+    if (page.cursor) {
+      let key;
+      try { key = JSON.parse(Buffer.from(page.cursor, 'base64url').toString('utf8')); }
+      catch { throw new PlacePageError('Invalid Places cursor'); }
+      if (typeof key === 'string') {
+        const index = cards.findIndex(([id]) => id === key);
+        if (index < 0) throw new PlacePageError('Places changed; refresh the list');
+        start = index + 1;
+      } else {
+        if (!key || key.owner !== userId || (key.category??null)!==(page.category??null)) throw new PlacePageError('Places changed; refresh the list');
+        if(revision!==undefined && key.rev!==revision) throw new PlacePageChanged('Places changed; refresh the list');
+        if (key.v !== 2 || typeof key.saveId !== 'string' || !Number.isFinite(Date.parse(key.addedAt)))
+          throw new PlacePageError('Invalid Places cursor');
+        const index = cards.findIndex(([,group]) => order(group[0], key) > 0);
+        start = index < 0 ? cards.length : index;
+      }
+    }
+    const slice = cards.slice(start, start + page.limit);
+    const last = slice.at(-1)?.[1][0];
+    const nextCursor = last && start + slice.length < cards.length
+      ? Buffer.from(JSON.stringify({v: 2, owner: userId, category:page.category, rev:revision, addedAt: last.addedAt, saveId: last.saveId})).toString('base64url') : null;
+    const ids=slice.flatMap(([,rows])=>rows.map(row=>row.saveId));
+    const selected=await this.repository.loadStash(userId,ids);
+    const hydrated=new Map(this.project(selected,groups).map(row=>[row.saveId,row]));
+    if(revision!==undefined && await this.repository.readRevision!(userId)!==revision)
+      throw new PlacePageChanged('Places changed; refresh the list');
+    return {items:ids.flatMap(id=>hydrated.get(id)??[]),itemCount:items.length,displayItemCount:total,...(page.facets?{facets:[...facets.values()],publications:selected.saves.filter(s=>hydrated.has(s.id)).map(s=>({
+      membershipId:s.id,itemId:s.placeId,published:!!s.published,version:s.publicationVersion??0
+    }))}:{}),nextCursor};
+  }
+  private project(snapshot:PlaceStashSnapshot,groups:Map<string,string>):PlaceListItem[] {
     const { saves, media: mediaBySource } = snapshot;
     const hypotheses = new Map(snapshot.hypotheses.map(h => [h.id, h]));
     const places = new Map(snapshot.places.map(p => [p.id, p]));
-    const groups = placePresentationGroups(saves, snapshot.hypotheses);
     const sourceVideoFor = (id: string) => {
       const media = mediaBySource.get(id);
       return media?.sourceUrl ? { url: media.sourceUrl, thumbnailUrl: media.sourceThumbnailUrl ?? media.frameUrl } : null;
@@ -177,42 +306,7 @@ export class PlaceService {
         image,
       });
     }
-    // Legacy requests keep all records and their original identities. Opt-in
-    // pagination slices display groups together, so refinements never split pages.
-    const grouped = new Map<string, PlaceListItem[]>();
-    for (const item of items) {
-      const key = item.kind === 'resolved' ? `place:${item.placeId}` : `lead:${item.presentationGroupId ?? item.saveId}`;
-      const rows = grouped.get(key) ?? []; rows.push(item); grouped.set(key, rows);
-    }
-    const cards = [...grouped.entries()];
-    if (!page) return { items, itemCount: items.length, displayItemCount: cards.length };
-    if (!Number.isInteger(page.limit) || page.limit < 1 || page.limit > 100) throw new PlacePageError('Invalid Places page size');
-    // The immutable membership timestamp and ID survive removal of a page anchor.
-    const order = (a: PlaceListItem, b: {addedAt: string; saveId: string}) =>
-      Date.parse(b.addedAt) - Date.parse(a.addedAt) || a.saveId.localeCompare(b.saveId);
-    for (const [, group] of cards) group.sort(order);
-    cards.sort((a,b) => order(a[1][0], b[1][0]));
-    let start = 0;
-    if (page.cursor) {
-      let key;
-      try { key = JSON.parse(Buffer.from(page.cursor, 'base64url').toString('utf8')); }
-      catch { throw new PlacePageError('Invalid Places cursor'); }
-      if (typeof key === 'string') {
-        const index = cards.findIndex(([id]) => id === key);
-        if (index < 0) throw new PlacePageError('Places changed; refresh the list');
-        start = index + 1;
-      } else {
-        if (!key || key.owner !== userId) throw new PlacePageError('Places changed; refresh the list');
-        if (key.v !== 2 || typeof key.saveId !== 'string' || !Number.isFinite(Date.parse(key.addedAt)))
-          throw new PlacePageError('Invalid Places cursor');
-        const index = cards.findIndex(([,group]) => order(group[0], key) > 0);
-        start = index < 0 ? cards.length : index;
-      }
-    }
-    const slice = cards.slice(start, start + page.limit);
-    const last = slice.at(-1)?.[1][0];
-    const nextCursor = last && start + slice.length < cards.length
-      ? Buffer.from(JSON.stringify({v: 2, owner: userId, addedAt: last.addedAt, saveId: last.saveId})).toString('base64url') : null;
-    return { items: slice.flatMap(([, rows]) => rows), itemCount: items.length, displayItemCount: cards.length, nextCursor };
+    return items;
   }
+
 }

@@ -21,18 +21,18 @@ function apiBase(): string {
   return base;
 }
 
-async function accessToken(): Promise<string> {
+async function accessToken(expectedOwner?:string): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) {
+  if (!token || (expectedOwner && data.session?.user.id!==expectedOwner)) {
     throw new PlacesApiError('Not authenticated', 401);
   }
 
   return token;
 }
 
-async function readPlaces(token: string, page?: { limit: number; cursor?: string }): Promise<PlaceStashPage> {
-  const params = page ? `?${new URLSearchParams({ limit: String(page.limit), ...(page.cursor ? { cursor: page.cursor } : {}) })}` : '';
+async function readPlaces(token: string, page?: { limit: number; cursor?: string;category?:string;facets?:boolean;view?:'window'|'summary' }): Promise<PlaceStashPage> {
+  const params = page ? `?${new URLSearchParams({ limit: String(page.limit), ...(page.cursor ? { cursor: page.cursor } : {}),...(page.view?{view:page.view}:{}),...(page.facets?{facets:'1'}:{}),...(page.category?{category:page.category}:{}) })}` : '';
   const res = await fetch(`${apiBase()}/places${params}`, {
     method: 'GET',
     headers: {
@@ -50,8 +50,8 @@ async function readPlaces(token: string, page?: { limit: number; cursor?: string
 }
 
 
-export async function fetchPlaces(page?: { limit: number; cursor?: string }): Promise<PlaceStashPage> {
-  return readPlaces(await accessToken(), page);
+export async function fetchPlaces(page?: { limit: number; cursor?: string;category?:string;facets?:boolean;view?:'window'|'summary' },owner?:string): Promise<PlaceStashPage> {
+  return readPlaces(await accessToken(owner), page);
 }
 
 export async function fetchAllPlaces(isCurrent?: () => boolean): Promise<PlaceStashPage> {

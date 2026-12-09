@@ -20,6 +20,7 @@ import { PlaceCardSkeleton } from './PlaceCardSkeleton';
 import { PlaceSourceVideoModal } from './PlaceSourceVideoModal';
 
 type Props = {
+  page?:{filter:string|null;setFilter:(value:string|null)=>void;categories:{key:string;title:string;count:number}[];total:number;more:()=>void};
   sourceImageFor?: (item: PlaceStashItem) => string | undefined;
   onOpenImage?: (id: string) => void;
   renderPublication?: (item:PlaceStashItem)=>React.ReactNode;
@@ -39,7 +40,7 @@ type ShelfRow = { kind: 'categories'; key: string; items: PlaceCategoryShelf[] }
   | { kind: 'filters'; key: string };
 
 /** One virtualized shelf surface for resolved and unverified entries on Android/iOS. */
-export function StashPlacesContent({ sourceImageFor, onOpenImage, renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
+export function StashPlacesContent({ page,sourceImageFor, onOpenImage, renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
   const { tokens } = useThemeMode();
   const dimensions = useWindowDimensions();
   const [contentWidth, setContentWidth] = useState(dimensions.width);
@@ -56,16 +57,16 @@ export function StashPlacesContent({ sourceImageFor, onOpenImage, renderPublicat
     return () => back.remove();
   }, [category]));
   const [recentFilter, setRecentFilter] = useState<string | null>(null);
-  const filters = useMemo(() => stashFilterOptions(home.categories), [home.categories]);
-  const activeFilter = activeStashFilter(filters, recentFilter);
-  const recentItems = useMemo(() => filterRecentStash(home.items, activeFilter,
-    item => normalizedPlaceCategory(item.category).key), [activeFilter, home.items]);
+  const filters = useMemo(() => stashFilterOptions(page?.categories??home.categories), [page?.categories,home.categories]);
+  const activeFilter = activeStashFilter(filters, page?page.filter:recentFilter);
+  const recentItems = useMemo(() => page?home.items:filterRecentStash(home.items, activeFilter,
+    item => normalizedPlaceCategory(item.category).key), [activeFilter, home.items,page]);
   const [selectedSources, setSelectedSources] = useState<PlaceSourceVideo[] | null>(null);
   const selectedSource = selectedSources?.[0];
   const openSource = (source: PlaceSourceVideo, sources?: PlaceSourceVideo[]) => setSelectedSources(sources?.length ? sources : [source]);
   const initialLoading = home.count === 0 && (status === 'loading' || status === 'idle');
   const failed = status === 'error';
-  const count = category?.count ?? home.count;
+  const count = category?.count ?? (page?(page.filter?page.categories.find(c=>c.key===page.filter)?.count??0:page.total):home.count);
   const countLabel = count === 1 ? '1 place' : `${count} places`;
   const rows = useMemo(() => {
     const result: ShelfRow[] = [];
@@ -75,7 +76,7 @@ export function StashPlacesContent({ sourceImageFor, onOpenImage, renderPublicat
         result.push({ kind: 'places', key: `category:${items.map(placeStashItemKey).join('|')}`, items });
       }
     } else {
-      if (home.count) {
+      if (home.count || page?.total) {
         result.push({ kind: 'heading', key: 'recent', title: STASH_FILTER_COPY.recentlyStashed });
         result.push({ kind: 'filters', key: 'recent-filters' });
       }
@@ -85,7 +86,7 @@ export function StashPlacesContent({ sourceImageFor, onOpenImage, renderPublicat
       }
     }
     return result;
-  }, [category, columns, home, recentItems]);
+  }, [category, columns, home, recentItems,page?.total]);
 
   const notice = (cached: boolean) => <FailureState error={error} variant={cached?'inline':'page'} title={cached?STASH_PLACES_COPY.refreshError:STASH_PLACES_COPY.loadError} message={cached?STASH_PLACES_COPY.refreshErrorHint:STASH_PLACES_COPY.loadErrorHint} onRetry={onRetry} pending={refreshing} />;
 
@@ -111,7 +112,7 @@ export function StashPlacesContent({ sourceImageFor, onOpenImage, renderPublicat
       key={category?.key ?? 'home'}
       style={styles.list}
       onLayout={event => setContentWidth(event.nativeEvent.layout.width)}
-      data={rows}
+      data={rows} onEndReached={page?.more} onEndReachedThreshold={0.4}
       keyExtractor={row => row.key}
       renderItem={({ item: row }) => row.kind === 'heading'
         ? <View style={[styles.titleRow, { marginTop: tokens.space.xs, gap: tokens.space.sm }]}>
@@ -119,7 +120,7 @@ export function StashPlacesContent({ sourceImageFor, onOpenImage, renderPublicat
           <Text style={[typeStyle(tokens, 'tileMeta'), { flexShrink: 0 }]}>{countLabel}</Text>
         </View>
         : row.kind === 'filters'
-          ? <StashFilterBar options={filters} selected={activeFilter} onSelect={setRecentFilter} accessibilityLabel={STASH_FILTER_COPY.places} />
+          ? <StashFilterBar options={filters} selected={activeFilter} onSelect={page?.setFilter??setRecentFilter} accessibilityLabel={STASH_FILTER_COPY.places} />
         : <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space.sm }}>
           {row.kind === 'categories' ? row.items.map(shelf => <StashCategoryCard key={shelf.key} category={shelf}
             placeholder="place" metaLabel={shelf.count === 1 ? '1 place' : `${shelf.count} places`}

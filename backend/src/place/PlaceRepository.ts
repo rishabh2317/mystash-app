@@ -30,8 +30,12 @@ export type PlaceStashSnapshot = {
 };
 
 export type PlaceRepository = {
+  readRevision?(user:string):Promise<string>;
+  readWindow?(user:string,before:{stamp:string;id:string}|null,limit:number):Promise<{
+    revision:string;keys:string[];members:string[];next:{stamp:string;id:string}|null
+  }>;
   setMembership(userId: string, saveId: string, restore: boolean): Promise<UserPlaceSaveRecord>;
-  loadStash(userId: string, saveIds?:string[]): Promise<PlaceStashSnapshot>;
+  loadStash(userId: string, saveIds?:string[], includeMedia?:boolean): Promise<PlaceStashSnapshot>;
   insertPlace(row: InsertPlaceRow): Promise<PlaceRecord>;
   findAddressMatches(provider: string, name: string, address: string, city: string): Promise<PlaceRecord[]>;
   findPlaceById(id: string): Promise<PlaceRecord | null>;

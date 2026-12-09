@@ -40,9 +40,9 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import { useImportSharesPoll } from '@/src/hooks/useImportSharesPoll';
 import { findApi } from '@/src/services/findApi';
 import type { FindItem } from '@/src/services/findClient';
-import { fetchAllPlaces, removePlaceSave } from '@/src/services/placesApi';
+import { PlacesApiError, fetchPlaces, removePlaceSave } from '@/src/services/placesApi';
 import { typeStyle } from '@/src/theme/typography';
-import type { PlaceSourceVideo, PlaceStashItem } from '@/src/types/placeStash';
+import type { PlaceSourceVideo, PlaceStashItem,PlaceStashPage } from '@/src/types/placeStash';
 import type { Product } from '@/src/mocks/videos';
 import {
   BAG_PROGRESS_COPY,
@@ -93,10 +93,29 @@ export default function StashScreen() {
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [stashTab, setStashTab] = useState<StashSegment>(DEFAULT_STASH_SEGMENT);
-  const publicOwner=usePublicStashOwner(stashTab!==STASH_SEGMENT.places);
+  const publicOwner=usePublicStashOwner(true);
   const {settings:publicationSettings,refresh:refreshPublication}=publicOwner;
-  const [placesData, setPlacesData] = useState<{ owner: string; items: PlaceStashItem[] } | null>(null);
-  const placeItems = placesData && placesData.owner === user?.id ? placesData.items : [];
+  const [placeChoice,setPlaceChoice]=useState<{owner:string;category:string|null}|null>(null);
+  const placeFilter=user && user.id===placeChoice?.owner?placeChoice.category:null;
+  type PlacesData=PlaceStashPage & {owner:string;category:string|null};
+  const [placesData,setPlacesData]=useState<PlacesData|null>(null);
+  const placesLatest=useRef(placesData);placesLatest.current=placesData;
+  const [placeSummary,setPlaceSummary]=useState<{owner:string;page:PlaceStashPage}|null>(null);
+  const summaryRequest=useRef(0);
+  const refreshPlaceSummary=useCallback(async()=>{
+    if(!user) return;
+    const owner=user.id,ticket=++summaryRequest.current;
+    try {
+      const page=await fetchPlaces({limit:1,view:'summary'},owner);
+      if(summaryRequest.current===ticket && accountRef.current===owner) setPlaceSummary({owner,page});
+    } catch(error) {
+      if(summaryRequest.current===ticket && accountRef.current===owner){setPlacesError(error);setPlacesStatus('error');}
+    }
+  },[user]);
+  const placesBusy=useRef(false);
+  const visiblePlaces=placesData?.owner===user?.id && placesData?.category===placeFilter?placesData:null;
+  const placeItems=visiblePlaces?.items??[];
+  const placePublications=useMemo(()=>new Map([...(visiblePlaces?.publications??[]),...(publicationSettings?.places??[])].map(p=>[p.membershipId,p])),[visiblePlaces,publicationSettings]);
   const scopeRef = useRef<ReturnType<typeof createPlacesRequestScope> | null>(null);
   if (!scopeRef.current) scopeRef.current = createPlacesRequestScope();
   const placesScope = scopeRef.current;
@@ -105,26 +124,45 @@ export default function StashScreen() {
   const [placesError,setPlacesError]=useState<unknown>(null);
   const [placesRefreshing, setPlacesRefreshing] = useState(false);
 
-  const loadPlaces = useCallback(async (mode: 'initial' | 'refresh' = 'initial') => {
+  const loadPlaces = useCallback(async (mode: 'initial' | 'refresh' | 'more' = 'initial') => {
     if (!user) return;
     const accountId = user.id;
+    const prior=placesLatest.current;
+    let append=mode==='more';
+    if(append && (placesBusy.current || prior?.owner!==accountId || prior.category!==placeFilter || !prior.nextCursor)) return;
+    placesBusy.current=true;
     const ticket = placesScope.begin();
     const current = () => placesScope.isCurrent(ticket);
     if (mode === 'refresh') setPlacesRefreshing(true);
     else setPlacesStatus((s) => (s === 'ready' ? 'ready' : 'loading'));
     try {
-      const page = await fetchAllPlaces(current);
+      const cursor=append?prior?.nextCursor??undefined:undefined;
+      const read=(after?:string)=>fetchPlaces({limit:24,category:placeFilter??undefined,cursor:after,
+        ...(placeFilter?{facets:true}:{view:'window' as const})},accountId);
+      let page:PlaceStashPage;
+      try {page=await read(cursor);}
+      catch(error) {
+        if(!(error instanceof PlacesApiError) || error.statusCode!==409 || !current()) throw error;
+        append=false;page=await read();
+      }
+      if(append && cursor && cursor===page.nextCursor) throw new Error('Places cursor did not advance');
       if (!current()) return;
-      setPlacesData({ owner: accountId, items: page.items });
+      const rows=new Map((append?prior?.items:[])?.map(p=>[p.saveId??p.id,p]));
+      for(const row of page.items) rows.set(row.saveId??row.id,row);
+      const next={...page,owner:accountId,category:placeFilter,items:[...rows.values()],
+        publications:[...(append?prior?.publications??[]:[]),...page.publications??[]]};
+      placesLatest.current=next;setPlacesData(next);
       setPlacesStatus('ready');
+      if(page.facets) {summaryRequest.current++;setPlaceSummary({owner:accountId,page});}
+      else if(!append) void refreshPlaceSummary();
     } catch (error) {
       if (!current()) return;
       setPlacesError(error);
       setPlacesStatus('error');
     } finally {
-      if (current()) setPlacesRefreshing(false);
+      if (current()) {placesBusy.current=false;setPlacesRefreshing(false);}
     }
-  }, [placesScope, user]);
+  }, [placesScope, user,placeFilter,refreshPlaceSummary]);
 
   const onBecameReady = useCallback(() => {
     setSourceRevision(n => n + 1);
@@ -242,7 +280,7 @@ export default function StashScreen() {
     const owner = user?.id;
     const ids = [...new Set(item.groupedSaveIds?.length ? item.groupedSaveIds : item.saveId ? [item.saveId] : [])];
     if (!owner || !ids.length || removingPlace.current) return;
-    Alert.alert('Remove from My Stash?', `Remove ${item.name} from your Stash?${publicOwner.settings?.places.some(p=>ids.includes(p.membershipId)&&p.published)?" This also removes it from Public Stash.":""}`, [
+    Alert.alert('Remove from My Stash?', `Remove ${item.name} from your Stash?${ids.some(id=>placePublications.get(id)?.published)?" This also removes it from Public Stash.":""}`, [
       { text: 'Cancel', style: 'cancel' }, { text: 'Remove', style: 'destructive', onPress: () => { void (async () => {
         if (accountRef.current !== owner || removingPlace.current) return;
         removingPlace.current = true; setActionError(null);
@@ -263,6 +301,7 @@ export default function StashScreen() {
 
   useEffect(() => {
     placesScope.invalidate();
+    summaryRequest.current++;setPlaceSummary(null);
     setPlacesData(null);
     setPlacesStatus('idle');
     setPlacesRefreshing(false);
@@ -368,6 +407,9 @@ export default function StashScreen() {
           key={user.id}
           items={withPlaceSourceVideos(placeItems, shares)}
           status={placesStatus}
+          page={{filter:placeFilter,setFilter:category=>setPlaceChoice({owner:user.id,category}),
+            categories:placeSummary?.owner===user.id?placeSummary.page.facets??[]:[],total:(placeSummary?.owner===user.id?placeSummary.page.displayItemCount:undefined)??placeItems.length,
+            more:()=>{if(placesStatus!=='error') void loadPlaces('more');}}}
           refreshing={placesRefreshing}
           bottomInset={tabBarHeight}
           onRefresh={() => { void loadPlaces('refresh'); void refreshShares(); setSourceRevision(n => n + 1); }}
@@ -381,7 +423,7 @@ export default function StashScreen() {
           }}
           onOpenImage={id => setPhoto({ owner: user.id, id })}
           onRemove={onRemovePlace}
-          renderPublication={publicOwner.enabled?item=><PublicationMenu owner={publicOwner} kind="place" publication={publicOwner.settings?.places.find(p=>p.membershipId===item.saveId)}/>:undefined}
+          renderPublication={publicOwner.enabled?item=><PublicationMenu owner={publicOwner} kind="place" publication={placePublications.get(item.saveId??'')}/>:undefined}
         />
       );
     }

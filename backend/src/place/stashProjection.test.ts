@@ -204,3 +204,34 @@ it('continues after a removed page anchor and keeps the remaining membership ide
   assert.ok(second.items.every(row => row.saveId !== removed));
   assert.equal(second.nextCursor,null);
 });
+
+it('keeps an older same-source refinement and its attribution in the first window, then rejects stale windows',async()=>{
+  class Windows extends InMemoryPlaceRepository {
+    revision='1'; keys:string[]=[]; members:string[]=[];
+    reads:{ids?:string[];media:boolean}[]=[];
+    async readRevision(){return this.revision;}
+    async readWindow(_owner:string,cursor:{id:string;stamp:string}|null) {
+      return {revision:this.revision,keys:cursor?this.keys.slice(1):this.keys.slice(0,1),members:this.members,
+        next:cursor?null:{id:this.keys[0],stamp:'2026-01-01T00:00:00.000001Z'}};
+    }
+    async loadStash(user:string,ids?:string[],media=true) {
+      this.reads.push({ids,media});
+      return super.loadStash(user,ids,media);
+    }
+  }
+  const repo=new Windows();
+  const first=await add(repo,buckingham),second=await add(repo,{...buckingham,locality:'Westminster'});
+  // The storage order is descending timestamp then ID; millisecond ties are common.
+  repo.keys=[first.save,second.save].sort((a,b)=>b.createdAt.localeCompare(a.createdAt)||b.id.localeCompare(a.id)).map(s=>s.id);
+  repo.members=repo.keys;
+  const service=new PlaceService(repo);
+  const page=await service.listForUser('owner',{window:true,limit:1});
+  assert.equal(page.items.length,2);
+  assert.ok(page.items.every(row=>row.sources.length===1));
+  assert.deepEqual(repo.reads.map(r=>r.media),[false,true]);
+  assert.ok(repo.reads.every(r=>r.ids?.length===2));
+  const next=await service.listForUser('owner',{window:true,limit:1,cursor:page.nextCursor!});
+  assert.equal(next.items.length,0);
+  repo.revision='2';
+  await assert.rejects(service.listForUser('owner',{window:true,limit:1,cursor:page.nextCursor!}),/Places changed/);
+});

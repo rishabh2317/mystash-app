@@ -1,3 +1,5 @@
+import {PlacePageChanged} from './PlaceService';
+import {PLACE_CATEGORIES} from './presentationCategories';
 import { StoredVenuePhoto } from './photos/StoredVenuePhoto';
 import { CommonsVenuePhoto } from './photos/CommonsVenuePhoto';
 import { PlaceLeadPhotoService, supabaseOwnedPhotoLead } from './photos/PlaceLeadPhotoService';
@@ -60,11 +62,16 @@ export function createPlaceListHandler(deps: {
           (query.cursor !== undefined && (typeof query.cursor !== 'string' || query.cursor.length > 300))) {
           res.status(400).json({ error: 'Invalid Places pagination' }); return;
         }
-        page = { limit: Number(query.limit), cursor: query.cursor as string | undefined };
+        const category=PLACE_CATEGORIES.find(item=>item.key===query.category);
+        if(query.category!==undefined && !category){res.status(400).json({error:'Invalid place category'});return;}
+        page = { limit: Number(query.limit), cursor: query.cursor as string | undefined,
+          ...(query.facets==='1'||query.view==='summary'?{facets:true}:{}),
+          ...(query.view==='window'?{window:true}:{}),...(query.view==='summary'?{summary:true}:{}),...(category?{category:category.key}:{}) };
       }
       const view = await deps.service.listForUser(auth.userId, page);
       res.json(view);
     } catch (e) {
+      if (e instanceof PlacePageChanged) {res.status(409).json({error:e.message});return;}
       if (e instanceof PlacePageError) { res.status(400).json({ error: e.message }); return; }
       if (sendAuthError(res, e)) return;
       logger.error({ route: 'places.list', errorType: e instanceof Error ? e.name : typeof e }, 'place.route_failed');

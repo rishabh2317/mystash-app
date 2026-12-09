@@ -223,6 +223,8 @@ export function hydratePlaceStashPage(raw: unknown): PlaceStashPage {
       ? Math.max(items.length, Math.floor(row.itemCount))
       : items.length;
   return { items, itemCount,
+    ...(Array.isArray(row.publications)?{publications:row.publications.filter(p=>p && typeof p.membershipId==='string' && typeof p.published==='boolean' && Number.isSafeInteger(p.version))}:{}),
+    ...(Array.isArray(row.facets)?{facets:row.facets.filter(f=>f && typeof f.key==='string' && typeof f.title==='string' && Number.isSafeInteger(f.count) && f.count>=0)}:{}),
     ...(typeof row.displayItemCount === 'number' && Number.isFinite(row.displayItemCount)
       ? { displayItemCount: Math.max(0, Math.floor(row.displayItemCount)) } : {}),
     ...('nextCursor' in row ? { nextCursor: asString(row.nextCursor) } : {}),

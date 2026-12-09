@@ -131,6 +131,8 @@ try:
  sql((ROOT/'backend/scripts/sql/private_stash_page_checks.sql').read_text())
  sql((ROOT/'supabase/migrations/20261210100000_private_stash_pages.sql').read_text())
  print(sql((ROOT/'backend/scripts/sql/private_stash_page_benchmark.sql').read_text()).strip())
+ sql((ROOT/'supabase/migrations/20261210110000_place_page_partitions.sql').read_text())
+ print(sql((ROOT/'backend/scripts/sql/stash_place_window_checks.sql').read_text()).strip())
 except subprocess.CalledProcessError as e:
  print(e.stdout or '');print(e.stderr or '');raise
 finally:

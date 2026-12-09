@@ -110,5 +110,5 @@ it('retains existing Analytics event contracts and native external navigation', 
   const screen = readFileSync('app/(tabs)/stash.tsx', 'utf8');
   assert.match(screen, /Linking\.openURL\(url\)/);
   assert.match(screen, /placesScope\.isCurrent\(ticket\)/);
-  assert.match(screen, /placesData\.owner === user\?\.id/);
+  assert.match(screen, /placesData\?\.owner\s*===\s*user\?\.id\s*&&\s*placesData\?\.category\s*===\s*placeFilter/);
 });

@@ -88,6 +88,8 @@ export type InsertUnresolvedHypothesisRow = {
 };
 
 export type UserPlaceSaveRecord = {
+  publicationVersion?:number;
+  published?:boolean;
   removedAt?: string | null;
   explicitActionAt?: string | null;
   saveOrigin?: 'import' | 'direct';

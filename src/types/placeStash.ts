@@ -57,5 +57,7 @@ export type PlaceStashPage = {
   items: PlaceStashItem[];
   itemCount: number;
   displayItemCount?: number;
+  publications?: import('@/src/services/publicStashApi').Publication[];
+  facets?:{key:string;title:string;count:number}[];
   nextCursor?: string | null;
 };
