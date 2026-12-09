@@ -118,6 +118,13 @@ try:
    server.terminate()
    server.wait(timeout=10)
 
+ sql((ROOT/'supabase/migrations/20261210060000_public_stash_summary.sql').read_text())
+ sql('''do $$ declare stash uuid; begin
+    update public_stashes set visibility='public' where user_id='11111111-1111-4111-8111-111111111111' returning public_id into stash;
+    if public_stash_summary(stash)->'counts' is distinct from public_stash_read(stash)->'counts' then raise exception 'incorrect public counts'; end if;
+    update public_stashes set visibility='private' where public_id=stash;
+    begin perform public_stash_summary(stash);raise exception 'unpublished metadata leaked';exception when no_data_found then null;end;
+ end $$;''')
  from searchOutboxChecks import check_search_outbox
  check_search_outbox(sql,ROOT/'supabase/migrations')
  print('Public Stash SQL: privacy, grants, explicit selection, unsave, restore, direct Place save, version conflict, soft deletion and concurrent unsave checks passed.')

@@ -50,6 +50,10 @@ test('static homepage is independent of Stash availability and preserves public 
    const response=await fetch(`${origin}/${page}`);assert.equal(response.status,200);assert.match(await response.text(),/noindex,follow/);
   }
   for(const route of ['/auth/callback','/stash/123','/.well-known/assetlinks.json','/.well-known/apple-app-site-association']) assert.equal((await fetch(origin+route)).status,404,route);
+  process.env.PUBLIC_STASH_ENABLED='true';
+  writeFileSync(join(directory,'index.html'),'replacement-after-start');
+  const callbacks=await Promise.all(Array.from({length:32},()=>fetch(origin+'/auth/callback').then(r=>r.text())));
+  assert.ok(callbacks.every(html=>html.includes('Expo fixture')&&!html.includes('replacement-after-start')));
  } finally {
   await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()));
   keys.forEach(key=>{if(previous[key]===undefined)delete process.env[key];else process.env[key]=previous[key];});

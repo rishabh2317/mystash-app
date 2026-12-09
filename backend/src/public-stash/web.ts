@@ -14,6 +14,7 @@ export function withPublicFavicon(source:string){
 }
 export function registerPublicStashWeb(app:Express){
  const directory=resolve(process.env.PUBLIC_STASH_WEB_DIR??'public-web'),entry=resolve(directory,'index.html'),svc=new PublicStashService(createSupabaseAdmin());
+ const releaseHtml=existsSync(entry)?withPublicFavicon(readFileSync(entry,'utf8')):null;
  // The marketing homepage has its own static entry; shared links keep the Expo entry.
  const homepage=resolve(directory,'home/index.html');
  app.use('/home',express.static(resolve(directory,'home'),{maxAge:'1h',fallthrough:false}));
@@ -53,25 +54,25 @@ export function registerPublicStashWeb(app:Express){
    res.type('html').send(`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} on Mystash</title><meta property="og:title" content="${title} on Mystash"><link rel="icon" href="/home/media/favicon-orb.png"><link rel="stylesheet" href="/home/site-theme.css"><link rel="stylesheet" href="/home/style.css"></head><body><main class="wrap"><header class="nav"><a class="wordmark" href="/"><img class="brand-mark" src="/home/media/favicon-orb.png" width="40" height="40" alt="">mystash</a></header><h1>${title}</h1><p>@${handle}</p>${profile.bio ? '<p>'+escapeHtml(profile.bio)+'</p>' : ''}<a class="button light" href="${escapeHtml(deepLink)}">Open profile in Mystash</a></main></body></html>`);
   } catch {res.status(503).type('text').send('Couldn’t load this profile. Please try again.');}
  });
- app.get('/auth/callback',(_req,res)=>{res.set('Cache-Control','private, no-store').set('Referrer-Policy','no-referrer');if(!existsSync(entry)||!publicStashEnabled()){res.status(404).send('Unavailable');return;}res.type('html').send(withPublicFavicon(readFileSync(entry,'utf8')));});
+ app.get('/auth/callback',(_req,res)=>{res.set('Cache-Control','private, no-store').set('Referrer-Policy','no-referrer');if(!releaseHtml||!publicStashEnabled()){res.status(404).send('Unavailable');return;}res.type('html').send(releaseHtml);});
  app.get('/public-stash-share.png',(_req,res)=>res.sendFile(resolve(directory,'public-stash-share.png')));
  app.use('/_expo',express.static(resolve(directory,'_expo'),{immutable:true,maxAge:'1y',fallthrough:false}));
  app.use('/assets',express.static(resolve(directory,'assets'),{immutable:true,maxAge:'1y',fallthrough:false}));
  const html=async(req:Request,res:Response)=>{
   res.setHeader('Cache-Control','private, no-store, max-age=0');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');res.setHeader('X-Content-Type-Options','nosniff');
   try{
-   if(!publicStashEnabled()||!existsSync(entry))throw new StashError(404,'Unavailable');
+   if(!publicStashEnabled()||!releaseHtml)throw new StashError(404,'Unavailable');
    if(!await publicStashRateAllowed(req)){res.status(429).type('html').send('<h1>Please try again shortly</h1>');return;}
    const id=uuid(req.params.publicId);let summary='Open Mystash to preview your Public Stash.';
    if(req.query.preview!=='1'){
-    const page=await svc.page(id,{});
+    const page=await svc.rpc<{username:string;counts:{products:number;places:number}}>('public_stash_summary',{p_public:id});
     if(req.params.productId)await svc.item(id,'product',req.params.namespace,uuid(req.params.productId));
     if(req.params.placeId)await svc.item(id,'place','place',uuid(req.params.placeId));
-    summary=`Curated by @${escapeHtml(page.curator.username)} · ${page.counts.products} Products · ${page.counts.places} Places`;
+    summary=`Curated by @${escapeHtml(page.username)} · ${page.counts.products} Products · ${page.counts.places} Places`;
    }
    const canonical=`https://mystash.in${req.path}`;
    const head=`<title>Public Stash on Mystash</title><meta name="description" content="Discover curated Products and Places on Mystash."><meta property="og:title" content="Public Stash on Mystash"><meta property="og:description" content="Discover curated Products and Places on Mystash."><meta property="og:image" content="https://mystash.in/public-stash-share.png"><meta property="og:type" content="website"><meta property="og:url" content="${escapeHtml(canonical)}"><link rel="canonical" href="${escapeHtml(canonical)}"><meta name="robots" content="noindex,follow">`;
-   const source=withPublicFavicon(readFileSync(entry,'utf8')).replace(/<title>.*?<\/title>/s,'').replace('</head>',`${head}</head>`).replace('</body>',`<noscript><h1>Public Stash</h1><p>${summary}</p><p>Enable JavaScript to browse Products and Places.</p></noscript></body>`);
+   const source=releaseHtml.replace(/<title>.*?<\/title>/s,'').replace('</head>',`${head}</head>`).replace('</body>',`<noscript><h1>Public Stash</h1><p>${summary}</p><p>Enable JavaScript to browse Products and Places.</p></noscript></body>`);
    res.type('html').send(source);
   }catch(error){res.status(error instanceof StashError?error.status:503).type('html').send('<!doctype html><html><head><meta name="robots" content="noindex"><title>Stash unavailable</title></head><body><h1>Stash unavailable</h1><p>This Stash may be private or no longer available.</p></body></html>');}
  };
