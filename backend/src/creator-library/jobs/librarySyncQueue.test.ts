@@ -56,10 +56,12 @@ describe('creator library sync job id', () => {
     assertBullmqAccepts(continuation);
   });
 
-  it('removes colons from the page token segment without lengthening the prefix', () => {
+  it('distinguishes long cursors sharing the first 24 characters and avoids reserved IDs', () => {
     const token = `abc:def${'x'.repeat(30)}`;
     const jobId = librarySyncJobId(jobData(token));
-    assert.match(jobId, /-abc-defxxxxxxxxxxxxxxxxx$/);
+    assert.match(jobId, /-sha256\.[a-f0-9]{64}$/);
+    assert.notEqual(jobId, librarySyncJobId(jobData(token + 'next')));
+    assert.notEqual(librarySyncJobId(jobData('start')), librarySyncJobId(jobData(null)));
     assert.doesNotMatch(jobId, /:/);
     assertBullmqAccepts(jobId);
   });

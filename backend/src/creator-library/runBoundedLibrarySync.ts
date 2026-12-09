@@ -15,6 +15,7 @@ export async function runBoundedLibrarySync(params: {
   pageToken: string | null;
   uploadsPlaylistId: string | null;
   pagesPerJob?: number;
+  isConnected?: () => Promise<boolean>;
   fetchPage: (input: {
     pageToken: string | null;
     uploadsPlaylistId: string | null;
@@ -22,15 +23,21 @@ export async function runBoundedLibrarySync(params: {
   applyItems: (items: YouTubeLibraryItem[], seenAt: string) => Promise<void>;
   onComplete: () => Promise<void>;
   onContinue: (next: { pageToken: string; uploadsPlaylistId: string }) => Promise<void>;
-}): Promise<'complete' | 'continued'> {
+}): Promise<'complete' | 'continued' | 'disconnected'> {
   let pageToken = params.pageToken;
   let playlistId = params.uploadsPlaylistId;
   const budget = params.pagesPerJob ?? LIBRARY_SYNC_PAGES_PER_JOB;
+  const cursors = new Set<string>();
   for (let pages = 0; pages < budget; pages += 1) {
+    if (params.isConnected && !await params.isConnected()) return 'disconnected';
+    if (pageToken) cursors.add(pageToken);
     const page = await params.fetchPage({ pageToken, uploadsPlaylistId: playlistId });
+    if (params.isConnected && !await params.isConnected()) return 'disconnected';
+    if (page.nextPageToken && cursors.has(page.nextPageToken)) throw new Error('Library cursor did not advance');
     playlistId = page.uploadsPlaylistId;
     const seenAt = new Date().toISOString();
     await params.applyItems(page.items, seenAt < params.runStartedAt ? params.runStartedAt : seenAt);
+    if (params.isConnected && !await params.isConnected()) return 'disconnected';
     if (!page.nextPageToken) {
       await params.onComplete();
       return 'complete';

@@ -118,6 +118,8 @@ export class CreatorLibraryService {
       runStartedAt: input.runStartedAt,
       pageToken: input.pageToken,
       uploadsPlaylistId: input.uploadsPlaylistId,
+      isConnected: async () => (await accounts.listForUser(input.userId)).some(account =>
+        account.id === input.connectedAccountId && account.provider === 'youtube' && account.status === 'active'),
       fetchPage: (page) =>
         fetchYouTubeUploadsPage({
           accessToken,
@@ -155,7 +157,9 @@ export class CreatorLibraryService {
         );
       },
     });
-    if (outcome === 'continued') return;
+    if (outcome === 'disconnected') {
+      await this.library.setSyncState(input.connectedAccountId, {status: 'failed', error: 'Library connection changed'});
+    }
   }
 }
 

@@ -174,3 +174,13 @@ describe('creator library sync', () => {
     assert.equal(librarySyncRejection({ provider: 'youtube', youtubeEnabled: true }), null);
   });
 });
+
+it('drops a fetched page after disconnect and rejects a repeated provider cursor before writes', async () => {
+  let reads = 0, writes = 0;
+  const options = {runStartedAt: new Date().toISOString(), pageToken: 'page', uploadsPlaylistId: 'uploads',
+    fetchPage: async () => ({items: [], nextPageToken: 'page', uploadsPlaylistId: 'uploads'}),
+    applyItems: async () => {writes++;}, onComplete: async () => {writes++;}, onContinue: async () => {writes++;}};
+  assert.equal(await runBoundedLibrarySync({...options, isConnected: async () => ++reads === 1}), 'disconnected');
+  await assert.rejects(runBoundedLibrarySync(options), /cursor did not advance/);
+  assert.equal(writes, 0);
+});

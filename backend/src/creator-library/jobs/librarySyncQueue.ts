@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Queue } from 'bullmq';
 import { getBullmqConnection, resolveRedisAvailability, shouldBypassBullmqEnqueue, withTimeout } from '../../workers/redisConnection';
 
@@ -38,7 +39,9 @@ function jobIdSegment(value: string): string {
  * Hyphens match the other queue ids (`content-source-…`, `ingest-…`).
  */
 export function librarySyncJobId(data: CreatorLibrarySyncJobData): string {
-  const page = data.pageToken ? data.pageToken.slice(0, 24) : 'start';
+  const token = data.pageToken;
+  const page = !token ? 'start' : /^[A-Za-z0-9_-]{1,24}$/.test(token) && token !== 'start'
+    ? token : 'sha256.' + createHash('sha256').update(token).digest('hex');
   return `library-sync-${jobIdSegment(data.connectedAccountId)}-${jobIdSegment(data.runStartedAt)}-${jobIdSegment(page)}`;
 }
 
