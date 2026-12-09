@@ -35,7 +35,10 @@ export function createStashSourcesController(fetchPage: (kind: Kind, cursor: str
           if (++emptyPages > 20) throw Error('Too many empty source pages');
         }
       }
-      while (rows.length < 20) {
+      // Rebuild the previously visible range so removed saves disappear and
+      // an insertion at the head does not reset an expanded rail to one page.
+      const limit = append ? 20 : Math.min(100, Math.max(20, state.items.length));
+      while (rows.length < limit) {
         await Promise.all([fill('product'), fill('place')]);
         if (!current()) return;
         const a = working.product.rows[0], b = working.place.rows[0];

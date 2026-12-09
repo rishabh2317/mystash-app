@@ -1,6 +1,6 @@
 import { FailureState } from '@/components/status/FailureState';
 import React, { useCallback, useRef, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, FlatList, useWindowDimensions, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -26,14 +26,18 @@ export function StashSourceRail({ owner, revision, onOpen }: { owner: string; re
   return <View style={{ gap: tokens.space.xs }}>
     <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>Saved from your Finds</Text>
     {!state.loaded && !visible.length ? <ActivityIndicator color={tokens.color.primary} /> : visible.length ?
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}
-        contentContainerStyle={{ gap: tokens.space.sm, paddingVertical: tokens.space.xxs, paddingRight: tokens.space.sm }}>
-        {visible.map(source => <StashSourceCard key={source.id} source={source} width={cardWidth} onPress={() => onOpen(source.id)} />)}
-        {state.hasMore ? <Pressable accessibilityRole="button" disabled={state.more} onPress={() => void controller.loadMore()}
+      <FlatList horizontal showsHorizontalScrollIndicator={false} data={visible}
+        initialNumToRender={4} maxToRenderPerBatch={5} windowSize={5}
+        maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
+        keyExtractor={source => source.id}
+        renderItem={({item}) => <StashSourceCard source={item} width={cardWidth} onPress={() => onOpen(item.id)} />}
+        getItemLayout={(_, index) => ({ index, length: cardWidth, offset: index * (cardWidth + tokens.space.sm) })}
+        contentContainerStyle={{ gap: tokens.space.sm, paddingVertical: tokens.space.xxs, paddingRight: tokens.space.sm }}
+        ListFooterComponent={state.hasMore ? <Pressable accessibilityRole="button" disabled={state.more} onPress={() => void controller.loadMore()}
           style={{ minWidth: 80, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={typeStyle(tokens, 'link')}>{state.more ? 'Loading…' : 'See more'}</Text>
         </Pressable> : null}
-      </ScrollView> : !state.error ? <Text style={typeStyle(tokens, 'caption')}>Captures with saved items will appear here.</Text> : null}
+      /> : !state.error ? <Text style={typeStyle(tokens, 'caption')}>Captures with saved items will appear here.</Text> : null}
     {state.error ? <FailureState error={state.error} variant="inline" onRetry={()=>void controller.refresh()} /> : null}
   </View>;
 }

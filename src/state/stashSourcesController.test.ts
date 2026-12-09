@@ -54,3 +54,20 @@ test('duplicate refresh taps share one in-flight fetch and repeated cursors fail
   const broken = createStashSourcesController(async (_kind, cursor) => page([row(1)], cursor ?? 'same'));
   broken.configure('A'); broken.setActive(true); await broken.refresh(); assert.equal(broken.getState().error, true);
 });
+
+test('five expanded pages retain the anchor on authoritative refresh after a save and removal', async () => {
+  let head = 120, removed = 0;
+  const controller = createStashSourcesController(async (kind, cursor) => {
+    if (kind === 'place') return page([]);
+    const rows = Array.from({length: head}, (_, i) => row(head - i)).filter(r => Number(r.id) !== removed);
+    const start = Number(cursor ?? 0);
+    return page(rows.slice(start, start + 20), start + 20 < rows.length ? String(start + 20) : null);
+  });
+  controller.configure('owner'); controller.setActive(true); await controller.refresh();
+  for (let i = 0; i < 4; i++) await controller.loadMore();
+  const anchor = controller.getState().items[60].id;
+  head++; removed = 117; await controller.refresh();
+  const ids = controller.getState().items.map(r => r.id);
+  assert.equal(ids.length, 100); assert.ok(ids.includes(anchor)); assert.ok(!ids.includes(row(117).id));
+  assert.equal(new Set(ids).size, ids.length);
+});
