@@ -15,6 +15,7 @@ export type CatalogCartPort = {
 };
 
 export type DiscoveredCartPort = {
+  getByIds?(ids: string[]): Promise<Map<string, DiscoveredProductRecord>>;
   getById(id: string): Promise<DiscoveredProductRecord | null>;
 };
 

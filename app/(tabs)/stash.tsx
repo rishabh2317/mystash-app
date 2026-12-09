@@ -11,7 +11,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ActivityIndicator,
   Linking,
   Pressable,
-  ScrollView,
+  FlatList,
   StyleSheet,
   useWindowDimensions,
   View } from 'react-native';
@@ -307,13 +307,14 @@ export default function StashScreen() {
   const contentTab = stashContentTab(stashTab, { selectedCategory: Boolean(selectedCategory) });
 
   /** Product and place cards share the same independent media actions. */
-  const renderRelatedGrid = (list: StashProduct[]) => {
+  const renderRelatedGrid = (list: StashProduct[], header: React.ReactNode) => {
     const gridCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP) / 2;
-    const rows: StashProduct[][] = [];
-    for (let i = 0; i < list.length; i += 2) rows.push(list.slice(i, i + 2));
-    return <View style={{ gap: GRID_GAP }}>{rows.map(row =>
-      <View key={row.map(item => item.cartItemId).join('-')} style={{ flexDirection: 'row', gap: GRID_GAP }}>
-        {row.map(item => {
+    return <FlatList data={list} numColumns={2} keyExtractor={item => item.cartItemId}
+      initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
+      contentContainerStyle={{...scrollPad, paddingHorizontal: GUTTER, gap: GRID_GAP}}
+      columnWrapperStyle={{gap: GRID_GAP}} ListHeaderComponent={<>{header}</>}
+      showsVerticalScrollIndicator={false}
+      renderItem={({item}) => {
           if ('finding' in item) {
             const finding = item.finding;
             const capture = finding.importId ? sourceMap.get(finding.importId) : undefined;
@@ -344,9 +345,7 @@ export default function StashScreen() {
               onBuy={() => setShopping({ id: item.productId, name: item.title, image: item.imageUrl ?? '', price: item.product.price ?? '' })} />
             {item.source?.matchKind === 'similar' ? <Text style={typeStyle(tokens, 'caption')}>Similar product</Text> : null}
           </View>;
-        })}
-        {row.length === 1 ? <View style={{ flex: 1 }} /> : null}
-      </View>)}</View>;
+      }} />;
   };
 
   const topTitle = selectedCategory ? selectedCategory.title : BAG_COPY.yourStash;
@@ -414,9 +413,8 @@ export default function StashScreen() {
     }
 
     if (selectedCategory) {
-      return (
-        <ScrollView contentContainerStyle={scrollPad} showsVerticalScrollIndicator={false}>
-          <View style={{ paddingHorizontal: GUTTER, gap: tokens.space.xs, marginBottom: tokens.space.md }}>
+      return renderRelatedGrid(selectedCategory.items,
+          <View style={{ gap: tokens.space.xs, marginBottom: tokens.space.md }}>
             <Text
               style={{
                 color: tokens.color.textMuted,
@@ -429,14 +427,11 @@ export default function StashScreen() {
                 : `${selectedCategory.count} products`}
             </Text>
           </View>
-          <View style={{ paddingHorizontal: GUTTER }}>{renderRelatedGrid(selectedCategory.items)}</View>
-        </ScrollView>
       );
     }
 
-    return (
-      <ScrollView contentContainerStyle={scrollPad} showsVerticalScrollIndicator={false}>
-        {looking && itemCount === 0 ? (
+    return <StashRecentProducts key={user?.id} items={stashProducts} categories={home.categories}
+      renderGrid={renderRelatedGrid} banner={looking && itemCount === 0 ? (
           <View style={[styles.banners, { paddingHorizontal: GUTTER }]}>
             <ActivityIndicator color={tokens.color.primary} />
             <Text
@@ -448,15 +443,7 @@ export default function StashScreen() {
               {BAG_PROGRESS_COPY.looking}
             </Text>
           </View>
-        ) : null}
-
-        {stashProducts.length > 0 ? (
-          <View style={[styles.section, { paddingHorizontal: GUTTER }]}>
-            <StashRecentProducts key={user?.id} items={stashProducts} categories={home.categories} renderGrid={renderRelatedGrid} />
-          </View>
-        ) : null}
-      </ScrollView>
-    );
+        ) : null} />;
   })();
 
   return (

@@ -175,7 +175,10 @@ try {
         assert.ok(html.includes('Couldn’t refresh places')); assert.ok(html.includes('Potato Head Beach Club')); assert.ok(html.includes('Try again'));
       }
       if (state === 'mixed' || state === 'refreshing') {
-        assert.ok(html.includes('2 places')); assert.ok(!html.includes('Unverified')); assert.ok(html.includes('Place photo, Potato Head Beach Club')); assert.ok(!html.includes('fixture.invalid/video.jpg'));
+        assert.ok(html.includes('2 places')); assert.ok(!html.includes('Unverified')); assert.ok(html.includes('Place photo, Potato Head Beach Club')); assert.ok(html.includes('fixture.invalid/video.jpg') && html.includes('From your share'));
+        const publicCard = load(path.join(root, 'components/place/PlaceCard')).PlaceCard;
+        const publicHtml = renderToStaticMarkup(React.createElement(publicCard, {item: fixtures[0], publicRead: true}));
+        assert.ok(!publicHtml.includes('fixture.invalid/video.jpg') && !publicHtml.includes('From your share'));
         assert.ok(html.includes('Source video, Potato Head Beach Club'));
         assert.ok(!html.includes('Source video unavailable') && !html.includes('No photo available') && !html.includes('Not confirmed yet'));
         assert.ok(html.includes('Recently stashed'));
@@ -289,7 +292,7 @@ try {
     // Source posters remain playable, but never stand in for canonical place photos.
     const fallbackItem = { ...fixtures[0], sourceVideo: { ...fixtures[0].sourceVideo, thumbnailUrl: 'https://fixture.invalid/alternate.jpg' } };
     let fallbackHtml=renderControlled(PlaceCard,{item:fallbackItem,onSearch(){},onOpenSource(){}});
-    assert.equal(captured.images.length,0);assert.ok(!fallbackHtml.includes('fixture.invalid/alternate.jpg'));
+    assert.equal(captured.images.length,1);assert.equal(captured.images[0].source.uri,fixtures[0].image.url);assert.ok(!fallbackHtml.includes('fixture.invalid/alternate.jpg'));
     assert.ok(captured.actions.some(a=>a.accessibilityLabel==='Source video, Potato Head Beach Club'));
     controlled=null;captured=null;checks++;
 
@@ -329,7 +332,7 @@ try {
         category: index < 5 ? 'Fashion' : 'Electronics', addedAt: new Date(Date.UTC(2026, 9, 30, 0, index)).toISOString(), imageUrl: null }));
       let grid;
       const props = { items: products, categories: buildStashHome(products).categories,
-        renderGrid(items) { grid = items; return React.createElement(nativeWeb.Text, null, items.map(item => item.title).join('|')); } };
+        renderGrid(items, header) { grid = items; return React.createElement(React.Fragment, null, header, React.createElement(nativeWeb.Text, null, items.map(item => item.title).join('|'))); } };
       controlled = { count: 1, values: new Map() };
       let html = renderControlled(StashRecentProducts, props);
       assert.equal(grid.length, 15); assert.equal(grid[0].cartItemId, '14');
@@ -430,7 +433,7 @@ try {
     const props={placeId:'canonical',name:'Fixture venue',style:{width:(width-48)/2,height:(width-48)/2,borderRadius:tokens.radius.md}};
     let html=renderControlled(PlaceImage,props);
     assert.ok(html.includes('Google Maps'));assert.equal(captured.images[0].cachePolicy,'none');assert.equal(captured.images[0].source.headers['Cache-Control'],'no-store');
-    const credit=captured.actions.find(a=>a.accessibilityLabel==='Photo credits and Google Maps source, Fixture venue');assert.ok(credit);
+    const credit=captured.actions.find(a=>a.accessibilityLabel==='Photo credits and source, Fixture venue');assert.ok(credit);
     const stale=captured.images[0];credit.onPress({stopPropagation(){}});html=renderControlled(PlaceImage,props);
     assert.ok(html.includes('Fixture photographer'));assert.ok(html.includes('View original photo on Google Maps'));assert.ok(html.includes('Report photo'));
     assert.ok(captured.images.every(image=>image.cachePolicy==='none'));

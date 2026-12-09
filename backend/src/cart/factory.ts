@@ -1,7 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { imageAttributions } from '../user-import/media/attribution';
 import { createCatalogService } from '../catalog/factory';
-import type { CatalogProduct } from '../product-intelligence/domain/types';
+import { SupabaseCatalogRepository } from '../product-intelligence/catalog/SupabaseCatalogRepository';
+import { SupabaseDiscoveredProductRepository } from '../discovered/SupabaseDiscoveredProductRepository';
 import { CartService } from './CartService';
 import { createCartItemRemapPort } from './catalogRemap';
 import { SupabaseCartRepository } from './SupabaseCartRepository';
@@ -13,17 +14,7 @@ export function createCatalogCartPort(admin: SupabaseClient): CatalogCartPort {
   return {
     resolveActiveProduct: (id) => catalog.resolveActiveProduct(id),
     getById: (id) => catalog.getById(id),
-    async getProductsByIds(ids: string[]): Promise<Map<string, CatalogProduct>> {
-      const unique = [...new Set(ids.filter(Boolean))];
-      const map = new Map<string, CatalogProduct>();
-      await Promise.all(
-        unique.map(async (id) => {
-          const product = await catalog.getById(id);
-          if (product) map.set(id, product);
-        }),
-      );
-      return map;
-    },
+    getProductsByIds: ids => new SupabaseCatalogRepository(admin).findByIds(ids),
   };
 }
 
@@ -33,6 +24,7 @@ export function createCartService(
   discoveredPort?: DiscoveredCartPort,
 ): CartService {
   const discovered = discoveredPort ?? {
+    getByIds: (ids: string[]) => new SupabaseDiscoveredProductRepository(admin).findByIds(ids),
     getById: (id) => createDiscoveredProductService(admin).getById(id),
   };
   return new CartService(

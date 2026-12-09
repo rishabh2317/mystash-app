@@ -35,3 +35,27 @@ it('propagates a later-page error rather than pretending an incomplete saved lis
   } } as unknown as SupabaseClient;
   await assert.rejects(new SupabaseCartRepository(client).listByUser('owner'), /database unavailable/);
 });
+
+it('hydrates 10,000 legacy cart memberships in batches of at most 64 without issuing a lookup per item', async () => {
+  const {CartService} = await import('./CartService');
+  const {InMemoryCartRepository} = await import('./InMemoryCartRepository');
+  const repo = new InMemoryCartRepository();
+  const rows = Array.from({length: 10000}, (_, i) => ({
+    id: String(i), userId: 'reader', catalogProductId: String(i), discoveredProductId: null,
+    addedAt: '2026-12-09', updatedAt: '2026-12-09', schemaVersion: 1,
+    sourceCollectionId: null, sourceCreatorId: null, sourceCollectionProductTagId: null, sourceSurface: null,
+    sourceContentSourceId: null, sourceUserImportId: null,
+  }));
+  repo.listByUser = async () => rows;
+  const sizes: number[] = [];
+  const service = new CartService(repo, {
+    getProductsByIds: async ids => { sizes.push(ids.length); return new Map(); },
+    getById: async () => { throw Error('unexpected individual read'); },
+    resolveActiveProduct: async () => { throw Error('unexpected individual read'); },
+  });
+  const result = await service.getCart('reader');
+  assert.equal(result.itemCount, 10000);
+  assert.deepEqual(result.items.map(row => row.cartItemId), rows.map(row => row.id));
+  assert.equal(sizes.length, Math.ceil(10000 / 64));
+  assert.equal(Math.max(...sizes),64);
+});

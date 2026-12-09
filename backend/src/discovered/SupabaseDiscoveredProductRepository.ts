@@ -56,6 +56,20 @@ function mapRow(row: Row): DiscoveredProductRecord {
 export class SupabaseDiscoveredProductRepository implements DiscoveredProductRepository {
   constructor(private readonly admin: SupabaseClient) {}
 
+  async findByIds(ids: string[]): Promise<Map<string, DiscoveredProductRecord>> {
+    const result = new Map<string, DiscoveredProductRecord>();
+    const unique = [...new Set(ids)];
+    for (let offset = 0; offset < unique.length; offset += 64) {
+      const {data, error} = await this.admin.from('discovered_products').select('*').in('id', unique.slice(offset, offset + 64));
+      if (error) throw error;
+      for (const row of data ?? []) {
+        const product = mapRow(row as Row);
+        result.set(product.id, product);
+      }
+    }
+    return result;
+  }
+
   async findById(id: string): Promise<DiscoveredProductRecord | null> {
     const { data, error } = await this.admin
       .from('discovered_products')

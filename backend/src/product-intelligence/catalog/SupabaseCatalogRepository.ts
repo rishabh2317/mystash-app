@@ -59,6 +59,20 @@ export function sortPreferVerified(products: CatalogProduct[]): CatalogProduct[]
 export class SupabaseCatalogRepository implements CatalogRepository {
   constructor(private readonly admin: SupabaseClient) {}
 
+  async findByIds(ids: string[]): Promise<Map<string, CatalogProduct>> {
+    const result = new Map<string, CatalogProduct>();
+    const unique = [...new Set(ids)];
+    for (let offset = 0; offset < unique.length; offset += 64) {
+      const {data, error} = await this.admin.from('catalog_products').select('*').in('id', unique.slice(offset, offset + 64));
+      if (error) throw error;
+      for (const row of data ?? []) {
+        const product = mapProduct(row as Row);
+        result.set(product.id, product);
+      }
+    }
+    return result;
+  }
+
   async findByNormalizedName(normalizedName: string): Promise<CatalogProduct[]> {
     const { data } = await this.admin
       .from('catalog_products')

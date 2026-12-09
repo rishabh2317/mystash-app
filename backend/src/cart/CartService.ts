@@ -50,7 +50,22 @@ export class CartService {
   async getCart(userId: string): Promise<CartView> {
     if (!userId) throw new CartServiceError('userId required', 401);
     const rows = await this.repo.listByUser(userId);
-    const items = await Promise.all(rows.map((row) => this.toItemView(row)));
+    const items: CartItemView[] = [];
+    for (let offset = 0; offset < rows.length; offset += 64) {
+      const chunk = rows.slice(offset, offset + 64);
+      const [catalog, discovered] = await Promise.all([
+        this.catalog.getProductsByIds(chunk.flatMap(row => row.catalogProductId ? [row.catalogProductId] : [])),
+        this.discovered?.getByIds?.(chunk.flatMap(row => row.discoveredProductId ? [row.discoveredProductId] : [])),
+      ]);
+      for (const row of chunk) {
+        const product = row.catalogProductId ? catalog.get(row.catalogProductId) : undefined;
+        const resolved = product?.status === 'MERGED' && product.mergedIntoId
+          ? await this.catalog.resolveActiveProduct(product.id) : product ?? null;
+        const found = row.discoveredProductId && this.discovered
+          ? discovered ? discovered.get(row.discoveredProductId) : await this.discovered.getById(row.discoveredProductId) : null;
+        items.push(this.toItemView(row, resolved, found ?? null));
+      }
+    }
     if(this.imageAttribution){
       const images=await this.imageAttribution(userId,rows.flatMap(row=>row.sourceContentSourceId?[row.sourceContentSourceId]:[]));
       items.forEach(item=>{const image=item.source?.contentSourceId?images.get(item.source.contentSourceId):null;if(image&&item.source)item.source={...item.source,image};});
@@ -198,11 +213,9 @@ export class CartService {
     return this.repo.remapCatalogProduct(sourceId, targetId);
   }
 
-  private async toItemView(row: CartItemRecord): Promise<CartItemView> {
+  private toItemView(row: CartItemRecord, resolved: CatalogProduct | null,
+    discovered: import('../discovered/domain/types').DiscoveredProductRecord | null): CartItemView {
     if (row.discoveredProductId) {
-      const discovered = this.discovered
-        ? await this.discovered.getById(row.discoveredProductId)
-        : null;
       return {
         cartItemId: row.id,
         catalogProductId: null,
@@ -214,9 +227,6 @@ export class CartService {
       };
     }
 
-    const resolved = row.catalogProductId
-      ? await this.catalog.resolveActiveProduct(row.catalogProductId)
-      : null;
     const availability = this.deriveAvailability(resolved);
     const product = resolved ? mapCatalogToCartProjection(resolved) : null;
     return {
