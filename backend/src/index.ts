@@ -1,3 +1,4 @@
+import {registerTokenRoutes} from './tokens/routes';
 import {geminiModelAccess} from './providers/video/geminiAccess';
 import { meteringEnabled, withOperation } from './finops/meter';
 import { registeredFreeTestWorkers } from './workers/freeTestBudget';
@@ -117,6 +118,7 @@ registerEngagementRoutes(app);
 registerSearchRoutes(app);
 registerCartRoutes(app);
 registerPlaceRoutes(app);
+registerTokenRoutes(app);
 registerUserImportRoutes(app);
 registerPrivateImageRoutes(app);
 registerFindRoutes(app);

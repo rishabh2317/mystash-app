@@ -41,5 +41,6 @@ COPY --from=web --chown=node:node /web-export ./public-web
 ENV MYSTASH_YOUTUBE_PYTHON=/opt/video-tools/bin/python
 COPY --chown=node:node backend/config/youtube-download.py ./config/youtube-download.py
 COPY --chown=node:node backend/config/shopping.json ./config/shopping.json
+COPY --chown=node:node backend/config/mystash-tokens.json ./config/mystash-tokens.json
 USER node
 CMD ["node","dist/index.js"]

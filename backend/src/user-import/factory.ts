@@ -32,6 +32,21 @@ export function createUserImportService(
     contentSource ?? createUserImportContentSourcePort(admin),
     bagSync === undefined ? createUserImportBagSync(admin) : bagSync,
     {
+      reserveRetry:async id=>{
+        if(process.env.MYSTASH_TOKEN_PILOT_ENABLED!=='true')return true;
+        const job=await admin.from('token_jobs').select('mode,state').eq('id',id).maybeSingle();
+        if(job.error)throw job.error;
+        if(job.data?.mode!=='enforce')return true;
+        const r=await admin.rpc('token_reserve',{p_op:id,p_retry:true});
+        if(r.error)throw r.error;
+        return r.data==='reserved';
+      },
+      tokenHeld:async id=>{
+        if(process.env.MYSTASH_TOKEN_PILOT_ENABLED!=='true')return false;
+        const {data,error}=await admin.from('token_jobs').select('state').eq('id',id).eq('mode','enforce').maybeSingle();
+        if(error)throw error;
+        return data?.state==='held';
+      },
       memberships: (userId: string, ids: string[]) => readFindMemberships(admin, userId, ids),
       syncPlaces: (row) => syncImportPlaces(places, row),
     },

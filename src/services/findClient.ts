@@ -59,6 +59,9 @@ export function createFindClient(deps: {
     return { ...result, items: result.items.map(readItem) };
   }
   return {
+    tokenStatus(id:string,owner:string,retry=false){
+      return request<{state:string;quote?:number;nextRefill?:string}>(`/tokens/finds/${encodeURIComponent(id)}${retry?'/retry':''}`,retry?'POST':'GET',undefined,owner);
+    },
     async list(options: { cursor?: string; limit?: number; filter?: FindFilter; source?: FindSourceFilter; savedKind?: FindSavedKind } = {}): Promise<FindOwnedPage> {
       const query = new URLSearchParams({ limit: String(options.limit ?? 20), filter: options.filter ?? 'all' });
       if (options.cursor) query.set('cursor', options.cursor);

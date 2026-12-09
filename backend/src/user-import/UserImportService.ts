@@ -82,6 +82,8 @@ export class UserImportService {
     private readonly contentSource: UserImportContentSourcePort,
     private readonly bagSync: UserImportBagSyncPort | null = null,
     private readonly results?: {
+      reserveRetry?(id:string):Promise<boolean>;
+      tokenHeld?(id:string):Promise<boolean>;
       memberships(userId: string, ids: string[]): Promise<Map<string, FindMembershipCounts>>;
       syncPlaces(row: { id: string; userId: string; contentSourceId: string | null }): Promise<void>;
     },
@@ -120,6 +122,7 @@ export class UserImportService {
     if (existing) {
       // Deliberate re-share: start a new capture attempt and retry processing.
       await this.repo.restart(existing.id, new Date(this.nowMs()).toISOString());
+      if(await this.results?.tokenHeld?.(existing.id))return this.received(existing,false);
       await this.retryProcessing(existing);
       await this.syncBag(existing);
       const refreshed = (await this.repo.findById(existing.id)) ?? existing;
@@ -139,6 +142,7 @@ export class UserImportService {
         contentSourceId: source.record.id,
         status: 'RECEIVED',
       });
+      if(await this.results?.tokenHeld?.(record.id))return this.received(record,true);
       await this.contentSource.requestProcessing({
         contentSource: source.record,
         userImportId: record.id,
@@ -150,6 +154,7 @@ export class UserImportService {
       const raced = await this.repo.findByUserAndDedupeKey(userId, dedupeKey);
       if (!raced) throw err;
       await this.repo.restart(raced.id, new Date(this.nowMs()).toISOString());
+      if(await this.results?.tokenHeld?.(raced.id))return this.received(raced,false);
       await this.retryProcessing(raced);
       await this.syncBag(raced);
       const refreshed = (await this.repo.findById(raced.id)) ?? raced;
@@ -244,6 +249,7 @@ export class UserImportService {
       return (await this.repo.findById(row.id)) ?? row;
     }
     if (!outcome.canRetryExtraction) throw new UserImportServiceError('This find cannot be retried while work is active or complete', 409);
+    if(this.results.reserveRetry && !await this.results.reserveRetry(row.id))throw new UserImportServiceError('Saved for later. More Tokens needed.',402);
     const restarted = await this.repo.restartVisibleForRetry(row.id, userId, new Date(this.nowMs()).toISOString(), row.attemptStartedAt ?? null);
     if (!restarted) throw new UserImportServiceError('This find changed before retry', 409);
     if (row.contentSourceId) {

@@ -25,6 +25,7 @@ COPY --from=build --chown=node:node /app/package.json ./package.json
 ENV MYSTASH_YOUTUBE_PYTHON=/opt/video-tools/bin/python
 COPY --chown=node:node config/youtube-download.py ./config/youtube-download.py
 COPY --chown=node:node config/shopping.json ./config/shopping.json
+COPY --chown=node:node config/mystash-tokens.json ./config/mystash-tokens.json
 USER node
 # Render injects PORT; index.ts already binds 0.0.0.0.
 # Override CMD per worker service; do not use this image to run migrations.

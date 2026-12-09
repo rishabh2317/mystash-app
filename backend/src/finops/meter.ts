@@ -48,10 +48,19 @@ export const currentOperation = () => scope.getStore()?.operation;
 
 export async function withOperation<T>(operation: Operation, work: () => Promise<T>, retry = 0,
   store: MeterStore = dbStore): Promise<T> {
+  const pilot=process.env.MYSTASH_TOKEN_PILOT_ENABLED==='true' && store===dbStore;
+  if (pilot && !meteringEnabled()) throw new Error('Token pilot requires metering');
   if (!meteringEnabled() && store === dbStore) return work();
   await store.admit(operation);
+  let trackCreate=false;
+  if(pilot && (operation.kind==='create'||operation.kind==='find' && operation.action!=='capture_normalization')){
+    const {data,error}=await (await meterDatabase()).from('token_jobs').select('state,mode').eq('id',operation.id).maybeSingle();
+    if(error)throw new Error('Token admission unavailable');
+    trackCreate=!!data && operation.kind==='create' && operation.action!=='automatic' && (operation.action!=='resolve'||!!operation.parentId);
+    if(data?.mode==='enforce' && data.state!=='reserved')throw new Error('token_work_held');
+  }
   const counters: Units = {};
-  return scope.run({operation, store, retry, counters}, () => {
+  const task=scope.run({operation, store, retry, counters}, () => {
     const cpu = process.cpuUsage();
     return measured('local','operation_run',work,() => {
       const elapsed = process.cpuUsage(cpu);
@@ -59,6 +68,14 @@ export async function withOperation<T>(operation: Operation, work: () => Promise
         sampled_rss_bytes:process.memoryUsage.rss()}};
     });
   });
+  if(!trackCreate)return task;
+  let outcome='failed';
+  try{const result=await task;outcome='completed';return result;}
+  finally{
+    const {error}=await (await meterDatabase()).from('finops_operations').update({outcome,outcome_at:new Date().toISOString()})
+      .eq('id',operation.id).is('outcome_at',null);
+    if(error)throw new Error('Create outcome unavailable');
+  }
 }
 
 // IDs, counters and tariff dimensions only. Never pass prompts, provider error text or URLs.
@@ -66,7 +83,10 @@ export async function measured<T>(provider: string, stage: string, run: () => Pr
   observe: (value: T) => Observation | Promise<Observation>, retry = 0, requestedModel?: string): Promise<T> {
   const ctx = scope.getStore();
   if (!ctx) {
-    if (!meteringEnabled()) return run();
+    if (!meteringEnabled()) {
+      if(process.env.MYSTASH_TOKEN_PILOT_ENABLED==='true')throw new Error('Token pilot requires metering');
+      return run();
+    }
     return withOperation({id:randomUUID(), kind:'background', action:'unattributed'},
       () => measured(provider,stage,run,observe,retry,requestedModel));
   }

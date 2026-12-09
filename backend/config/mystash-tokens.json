@@ -1,7 +1,10 @@
 {
   "version": 1,
   "dailyAllowanceTokens": 100000,
-  "allowanceValuePaise": 800,
   "refillIntervalHours": 24,
-  "deductionsEnabled": false
+  "deductionsEnabled": false,
+  "findQuoteTokens": 11250,
+  "createQuoteTokens": 11250,
+  "cacheOnlyTokens": 0,
+  "allowanceValueUsdMicros": 86436
 }

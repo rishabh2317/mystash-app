@@ -30,7 +30,7 @@ export class PrivateImageService {
       await this.store.command(owner,'verifyLease',id,{lease});
       await this.storage.put(asset.thumbnail_path,image.thumbnail);
       const accepted=await this.store.command<ImageAsset>(owner,'accept',id,{lease,digest:image.digest,width:image.width,height:image.height,size:image.original.length});
-      if (accepted.import_id) await withOperation({id:accepted.import_id,userId:owner,kind:'find',action:'extract'},
+      if (accepted.import_id) await withOperation({id:accepted.import_id,userId:owner,kind:'find',action:'capture_normalization'},
         () => localEvent('image_normalization',{input_bytes:bytes.length, original_bytes:image.original.length,
           thumbnail_bytes:image.thumbnail.length, width:image.width, height:image.height}));
       if(this.register)await this.register(accepted,image);

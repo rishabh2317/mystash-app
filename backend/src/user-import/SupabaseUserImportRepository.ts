@@ -114,7 +114,12 @@ export class SupabaseUserImportRepository implements UserImportRepository {
     query = query.is('hidden_at', null);
     const { data, error } = await query.order('created_at', { ascending: true });
     if (error) throw error;
-    return ((data ?? []) as UserImportRow[]).map(mapRow);
+    const rows=((data ?? []) as UserImportRow[]).map(mapRow);
+    if(process.env.MYSTASH_TOKEN_PILOT_ENABLED!=='true'||!rows.length)return rows;
+    const held=await this.admin.from('token_jobs').select('id').in('id',rows.map(row=>row.id)).eq('state','held').eq('mode','enforce');
+    if(held.error)throw held.error;
+    const excluded=new Set(held.data.map(row=>row.id));
+    return rows.filter(row=>!excluded.has(row.id));
   }
 
   async markTimedOut(id: string, timedOutAt: string, expectedStartedAt?: string | null): Promise<UserImportRecord | null> {

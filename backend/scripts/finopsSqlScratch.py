@@ -109,6 +109,8 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
         print('PASS effective-dated receipt reconciliation and replay with unknown expense preserved')
         print('PASS concurrent download admission, single dispatch and replay, service-only access and video tariffs')
         print('PASS paired quality benchmark with unresolved candidate cost')
+        from tokenWalletChecks import check_wallet
+        check_wallet(sql,MIGRATION.parent,USER)
         print('FinOps migration, admission, snapshots, cost aggregation, permissions and benchmark SQL passed')
     finally:
         subprocess.run(control + ['-w','stop','-m','immediate'],check=True,stdout=subprocess.DEVNULL)

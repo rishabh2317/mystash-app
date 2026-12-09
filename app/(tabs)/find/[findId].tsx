@@ -28,6 +28,14 @@ export default function FindDetailScreen() {
   useFocusEffect(useCallback(()=>{if(visibleId)observeFind(owner,'find.results_opened',{findId:visibleId});},[owner,visibleId]));
   const [shopping,setShopping] = useState<{owner:string;id:string;product:Product}|null>(null);
   useEffect(() => { setShopping(null); }, [owner,id]);
+  const [hold,setHold]=useState<{owner:string;id:string;refill?:string;quote?:number}|null>(null);
+  useFocusEffect(useCallback(()=>{
+    let mounted=true;
+    if(owner&&id)void findApi.tokenStatus(id,owner).then(r=>{
+      if(mounted)setHold(r.state==='held'?{owner,id,refill:r.nextRefill,quote:r.quote}:null);
+    }).catch(()=>{});
+    return ()=>{mounted=false;};
+  },[id,owner]));
   const confirmRemoval = () => Alert.alert('Remove this capture from history?', 'Products and places in My Stash will stay saved.', [{ text: 'Cancel',style: 'cancel' }, { text: 'Remove',style: 'destructive',onPress: () => { void detail.run('remove', () => findApi.remove(id)).then(ok => { if (ok) router.replace(FIND_ROUTES.home as Href); }); } }]);
   return <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft, paddingLeft: insets.left, paddingRight: insets.right }}>
     <TopBar mode="page" title="Find" trailing={owner && visibleId === id && !detail.pending ? (
@@ -35,7 +43,14 @@ export default function FindDetailScreen() {
         id: 'remove', label: 'Remove from history', icon: 'trash-outline', destructive: true, onPress: confirmRemoval,
       }]} />
     ) : null} showBack onBack={() => router.canGoBack() ? router.back() : router.replace(FIND_ROUTES.home as Href)} />
-    {!user && !loading ? <View style={{ padding: tokens.space.lg, gap: tokens.space.md }}><Text style={typeStyle(tokens,'body')}>Sign in to open your Find.</Text><ActionButton wrapLabel minTouchHeight={48} label="Sign in" onPress={() => router.push(FIND_ROUTES.profile)} /></View> : <FindDetailView
+    {!user && !loading ? <View style={{ padding: tokens.space.lg, gap: tokens.space.md }}><Text style={typeStyle(tokens,'body')}>Sign in to open your Find.</Text><ActionButton wrapLabel minTouchHeight={48} label="Sign in" onPress={() => router.push(FIND_ROUTES.profile)} /></View> : hold&&hold.id===id&&hold.owner===owner ? <View style={{padding:tokens.space.lg,gap:tokens.space.md}}>
+      <Text style={typeStyle(tokens,'sectionTitle')}>Saved for later</Text>
+      <Text style={typeStyle(tokens,'body')}>This Find needs up to {hold.quote?.toLocaleString()} Tokens. {hold.refill?'Your next refill is '+new Date(hold.refill).toLocaleString()+'.':''}</Text>
+      <ActionButton label="Retry Find" onPress={()=>{void findApi.tokenStatus(id,hold.owner,true).then(r=>{
+        if(r.state==='held'){Alert.alert('More Tokens needed','Retry after your refill or a top-up.');return;}
+        setHold(null);void detail.refresh();
+      }).catch(()=>Alert.alert('Couldn’t retry this Find','Please try again.'));}}/>
+    </View> : <FindDetailView
       data={detail.data} loading={loading || !detail.loaded} refreshing={detail.refreshing} error={detail.error} actionError={detail.actionError} pending={detail.pending}
       onDiscovery={url=>{ const target=safeFindUrl(url); if(target)void Linking.openURL(target).catch(()=>Alert.alert('Couldn’t open the link','Please try again.')); }}
       onRefresh={() => { void detail.refresh(); }} onOriginal={() => { const url = safeFindUrl(detail.data?.sourceUrl); if (url) void Linking.openURL(url).catch(() => Alert.alert('Couldn’t open the original link', 'Try again when your connection is available.')); }}
