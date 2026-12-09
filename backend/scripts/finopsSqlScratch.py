@@ -91,6 +91,22 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
         for role in ('anon','authenticated'):
             assert sql(f"select has_function_privilege('{role}','find_youtube_video_step(uuid,uuid,uuid,text,jsonb)','EXECUTE')")=='f'
         assert sql("select count(*) from finops_prices where unit like 'direct_video_input_%'")== '4'
+        reconciliation = (MIGRATION.parent/'20261209100000_finops_reconcile_dec8_ist.sql').read_text()
+        sql(f"""
+        insert into finops_events(id,operation_id,provider,stage,state,billing_scope,requested_model,units,started_at)
+        values(gen_random_uuid(),'{FIND}','openai','reasoner','observed','default','gpt-6-luna',
+               '{{"cached":1333,"input":69,"output":222}}','2026-12-07 22:35Z'),
+              (gen_random_uuid(),'{FIND}','places','venue_search','observed','default',null,
+               '{{"2DB9-E41E-AC2A":1}}','2026-12-07 22:35Z'),
+              (gen_random_uuid(),'{FIND}','gemini','direct_youtube_clip','unknown','default',null,
+               '{{}}','2026-12-07 22:35Z');
+        """)
+        for _ in range(2):
+            sql(reconciliation)
+            assert sql("select sum(known_usd)=0.00973123 and count(*) filter(where complete)=2 "
+                       "from finops_attempt_costs where started_at='2026-12-07 22:35Z'") == 't'
+            assert sql("select net_amount from finops_billing_lines where line_key='fixture'") == '0'
+        print('PASS effective-dated receipt reconciliation and replay with unknown expense preserved')
         print('PASS concurrent download admission, single dispatch and replay, service-only access and video tariffs')
         print('PASS paired quality benchmark with unresolved candidate cost')
         print('FinOps migration, admission, snapshots, cost aggregation, permissions and benchmark SQL passed')
