@@ -167,19 +167,7 @@ export class BrandCampaignService {
     for (const offering of offerings) {
       let open = seenCampaigns.get(offering.campaignId);
       if (open === undefined) {
-        const campaign = await this.brands.findCampaign(offering.campaignId);
-        const allowlisted = campaign
-          ? await this.brands.isAllowlisted(campaign.id, input.userId)
-          : false;
-        open = Boolean(
-          campaign &&
-            creatorCanSeeCampaign({
-              campaign,
-              creatorStatus: input.creatorStatus,
-              allowlisted,
-              nowIso,
-            }),
-        );
+        open = await this.campaignVisible(offering.campaignId, input, nowIso);
         seenCampaigns.set(offering.campaignId, open);
       }
       if (open) visible.push(offering);
@@ -226,6 +214,13 @@ export class BrandCampaignService {
     return { catalogProductId: offering.catalogProductId, created: true };
   }
 
+  private async campaignVisible(campaignId: string, creator: { userId: string; creatorStatus: CreatorStatus }, nowIso: string) {
+    const campaign = await this.brands.findCampaign(campaignId);
+    if (!campaign) return false;
+    const allowlisted = campaign.eligibility === 'allowlist' && await this.brands.isAllowlisted(campaignId, creator.userId);
+    return creatorCanSeeCampaign({ campaign, creatorStatus: creator.creatorStatus, allowlisted, nowIso });
+  }
+
   private async requireEligibleOffering(input: {
     userId: string;
     creatorStatus: CreatorStatus;
@@ -233,8 +228,7 @@ export class BrandCampaignService {
   }): Promise<CampaignOffering> {
     const offering = await this.brands.findOffering(input.campaignProductId);
     if (!offering) throw new BrandCampaignError('Campaign product not found', 404);
-    const visible = await this.listEligibleOfferings(input);
-    if (!visible.some((row) => row.id === offering.id)) {
+    if (!await this.campaignVisible(offering.campaignId, input, new Date().toISOString())) {
       throw new BrandCampaignError('Campaign product is not available', 404);
     }
     return offering;

@@ -1,6 +1,6 @@
-import { campaignIsOpen } from './eligibility';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import { createClient } from '@supabase/supabase-js';
 import { CollectionService } from '../collection/CollectionService';
 import { InMemoryCollectionRepository } from '../collection/InMemoryCollectionRepository';
 import { InMemoryContentSourceRepository } from '../content-source/InMemoryContentSourceRepository';
@@ -9,6 +9,8 @@ import { LibraryToCollectionService } from '../creator-library/LibraryToCollecti
 import { resolveShoppingSelectionForProduct } from '../shopping/ShoppingConfiguration';
 import { BrandCampaignService, type BrandFeedCatalogRow } from './BrandCampaignService';
 import { InMemoryBrandCampaignRepository } from './InMemoryBrandCampaignRepository';
+import { SupabaseBrandCampaignRepository } from './SupabaseBrandCampaignRepository';
+import { campaignIsOpen } from './eligibility';
 import { withCampaignBuyingUrl } from './campaignShopping';
 
 function catalog() {
@@ -169,6 +171,7 @@ describe('brand campaign foundation', () => {
       availability: 'available',
       lastSeenAt: new Date().toISOString(),
     });
+    brands.listOfferings = async () => { throw new Error('Single offering attachment scanned the catalog'); };
     const attached = await svc.attachOffering({
       userId: 'user-1',
       creatorStatus: 'ACTIVE',
@@ -246,4 +249,18 @@ it('compares campaign windows by instant with an inclusive start and exclusive e
   assert.equal(campaignIsOpen(campaign, '2026-12-09T09:59:59.999Z'), true);
   assert.equal(campaignIsOpen(campaign, '2026-12-09T10:00:00.000Z'), false);
   assert.equal(campaignIsOpen({ ...campaign, endsAt: 'invalid' }, '2026-12-09T09:30:00Z'), false);
+});
+
+it('constrains an individual offering read at the database API boundary', async () => {
+  const requests: URL[] = [];
+  const admin = createClient('https://fixture.invalid', 'fixture', {
+    global: { fetch: async (url) => {
+      requests.push(new URL(String(url)));
+      return Response.json([]);
+    } },
+  });
+  assert.equal(await new SupabaseBrandCampaignRepository(admin).findOffering('fixture-id'), null);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.pathname, '/rest/v1/campaign_products');
+  assert.equal(requests[0]?.searchParams.get('id'), 'eq.fixture-id');
 });

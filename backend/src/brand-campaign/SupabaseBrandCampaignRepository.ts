@@ -52,6 +52,22 @@ function mapProduct(row: Row): CampaignProduct {
   };
 }
 
+const offeringProjection = '*, campaigns!inner(name, brand_id, brands!inner(name))';
+
+function mapOffering(row: Row): CampaignOffering {
+  const product = mapProduct(row);
+  const campaign = row.campaigns as Row | Row[] | null;
+  const campaignRow = Array.isArray(campaign) ? campaign[0] : campaign;
+  const brand = campaignRow?.brands as Row | Row[] | null;
+  const brandRow = Array.isArray(brand) ? brand[0] : brand;
+  return {
+    ...product,
+    campaignName: String(campaignRow?.name ?? ''),
+    brandId: String(campaignRow?.brand_id ?? ''),
+    brandName: String(brandRow?.name ?? ''),
+  };
+}
+
 export class SupabaseBrandCampaignRepository implements BrandCampaignRepository {
   constructor(private readonly admin: SupabaseClient) {}
 
@@ -164,26 +180,16 @@ export class SupabaseBrandCampaignRepository implements BrandCampaignRepository 
   async listOfferings(): Promise<CampaignOffering[]> {
     const { data, error } = await this.admin
       .from('campaign_products')
-      .select('*, campaigns!inner(name, brand_id, brands!inner(name))');
+      .select(offeringProjection);
     if (error) throw new Error(error.message);
-    return (data ?? []).map((row) => {
-      const product = mapProduct(row as Row);
-      const campaign = (row as Row).campaigns as Row | Row[] | null;
-      const campaignRow = Array.isArray(campaign) ? campaign[0] : campaign;
-      const brand = campaignRow?.brands as Row | Row[] | null;
-      const brandRow = Array.isArray(brand) ? brand[0] : brand;
-      return {
-        ...product,
-        campaignName: String(campaignRow?.name ?? ''),
-        brandId: String(campaignRow?.brand_id ?? ''),
-        brandName: String(brandRow?.name ?? ''),
-      };
-    });
+    return (data ?? []).map(mapOffering);
   }
 
   async findOffering(campaignProductId: string): Promise<CampaignOffering | null> {
-    const offerings = await this.listOfferings();
-    return offerings.find((row) => row.id === campaignProductId) ?? null;
+    const { data, error } = await this.admin.from('campaign_products')
+      .select(offeringProjection).eq('id', campaignProductId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapOffering(data) : null;
   }
 
   async startFeedRun(brandId: string, campaignId: string): Promise<BrandFeedRun> {
