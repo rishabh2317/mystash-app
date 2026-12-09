@@ -1,3 +1,4 @@
+import { configuredKey, getEncryptionKeyId } from './tokenCrypto';
 import { getEnv } from '../env';
 import type { ConnectedAccountProvider } from './domain/types';
 
@@ -15,7 +16,7 @@ export function isConnectedAccountProviderEnabled(provider: ConnectedAccountProv
 }
 
 export function getConnectedAccountsEncryptionConfigured(): boolean {
-  return Boolean(getEnv('CONNECTED_ACCOUNTS_ENCRYPTION_KEY')?.trim());
+  return Boolean(configuredKey(getEncryptionKeyId())?.trim());
 }
 
 export function getOAuthStateSecret(): string {

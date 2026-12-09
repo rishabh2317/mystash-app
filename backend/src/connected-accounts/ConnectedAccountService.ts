@@ -22,7 +22,7 @@ import {
   type NotificationEmitter,
 } from '../notifications/producers';
 import {
-  decryptToken,
+  decryptStoredToken,
   encryptToken,
   getEncryptionKeyId,
   TokenCryptoError,
@@ -277,7 +277,7 @@ export class ConnectedAccountService {
       const adapter = this.providers.get(account.provider);
       if (adapter?.revoke) {
         try {
-          const access = decryptToken(secret.accessTokenCiphertext);
+          const access = decryptStoredToken(secret.accessTokenCiphertext, secret.encryptionKeyId);
           await adapter.revoke({ accessToken: access });
         } catch {
           /* wipe locally anyway */
@@ -380,9 +380,9 @@ export class ConnectedAccountService {
     let accessToken: string;
     let refreshToken: string | null = null;
     try {
-      accessToken = decryptToken(secret.accessTokenCiphertext);
+      accessToken = decryptStoredToken(secret.accessTokenCiphertext, secret.encryptionKeyId);
       refreshToken = secret.refreshTokenCiphertext
-        ? decryptToken(secret.refreshTokenCiphertext)
+        ? decryptStoredToken(secret.refreshTokenCiphertext, secret.encryptionKeyId)
         : null;
     } catch {
       await this.markNeedsReauth(account, {

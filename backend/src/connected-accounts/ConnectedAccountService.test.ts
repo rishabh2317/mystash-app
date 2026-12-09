@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it, beforeEach, afterEach } from 'node:test';
-import { decryptToken, encryptToken, redactTokenForLog } from './tokenCrypto';
+import { decryptStoredToken, decryptToken, encryptToken, redactTokenForLog } from './tokenCrypto';
 import { createOAuthState, parseOAuthState } from './oauthState';
 import { InMemoryConnectedAccountRepository } from './InMemoryConnectedAccountRepository';
 import { ConnectedAccountService } from './ConnectedAccountService';
@@ -74,6 +74,8 @@ describe('ConnectedAccountService', () => {
 
   beforeEach(() => {
     for (const key of [
+      'CONNECTED_ACCOUNTS_ACTIVE_KEY_ID',
+      'CONNECTED_ACCOUNTS_ENCRYPTION_KEY_V2',
       'CONNECTED_ACCOUNTS_YOUTUBE_ENABLED',
       'CONNECTED_ACCOUNTS_INSTAGRAM_ENABLED',
       'CONNECTED_ACCOUNTS_ENCRYPTION_KEY',
@@ -96,6 +98,17 @@ describe('ConnectedAccountService', () => {
       if (value === undefined) delete process.env[key];
       else process.env[key] = value;
     }
+  });
+
+  it('reads stored keys by version across rotation and refuses unavailable keys', () => {
+    const original = encryptToken('previous');
+    process.env.CONNECTED_ACCOUNTS_ACTIVE_KEY_ID = 'v2';
+    process.env.CONNECTED_ACCOUNTS_ENCRYPTION_KEY_V2 = Buffer.alloc(32, 9).toString('base64');
+    const rotated = encryptToken('current');
+    assert.equal(decryptStoredToken(original, 'v1'), 'previous');
+    assert.equal(decryptStoredToken(rotated, 'v2'), 'current');
+    assert.throws(() => decryptStoredToken(rotated, 'v1'));
+    assert.throws(() => decryptStoredToken(original, 'v3'));
   });
 
   it('blocks start when provider flag is off', async () => {

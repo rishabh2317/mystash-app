@@ -1,7 +1,7 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { getEnv } from '../env';
 
-const KEY_ID = 'v1';
+const legacyKeyId = 'v1';
 
 export class TokenCryptoError extends Error {
   constructor(message: string) {
@@ -29,11 +29,24 @@ function parseKey(raw: string | undefined): Buffer {
 }
 
 export function getEncryptionKeyId(): string {
-  return KEY_ID;
+  return getEnv('CONNECTED_ACCOUNTS_ACTIVE_KEY_ID') ?? legacyKeyId;
+}
+
+export function configuredKey(keyId: string): string | undefined {
+  if (!/^v[1-9][0-9]{0,5}$/.test(keyId)) throw new TokenCryptoError('Invalid encryption key ID');
+  return keyId === legacyKeyId
+    ? getEnv('CONNECTED_ACCOUNTS_ENCRYPTION_KEY')
+    : getEnv('CONNECTED_ACCOUNTS_ENCRYPTION_KEY_' + keyId.toUpperCase());
+}
+
+export function decryptStoredToken(packed: string, keyId: string): string {
+  const material = configuredKey(keyId);
+  if (!material) throw new TokenCryptoError('Stored encryption key is unavailable');
+  return decryptToken(packed, material);
 }
 
 export function encryptToken(plaintext: string, keyMaterial?: string): string {
-  const key = parseKey(keyMaterial ?? getEnv('CONNECTED_ACCOUNTS_ENCRYPTION_KEY'));
+  const key = parseKey(keyMaterial ?? configuredKey(getEncryptionKeyId()));
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   const ciphertext = Buffer.concat([cipher.update(plaintext, 'utf8'), cipher.final()]);
@@ -42,7 +55,7 @@ export function encryptToken(plaintext: string, keyMaterial?: string): string {
 }
 
 export function decryptToken(packed: string, keyMaterial?: string): string {
-  const key = parseKey(keyMaterial ?? getEnv('CONNECTED_ACCOUNTS_ENCRYPTION_KEY'));
+  const key = parseKey(keyMaterial ?? configuredKey(getEncryptionKeyId()));
   const parts = packed.split('.');
   if (parts.length !== 3) {
     throw new TokenCryptoError('Invalid ciphertext format');
