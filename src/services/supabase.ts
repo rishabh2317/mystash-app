@@ -1,3 +1,4 @@
+import {searchDiscoveryRows} from './searchDiscoveryRows';
 import '@/src/polyfills/installCryptoForAuth';
 
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -169,6 +170,11 @@ export async function fetchFeedPage(cursor: FeedCursor | null): Promise<{ videos
 export async function fetchProductsForVideo(videoId: string): Promise<Product[]> {
   const map = await fetchProductsForVideos([videoId]);
   return map.get(videoId) ?? [];
+}
+
+export async function fetchVideosForSearch():Promise<Video[]>{
+  const rows=await searchDiscoveryRows(supabase) as unknown as Array<DatabaseVideo & {video_products:VideoProductRow[]}>;
+  return rows.map(row=>mapVideoRow(row,row.video_products.map(mapRowToProduct)));
 }
 
 export async function fetchVideos(): Promise<Video[]> {

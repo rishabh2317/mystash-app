@@ -43,7 +43,7 @@ import {
   type SearchEntityType,
   type SearchResultCard,
 } from '@/src/services/searchApi';
-import { fetchVideos } from '@/src/services/supabase';
+import { fetchVideosForSearch } from '@/src/services/supabase';
 import { shouldResetSearchSession } from '@/src/state/searchSession';
 import { emptySearchSession, mergeSearchSections, replaceSearchQuery as nextSearchSession,
   searchResponseIsCurrent, type SearchSections, type SearchTabState, type SearchSession } from '@/src/state/searchResultSession';
@@ -148,8 +148,8 @@ export default function SearchScreen() {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<SearchEntityType>('collection');
   const [session, setSession] = useState<SearchSession>(() => emptySearchSession());
-  const [discover, setDiscover] = useState<SearchDiscoverLanding>(EMPTY_DISCOVER);
-  const [discoverReels,setDiscoverReels] = useState<CollectionViewModel[]>([]);
+  const [storedDiscover, setDiscover] = useState<SearchDiscoverLanding>(EMPTY_DISCOVER);
+  const [storedReels,setDiscoverReels] = useState<CollectionViewModel[]>([]);
   const [discoverLoading, setDiscoverLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -177,6 +177,11 @@ export default function SearchScreen() {
   const railGap = tokens.space.sm;
 
   const [visibilityRevision, setVisibilityRevision] = useState(0);
+  const scope=JSON.stringify([user?.id??null,visibilityRevision]);
+  const scopeRef=useRef(scope);scopeRef.current=scope;
+  const [loadedScope,setLoadedScope]=useState<string|null>(null);
+  const discover=loadedScope===scope?storedDiscover:EMPTY_DISCOVER;
+  const discoverReels=loadedScope===scope?storedReels:[];
   const discoverGeneration = useRef(0);
   useEffect(() => subscribeFeedReload(reason => {
     if (reason === 'visibility') setVisibilityRevision(value => value + 1);
@@ -186,21 +191,20 @@ export default function SearchScreen() {
     const generation = ++discoverGeneration.current;
     setDiscoverLoading(true);
     try {
-      const videos = await fetchVideos();
-      if (generation !== discoverGeneration.current) return;
+      const videos = await fetchVideosForSearch();
+      if (generation !== discoverGeneration.current || scopeRef.current!==scope) return;
+      setLoadedScope(scope);
       setDiscoverReels(videosToExploreCollections(videos));
       // Progressive paint: sync shelves first, then replace with hydrated data.
       setDiscover(buildSearchDiscoverLanding(videos));
       setDiscoverLoading(false);
       const hydrated = await loadSearchDiscoverLanding(videos);
-      if (generation === discoverGeneration.current) setDiscover(hydrated);
+      if (generation === discoverGeneration.current && scopeRef.current===scope) setDiscover(hydrated);
     } catch {
       if (generation !== discoverGeneration.current) return;
-      setDiscover(EMPTY_DISCOVER);
-      setDiscoverReels([]);
       setDiscoverLoading(false);
     }
-  }, []);
+  }, [scope]);
 
   useEffect(() => {
     setDiscover(EMPTY_DISCOVER);
