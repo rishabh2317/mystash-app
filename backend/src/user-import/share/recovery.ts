@@ -85,12 +85,23 @@ export function startShareRecovery(db: SupabaseClient, stopped: () => boolean): 
     catch { logger.warn({ event: 'find.stash_sync.deferred' }, 'find.stash_sync.deferred'); }
     try { await createPrivateImageService(db).reconcile(); }
     catch { logger.warn({ event:'find.image_cleanup.deferred' },'find.image_cleanup.deferred'); }
-    if(process.env.MYSTASH_TOKEN_PILOT_ENABLED==='true')try {
-      const queues=[getContentSourceProcessingQueue(),getProductResolveQueue(),getIngestQueue()];
-      await reconcileChildren(Object.fromEntries(queues.map(q=>[q.name,q])));
-      const {error}=await db.rpc('token_sweep');
-      if(error)throw error;
-    } catch { logger.warn({event:'token.reconciliation.deferred'},'token.reconciliation.deferred'); }
+    if(process.env.MYSTASH_TOKEN_PILOT_ENABLED==='true'){
+      try {
+        const queues=[getContentSourceProcessingQueue(),getProductResolveQueue(),getIngestQueue()];
+        await reconcileChildren(Object.fromEntries(queues.map(q=>[q.name,q])));
+      } catch { logger.warn({event:'token.children.deferred'},'token.children.deferred'); }
+      try {
+        const {error}=await db.rpc('token_sweep');
+        if(error)throw error;
+      } catch { logger.warn({event:'token.reconciliation.deferred'},'token.reconciliation.deferred'); }
+      try {
+        const {data,error}=await db.rpc('token_check_health');
+        if(error)throw error;
+        if(data && (data.overdue || data.unattributed || data.walletDrift)){
+          logger.warn({event:'token.settlement.alert',...data},'token.settlement.alert');
+        }
+      } catch { logger.warn({event:'token.health.deferred'},'token.health.deferred'); }
+    }
     try { await reconcileFindDelivery(db); }
     catch { logger.warn({event:'find.delivery.deferred'},'find.delivery.deferred'); }
     if (!stopped()) { timer = setTimeout(() => void tick(), 30_000); timer.unref(); }

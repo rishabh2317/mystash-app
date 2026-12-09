@@ -17,8 +17,10 @@ export async function childIsOpen(id?:string) {
   return !data.finished_at;
 }
 
-export async function closeChild(id:string) {
-  const {error}=await createSupabaseAdmin().from('token_child_work').update({finished_at:new Date().toISOString()}).eq('id',id).is('finished_at',null);
+export async function closeChild(id:string, expectedQueue?:string) {
+  let update=createSupabaseAdmin().from('token_child_work').update({finished_at:new Date().toISOString()}).eq('id',id).is('finished_at',null);
+  if(expectedQueue)update=update.eq('queue_name',expectedQueue);
+  const {error}=await update;
   if(error)throw Error('Child completion unavailable');
 }
 
@@ -27,7 +29,7 @@ export async function closeChild(id:string) {
 export async function reconcileChildren(queues:Record<string,Pick<Queue,'getJob'>>) {
   const db=createSupabaseAdmin();
   const {data,error}=await db.from('token_child_work').select('id,queue_name,queue_key,created_at').is('finished_at',null)
-    .lt('created_at',new Date(Date.now()-60000).toISOString()).order('checked_at',{nullsFirst:true}).order('created_at').limit(100);
+    .in('queue_name',Object.keys(queues)).lt('created_at',new Date(Date.now()-60000).toISOString()).order('checked_at',{nullsFirst:true}).order('created_at').limit(100);
   if(error)throw error;
   if(data.length){
     const touched=await db.from('token_child_work').update({checked_at:new Date().toISOString()}).in('id',data.map(r=>r.id));
@@ -40,6 +42,6 @@ export async function reconcileChildren(queues:Record<string,Pick<Queue,'getJob'
     if(job && job.data.tokenChildId===row.id){
       if(!['completed','failed'].includes(await job.getState()))continue;
     } else if(Date.parse(row.created_at)>Date.now()-3600000)continue;
-    await closeChild(row.id);
+    await closeChild(row.id,row.queue_name);
   }
 }

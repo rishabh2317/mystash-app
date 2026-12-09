@@ -120,6 +120,10 @@ def check_wallet(sql, migrations, user):
     # Exercise the actual migration, wallet triggers and dispatch transactions.
     sql("alter table ingest_requests add primary key(id), add column updated_at timestamptz default now(), add column created_at timestamptz default now(), add column source_url text, add column video_title text, add column thumbnail text, add column stash_score numeric, alter column id set default gen_random_uuid()")
     sql((migrations/'20261210000000_create_dispatch.sql').read_text())
+    # Upgrade with pre-existing grants, settled jobs and a live wallet.
+    sql((migrations/'20261210010000_token_settlement.sql').read_text())
+    from tokenSettlementChecks import check_settlement
+    check_settlement(sql,user)
     op, trace, collection, runner = map(str, [uuid4() for _ in range(4)])
     sql(f"select token_topup('{user}',100000,'{uuid4()}','{user}','dispatch fixture')")
     sql(f"insert into ingest_requests(id,user_id,platform,status) values('{op}','{user}','youtube','processing')")
@@ -178,7 +182,7 @@ def check_wallet(sql, migrations, user):
         assert sql(f"select create_dispatch_start({args},{n})")=='t'
         assert sql(f"select create_dispatch_end({args},true)")==('complete' if n==2 else 'pending')
     assert sql(f"select status from ingest_requests where id='{setup}'")=='failed'
-    sql(f"select token_finish('{setup}')")
+    # Retry immediately, before the settlement sweeper observes the prior failure.
     again=sql(f"select create_dispatch_admit('{setup}','{newer}',null,true,true)")
     assert again and again!=g
     assert sql(f"select create_dispatch_start('{setup}','{g}','{runner}',3)")=='f'
