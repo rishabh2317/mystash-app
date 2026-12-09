@@ -95,8 +95,15 @@ function displayGroups(items:PlaceListItem[],useSourceLinks:boolean) {
   return groups;
 }
 
+type CardKey = { id: string; addedAt: string; saveId: string; members: string[] };
+type PlaceIndex = {
+  view: PlaceListView;
+  categories: Map<PlaceCategoryKey, CardKey[]>;
+  groups: Map<string, string>;
+};
+
 export class PlaceService {
-  private readonly categorySummaries = new Map<string,{revision:string;view:PlaceListView}>();
+  private readonly categorySummaries = new Map<string,{revision:string;view:PlaceListView;index?:PlaceIndex}>();
   constructor(private readonly repository: PlaceRepository) {}
 
   async listForUser(userId: string, page?: PlacePageOptions, saveIds?:string[]): Promise<PlaceListView> {
@@ -131,18 +138,24 @@ export class PlaceService {
         publications:detailed.saves.filter(s=>hydrated.has(s.id)).map(s=>({membershipId:s.id,itemId:s.placeId,published:!!s.published,version:s.publicationVersion??0})),
         nextCursor:win.next?Buffer.from(JSON.stringify({v:3,owner:userId,rev:win.revision,...win.next})).toString('base64url'):null};
     }
-    const revision=page?.facets && this.repository.readRevision?await this.repository.readRevision(userId):undefined;
-    if(page?.summary && revision!==undefined) {
-      const cached=this.categorySummaries.get(userId);
-      if(cached?.revision===revision) return cached.view;
+    const useFacets = Boolean(page?.facets || page?.category);
+    const revision = useFacets && !saveIds && this.repository.readRevision
+      ? await this.repository.readRevision(userId) : undefined;
+    if (page && revision !== undefined) {
+      const cached = this.categorySummaries.get(userId);
+      if (cached?.revision === revision) {
+        if (page.summary) return cached.view;
+        if (page.category && cached.index) return this.readCardPage(userId, page, revision,
+          cached.index.categories.get(page.category) ?? [], cached.index.groups, cached.view);
+      }
     }
     const snapshot = await this.repository.loadStash(userId,saveIds,!page);
     const groups = placePresentationGroups(snapshot.saves, snapshot.hypotheses);
     const items = this.project(snapshot,groups);
     // Legacy requests keep all records and their original identities. Opt-in
     // pagination slices display groups together, so refinements never split pages.
-    const grouped=displayGroups(items,!!page?.facets);
-    let cards = [...grouped.entries()];
+    const grouped=displayGroups(items,useFacets);
+    const cards = [...grouped.entries()];
     if (!page) return { items, itemCount: items.length, displayItemCount: cards.length };
     // The immutable membership timestamp and ID survive removal of a page anchor.
     const order = (a: PlaceListItem, b: {addedAt: string; saveId: string}) =>
@@ -150,37 +163,56 @@ export class PlaceService {
     for (const [, group] of cards) group.sort(order);
     cards.sort((a,b) => order(a[1][0], b[1][0]));
     const facets=new Map<string,{key:string;title:string;count:number}>();
-    const total=cards.length;
-    if(page.facets || page.category) {
-      cards=cards.filter(([,rows])=>{
-        // Grouped leads use the most specific available location on their card.
-        const item=rows.find(row=>row.kind==='resolved')??rows.reduce((prior,row)=>row.kind==='unresolved' && prior.kind==='unresolved'
-          && (row.locationContext?.length??0)>(prior.locationContext?.length??0)?row:prior);
-        const category=normalizedPlaceCategory(item.category);
-        const facet=facets.get(category.key)??{...category,count:0};
-        facet.count++;
-        facets.set(category.key,facet);
-        return !page.category || page.category===category.key;
-      });
+    const categories = new Map<PlaceCategoryKey, CardKey[]>();
+    const allKeys: CardKey[] = [];
+    for (const [id, rows] of cards) {
+      const key = { id, addedAt: rows[0].addedAt, saveId: rows[0].saveId, members: rows.map(row => row.saveId) };
+      allKeys.push(key);
+      if (!useFacets) continue;
+      const lead = rows.find(row => row.kind === 'resolved') ?? rows.reduce((prior,row) =>
+        row.kind === 'unresolved' && prior.kind === 'unresolved'
+          && (row.locationContext?.length ?? 0) > (prior.locationContext?.length ?? 0) ? row : prior);
+      const category = normalizedPlaceCategory(lead.category);
+      const facet = facets.get(category.key) ?? { ...category, count: 0 };
+      facet.count++;
+      facets.set(category.key, facet);
+      const keys = categories.get(category.key) ?? [];
+      keys.push(key);
+      categories.set(category.key, keys);
     }
-    if(page.summary && revision!==undefined && await this.repository.readRevision!(userId)!==revision)
-      throw new PlacePageChanged('Places changed; refresh the list');
-    if(page.summary) {
-      const view={items:[],itemCount:items.length,displayItemCount:total,facets:[...facets.values()],nextCursor:null};
-      if(revision!==undefined) {
-        this.categorySummaries.delete(userId);
-        this.categorySummaries.set(userId,{revision,view});
-        if(this.categorySummaries.size>256) this.categorySummaries.delete(this.categorySummaries.keys().next().value!);
+    const view = { items: [], itemCount: items.length, displayItemCount: cards.length,
+      facets: [...facets.values()], nextCursor: null };
+    if (revision !== undefined && (page.summary || page.category)) {
+      if (await this.repository.readRevision!(userId) !== revision)
+        throw new PlacePageChanged('Places changed; refresh the list');
+      this.categorySummaries.delete(userId);
+      // Retain only ordered membership keys. Cap rows across all accounts,
+      // while allowing a 10,000-save account to page without rebuilding its index.
+      let retained = items.length;
+      for (const entry of this.categorySummaries.values()) {
+        if (entry.index) retained += entry.view.itemCount;
       }
-      return view;
+      for (const entry of this.categorySummaries.values()) {
+        if (retained <= 24_000 || items.length > 24_000) break;
+        if (entry.index) { retained -= entry.view.itemCount; delete entry.index; }
+      }
+      this.categorySummaries.set(userId, { revision, view,
+        index: items.length <= 24_000 ? { view, groups, categories } : undefined });
+      if (this.categorySummaries.size > 256) this.categorySummaries.delete(this.categorySummaries.keys().next().value!);
     }
+    if (page.summary) return view;
+    return this.readCardPage(userId, page, revision, page.category ? categories.get(page.category) ?? [] : allKeys, groups, view);
+  }
+
+  private async readCardPage(userId: string, page: PlacePageOptions, revision: string | undefined,
+    cards: CardKey[], groups: Map<string,string>, view: PlaceListView): Promise<PlaceListView> {
     let start = 0;
     if (page.cursor) {
       let key;
       try { key = JSON.parse(Buffer.from(page.cursor, 'base64url').toString('utf8')); }
       catch { throw new PlacePageError('Invalid Places cursor'); }
       if (typeof key === 'string') {
-        const index = cards.findIndex(([id]) => id === key);
+        const index = cards.findIndex(card => card.id === key);
         if (index < 0) throw new PlacePageError('Places changed; refresh the list');
         start = index + 1;
       } else {
@@ -188,20 +220,20 @@ export class PlaceService {
         if(revision!==undefined && key.rev!==revision) throw new PlacePageChanged('Places changed; refresh the list');
         if (key.v !== 2 || typeof key.saveId !== 'string' || !Number.isFinite(Date.parse(key.addedAt)))
           throw new PlacePageError('Invalid Places cursor');
-        const index = cards.findIndex(([,group]) => order(group[0], key) > 0);
+        const index = cards.findIndex(card => (Date.parse(key.addedAt) - Date.parse(card.addedAt) || card.saveId.localeCompare(key.saveId)) > 0);
         start = index < 0 ? cards.length : index;
       }
     }
     const slice = cards.slice(start, start + page.limit);
-    const last = slice.at(-1)?.[1][0];
+    const last = slice.at(-1);
     const nextCursor = last && start + slice.length < cards.length
       ? Buffer.from(JSON.stringify({v: 2, owner: userId, category:page.category, rev:revision, addedAt: last.addedAt, saveId: last.saveId})).toString('base64url') : null;
-    const ids=slice.flatMap(([,rows])=>rows.map(row=>row.saveId));
+    const ids=slice.flatMap(card => card.members);
     const selected=await this.repository.loadStash(userId,ids);
     const hydrated=new Map(this.project(selected,groups).map(row=>[row.saveId,row]));
     if(revision!==undefined && await this.repository.readRevision!(userId)!==revision)
       throw new PlacePageChanged('Places changed; refresh the list');
-    return {items:ids.flatMap(id=>hydrated.get(id)??[]),itemCount:items.length,displayItemCount:total,...(page.facets?{facets:[...facets.values()],publications:selected.saves.filter(s=>hydrated.has(s.id)).map(s=>({
+    return {items:ids.flatMap(id=>hydrated.get(id)??[]),itemCount:view.itemCount,displayItemCount:view.displayItemCount,...(page.facets?{facets:view.facets,publications:selected.saves.filter(s=>hydrated.has(s.id)).map(s=>({
       membershipId:s.id,itemId:s.placeId,published:!!s.published,version:s.publicationVersion??0
     }))}:{}),nextCursor};
   }

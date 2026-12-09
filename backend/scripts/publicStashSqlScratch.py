@@ -133,6 +133,28 @@ try:
  print(sql((ROOT/'backend/scripts/sql/private_stash_page_benchmark.sql').read_text()).strip())
  sql((ROOT/'supabase/migrations/20261210110000_place_page_partitions.sql').read_text())
  print(sql((ROOT/'backend/scripts/sql/stash_place_window_checks.sql').read_text()).strip())
+ # This fixture owns the cart/Places schema. Use the actual release migration
+ # definitions for capability checking; history execution is in the Find fixture.
+ sql((ROOT/'supabase/migrations/20261210140000_first_public_release_ready.sql').read_text())
+ assert sql('set role service_role; select first_public_release_ready()').strip()=='f'
+ sql("ALTER TABLE collection_product_tags ADD COLUMN selection_source text; ALTER TABLE content_source_products ADD COLUMN attachment_source text;")
+ sql((ROOT/'supabase/migrations/20260928160000_brand_campaigns.sql').read_text())
+ sql((ROOT/'supabase/migrations/20261210130000_creator_library_conversion.sql').read_text())
+ history=(ROOT/'supabase/migrations/20261210120000_find_outcome_batch_projection.sql').read_text()
+ definition=history[history.index('CREATE FUNCTION public.find_membership_facts'):history.index('REVOKE ALL')]
+ sql('SET check_function_bodies=off; '+definition)
+ assert sql('set role service_role; select first_public_release_ready()').strip()=='t'
+ assert sql("select has_function_privilege('authenticated','first_public_release_ready()','execute')").strip()=='f'
+ assert sql("begin; revoke execute on function stash_product_facets(uuid) from service_role; set role service_role; select first_public_release_ready(); rollback;").strip()=='f'
+ assert sql("begin; alter table collection_product_tags disable trigger check_collection_campaign_attachment; set role service_role; select first_public_release_ready(); rollback;").strip()=='f'
+ print('PASS mixed release schema, missing RPC grant and disabled campaign guard keep candidate unready')
+ if '--restore-drill' in sys.argv:
+  from restoreDrill import verify_restore
+  verify_restore(work,port,['cart_items','user_place_saves','private_product_findings'],[
+   "select has_table_privilege('anon','cart_items','select'),has_function_privilege('authenticated','public_stash_summary(uuid)','execute')",
+   "select count(*) from cart_items where removed_at is null and published_at is not null",
+   "select count(*) from user_place_saves where removed_at is null and published_at is not null"
+  ])
 except subprocess.CalledProcessError as e:
  print(e.stdout or '');print(e.stderr or '');raise
 finally:

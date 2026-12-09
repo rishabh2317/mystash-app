@@ -72,3 +72,17 @@ test('public photo GET is free and only an authorized detail POST enters the met
    for(let read=0;read<48;read++)assert.equal(await publicStashRateAllowed(req),true);
  }
 });
+
+test('local public read limits reset at the window boundary independently of newer clients', async t => {
+  const {publicStashRateAllowed} = await import('./routes');
+  const req = (ip:string) => ({method:'GET',ip} as Request);
+  const start = performance.now();
+  let now = start;
+  t.mock.method(performance, 'now', () => now);
+  assert.equal(await publicStashRateAllowed(req('boundary-old'), 1), true);
+  now += 30_000;
+  assert.equal(await publicStashRateAllowed(req('boundary-new'), 1), true);
+  now = start + 60_000;
+  assert.equal(await publicStashRateAllowed(req('boundary-old'), 1), true);
+  assert.equal(await publicStashRateAllowed(req('boundary-new'), 1), false);
+});

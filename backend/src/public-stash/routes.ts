@@ -22,11 +22,16 @@ import {crawler,recordStashAction} from './measurement';
 export const publicStashEnabled=()=>process.env.PUBLIC_STASH_ENABLED==='true';
 const buckets=new Map<string,{since:number;count:number}>();
 async function rateKey(raw:string,max:number){
- const key=createHash('sha256').update(raw).digest('hex'),now=Date.now();
+ const key=createHash('sha256').update(raw).digest('hex'),now=performance.now();
  if(process.env.REDIS_URL){try{const redis=getBullmqCommandRedis();if(redis.status==='ready'){
   const count=Number(await redis.eval("local n=redis.call('INCR',KEYS[1]);if n==1 then redis.call('PEXPIRE',KEYS[1],60000) end;return n",1,`public-stash:rate:${key}`));return count<=max;
  }}catch{/* Keep the bounded local guard available if shared Redis is unavailable. */}}
- for(const [k,b] of buckets)if(now-b.since>60000)buckets.delete(k);
+ // Fixed windows are inserted in start order. Updating an existing Map
+ // entry preserves that order, so eviction only needs the expired prefix.
+ for (const [oldKey, bucket] of buckets) {
+   if (now - bucket.since < 60_000) break;
+   buckets.delete(oldKey);
+ }
  const b=buckets.get(key)??{since:now,count:0};if((!buckets.has(key)&&buckets.size>=5000)||b.count>=max)return false;b.count++;buckets.set(key,b);return true;
 }
 export async function publicStashRateAllowed(req:Request,max=120){

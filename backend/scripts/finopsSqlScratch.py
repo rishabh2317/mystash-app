@@ -114,6 +114,13 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
         check_wallet(sql,MIGRATION.parent,USER)
         from fleetSqlChecks import check_fleet
         check_fleet(sql,MIGRATION.parent)
+        if '--restore-drill' in sys.argv:
+            from restoreDrill import verify_restore
+            verify_restore(directory, sql('SHOW port'), ['token_wallets','token_entries','token_jobs','finops_events'], [
+                "select has_table_privilege('authenticated','token_entries','select')",
+                "select coalesce(bool_and(w.daily=e.daily and w.extra=e.extra),false) from token_wallets w join "
+                "(select user_id,sum(daily_delta) daily,sum(extra_delta) extra from token_entries group by user_id) e using(user_id)"
+            ])
         if '--with-pool-burst' in sys.argv:
             subprocess.run(['python3',str(ROOT/'backend/scripts/publicStashSqlScratch.py'),
                             '--with-pool-burst',directory],check=True)

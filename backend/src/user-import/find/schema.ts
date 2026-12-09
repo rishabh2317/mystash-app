@@ -10,4 +10,7 @@ export async function assertFindSchema(db: SupabaseClient): Promise<void> {
   }
   const { data, error } = await db.rpc('product_observation_schema_version').abortSignal(AbortSignal.timeout(5000));
   if (error || data !== 3) throw new Error('Find schema incompatible; matching migration required before this release');
+  const release = await db.rpc('first_public_release_ready').abortSignal(AbortSignal.timeout(5000));
+  if (release.error || release.data !== true)
+    throw new Error('Public release schema incompatible; Stash and Creator migrations required');
 }

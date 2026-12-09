@@ -235,3 +235,32 @@ it('keeps an older same-source refinement and its attribution in the first windo
   repo.revision='2';
   await assert.rejects(service.listForUser('owner',{window:true,limit:1,cursor:page.nextCursor!}),/Places changed/);
 });
+
+it('warm category pages read only selected members, preserve credits, and reject a changed revision', async () => {
+  class Repository extends InMemoryPlaceRepository {
+    revision = '1';
+    fullReads = 0;
+    readRevision = async () => this.revision;
+    async loadStash(user: string, ids?: string[], media = true) {
+      if (!ids) this.fullReads++;
+      return super.loadStash(user,ids,media);
+    }
+  }
+  const repo = new Repository();
+  for (const name of ['First cafe','Second cafe','Third cafe']) {
+    await add(repo, {...buckingham, contentSourceId:name, extractedName:name, category:'cafe'});
+  }
+  const service = new PlaceService(repo);
+  const summary = await service.listForUser('owner', {summary:true,facets:true,limit:1});
+  assert.equal(summary.facets?.find(f=>f.key==='cafes')?.count,3);
+  const first = await service.listForUser('owner', {category:'cafes',limit:1});
+  const next = await service.listForUser('owner', {category:'cafes',limit:1,cursor:first.nextCursor!});
+  assert.equal(next.items.length,1);
+  assert.notEqual(next.items[0].saveId,first.items[0].saveId);
+  assert.equal(next.items[0].sources.length,1);
+  assert.equal(repo.fullReads,1);
+  const other = await service.listForUser('other',{category:'cafes',limit:1});
+  assert.equal(other.items.length,0);
+  repo.revision='2';
+  await assert.rejects(service.listForUser('owner',{category:'cafes',limit:1,cursor:first.nextCursor!}),/Places changed/);
+});

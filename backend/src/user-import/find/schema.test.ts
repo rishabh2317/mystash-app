@@ -4,9 +4,12 @@ import { test } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { assertFindSchema } from './schema';
 import { readFindMemberships } from './membershipQuery';
-const db = (data: unknown, error: unknown = null) => ({ rpc: () => ({ abortSignal: async () => ({ data, error }) }) }) as unknown as SupabaseClient;
+const db = (data: unknown, error: unknown = null, releaseReady: unknown = true) => ({
+  rpc: (name: string) => ({ abortSignal: async () => ({ data: name === 'first_public_release_ready' ? releaseReady : data, error }) })
+}) as unknown as SupabaseClient;
 test('schema preflight accepts only the exact release contract and fails closed', async () => {
   await assertFindSchema(db(3));
+  await assert.rejects(assertFindSchema(db(3, null, false)), /Public release schema incompatible/);
   await assert.rejects(assertFindSchema(db(4)), /incompatible/);
   await assert.rejects(assertFindSchema(db(2)), /incompatible/);
   await assert.rejects(assertFindSchema(db(1)), /incompatible/);
