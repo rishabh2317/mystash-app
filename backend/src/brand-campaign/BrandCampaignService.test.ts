@@ -1,3 +1,4 @@
+import { campaignIsOpen } from './eligibility';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { CollectionService } from '../collection/CollectionService';
@@ -232,4 +233,17 @@ describe('brand campaign foundation', () => {
     const other = resolveShoppingSelectionForProduct('cat-other', null, { configuration: next });
     assert.equal(other.selection.configuredBuyingUrl, 'https://shop.example/other');
   });
+});
+
+it('compares campaign windows by instant with an inclusive start and exclusive end', () => {
+  const campaign = {
+    status: 'active' as const,
+    startsAt: '2026-12-09T14:30:00+05:30',
+    endsAt: '2026-12-09T05:00:00-05:00',
+  };
+  assert.equal(campaignIsOpen(campaign, '2026-12-09T08:59:59.999Z'), false);
+  assert.equal(campaignIsOpen(campaign, '2026-12-09T09:00:00.000Z'), true);
+  assert.equal(campaignIsOpen(campaign, '2026-12-09T09:59:59.999Z'), true);
+  assert.equal(campaignIsOpen(campaign, '2026-12-09T10:00:00.000Z'), false);
+  assert.equal(campaignIsOpen({ ...campaign, endsAt: 'invalid' }, '2026-12-09T09:30:00Z'), false);
 });
