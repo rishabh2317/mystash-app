@@ -1,3 +1,4 @@
+import { accountSessionUser } from '../auth/accountSession';
 import {PlacePageChanged} from './PlaceService';
 import {PLACE_CATEGORIES} from './presentationCategories';
 import { StoredVenuePhoto } from './photos/StoredVenuePhoto';
@@ -25,9 +26,7 @@ export function supabasePlaceAuthenticator(): PlaceAuthenticator {
     const authHeader = req.headers.authorization;
     if (!authHeader || typeof authHeader !== 'string') return null;
     try {
-      const {
-        data: { user },
-      } = await createSupabaseUserClient(authHeader).auth.getUser();
+      const user = await accountSessionUser(createSupabaseUserClient(authHeader));
       if (!user) return null;
       assertEmailVerified(user);
       return { userId: user.id };

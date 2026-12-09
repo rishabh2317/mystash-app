@@ -13,4 +13,7 @@ export async function assertFindSchema(db: SupabaseClient): Promise<void> {
   const release = await db.rpc('first_public_release_ready').abortSignal(AbortSignal.timeout(5000));
   if (release.error || release.data !== true)
     throw new Error('Public release schema incompatible; Stash and Creator migrations required');
+  const session = await db.rpc('mystash_session_allowed').abortSignal(AbortSignal.timeout(5000));
+  if (session.error || typeof session.data !== 'boolean')
+    throw new Error('Account session schema incompatible; matching migration required');
 }

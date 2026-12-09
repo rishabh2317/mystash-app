@@ -400,6 +400,35 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             assert saved_kind_pages() == prior_pages
             if verify_history_plans:
                 print(f'10,000 sparse Finds, same current-schema query: {old_ms} ms before, {release_counts_plan()} ms after')
+            def all_pages(user):
+                return sql(f"""SELECT jsonb_agg(find_query_by_source('{user}',src,status,1) ORDER BY src,status)
+                   FROM unnest(ARRAY['all','web','image','instagram','youtube']) src
+                   CROSS JOIN unnest(ARRAY['all','saved','attention','processing','completed']) status""")
+            previous_pages = all_pages(owner)
+            if verify_history_plans:
+                def counts_request():
+                    return json.loads(sql(f"EXPLAIN (ANALYZE,FORMAT JSON) SELECT find_query('{plan_owner}','counts',20,NULL,NULL,'all',NULL)"))[0]['Execution Time']
+                baseline_ms = counts_request()
+            sql((root / 'supabase/migrations/20261210150000_find_history_source_states.sql').read_text())
+            assert all_pages(owner) == previous_pages and saved_kind_pages() == prior_pages
+            sql(f"""BEGIN;
+              INSERT INTO user_imports(id,user_id,raw_input,source_url,normalized_url,dedupe_key,platform)
+              VALUES ('eeeeeeee-0000-4111-8111-111111111111','{owner}','fixture','fixture','fixture','missing-source-saved','web');
+              INSERT INTO private_product_findings(user_id,source_product_id,import_id,snapshot)
+                VALUES ('{owner}','{candidate}','eeeeeeee-0000-4111-8111-111111111111','{{}}')
+                ON CONFLICT(user_id,source_product_id) DO UPDATE SET import_id=excluded.import_id,removed_at=NULL;
+              DO $$ DECLARE kind text; fact jsonb; state record; BEGIN
+              FOREACH kind IN ARRAY ARRAY['product','place'] LOOP
+                UPDATE user_imports SET interest_kind=kind WHERE id='eeeeeeee-0000-4111-8111-111111111111';
+                SELECT m->'outcome' INTO STRICT fact FROM find_outcome_memberships('{owner}',ARRAY['eeeeeeee-0000-4111-8111-111111111111'::uuid]) m;
+                SELECT * INTO STRICT state FROM find_history_states('{owner}','all') WHERE id='eeeeeeee-0000-4111-8111-111111111111';
+                IF state.category IS DISTINCT FROM (fact->>'category') OR
+                   state.product_saved IS DISTINCT FROM ((fact->>'savedProducts')::int>0) OR state.product_saved IS DISTINCT FROM (kind='product')
+                  THEN RAISE EXCEPTION 'Source-less finding parity failed'; END IF;
+              END LOOP; END $$; ROLLBACK;""")
+            if verify_history_plans:
+                print(f'10,000 source-less Find counts RPC: {baseline_ms} ms before, {counts_request()} ms after')
+                assert json.loads(sql(f"SELECT find_query('{plan_owner}','counts',20,NULL,NULL,'all',NULL)"))['counts']['attention'] == 10000
             print('PASS batched full-release outcome and private finding parity')
 
         if verify_readiness:

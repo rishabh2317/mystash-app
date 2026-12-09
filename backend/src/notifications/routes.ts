@@ -1,3 +1,4 @@
+import { accountSessionUser } from '../auth/accountSession';
 import { timingSafeEqual } from 'node:crypto';
 import type { Express, Request, Response } from 'express';
 import { getEnv } from '../env';
@@ -24,9 +25,7 @@ export function supabaseNotificationAuthenticator(): NotificationAuthenticator {
     const authHeader = req.headers.authorization;
     if (!authHeader || typeof authHeader !== 'string') return null;
     try {
-      const {
-        data: { user },
-      } = await createSupabaseUserClient(authHeader).auth.getUser();
+      const user = await accountSessionUser(createSupabaseUserClient(authHeader));
       if (!user) return null;
       assertEmailVerified(user);
       return { userId: user.id };

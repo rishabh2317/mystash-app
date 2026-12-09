@@ -1,3 +1,4 @@
+import { accountSessionUser } from '../auth/accountSession';
 import type { Express, Request, Response } from 'express';
 import { logger } from '../logger';
 import { rethrowUnverifiedEmail, sendAuthError } from '../auth/requireAuth';
@@ -35,9 +36,7 @@ export function supabaseUserImportAuthenticator(): UserImportAuthenticator {
     const authHeader = req.headers.authorization;
     if (!authHeader || typeof authHeader !== 'string') return null;
     try {
-      const {
-        data: { user },
-      } = await createSupabaseUserClient(authHeader).auth.getUser();
+      const user = await accountSessionUser(createSupabaseUserClient(authHeader));
       if (!user) return null;
       assertEmailVerified(user);
       return { userId: user.id };

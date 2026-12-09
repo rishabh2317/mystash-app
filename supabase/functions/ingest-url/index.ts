@@ -66,6 +66,12 @@ Deno.serve(async (req) => {
       );
     }
 
+    const session = await userClient.rpc('mystash_session_allowed').abortSignal(AbortSignal.timeout(5000));
+    if (session.error || session.data !== true) {
+      return new Response(JSON.stringify({ error: 'Unauthorized' }), {
+        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      });
+    }
     const httpTraceId = crypto.randomUUID();
     const admin = createClient(supabaseUrl, serviceKey);
 

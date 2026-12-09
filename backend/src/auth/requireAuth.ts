@@ -1,3 +1,4 @@
+import { accountSessionUser } from './accountSession';
 import type { User } from '@supabase/supabase-js';
 import type { Express, Request, Response } from 'express';
 import { createSupabaseUserClient } from '../supabase';
@@ -39,11 +40,8 @@ export async function requireAuthUser(
     return null;
   }
   try {
-    const {
-      data: { user },
-      error,
-    } = await createSupabaseUserClient(authHeader).auth.getUser();
-    if (error || !user) {
+    const user = await accountSessionUser(createSupabaseUserClient(authHeader));
+    if (!user) {
       res.status(401).json({ error: 'Unauthorized' });
       return null;
     }
@@ -72,9 +70,7 @@ export async function optionalVerifiedUserId(req: Request): Promise<string | nul
   const authHeader = req.headers.authorization;
   if (!authHeader || typeof authHeader !== 'string') return null;
   try {
-    const {
-      data: { user },
-    } = await createSupabaseUserClient(authHeader).auth.getUser();
+    const user = await accountSessionUser(createSupabaseUserClient(authHeader));
     if (!user || !isAuthEmailVerified(user)) return null;
     return user.id;
   } catch {
