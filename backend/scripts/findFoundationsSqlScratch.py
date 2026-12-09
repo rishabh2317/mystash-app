@@ -10,7 +10,7 @@ import tempfile
 import time
 
 
-def main(verify_queries=False, verify_images=False, verify_delivery=False, verify_readiness=False, verify_observations=False):
+def main(verify_queries=False, verify_images=False, verify_delivery=False, verify_readiness=False, verify_observations=False, verify_history_plans=False):
     root = Path(__file__).resolve().parents[2]
     binaries = Path('/opt/homebrew/opt/postgresql@17/bin')
     for name in ('initdb', 'pg_ctl', 'psql'):
@@ -89,6 +89,8 @@ INSERT INTO cart_items(user_id,catalog_product_id) VALUES('11111111-1111-4111-81
             for migration in ('20261102120000_share_acceptance.sql', '20261102130000_share_intent.sql', '20261102140000_share_reviews.sql', '20261103130000_find_queries.sql'):
                 sql((root / 'supabase/migrations' / migration).read_text())
             print(sql((root / 'backend/scripts/sql/find_queries_checks.sql').read_text()))
+
+
             sql((root / 'supabase/migrations/20261111170000_find_useful_completion.sql').read_text())
             corpus = subprocess.run(['node', '--import', './backend/node_modules/tsx/dist/loader.mjs',
                                      'backend/src/user-import/find/outcomeParityFixtures.ts'], cwd=root, text=True,
@@ -140,6 +142,13 @@ INSERT INTO cart_items(user_id,catalog_product_id) VALUES('11111111-1111-4111-81
             print('PASS snapshot-consistent details during mutations and existing intent revision concurrency')
             sql((root / 'supabase/migrations/20261104120000_find_source_filter.sql').read_text())
             sql((root / 'supabase/migrations/20261104130000_find_stash_sources.sql').read_text())
+            # Establish parity using the installed previous body on seeded, owned histories.
+            def membership_set():
+                return sql("SELECT md5(string_agg(to_jsonb(m)::text,',' ORDER BY m.import_id)) FROM find_import_memberships('55555555-5555-4555-8555-555555555555',ARRAY(SELECT id FROM user_imports)) m")
+            previous_memberships = membership_set()
+            sql((root / 'supabase/migrations/20261210080000_find_membership_counts.sql').read_text())
+            assert membership_set() == previous_memberships
+            print('PASS membership projection parity with the prior function on the seeded account')
             # The pagination fixture exercises both branches after the intent-edit race.
             sql(f"SELECT share_update_intent('{owner}','{imported}','both',NULL,1);")
             integration = subprocess.run(['node', '--import', './backend/node_modules/tsx/dist/loader.mjs',
@@ -368,6 +377,32 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             print(integrated.stdout.strip())
 
 
+
+        if verify_history_plans:
+            benchmark_owner = 'aabbccdd-1111-4111-8111-111111111111'
+            sql(f"INSERT INTO auth.users VALUES ('{benchmark_owner}')")
+            previous = 0
+            for size in (20, 1000, 10000):
+                sql(f"""INSERT INTO user_imports(user_id,raw_input,source_url,normalized_url,dedupe_key,platform,created_at)
+                    SELECT '{benchmark_owner}', 'local', 'fixture', 'fixture', 'plan-'||n, 'web',
+                      now()-n*interval '1 second' FROM generate_series({previous+1},{size}) n;
+                    ANALYZE user_imports;""")
+                previous = size
+                plan = json.loads(sql(f"""EXPLAIN (ANALYZE,BUFFERS,FORMAT JSON)
+                    SELECT id,created_at FROM user_imports WHERE user_id='{benchmark_owner}' AND hidden_at IS NULL
+                    ORDER BY created_at DESC,id DESC LIMIT 21"""))[0]
+                scanned = plan['Plan']['Plans'][0]
+                assert plan['Plan']['Actual Rows'] == min(size,21)
+                if size >= 1000:
+                    assert 'Index' in scanned['Node Type'] and scanned['Actual Rows'] <= 21, scanned
+                count_plan = json.loads(sql(f"""EXPLAIN (ANALYZE,FORMAT JSON)
+                    SELECT count(*), count(*) FILTER (WHERE m->'outcome'->>'category'='attention')
+                    FROM find_outcome_memberships('{benchmark_owner}',ARRAY(SELECT id FROM user_imports
+                    WHERE user_id='{benchmark_owner}' AND hidden_at IS NULL)) m"""))[0]
+                reply = json.loads(sql(f"SELECT find_query('{benchmark_owner}','list',20)"))
+                assert len(reply['items']) == 20 and reply['counts']['all'] == size
+                print(f"PASS {size} Finds: page key scan={scanned['Node Type']}, rows={scanned['Actual Rows']}, "
+                      f"page keys={plan['Execution Time']} ms, separate outcome count={count_plan['Execution Time']} ms")
 
     finally:
         if started:
