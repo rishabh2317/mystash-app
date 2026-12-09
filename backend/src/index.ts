@@ -7,6 +7,7 @@ import {registerPublicStashWeb} from './public-stash/web';
 import {registerPublicStashRoutes} from './public-stash/routes';
 import { registerFindRoutes } from './user-import/find/routes';
 import { registerPrivateImageRoutes } from './user-import/media/routes';
+import {schemaReadiness} from './user-import/find/readiness';
 import { assertFindSchema } from './user-import/find/schema';
 import { analyticsContextMiddleware } from './analytics/context';
 import { registerAnalyticsRoutes } from './analytics/routes';
@@ -61,6 +62,9 @@ if (typeof globalThis.btoa !== 'function') {
 }
 
 const app = express();
+// Express resolves the first untrusted hop. Trust only the operator's ingress CIDRs.
+const ingress=process.env.MYSTASH_TRUSTED_INGRESS_CIDRS?.split(',').map(s=>s.trim()).filter(Boolean);
+if(ingress?.length)app.set('trust proxy',ingress);
 const PORT = Number(process.env.PORT) || 8787;
 const HOST = '0.0.0.0';
 
@@ -71,17 +75,16 @@ registerAnalyticsRoutes(app);
 
 registerPublicStashWeb(app);
 
+app.get('/live',(_req,res)=>res.status(200).json({ok:true}));
 app.get('/health', async (_req, res) => {
-  const ready=await findSchemaReady;res.status(ready?200:503).json({ok:ready});
+  const ready=await findSchemaReady.available();res.status(ready?200:503).json({ok:ready});
 });
 
-// Cache the startup verdict; a schema change requires restarting the release together.
-const findSchemaReady = assertFindSchema(createSupabaseAdmin()).then(() => true, error => {
-  logger.error({ message: error.message }, 'find.schema.incompatible');
-  return false;
+const findSchemaReady = schemaReadiness(()=>assertFindSchema(createSupabaseAdmin()),error=>{
+  logger.warn({message:error instanceof Error?error.message:'Schema unavailable'},'find.schema.not_ready');
 });
 app.use(async (_req, res, next) => {
-  if (!(await findSchemaReady)) { res.status(503).json({ error: 'Find schema incompatible', ready: false }); return; }
+  if (!(await findSchemaReady.available())) { res.status(503).json({ error: 'Find schema incompatible', ready: false }); return; }
   next();
 });
 
@@ -640,7 +643,7 @@ app.post('/ingest', async (req, res) => {
 
 if (process.env.MYSTASH_POOL_ROLE !== 'api' && getEnv('INGEST_WORKER_EMBEDDED') !== 'false') {
   void (async () => {
-    if (!(await findSchemaReady)) return;
+    await findSchemaReady.whenReady;
     try {
       const worker = await startEmbeddedIngestPipelineWorker();
       if (worker) trackFreeTestWorker(worker);

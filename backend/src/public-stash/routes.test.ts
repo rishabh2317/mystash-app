@@ -10,7 +10,7 @@ const id='11111111-1111-4111-8111-111111111111';
 type Handler=(req:Request,res:Response)=>Promise<void>;
 function harness(actor:string|null=id,errorCode?:string,meter?:MeterStore){
  const handlers=new Map<string,Handler>(),calls:{name:string;args:Record<string,unknown>}[]=[];
- const db={rpc(name:string,args:Record<string,unknown>){calls.push({name,args});return {async abortSignal(){return {error:errorCode?{code:errorCode}:null,data:name==='public_stash_item'?{id,provider:'google',providerPlaceId:'verified-venue'}:name==='public_stash_read'?{publicId:id,curator:{username:'curator',avatarUrl:'https://x.supabase.co/storage/v1/object/sign/private/avatar?token=canary'},counts:{products:1,places:0},items:[{id,title:'Mug',namespace:'catalog',image:'https://merchant.example/image.jpg',cursor_time:'2026-11-17T00:00:00Z',cursor_id:id,source_url:'private-canary',metadata:{secret:'canary'}}]}:{publicId:id,visibility:'private',version:0,products:[],places:[]}};}};}} as unknown as SupabaseClient;
+ const db={rpc(name:string,args:Record<string,unknown>){calls.push({name,args});return {async abortSignal(){return {error:errorCode?{code:errorCode}:null,data:name==='public_photo_admit'?true:name==='public_stash_item'?{id,provider:'google',providerPlaceId:'verified-venue'}:name==='public_stash_read'?{publicId:id,curator:{username:'curator',avatarUrl:'https://x.supabase.co/storage/v1/object/sign/private/avatar?token=canary'},counts:{products:1,places:0},items:[{id,title:'Mug',namespace:'catalog',image:'https://merchant.example/image.jpg',cursor_time:'2026-11-17T00:00:00Z',cursor_id:id,source_url:'private-canary',metadata:{secret:'canary'}}]}:{publicId:id,visibility:'private',version:0,products:[],places:[]}};}};}} as unknown as SupabaseClient;
  const app={get(path:string,handler:Handler){handlers.set(`GET ${path}`,handler);},put(path:string,handler:Handler){handlers.set(`PUT ${path}`,handler);},post(path:string,handler:Handler){handlers.set(`POST ${path}`,handler);}} as unknown as Express;
  const authenticate=(async(_req:Request,res:Response)=>{if(!actor)res.status(401).json({error:'Unauthorized'});return actor;}) as typeof requireAuthUserId;
  registerPublicStashRoutes(app,{db,authenticate,meter});
@@ -63,4 +63,12 @@ test('public photo GET is free and only an authorized detail POST enters the met
  assert.deepEqual(providers,[]);
  assert.equal((await client.request('POST '+path+'/google')).status,200);
  assert.deepEqual(actions,['public_place_photo']);assert.deepEqual(providers,['verified-venue']);
+});
+
+ test('a popular link does not pool independent reader limits',async()=>{
+ const {publicStashRateAllowed}=await import('./routes');
+ for(let client=0;client<8;client++){
+   const req={method:'GET',ip:'test-'+client,params:{publicId:id}} as unknown as Request;
+   for(let read=0;read<48;read++)assert.equal(await publicStashRateAllowed(req),true);
+ }
 });

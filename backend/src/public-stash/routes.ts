@@ -30,8 +30,8 @@ async function rateKey(raw:string,max:number){
  const b=buckets.get(key)??{since:now,count:0};if((!buckets.has(key)&&buckets.size>=5000)||b.count>=max)return false;b.count++;buckets.set(key,b);return true;
 }
 export async function publicStashRateAllowed(req:Request,max=120){
- if(!await rateKey(`ip:${req.ip??req.socket.remoteAddress}`,max))return false;
- return !req.params.publicId || await rateKey(`stash:${req.params.publicId}`,300);
+ const lane=req.method==='GET'||req.method==='HEAD'?'read':'write';
+ return rateKey(`ip:${lane}:${req.ip??req.socket.remoteAddress}`,max);
 }
 
 function fail(res:Response,error:unknown){const status=error instanceof StashError?error.status:503;res.status(status).json({error:status===409?'Refresh publication state and try again.':status===400?'Invalid Public Stash request.':'Stash unavailable'});}
@@ -58,7 +58,7 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
     await fn(req,res);
   }catch(e){fail(res,e);}finally{logger.info({route:req.route?.path,status:res.statusCode,durationMs:Date.now()-started},'public_stash.request');}
  };
- const owner=async(req:Request,res:Response,max=120)=>{const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:true});if(actor&&!await rateKey(`actor:${actor}`,max)){res.status(429).json({error:'Please try again shortly'});return null;}return actor;};
+ const owner=async(req:Request,res:Response,max=120)=>{const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:true});if(actor&&!await rateKey(`actor:${req.method}:${actor}`,max)){res.status(429).json({error:'Please try again shortly'});return null;}return actor;};
  async function preview(req:Request,res:Response){if(req.query.preview!=='1')return null;return await owner(req,res);}
  app.get('/public-stashes/me',wrap(async(req,res)=>{const user=await owner(req,res);if(user)res.json(await svc.settings(user));}));
  app.put('/public-stashes/me/visibility',wrap(async(req,res)=>{
@@ -104,7 +104,10 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
   if(req.query.preview==='1'&&!viewer)return;
   const place=await svc.item(uuid(req.params.publicId),'place','place',uuid(req.params.placeId),viewer);
   if(crawler(req)||place.provider!=='google'||!meteringEnabled()){res.json({image:null});return;}
-  if(!await rateKey('public-photo:'+req.ip,6)||!await rateKey('public-photo-global',60)){
+  const clientHash=createHash('sha256').update(req.ip??req.socket.remoteAddress??'unknown').digest('hex');
+  const admission=await db.rpc('public_photo_admit',{p_client_hash:clientHash}).abortSignal(AbortSignal.timeout(2500));
+  if(admission.error)throw admission.error;
+  if(admission.data!==true){
     res.status(429).json({error:'Please try again shortly'});return;
   }
   const image=await withOperation({id:randomUUID(),kind:'presentation',action:'public_place_photo'},

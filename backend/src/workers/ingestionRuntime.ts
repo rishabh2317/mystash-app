@@ -97,15 +97,15 @@ export function stoppedWorkers(workers: { name: string; isRunning(): boolean; is
 // fairness deferrals) using the original submission timestamp.
 export async function queuePressure(redis:Redis, queue:string, now=Date.now()) {
   const prefix='bull:'+queue;
-  const [depth,delayed,waiting,due,readyDelayed,active]=await Promise.all([
+  const [depth,delayed,waiting,due,readyDelayed,active,completed]=await Promise.all([
     redis.llen(prefix+':wait'),redis.zcard(prefix+':delayed'),redis.lindex(prefix+':wait',-1),
     redis.zrangebyscore(prefix+':delayed','-inf',(now+1)*4096-1,'LIMIT',0,1),
-    redis.zcount(prefix+':delayed','-inf',(now+1)*4096-1),redis.llen(prefix+':active')
+    redis.zcount(prefix+':delayed','-inf',(now+1)*4096-1),redis.llen(prefix+':active'),redis.zrevrange(prefix+':completed',0,0,'WITHSCORES')
   ]);
   const times=await Promise.all([waiting,...due].filter((id):id is string=>Boolean(id))
     .map(id=>redis.hget(prefix+':'+id,'timestamp')));
   const timestamps=times.map(Number).filter(n=>n>0);
-  return {queue,waiting:depth,delayed,readyDelayed,active,headAgeMs:timestamps.length?Math.max(0,now-Math.min(...timestamps)):0};
+  return {queue,waiting:depth,delayed,readyDelayed,active,lastCompletionMs:Number(completed[1])||0,headAgeMs:timestamps.length?Math.max(0,now-Math.min(...timestamps)):0};
 }
 
 // Estimated replicas needed to drain eligible work within the age objective.
@@ -115,4 +115,14 @@ export function drainReplicaEstimate(backlog:number,headAgeMs:number,serviceMs:n
   if(serviceMs===undefined)return null;
   const remainingMs=Math.max(targetMs/4,targetMs-headAgeMs);
   return Math.max(1,Math.ceil(backlog*serviceMs/(concurrency*remainingMs)));
+}
+
+export function queueStallMonitor(){
+  const busySince=new Map<string,number>();
+  return (q:{queue:string;waiting:number;readyDelayed:number;active:number;lastCompletionMs:number},now:number,limitMs:number)=>{
+    if(q.waiting+q.readyDelayed+q.active===0){busySince.delete(q.queue);return false;}
+    const start=busySince.get(q.queue)??now;
+    busySince.set(q.queue,start);
+    return now-Math.max(start,q.lastCompletionMs)>=limitMs;
+  };
 }

@@ -96,3 +96,11 @@ it('estimates drain capacity from eligible backlog, head age and observed servic
   assert.equal(drainReplicaEstimate(100,90000,2000,2,60000),7);
   assert.equal(drainReplicaEstimate(0,0,2000,2,60000),1);
 });
+
+it('signals continuous outstanding work without completions and clears after drain',async()=>{
+ const check=(await import('./ingestionRuntime')).queueStallMonitor();
+ const q={queue:'find',waiting:0,active:1,readyDelayed:0,lastCompletionMs:0};
+ assert.equal(check(q,100,50),false);assert.equal(check(q,151,50),true);
+ assert.equal(check({...q,lastCompletionMs:149},152,50),false);
+ assert.equal(check({...q,active:0},200,50),false);assert.equal(check(q,300,50),false);
+});

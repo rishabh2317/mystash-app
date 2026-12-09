@@ -9,7 +9,7 @@ import { createSupabaseAdmin } from './supabase';
 import { logger } from './logger';
 import { getBullmqCommandRedis } from './workers/redisConnection';
 import { assertPendingJobsApproved, pendingIngestionJobs, redisPersistenceHealthy,
-  drainReplicaEstimate, queuePressure, stoppedWorkers, validateIngestionAdmission } from './workers/ingestionRuntime';
+  queueStallMonitor, drainReplicaEstimate, queuePressure, stoppedWorkers, validateIngestionAdmission } from './workers/ingestionRuntime';
 import { startIngestPipelineWorker } from './workers/ingestPipelineWorker';
 import { startProductResolveWorker } from './product-intelligence';
 import { startProductAiReviewWorker } from './ai-review/jobs/productAiReviewQueue';
@@ -70,6 +70,7 @@ async function main() {
   await Promise.all(workers.map(w => w.waitUntilReady()));
   if (closing) return;
   logger.info({ queues: workers.map(w => w.name) }, 'ingestion.runtime.ready');
+  const stalled=queueStallMonitor();
   let sampling=false;
   let nextSample=0;
   watchdog = setInterval(() => {
@@ -78,6 +79,8 @@ async function main() {
       nextSample=Date.now()+30000;
       void Promise.all(workers.map(async w=>{
         const q=await queuePressure(redis,w.name);
+        if(stalled(q,Date.now(),targetMs)||q.headAgeMs>=targetMs)
+          logger.warn({queue:q.queue,headAgeMs:q.headAgeMs,active:q.active,lastCompletionMs:q.lastCompletionMs},'ingestion.progress.alert');
         const estimatedReplicas=drainReplicaEstimate(q.waiting+q.readyDelayed+q.active,q.headAgeMs,
           serviceTimes.get(w.name),w.concurrency,targetMs);
         return {...q,estimatedReplicas};

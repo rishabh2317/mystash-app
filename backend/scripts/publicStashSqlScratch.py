@@ -63,6 +63,18 @@ try:
  final=int(sql("SELECT publication_version FROM cart_items WHERE id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';").strip())
  if final!=initial+1:raise AssertionError('Explicit decision did not advance version')
 
+ sql((ROOT/'supabase/migrations/20261210030000_public_photo_admission.sql').read_text())
+ def photo(client):
+  return sql(f"set role service_role;select public_photo_admit(repeat('{client}',64))").strip()=='t'
+ with concurrent.futures.ThreadPoolExecutor(10) as pool:
+  assert sum(pool.map(photo,['a']*20))==6
+  assert sum(pool.map(photo,list('bcdef012345')*6))==54
+ assert not photo('9')
+ assert sql("select count(*) from public_photo_admissions").strip()=='60'
+ sql("update public_photo_admissions set admitted_at=now()-interval '61 seconds'")
+ assert photo('a')
+ assert sql("select has_function_privilege('anon','public_photo_admit(text)','EXECUTE')").strip()=='f'
+ print('PASS concurrent cross-client paid photo limits, expiry and service-only access')
  if '--with-pool-burst' in sys.argv:
   finops=Path(sys.argv[-1])
   assert finops.parent==Path('/tmp') and finops.name.startswith('finops-')
