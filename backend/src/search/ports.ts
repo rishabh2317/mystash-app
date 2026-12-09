@@ -34,6 +34,7 @@ export type HybridCandidate = {
  * Owns retrieval primitives only; Mystash SearchService owns final ranking.
  */
 export type SearchIndexPort = {
+  projectVersion?(entity:SearchEntityType,id:string,revision:string,doc:SearchDocument|null):Promise<void>;
   /** Explicit lexical-only provider; SearchService does not request embeddings. */
   supportsVector?: boolean;
   upsert(doc: SearchDocument): Promise<void>;

@@ -118,6 +118,8 @@ try:
    server.terminate()
    server.wait(timeout=10)
 
+ from searchOutboxChecks import check_search_outbox
+ check_search_outbox(sql,ROOT/'supabase/migrations')
  print('Public Stash SQL: privacy, grants, explicit selection, unsave, restore, direct Place save, version conflict, soft deletion and concurrent unsave checks passed.')
 except subprocess.CalledProcessError as e:
  print(e.stdout or '');print(e.stderr or '');raise

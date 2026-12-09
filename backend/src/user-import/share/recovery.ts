@@ -75,6 +75,7 @@ export async function dispatchAcceptedShares(db: SupabaseClient, imagesOnly=fals
 }
 export function startShareRecovery(db: SupabaseClient, stopped: () => boolean): () => void {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let projecting=false;
   const tick = async () => {
     if (stopped()) return;
     // Previously accepted image receipts must drain independently of URL acceptance gates.
@@ -101,6 +102,12 @@ export function startShareRecovery(db: SupabaseClient, stopped: () => boolean): 
           logger.warn({event:'token.settlement.alert',...data},'token.settlement.alert');
         }
       } catch { logger.warn({event:'token.health.deferred'},'token.health.deferred'); }
+    }
+    if(process.env.MYSTASH_SEARCH_OUTBOX==='true'&&!projecting){
+      projecting=true;
+      void import('../../search/schedule').then(s=>s.drainSearchOutbox(db))
+        .catch(()=>logger.warn({event:'search.projection.deferred'},'search.projection.deferred'))
+        .finally(()=>{projecting=false;});
     }
     try { await reconcileFindDelivery(db); }
     catch { logger.warn({event:'find.delivery.deferred'},'find.delivery.deferred'); }

@@ -23,6 +23,10 @@ export class EmbeddingSpaceMismatchError extends Error {
   }
 }
 
+class IndexRequestError extends Error{
+  constructor(readonly status:number,readonly missingDocument:boolean,message:string){super(message);}
+}
+
 export class OpenSearchConfigError extends Error {
   constructor(message: string) {
     super(message);
@@ -76,12 +80,15 @@ export class OpenSearchIndex implements SearchIndexPort {
     if (this.authHeader) headers.Authorization = this.authHeader;
     const res = await fetch(`${this.cfg.node.replace(/\/$/, '')}${path}`, {
       method,
+      signal:AbortSignal.timeout(30000),
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
     });
     if (!res.ok) {
       const text = await res.text();
-      throw new Error(`OpenSearch ${method} ${path} → ${res.status}: ${text.slice(0, 800)}`);
+      let missingDocument=false;
+      if(res.status===404){try{missingDocument=JSON.parse(text).result==='not_found';}catch{/* non-JSON error */}}
+      throw new IndexRequestError(res.status,missingDocument,`OpenSearch ${method} ${path} → ${res.status}: ${text.slice(0,800)}`);
     }
     if (res.status === 204) return null;
     const ct = res.headers.get('content-type') ?? '';
@@ -438,6 +445,18 @@ export class OpenSearchIndex implements SearchIndexPort {
     };
   }
 
+  async projectVersion(entity:SearchEntityType,id:string,revision:string,doc:SearchDocument|null){
+    await this.requireReady();
+    if(!/^\d+$/.test(revision))throw Error('Invalid projection version');
+    // A visibility-only tombstone keeps the version fence after removal.
+    const body=doc?this.sourceBody(doc):{id,entityType:entity,searchEligible:false};
+    try{
+      await this.req('PUT',`/${this.aliasName(entity)}/_doc/${encodeURIComponent(id)}?refresh=true&version=${revision}&version_type=external_gte`,body);
+    }catch(error){
+      if(!(error instanceof IndexRequestError&&error.status===409))throw error;
+    }
+  }
+
   async upsert(doc: SearchDocument): Promise<void> {
     await this.requireReady();
     if (doc.deleted || !doc.searchEligible) {
@@ -511,8 +530,8 @@ export class OpenSearchIndex implements SearchIndexPort {
         'DELETE',
         `/${this.aliasName(entityType)}/_doc/${encodeURIComponent(id)}?refresh=true`,
       );
-    } catch {
-      /* missing ok */
+    } catch(error){
+      if(!(error instanceof IndexRequestError && error.missingDocument))throw error;
     }
   }
 

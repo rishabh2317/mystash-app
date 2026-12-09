@@ -92,6 +92,19 @@ export class SearchService {
 
   // ── Indexing (async / event-driven entry points) ──────────────────────────
 
+  async projectVersion(kind:SearchDocument['entityType'],id:string,revision:string,doc:SearchDocument|null){
+    if(!this.index.projectVersion)throw Error('Versioned search index unavailable');
+    let value:SearchDocument|null=null;
+    if(doc?.searchEligible&&!doc.deleted){
+      const old=await this.index.get(kind,id);
+      value=old?.embedding?.length===this.embeddings.dimension && old.embeddingModelId===this.embeddings.modelId &&
+        old.embeddingVersion===this.embeddings.version && old.searchableText===doc.searchableText
+        ? {...doc,embedding:old.embedding,embeddingModelId:old.embeddingModelId,embeddingVersion:old.embeddingVersion,
+          embeddingDimension:old.embeddingDimension}:await this.attachEmbedding(doc);
+    }
+    await this.index.projectVersion(kind,id,revision,value);
+  }
+
   async indexCollection(input: CollectionIndexInput): Promise<void> {
     let doc = buildCollectionSearchDocument(input);
     if (!doc.searchEligible || doc.deleted) {
