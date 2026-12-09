@@ -1,3 +1,4 @@
+import { configureTrustedIngress } from './public-stash/trustedIngress';
 import {protectCreateReplay} from './tokens/createReplay';
 import {registerTokenRoutes} from './tokens/routes';
 import {geminiModelAccess} from './providers/video/geminiAccess';
@@ -63,8 +64,7 @@ if (typeof globalThis.btoa !== 'function') {
 
 const app = express();
 // Express resolves the first untrusted hop. Trust only the operator's ingress CIDRs.
-const ingress=process.env.MYSTASH_TRUSTED_INGRESS_CIDRS?.split(',').map(s=>s.trim()).filter(Boolean);
-if(ingress?.length)app.set('trust proxy',ingress);
+configureTrustedIngress(app);
 const PORT = Number(process.env.PORT) || 8787;
 const HOST = '0.0.0.0';
 

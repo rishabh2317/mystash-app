@@ -24,6 +24,7 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
     cmd = [shutil.which('psql-17') or 'psql', '-X', '-h', directory, '-U', 'postgres', '-d', 'postgres', '-v', 'ON_ERROR_STOP=1', '-Atq']
     def sql(statement):
         return subprocess.check_output(cmd, input=statement, text=True).strip()
+    stopped_by_drill = False
     try:
         sql("""
         create role anon; create role authenticated; create role service_role bypassrls;
@@ -124,6 +125,14 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
         if '--with-pool-burst' in sys.argv:
             subprocess.run(['python3',str(ROOT/'backend/scripts/publicStashSqlScratch.py'),
                             '--with-pool-burst',directory],check=True)
+        if '--failover-drill' in sys.argv:
+            from restoreDrill import verify_failover
+            grant = f"SELECT token_topup('{USER}',17,'77777777-bbbb-4111-8111-777777777777','{USER}','synthetic failover')"
+            verify_failover(directory,sql('SHOW port'),control,grant,
+                f"SELECT w.extra,(SELECT sum(extra_delta) FROM token_entries WHERE user_id=w.user_id),"
+                f"(SELECT count(*) FROM token_entries WHERE user_id=w.user_id) FROM token_wallets w WHERE w.user_id='{USER}'", grant)
+            stopped_by_drill = True
         print('FinOps migration, admission, snapshots, cost aggregation, permissions and benchmark SQL passed')
     finally:
-        subprocess.run(control + ['-w','stop','-m','immediate'],check=True,stdout=subprocess.DEVNULL)
+        if not stopped_by_drill and subprocess.run(control + ['status'],stdout=subprocess.DEVNULL).returncode == 0:
+            subprocess.run(control + ['-w','stop','-m','immediate'],check=True,stdout=subprocess.DEVNULL)

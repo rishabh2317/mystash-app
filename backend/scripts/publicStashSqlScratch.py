@@ -127,6 +127,10 @@ try:
  end $$;''')
  from searchOutboxChecks import check_search_outbox
  check_search_outbox(sql,ROOT/'supabase/migrations')
+ if '--search-recovery' in sys.argv:
+  endpoint=sys.argv[sys.argv.index('--search-recovery')+1]
+  subprocess.run(['node','--import','tsx','scripts/findSearchRecovery.ts',str(work),port,endpoint],
+    cwd=ROOT/'backend',check=True,timeout=180)
  print('Public Stash SQL: privacy, grants, explicit selection, unsave, restore, direct Place save, version conflict, soft deletion and concurrent unsave checks passed.')
  sql((ROOT/'backend/scripts/sql/private_stash_page_checks.sql').read_text())
  sql((ROOT/'supabase/migrations/20261210100000_private_stash_pages.sql').read_text())
@@ -155,6 +159,29 @@ try:
    "select count(*) from cart_items where removed_at is null and published_at is not null",
    "select count(*) from user_place_saves where removed_at is null and published_at is not null"
   ])
+ if '--public-read-burst' in sys.argv:
+  import math
+  owner='11111111-1111-4111-8111-111111111111'
+  sql(f"update users set account_status='ACTIVE',deleted_at=NULL where id='{owner}'; update public_stashes set visibility='public' where user_id='{owner}'")
+  public_id=sql(f"select public_id from public_stashes where user_id='{owner}'").strip()
+  # These are concurrent PostgreSQL clients, independent of the HTTP/ingress check.
+  query=f"select public_stash_read('{public_id}');"
+  assert sql(query).strip().startswith('{')
+  script=work/'read.sql';script.write_text('SET ROLE service_role;\n'+query+'\n')
+  prefix=str(work/'read-burst')
+  result=command(['pgbench','-n','-M','prepared','-c','32','-j','4','-t','32','-f',str(script),'-l',
+     '--log-prefix='+prefix,'-h',str(work),'-p',port,'-U','postgres','postgres'],capture_output=True)
+  samples=sorted(int(line.split()[2]) for log in work.glob('read-burst.*') for line in log.read_text().splitlines())
+  assert len(samples)==1024, result.stdout
+  print(f'PASS Public Stash read RPC: 1024 transactions, 32 local clients; p95={samples[math.ceil(len(samples)*.95)-1]/1000:.1f} ms; p99={samples[math.ceil(len(samples)*.99)-1]/1000:.1f} ms')
+ if '--failover-drill' in sys.argv:
+  from restoreDrill import verify_failover
+  owner='11111111-1111-4111-8111-111111111111'
+  sql(f"update users set account_status='ACTIVE',deleted_at=NULL where id='{owner}'; update public_stashes set visibility='public' where user_id='{owner}'")
+  revoke=f"select public_stash_visibility('{owner}','private',(select version from public_stashes where user_id='{owner}'))"
+  visibility=f"select visibility,public_stash_visible_owner(public_id,NULL) is null from public_stashes where user_id='{owner}'"
+  assert sql(visibility).strip()=='public|f'
+  verify_failover(work,port,['pg_ctl','-D',str(work/'data')],revoke,visibility)
 except subprocess.CalledProcessError as e:
  print(e.stdout or '');print(e.stderr or '');raise
 finally:
