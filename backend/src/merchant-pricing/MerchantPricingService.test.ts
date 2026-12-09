@@ -311,3 +311,12 @@ describe('country resolution', () => {
     assert.equal(resolveCountryCode({ deviceLocale: 'en-GB' }), 'GB');
   });
 });
+
+it('bounds one-time cache keys and evicts expired entries on insertion',()=>{
+ const cache=new LivePriceCache(1000,2);
+ const result={offerId:'one',merchantName:null,merchantUrl:'https://fixture.invalid',price:null,currency:null,
+  availability:null,fetchedAt:null,source:'fallback',status:'unavailable'} as const;
+ for(let i=0;i<10000;i++)cache.set(String(i),result,0);
+ assert.equal(cache.get('9997',1),null);assert.equal(cache.get('9998',1),result);
+ cache.set('new',result,1001);assert.equal(cache.get('9999',1001),null);
+});

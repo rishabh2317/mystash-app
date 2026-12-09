@@ -1,3 +1,4 @@
+import {getBullmqCommandRedis} from '../workers/redisConnection';
 import { createHttpStructuredAdapter } from './adapters/HttpStructuredAdapter';
 import { createBrowserFallbackAdapter, type BrowserPriceFetcher } from './adapters/browserFallback';
 import { createMerchantSpecificAdapter } from './adapters/MerchantSpecificAdapter';
@@ -35,7 +36,8 @@ export function createMerchantPricingService(options?: {
       fetchPrice: options?.browserFetch,
     }),
   ];
-  return new MerchantPricingService(cfg, adapters, sharedLivePriceCache(), options?.fetchHtml);
+  return new MerchantPricingService(cfg, adapters, sharedLivePriceCache(), options?.fetchHtml,
+    process.env.REDIS_URL||process.env.MYSTASH_POOL_ROLE?getBullmqCommandRedis:undefined);
 }
 
 export { MerchantPricingService } from './MerchantPricingService';

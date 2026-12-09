@@ -17,10 +17,10 @@ export class LivePriceCache {
   private readonly store = new Map<string, CacheEntry>();
   private readonly inflight = new Map<string, InflightEntry>();
 
-  constructor(private readonly ttlMs: number) {}
+  constructor(private readonly ttlMs: number,private readonly capacity=512) {}
 
-  static key(parts: { productId: string; offerId: string; url: string; country: string }): string {
-    return `${parts.productId}|${parts.offerId}|${parts.url}|${parts.country}`;
+  static key(parts: { productId: string; offerId: string; url: string; country: string; currency?:string|null; price?:string|null; availability?:string|null }): string {
+    return JSON.stringify([parts.productId,parts.offerId,parts.url,parts.country,parts.currency,parts.price,parts.availability]);
   }
 
   get(key: string, now = Date.now()): LivePriceResult | null {
@@ -34,6 +34,12 @@ export class LivePriceCache {
   }
 
   set(key: string, value: LivePriceResult, now = Date.now()): void {
+    this.store.delete(key);
+    // Insertion order is expiry order because all entries have one TTL.
+    for(const [old,entry] of this.store){
+      if(entry.expiresAt>now&&this.store.size<this.capacity)break;
+      this.store.delete(old);
+    }
     this.store.set(key, { value, expiresAt: now + this.ttlMs });
   }
 
@@ -43,9 +49,8 @@ export class LivePriceCache {
 
   setInflight(key: string, promise: Promise<LivePriceResult>): void {
     this.inflight.set(key, { promise });
-    void promise.finally(() => {
-      this.inflight.delete(key);
-    });
+    const clear=()=>{if(this.inflight.get(key)?.promise===promise)this.inflight.delete(key);};
+    void promise.then(clear,clear);
   }
 
   clear(): void {

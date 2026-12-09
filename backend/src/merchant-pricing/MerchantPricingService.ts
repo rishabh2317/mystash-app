@@ -1,3 +1,5 @@
+import {sharedRefresh} from './sharedRefresh';
+import type Redis from 'ioredis';
 import { userFacingAvailability } from '../shopping/storedDestinations';
 import type { MerchantPricingAdapter, MerchantPricingAdapterContext } from './adapters/types';
 import { LivePriceCache } from './cache';
@@ -77,6 +79,7 @@ export class MerchantPricingService {
     private readonly adapters: MerchantPricingAdapter[],
     private readonly cache: LivePriceCache,
     private readonly fetchHtml?: MerchantPricingAdapterContext['fetchHtml'],
+    private readonly sharedRedis?:()=>Redis,
   ) {}
 
   async getLivePrices(input: {
@@ -114,7 +117,7 @@ export class MerchantPricingService {
       productId,
       offerId: offer.offerId,
       url: regional.url,
-      country: regional.countryCode,
+      country: regional.countryCode,currency:offer.currency,price:offer.price,availability:offer.availability,
     });
 
     const cached = this.cache.get(cacheKey);
@@ -123,9 +126,15 @@ export class MerchantPricingService {
     const inflight = this.cache.getInflight(cacheKey);
     if (inflight) return inflight;
 
-    const promise = this.fetchOffer(offer, regional.url, regional.countryCode).then((result) => {
+    const work=()=>this.fetchOffer(offer,regional.url,regional.countryCode);
+    let host:string;
+    try{host=new URL(regional.url).hostname;}catch{return fallbackResult(offer,regional.url,'invalid');}
+    const read=this.sharedRedis?sharedRefresh(this.sharedRedis(),cacheKey,host,this.config.maxConcurrency,
+      this.config.perMerchantTimeoutMs*(this.config.maxRedirects+2)*this.adapters.length+5000,this.config.cacheTtlMs,
+      fallbackResult(offer,regional.url,'unavailable'),work):work();
+    const promise = read.then((result) => {
       // Cache successful live results and terminal failures for stampede control.
-      this.cache.set(cacheKey, result);
+      if(!this.sharedRedis||result.source==='live')this.cache.set(cacheKey, result);
       return result;
     });
     this.cache.setInflight(cacheKey, promise);

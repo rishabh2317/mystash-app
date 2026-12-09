@@ -110,6 +110,8 @@ try:
    for _ in range(100):
     if socket.exists():break
     time.sleep(.03)
+   subprocess.run(['node','--import','tsx','scripts/merchantRefreshCheck.ts',str(socket)],
+                  cwd=ROOT/'backend',timeout=15,check=True)
    subprocess.run(['node','--import','tsx','scripts/fleetBurstCheck.ts',str(socket),str(work),port,str(finops)],
                   cwd=ROOT/'backend',timeout=90,check=True)
   finally:
