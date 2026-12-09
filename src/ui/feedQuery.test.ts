@@ -5,6 +5,7 @@ import {
   FEED_PAGE_SIZE,
   FEED_VIDEO_COLUMNS,
   appendUniqueFeedRows,
+  windowFeedPage,
   countMountedFeedPlayers,
   feedHasMore,
   feedPageRange,
@@ -32,6 +33,20 @@ describe('feed query', () => {
     assert.deepEqual(appendUniqueFeedRows([{ id: 'a' }, { id: 'b' }], [{ id: 'b' }, { id: 'c' }]), [
       { id: 'a' }, { id: 'b' }, { id: 'c' },
     ]);
+  });
+
+  it('preserves the active reel across 1000 pages and a swipe back during fetch', () => {
+    let rows: {id: string}[] = [];
+    for (let page = 0; page < 1000; page++) {
+      const incoming = Array.from({length: 8}, (_, i) => ({id: String(page * 8 + i)}));
+      const active = Math.max(0, rows.length - 1);
+      const next = windowFeedPage(rows, incoming, active);
+      assert.ok(next);
+      if (rows.length) assert.equal(next.rows[active - next.removed].id, rows[active].id);
+      assert.ok(next.rows.length <= 48);
+      rows = next.rows;
+    }
+    assert.equal(windowFeedPage(rows, [{id: 'later'}], 0), null);
   });
 
   it('mounts a player only for the active reel that has an embed', () => {

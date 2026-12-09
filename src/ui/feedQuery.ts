@@ -15,6 +15,17 @@ export function appendUniqueFeedRows<T extends { id: string }>(current: readonly
   return [...current, ...incoming.filter((row) => !seen.has(row.id) && Boolean(seen.add(row.id)))];
 }
 
+/** Keep six pages. If the reader swiped back during a fetch, retry the same
+ * cursor later instead of evicting the active reel or dropping unread rows. */
+export function windowFeedPage<T extends { id: string }>(
+  current: readonly T[], incoming: readonly T[], activeIndex: number,
+) {
+  const merged = appendUniqueFeedRows(current, incoming);
+  const removed = Math.max(0, merged.length - FEED_PAGE_SIZE * 6);
+  if (removed > activeIndex) return null;
+  return { rows: merged.slice(removed), removed };
+}
+
 export function feedPageRange(page: number, pageSize = FEED_PAGE_SIZE): { from: number; to: number } {
   const safe = Number.isFinite(page) ? Math.max(0, Math.floor(page)) : 0;
   const from = safe * pageSize;

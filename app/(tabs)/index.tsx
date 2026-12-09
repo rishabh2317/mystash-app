@@ -28,7 +28,7 @@ import {
   shouldShowFeedTeach,
 } from '@/src/ui/feedA11y';
 import { FEED_VIEWABILITY_HOLD_MS } from '@/src/ui/feedPlaybackTiming';
-import { appendUniqueFeedRows, pickActiveFeedIndex, type FeedCursor } from '@/src/ui/feedQuery';
+import { windowFeedPage, pickActiveFeedIndex, type FeedCursor } from '@/src/ui/feedQuery';
 import { useIsFocused } from '@react-navigation/native';
 import { feedItemLayout, nextFeedThumbnailUrl, preserveFeedIndex } from '@/src/ui/feedViewport';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
@@ -48,7 +48,7 @@ export default function HomeScreen() {
     finish();
     if (destination !== 'watch') router.navigate(welcomeDestination(destination, Boolean(user)));
   }} />;
-  return <WatchFeed />;
+  return <WatchFeed key={user?.id ?? 'guest'} />;
 }
 
 function WatchFeed() {
@@ -122,7 +122,6 @@ function WatchFeed() {
       refreshingPageRef.current = true;
       try {
         if (showFullScreenSpinner) setLoading(true);
-        cursorRef.current = null;
         productsLoadedRef.current.clear();
         setFeedGeneration((generation) => generation + 1);
         const page = await fetchFeedPage(null);
@@ -261,7 +260,13 @@ function WatchFeed() {
           isViewable: Boolean(token.isViewable),
         })),
       );
-      if (index != null) setActiveIndex(index);
+      if (index != null) {
+        const visible = viewableItems.find(token => token.index === index && token.isViewable);
+        if (!visible || videosRef.current[index]?.id !== visible.item?.id) return;
+        activeIndexRef.current = index;
+        activeVideoIdRef.current = visible.item.id;
+        setActiveIndex(index);
+      }
     },
   ).current;
 
@@ -272,12 +277,17 @@ function WatchFeed() {
     void fetchFeedPage(cursorRef.current)
       .then((page) => {
         if (generation !== requestGenerationRef.current) return;
+        const window = windowFeedPage(videosRef.current, page.videos, activeIndexRef.current);
+        if (!window) return;
         cursorRef.current = page.nextCursor;
         hasMoreRef.current = page.hasMore;
-        if (page.videos.length === 0) return;
-        const merged = appendUniqueFeedRows(videosRef.current, page.videos);
-        videosRef.current = merged;
-        setVideos(merged);
+        if (!page.videos.length) return;
+        if (window.removed) {
+          applyVideoRows(window.rows);
+        } else {
+          videosRef.current = window.rows;
+          setVideos(window.rows);
+        }
       })
       .catch((error) => {
         console.error('Feed page failed:', error);
@@ -285,7 +295,7 @@ function WatchFeed() {
       .finally(() => {
         loadingMoreRef.current = false;
       });
-  }, [isFocused]);
+  }, [isFocused, applyVideoRows]);
 
   const handleProductPress = useCallback((video: Video, product: Product) => {
     setInspect({ video, product });

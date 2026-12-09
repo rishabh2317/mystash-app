@@ -20,9 +20,14 @@ export function recordCollectionViewOnce(input: {
   const id = input.collectionId?.trim();
   if (!id) return;
   const key = `${input.surface}:${id}`;
-  const last = recentViews.get(key) ?? 0;
-  if (Date.now() - last < DEDUPE_MS) return;
-  recentViews.set(key, Date.now());
+  const now = Date.now();
+  const previousView = recentViews.get(key);
+  if (previousView !== undefined && now - previousView < DEDUPE_MS) return;
+  for (const [previous, at] of recentViews) {
+    if (now - at < DEDUPE_MS && recentViews.size < 512) break;
+    recentViews.delete(previous);
+  }
+  recentViews.set(key, now);
   void recordCollectionView({
     collectionId: id,
     creatorId: input.creatorId,
