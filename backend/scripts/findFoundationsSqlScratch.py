@@ -372,6 +372,36 @@ INSERT INTO users(id) SELECT id FROM auth.users;
 
 
 
+        if verify_observations:
+            # Compare complete outcomes at the current release schema. Include the
+            # time-sensitive delayed flag in both reads by pinning fixture ages.
+            def outcome_rows():
+                return sql(f"SELECT jsonb_agg(m ORDER BY m->>'import_id') FROM find_outcome_memberships('{owner}', ARRAY(SELECT id FROM user_imports WHERE user_id='{owner}')) m")
+            def saved_kind_pages():
+                return sql(f"""SELECT jsonb_agg(find_query_by_source_kind('{owner}',src,kind,status,1) ORDER BY src,kind,status)
+                   FROM unnest(ARRAY['all','web','image','instagram','youtube']) src
+                   CROSS JOIN unnest(ARRAY['product','place']) kind
+                   CROSS JOIN unnest(ARRAY['all','saved','attention','processing','completed']) status""")
+            if verify_history_plans:
+                plan_owner='aabbccdd-1111-4111-8111-222222222222'
+                sql(f"INSERT INTO auth.users VALUES ('{plan_owner}')")
+                sql(f"""INSERT INTO user_imports(user_id,raw_input,source_url,normalized_url,dedupe_key,platform,created_at)
+                    SELECT '{plan_owner}', 'local','fixture','fixture','current-plan-'||n,'web',now()-n*interval '1 second'
+                    FROM generate_series(1,10000) n; ANALYZE user_imports;""")
+                def release_counts_plan():
+                    return json.loads(sql(f"""EXPLAIN (ANALYZE, FORMAT JSON) SELECT count(*),
+                      count(*) FILTER (WHERE m->'outcome'->>'category'='attention')
+                      FROM find_outcome_memberships('{plan_owner}',ARRAY(SELECT id FROM user_imports WHERE user_id='{plan_owner}')) m"""))[0]['Execution Time']
+                old_ms=release_counts_plan()
+            prior_pages = saved_kind_pages()
+            before = outcome_rows()
+            sql((root / 'supabase/migrations/20261210120000_find_outcome_batch_projection.sql').read_text())
+            assert outcome_rows() == before
+            assert saved_kind_pages() == prior_pages
+            if verify_history_plans:
+                print(f'10,000 sparse Finds, same current-schema query: {old_ms} ms before, {release_counts_plan()} ms after')
+            print('PASS batched full-release outcome and private finding parity')
+
         if verify_readiness:
             assert verify_queries and verify_images and verify_delivery
             integrated = subprocess.run(['node', '--import', './backend/node_modules/tsx/dist/loader.mjs',

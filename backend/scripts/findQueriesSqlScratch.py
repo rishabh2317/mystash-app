@@ -5,4 +5,7 @@ from findFoundationsSqlScratch import main
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument("--history-plans", action="store_true")
-    main(verify_queries=True, verify_history_plans=parser.parse_args().history_plans)
+    parser.add_argument("--release-schema", action="store_true")
+    args=parser.parse_args()
+    main(verify_queries=True,verify_images=args.release_schema,verify_delivery=args.release_schema,
+         verify_observations=args.release_schema,verify_history_plans=args.history_plans)
