@@ -45,7 +45,7 @@ describe('collection product card actions', () => {
     const end = src.indexOf("variant === 'publicProfile'", start);
     const collection = src.slice(start, end === -1 ? undefined : end);
     assert.match(collection, /outlineCardChrome\(tokens\)/);
-    assert.match(collection, /typeStyle\(tokens, 'tileTitle'\)/);
+    assert.match(collection, /typeStyle\(tokens, 'cardTitle'\)/);
     assert.match(collection, /COLLECTION_MERCHANT_PREVIEW_LIMIT/);
     assert.match(collection, /viewMoreMerchants/);
     assert.match(collection, /offerMerchant/);
@@ -87,7 +87,7 @@ describe('collection product card actions', () => {
     const end = src.indexOf("variant === 'publicProfile'", start);
     const collection = src.slice(start, end === -1 ? undefined : end);
     assert.match(collection, /outlineCardChrome\(tokens\)/);
-    assert.match(collection, /typeStyle\(tokens, 'tileTitle'\)/);
+    assert.match(collection, /typeStyle\(tokens, 'cardTitle'\)/);
     assert.match(collection, /numberOfLines=\{2\}/);
     assert.doesNotMatch(collection, /TrustStrip/);
     assert.doesNotMatch(collection, /VerificationBadge/);
@@ -131,7 +131,7 @@ describe('collection product card actions', () => {
     assert.match(mini, /backgroundColor: 'transparent'/);
     assert.match(mini, /shadowOpacity: 0/);
     assert.match(mini, /elevation: 0/);
-    assert.match(mini, /typeStyle\(tokens, 'tileTitle'\)/);
+    assert.match(mini, /typeStyle\(tokens, 'cardTitle'\)/);
     assert.match(mini, /numberOfLines=\{1\}/);
     assert.match(mini, /variant="icon"/);
     assert.doesNotMatch(mini, /tileMeta/);

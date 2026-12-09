@@ -217,7 +217,7 @@ describe('PlaceCard states', () => {
     assert.match(card, /\{image\}[\s\S]*?<\/View>\s*\{attribution\}/);
     assert.doesNotMatch(card, /styles\.status|Unverified place|STASH_PLACES_COPY\.unverified/);
     assert.match(card, /view\.categoryText/);
-    assert.match(card, /placeId=\{item\.kind==='resolved'\?item\.id:null\}/);
+    assert.match(card, /placeId=\{!publicRead&&item\.kind==='resolved'\?item\.id:null\}/);
     assert.match(image, /onError=/);
     assert.match(image, /cachePolicy="none"/);
     assert.doesNotMatch(card, /GooglePlacePhotoProvider|failedImages|source\.thumbnailUrl/);

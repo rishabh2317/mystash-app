@@ -105,8 +105,9 @@ describe('UX-CREATE-B.1 create copy', () => {
     assert.match(empty, /resizeMode="contain"/);
     assert.match(empty, /CREATE_COPY\.signInTitle/);
     assert.match(empty, /CREATE_COPY\.signInBody/);
-    assert.match(empty, /label="Go to Profile"/);
-    assert.match(empty, /variant="filled"/);
+    assert.match(empty, /action="Go to Profile" onAction=\{onGoToProfile\}/);
+    const shared = readFileSync(join(process.cwd(), 'components/status/EmptyState.tsx'), 'utf8');
+    assert.match(shared, /label=\{action\} onPress=\{onAction\} variant="filled"/);
   });
 });
 

@@ -79,7 +79,9 @@ describe('public creator profile architecture', () => {
     assert.match(header, /emphasis="brand"/);
     assert.match(header, /fullWidth/);
     assert.match(header, /radius="md"/);
-    assert.match(header, /tokens\.radius\.md/);
+    assert.match(header, /ProfileShareButton onPress=\{onSharePress\}/);
+    const share = readFileSync(join(ROOT, 'components/profile/ProfileShareButton.tsx'), 'utf8');
+    assert.match(share, /borderRadius: tokens\.radius\.md/);
     assert.match(header, /Share/);
     assert.match(header, /onSharePress/);
     assert.match(header, /showHandle=\{false\}/);
