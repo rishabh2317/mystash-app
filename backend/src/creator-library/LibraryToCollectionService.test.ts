@@ -8,10 +8,10 @@ import { LibraryToCollectionService } from './LibraryToCollectionService';
 
 const user = { id: 'user-1', email: 'a@b.com', user_metadata: { preferred_username: 'alice' } };
 
-async function setup() {
+async function setup(repository = new InMemoryCollectionRepository()) {
   const sources = new InMemoryContentSourceRepository();
   const library = new InMemoryCreatorLibraryRepository(sources.sources);
-  const collections = new CollectionService(new InMemoryCollectionRepository());
+  const collections = new CollectionService(repository);
   const service = new LibraryToCollectionService(library, sources, collections);
   const source = await sources.insert({
     platform: 'youtube',
@@ -150,4 +150,27 @@ it('concurrent default-target conversions bind one editable draft and one copy o
   assert.equal(aggregate?.media.length, 1);
   assert.equal(aggregate?.tags.length, 2);
   assert.equal(aggregate?.collection.status, 'ready_for_review');
+});
+
+it('repairs a missing primary-media projection after the media insert commits', async () => {
+  const repo = new InMemoryCollectionRepository();
+  const write = repo.updateCollection.bind(repo);
+  let interrupted = false;
+  repo.updateCollection = async (id, patch) => {
+    if (patch.primaryMediaId && !interrupted) {
+      interrupted = true;
+      throw Error('Synthetic disconnect after durable media insert');
+    }
+    return write(id,patch);
+  };
+  const {source,service,collections} = await setup(repo);
+  const result = await service.addLibraryItem({user,contentSourceId:source.id});
+  const aggregate = await collections.getAggregate(result.collectionId);
+  assert.equal(interrupted,true);
+  assert.equal(aggregate?.media.length,1);
+  assert.equal(aggregate?.collection.mediaCount,1);
+  assert.equal(aggregate?.collection.primaryMediaId,result.mediaId);
+  await collections.publish({collectionId:result.collectionId,userId:user.id,user});
+  await assert.rejects(service.addLibraryItem({user,contentSourceId:source.id,collectionId:result.collectionId}),/no longer editable/);
+  assert.equal((await collections.getAggregate(result.collectionId))?.collection.status,'published');
 });

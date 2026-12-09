@@ -35,14 +35,13 @@ export type FindDashboardProps = {
 };
 export function FindDashboard({ state,activity,activityOwner,activityBusy,activityError,onRetryActivity,signedIn,authLoading,onFilter,onSource,onOpen,onHighlightActions,onSignIn,onRefresh,onLoadMore,onExplore }: FindDashboardProps) {
   const { tokens } = useThemeMode();
-  const latestState = React.useRef(state);
-  latestState.current = state;
+  const trackViewport = state.trackViewport;
   const scope = [activityOwner, state.filter, state.source].join('/');
   const restored = React.useRef('');
   const listRef = React.useRef<FlatList<FindItem>>(null);
-  const onVisible = React.useRef(({ viewableItems }: {viewableItems: {item: FindItem}[]}) => {
-    latestState.current.trackViewport?.(null, viewableItems.map(token => token.item.id));
-  }).current;
+  const onVisible = React.useCallback(({ viewableItems }: {viewableItems: {item: FindItem}[]}) => {
+    trackViewport?.(null, viewableItems.map(token => token.item.id));
+  }, [trackViewport]);
   const glass = introGlass[tokens.mode];
   const source=state.source;
   const loading=Boolean(authLoading || (signedIn && !state.loaded));

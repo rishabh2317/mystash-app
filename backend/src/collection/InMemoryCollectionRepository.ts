@@ -135,6 +135,12 @@ export class InMemoryCollectionRepository implements CollectionRepository {
     return null;
   }
 
+  async updateLibraryDraft(id: string, creatorId: string, status: Collection['status'], patch: UpdateCollectionPatch) {
+    const row = this.collections.get(id);
+    if (!row || row.creatorId !== creatorId || row.status !== status || row.deletedAt) return null;
+    return this.updateCollection(id, patch);
+  }
+
   async updateCollection(id: string, patch: UpdateCollectionPatch): Promise<Collection> {
     const existing = this.collections.get(id);
     if (!existing) throw new Error('not found');

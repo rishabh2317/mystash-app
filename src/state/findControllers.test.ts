@@ -241,3 +241,18 @@ test('two seven-page filters restore their viewport and only revalidate visible 
   assert.equal(controller.getState().items.length, 0);
   controller.setActive(false);
 });
+
+test('a queued callback from an old owner or filter cannot replace the active scroll position', () => {
+  const controller = createFindHistoryController({
+    list: async () => page([]), batch: async () => ({items:[],unavailableIds:[]}), refreshLoaded: async rows=>rows,
+  },timers());
+  controller.configure('first','all');
+  const previousOwner = () => controller.trackViewport('first','all','all',900,['old']);
+  controller.configure('second','all');
+  const previousFilter = () => controller.trackViewport('second','all','all',800,['old-filter']);
+  controller.configure('second','processing');
+  controller.trackViewport('second','processing','all',42,['active']);
+  previousOwner();
+  previousFilter();
+  assert.equal(controller.scrollOffset(),42);
+});

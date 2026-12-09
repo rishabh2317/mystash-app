@@ -302,12 +302,31 @@ export class CollectionService {
 
   /** Existing lifecycle step so publish() can run. Does not change publish rules. */
   async markReadyForReview(collectionId: string, userId: string): Promise<Collection> {
-    const collection = await this.requireOwned(collectionId, userId);
-    if (collection.status === 'ready_for_review' || collection.status === 'review_required') {
-      return collection;
+    // Rebuild projections from durable rows if a previous converter stopped
+    // between an insert and its summary write. Never reopen a published target.
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const aggregate = await this.repo.getAggregate(collectionId);
+      if (!aggregate || aggregate.collection.creatorId !== userId || aggregate.collection.deletedAt)
+        throw new CollectionServiceError('Collection not found', 404);
+      const { collection, media, tags } = aggregate;
+      const review = collection.status === 'ready_for_review' || collection.status === 'review_required';
+      if (!review) assertTransition(collection.status, 'ready_for_review');
+      const primary = media.find(item => item.isPrimary);
+      if (!primary) throw new CollectionServiceError('Collection media is missing', 409);
+      const surface = tags.filter(isPublishSurfaceTag);
+      const mainTag = surface.find(isPrimaryTag) ?? surface[0];
+      const patch = {
+        status: review ? collection.status : 'ready_for_review' as const,
+        primaryMediaId: primary.id, mediaCount: media.length,
+        heroThumbnailUrl: collection.heroThumbnailUrl ?? primary.thumbnailUrl,
+        productTagCount: surface.length, primaryProductTagId: mainTag?.id ?? null,
+        primaryProductNameSnapshot: mainTag?.nameSnapshot ?? null,
+        ...compileFromCollection(collection, tags),
+      };
+      const updated = await this.repo.updateLibraryDraft(collectionId, userId, collection.status, patch);
+      if (updated) return updated;
     }
-    assertTransition(collection.status, 'ready_for_review');
-    return this.repo.updateCollection(collection.id, { status: 'ready_for_review' });
+    throw new CollectionServiceError('Collection changed during conversion', 409);
   }
 
   async createDraft(params: {

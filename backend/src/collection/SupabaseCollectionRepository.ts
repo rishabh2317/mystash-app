@@ -375,6 +375,13 @@ export class SupabaseCollectionRepository implements CollectionRepository {
     return data ? mapCollection(data as Row) : null;
   }
 
+  async updateLibraryDraft(id: string, creatorId: string, status: Collection['status'], patch: UpdateCollectionPatch) {
+    const { data, error } = await this.admin.from('collections').update(collectionPatchToRow(patch))
+      .eq('id', id).eq('creator_id', creatorId).eq('status', status).is('deleted_at', null).select('*').maybeSingle();
+    if (error) throw new Error(error.message);
+    return data ? mapCollection(data as Row) : null;
+  }
+
   async updateCollection(id: string, patch: UpdateCollectionPatch): Promise<Collection> {
     const { data, error } = await this.admin
       .from('collections')

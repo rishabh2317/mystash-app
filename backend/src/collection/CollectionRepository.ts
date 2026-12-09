@@ -113,6 +113,7 @@ export interface CollectionRepository {
   getCollection(id: string): Promise<Collection | null>;
   getLibraryDraft(creatorId: string, sourceId: string): Promise<Collection | null>;
   getCollectionBySlug(slug: string): Promise<Collection | null>;
+  updateLibraryDraft(id: string, creatorId: string, status: CollectionStatus, patch: UpdateCollectionPatch): Promise<Collection | null>;
   updateCollection(id: string, patch: UpdateCollectionPatch): Promise<Collection>;
   getAggregate(id: string): Promise<CollectionAggregate | null>;
 

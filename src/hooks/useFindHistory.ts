@@ -37,8 +37,11 @@ export function useFindHistory(filter: FindViewFilter, options: { supplemental?:
   },[cart,owner,state.owner,state.loaded,state.items,supplemental]);
   const visible = state.owner === owner && state.filter === filter && state.source === source;
   const countsVisible = state.owner === owner && state.source === source;
+  const trackViewport = useCallback((y: number | null, ids?: string[]) => {
+    controller.trackViewport(owner, filter, source, y, ids);
+  }, [controller, owner, filter, source]);
   return { ...state, filter, source, items: visible ? state.items : [], counts: countsVisible ? state.counts : null, loaded: visible && state.loaded, cursor: visible ? state.cursor : null, error: visible ? state.error : null, moreError: visible ? state.moreError : null,
     scrollOffset: visible ? controller.scrollOffset() : 0,
-    trackViewport: (y: number | null, ids?: string[]) => controller.trackViewport(owner, filter, source, y, ids),
+    trackViewport,
     refresh: () => controller.refresh(), loadMore: () => controller.loadMore() };
 }

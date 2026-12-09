@@ -90,6 +90,8 @@ export class LibraryToCollectionService {
     if (!aggregate || aggregate.collection.creatorId !== userId || aggregate.collection.deletedAt) {
       throw new LibraryToCollectionError('Collection not found', 404);
     }
+    if (!['draft', 'processing', 'ready_for_review', 'review_required'].includes(aggregate.collection.status))
+      throw new LibraryToCollectionError('Collection is no longer editable', 409);
     return aggregate;
   }
 
