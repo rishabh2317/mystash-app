@@ -150,3 +150,7 @@ An expired worker lease can be reclaimed with a queue attempt count of zero. Wit
 ## December 10 · #36 Creator library conversion
 
 Implicit conversions share one editable draft per creator and library source. A unique database index resolves cross-process races. An explicitly chosen target and a new draft after publication remain possible. Concurrent media and product inserts identify the winning membership before returning success. A tag write checks the current campaign, UTC availability window, creator status, allowlist, catalog identity and provenance, and takes the current offer URL. Twelve simultaneous service calls returned one draft, one primary media and two distinct tags. A two-session PostgreSQL fixture checked unique draft creation, stale URL replacement, expired offers and allowlist removal. Conversion is retryable across steps; a failed request can leave a private draft. Hosted provider sync and full hosted conversion remain unverified.
+
+## December 10 · #29 Returning to expanded Find filters
+
+Filter windows share a 600-row, six-filter least-recently-used budget. Switching between two seven-page (140-row) histories restored the same cursor, scroll offset and full list before the fetch returned. On return the controller revalidated the previously visible IDs, with a 20-row fallback before layout. Switching accounts cleared the cache. All 19 controller tests passed. Budget eviction and individual windows over 600 rows fall back to the first page. Physical-device scroll and accessibility focus remain unverified.

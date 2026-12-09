@@ -11,7 +11,8 @@ const empty = (owner: string | null, filter: FindViewFilter, source: FindSourceF
 /** One foreground reader. Cursor ownership and epochs fence filter, navigation and account races. */
 export function createFindHistoryController(api: Api, timers: { schedule(fn: () => void, ms: number): unknown; cancel(handle: unknown): void }) {
   let state = empty(null, 'completed'), active = false, epoch = 0, revision = 0, busy = false, pageBusy = false, expanded = false;
-  const windows = new Map<string, { state: FindHistoryState; expanded: boolean; offset: number }>();
+  const maxCachedRows = 600;
+  const windows = new Map<string, { state: FindHistoryState; expanded: boolean; offset: number; visibleIds: string[] }>();
   let offset = 0;
   let visibleIds: string[] = [];
   let queuedRefresh = false;
@@ -34,7 +35,7 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
     try {
       let updated = state.items, gone: string[] = [];
       if (expanded && updated.length && full) {
-        const candidates = visibleIds.length ? visibleIds : updated.map(row => row.id);
+        const candidates = visibleIds.length ? visibleIds : updated.slice(0, 20).map(row => row.id);
         const rows: FindItem[] = [];
         for (let offset = 0; offset < candidates.length; offset += 100) {
           const result = await api.batch(candidates.slice(offset, offset+100), owner);
@@ -77,15 +78,20 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
       // not invalidate them. Never carry them across accounts or source scopes.
       const counts = owner && state.owner === owner && state.source === source ? state.counts : null;
       if (owner !== state.owner) windows.clear();
-      else if (owner && state.loaded && state.items.length <= 100) {
+      else if (owner && state.loaded && state.items.length <= maxCachedRows) {
         const key = state.source + '/' + state.filter;
         windows.delete(key);
-        windows.set(key, { state, expanded, offset });
-        if (windows.size > 6) windows.delete(windows.keys().next().value!);
+        windows.set(key, { state, expanded, offset, visibleIds });
+        let rows = [...windows.values()].reduce((sum, entry) => sum + entry.state.items.length, 0);
+        for (const [oldest, entry] of windows) {
+          if (windows.size <= 6 && rows <= maxCachedRows) break;
+          windows.delete(oldest);
+          rows -= entry.state.items.length;
+        }
       } else windows.delete(state.source + '/' + state.filter);
       const saved = windows.get(source + '/' + filter);
       offset = saved?.offset ?? 0;
-      visibleIds = [];
+      visibleIds = saved?.visibleIds ?? [];
       epoch++; revision++; queuedRefresh = false; clear(); busy = false; pageBusy = false; expanded = false;
       expanded = saved?.expanded ?? false;
       state = { ...(saved?.state ?? empty(owner, filter, source)), counts: counts ?? saved?.state.counts ?? null,

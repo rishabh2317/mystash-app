@@ -211,3 +211,33 @@ test('returning to an expanded filter restores rows, cursor and offset only for 
   assert.equal(controller.scrollOffset(),0);
   controller.setActive(false);
 });
+
+test('two seven-page filters restore their viewport and only revalidate visible ids on return', async () => {
+  const batches: string[][] = [];
+  const controller = createFindHistoryController({
+    list: async input => {
+      const start = Number(input?.cursor ?? 0);
+      const items = Array.from({ length: 20 }, (_, i) => findFixture(start + i + 1));
+      return page(items, String(start + 20));
+    },
+    batch: async ids => { batches.push(ids); return { items: [], unavailableIds: [] }; },
+    refreshLoaded: async rows => rows,
+  }, timers());
+  for (const source of ['all', 'youtube'] as const) {
+    controller.configure('owner', 'all', source);
+    controller.setActive(true);
+    await flush();
+    for (let i = 0; i < 6; i++) await controller.loadMore();
+    assert.equal(controller.getState().items.length, 140);
+    controller.trackViewport('owner', 'all', source, 4200, [findFixture(101).id]);
+  }
+  controller.configure('owner', 'all', 'all');
+  assert.equal(controller.scrollOffset(), 4200);
+  assert.equal(controller.getState().items.length, 140);
+  assert.equal(controller.getState().cursor, '140');
+  await flush();
+  assert.deepEqual(batches.at(-1), [findFixture(101).id]);
+  controller.configure('other', 'all', 'all');
+  assert.equal(controller.getState().items.length, 0);
+  controller.setActive(false);
+});
