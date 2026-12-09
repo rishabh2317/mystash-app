@@ -9,6 +9,7 @@ import {
   formatNotificationTime,
   markItemsReadLocally,
   mergeNotificationPages,
+  refreshNotificationWindow,
   notificationAvatarUrl,
   notificationIcon,
   sectionNotifications,
@@ -81,6 +82,16 @@ describe('notifications inbox presentation', () => {
       merged.map((i) => i.id),
       ['a', 'b', 'c'],
     );
+  });
+
+  it('retains a contiguous notification tail when an aggregate moves and restarts on a gap', () => {
+    const previous = ['a','b','c','d'].map(id => item(id));
+    const moved = item('d', {updatedAt: '2026-10-13T08:00:00Z'});
+    const next = refreshNotificationWindow(previous, [moved, item('a')], true);
+    assert.equal(next.preserved, true);
+    assert.deepEqual(next.rows.map(row => row.id), ['d','a','b','c']);
+    assert.equal(next.rows[0].updatedAt, moved.updatedAt);
+    assert.equal(refreshNotificationWindow(previous, [item('x')], true).preserved, false);
   });
 
   it('marks read locally by id or all', () => {

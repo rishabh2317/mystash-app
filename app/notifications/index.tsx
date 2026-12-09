@@ -35,6 +35,7 @@ import {
   formatNotificationTime,
   markItemsReadLocally,
   mergeNotificationPages,
+  refreshNotificationWindow,
   notificationAvatarUrl,
   notificationIcon,
   sectionNotifications,
@@ -43,6 +44,11 @@ import {
 type LoadState = 'idle' | 'loading' | 'refreshing' | 'more' | 'error';
 
 export default function NotificationsScreen() {
+  const {user} = useAuth();
+  return <AccountInbox key={user?.id ?? 'guest'} />;
+}
+
+function AccountInbox() {
   const router = useRouter();
   const { target, tap } = useLocalSearchParams<{ target?: string; tap?: string }>();
   const handledTap = useRef<string | null>(null);
@@ -63,19 +69,34 @@ export default function NotificationsScreen() {
   const [moreError,setMoreError]=useState<unknown>(null);
   const [loadError,setLoadError]=useState<unknown>(null);
   const [state, setState] = useState<LoadState>('loading');
+  const currentRows = useRef(items);
+  currentRows.current = items;
   const generation = useRef(0);
+  const paging = useRef<string | null>(null);
+  const tail = useRef<string | null>(null);
+  const expanded = useRef(false);
+  const markBusy = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; generation.current++; }; }, []);
   const userId = user?.id ?? null;
 
   const loadFirst = useCallback(
     async (mode: 'loading' | 'refreshing') => {
       if (!enabled || !userId) return;
       const gen = ++generation.current;
+      paging.current = null;
       setState(mode);setLoadError(null);setMoreError(null);
       try {
         const page = await listNotifications({ limit: NOTIFICATIONS_PAGE_SIZE });
         if (gen !== generation.current) return;
-        setItems(page.items);
-        setNextCursor(page.nextCursor);
+        const window = refreshNotificationWindow(currentRows.current, page.items,
+          mode === 'refreshing' && expanded.current && page.nextCursor !== null);
+        setItems(window.rows);
+        if (!window.preserved) {
+          expanded.current = false;
+          tail.current = page.nextCursor;
+          setNextCursor(page.nextCursor);
+        }
         setHeadCursor(page.headCursor);
         setState('idle');
         if (page.headCursor && page.items.some((i) => !i.seen)) {
@@ -96,17 +117,22 @@ export default function NotificationsScreen() {
   }, [loadFirst]);
 
   const loadMore = useCallback(async () => {
-    if (!nextCursor || state !== 'idle') return;
+    if (!nextCursor || nextCursor !== tail.current || paging.current || state !== 'idle') return;
+    paging.current = nextCursor;
     const gen = generation.current;
     setState('more');setMoreError(null);
     try {
       const page = await listNotifications({ cursor: nextCursor, limit: NOTIFICATIONS_PAGE_SIZE });
       if (gen !== generation.current) return;
       setItems((prev) => mergeNotificationPages(prev, page.items));
+      tail.current = page.nextCursor;
+      expanded.current = true;
       setNextCursor(page.nextCursor);
       setState('idle');
     } catch (error) {
       if (gen === generation.current) {setMoreError(error);setState('idle');}
+    } finally {
+      if (gen === generation.current) paging.current = null;
     }
   }, [nextCursor, state]);
 
@@ -126,16 +152,23 @@ export default function NotificationsScreen() {
   );
 
   const onMarkAllRead = useCallback(async () => {
-    setItems((prev) => markItemsReadLocally(prev, 'all'));
-    setUnread({ unread: 0, capped: false });
+    if (!headCursor || markBusy.current) return;
+    const displayed = new Map(items.map(item => [item.id, item.updatedAt]));
+    markBusy.current = true;
     try {
       await markNotificationsRead({ all: true, before: headCursor });
+      if (mounted.current) setItems(previous => previous.map(item =>
+        displayed.get(item.id) === item.updatedAt ? { ...item, read: true, seen: true } : item));
     } catch (error) {
-      showFailure(error);
+      if (mounted.current) showFailure(error);
     } finally {
-      void refreshUnread();
+      markBusy.current = false;
+      if (mounted.current) {
+        void loadFirst('refreshing');
+        void refreshUnread();
+      }
     }
-  }, [headCursor, refreshUnread, setUnread, showFailure]);
+  }, [headCursor, items, loadFirst, refreshUnread, showFailure]);
 
   const hasUnread = items.some((i) => !i.read);
   const sections = sectionNotifications(items);

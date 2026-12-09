@@ -121,7 +121,21 @@ export function sectionNotifications(items: NotificationItem[], now: number = Da
 /** Appends a page, keeping server order and dropping ids already shown (aggregates can move). */
 export function mergeNotificationPages(existing: NotificationItem[], next: NotificationItem[]): NotificationItem[] {
   const seen = new Set(existing.map((i) => i.id));
-  return [...existing, ...next.filter((i) => !seen.has(i.id))];
+  const rows = [...existing];
+  for (const item of next) {
+    if (seen.has(item.id)) continue;
+    seen.add(item.id);
+    rows.push(item);
+  }
+  return rows;
+}
+
+export function refreshNotificationWindow(existing: NotificationItem[], head: NotificationItem[], expanded: boolean) {
+  const boundary = head[head.length - 1];
+  const overlap = expanded && boundary ? existing.findIndex(row =>
+    row.id === boundary.id && row.updatedAt === boundary.updatedAt) : -1;
+  if (overlap < 0) return {rows: head, preserved: false};
+  return {rows: mergeNotificationPages(head, existing.slice(overlap + 1)), preserved: true};
 }
 
 export function markItemsReadLocally(items: NotificationItem[], ids: ReadonlySet<string> | 'all'): NotificationItem[] {
