@@ -187,18 +187,32 @@ export class PlaceService {
     const cards = [...grouped.entries()];
     if (!page) return { items, itemCount: items.length, displayItemCount: cards.length };
     if (!Number.isInteger(page.limit) || page.limit < 1 || page.limit > 100) throw new PlacePageError('Invalid Places page size');
-    let offset = 0;
+    // The immutable membership timestamp and ID survive removal of a page anchor.
+    const order = (a: PlaceListItem, b: {addedAt: string; saveId: string}) =>
+      Date.parse(b.addedAt) - Date.parse(a.addedAt) || a.saveId.localeCompare(b.saveId);
+    for (const [, group] of cards) group.sort(order);
+    cards.sort((a,b) => order(a[1][0], b[1][0]));
+    let start = 0;
     if (page.cursor) {
-      let key: unknown;
+      let key;
       try { key = JSON.parse(Buffer.from(page.cursor, 'base64url').toString('utf8')); }
       catch { throw new PlacePageError('Invalid Places cursor'); }
-      const index = cards.findIndex(([id]) => id === key);
-      if (index < 0) throw new PlacePageError('Places changed; refresh the list');
-      offset = index + 1;
+      if (typeof key === 'string') {
+        const index = cards.findIndex(([id]) => id === key);
+        if (index < 0) throw new PlacePageError('Places changed; refresh the list');
+        start = index + 1;
+      } else {
+        if (!key || key.owner !== userId) throw new PlacePageError('Places changed; refresh the list');
+        if (key.v !== 2 || typeof key.saveId !== 'string' || !Number.isFinite(Date.parse(key.addedAt)))
+          throw new PlacePageError('Invalid Places cursor');
+        const index = cards.findIndex(([,group]) => order(group[0], key) > 0);
+        start = index < 0 ? cards.length : index;
+      }
     }
-    const slice = cards.slice(offset, offset + page.limit);
-    const nextCursor = offset + slice.length < cards.length
-      ? Buffer.from(JSON.stringify(slice[slice.length - 1][0])).toString('base64url') : null;
+    const slice = cards.slice(start, start + page.limit);
+    const last = slice.at(-1)?.[1][0];
+    const nextCursor = last && start + slice.length < cards.length
+      ? Buffer.from(JSON.stringify({v: 2, owner: userId, addedAt: last.addedAt, saveId: last.saveId})).toString('base64url') : null;
     return { items: slice.flatMap(([, rows]) => rows), itemCount: items.length, displayItemCount: cards.length, nextCursor };
   }
 }

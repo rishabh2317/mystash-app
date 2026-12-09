@@ -1,4 +1,4 @@
-import { sourceRefinements, samePlaceMention } from './placeMentionDedupe';
+import { normalizedPlaceAddress, sourceRefinements, samePlaceMention } from './placeMentionDedupe';
 import type { ContentSourcePlaceRecord, UserPlaceSaveRecord } from './domain/types';
 
 const LOCATION_FIELDS = ['locality', 'city', 'region', 'country', 'mentionedAddress'] as const;
@@ -50,16 +50,21 @@ export function placePresentationGroups(
   }
   // A full normalized address identifies a branch even if extraction formatted it
   // differently. Require pairwise agreement: a sparse row cannot bridge branches.
-  const exactClusters: {save:UserPlaceSaveRecord;row:ContentSourcePlaceRecord}[][]=[];
+  type Cluster = {save: UserPlaceSaveRecord; row: ContentSourcePlaceRecord}[];
+  const exactClusters = new Map<string, Cluster[]>();
   for(const save of saves) {
     const row=byId.get(save.contentSourcePlaceId ?? '');
     if(!row || save.placeId || !row.mentionedAddress)continue;
     const compatible=(other:{save:UserPlaceSaveRecord;row:ContentSourcePlaceRecord})=>other.save.userId===save.userId && other.save.contentSourceId===save.contentSourceId
       && samePlaceMention({...other.row,name:other.row.extractedName},{...row,name:row.extractedName});
-    const cluster=exactClusters.find(c=>c.every(compatible));
-    if(cluster)cluster.push({save,row});else exactClusters.push([{save,row}]);
+    const key = JSON.stringify([save.userId, save.contentSourceId, normalizedPlaceAddress(row.mentionedAddress)]);
+    const candidates = exactClusters.get(key) ?? [];
+    const cluster = candidates.find(c => c.every(compatible));
+    if (cluster) cluster.push({save, row});
+    else candidates.push([{save, row}]);
+    exactClusters.set(key, candidates);
   }
-  for(const cluster of exactClusters)if(cluster.length>1){
+  for(const clusters of exactClusters.values())for(const cluster of clusters)if(cluster.length>1){
     const stable=[...cluster].sort((a,b)=>a.save.createdAt.localeCompare(b.save.createdAt)||a.save.id.localeCompare(b.save.id))[0];
     for(const {save} of cluster)groups.set(save.id,stable.save.id);
   }

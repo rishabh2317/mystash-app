@@ -190,3 +190,17 @@ it('legacy full-list readers also exhaust saved Places and provenance pages befo
   assert.equal((await repository.listSourcesByUser('owner')).length, 1101);
   assert.equal((await repository.listSavesByUser('other')).length, 0);
 });
+
+it('continues after a removed page anchor and keeps the remaining membership identity', async () => {
+  const repo = new InMemoryPlaceRepository();
+  for (const name of ['One','Two','Three']) await add(repo,{...buckingham, extractedName:name, contentSourceId:name});
+  const service = new PlaceService(repo);
+  const first = await service.listForUser('owner',{limit:1});
+  assert.ok(first.nextCursor);
+  const removed = first.items[0].saveId;
+  repo.saves.delete(removed);
+  const second = await service.listForUser('owner',{limit:2, cursor:first.nextCursor});
+  assert.equal(second.items.length,2);
+  assert.ok(second.items.every(row => row.saveId !== removed));
+  assert.equal(second.nextCursor,null);
+});
