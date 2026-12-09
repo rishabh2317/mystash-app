@@ -1,3 +1,4 @@
+import {openChild} from '../../tokens/childWork';
 import { Queue } from 'bullmq';
 import {
   getBullmqConnection,
@@ -66,8 +67,9 @@ export async function enqueueContentSourceProcessing(
   const q = getContentSourceProcessingQueue();
   const jobId = contentSourceProcessingJobId(data.contentSourceId);
 
+  const tokenChildId=await openChild(data.userImportId,CONTENT_SOURCE_QUEUE,jobId);
   const add = () =>
-    withTimeout(q.add('process', data, { jobId }), 5_000, 'content_source.enqueue');
+    withTimeout(q.add('process', {...data,tokenChildId}, { jobId }), 5_000, 'content_source.enqueue');
 
   // BullMQ returns an existing id on duplication; it normally does not throw.
   // Only terminal work may be removed. A competing retry may already have removed it.
@@ -101,9 +103,10 @@ export async function enqueueContentSourceEnrichment(
   }
   const q = getContentSourceProcessingQueue();
   const jobId = contentSourceEnrichmentJobId(data.discoveredProductId);
+  const tokenChildId=await openChild(data.userImportId,CONTENT_SOURCE_QUEUE,jobId);
   try {
     const job = await withTimeout(
-      q.add('enrich', data, { jobId }),
+      q.add('enrich', {...data,tokenChildId}, { jobId }),
       5_000,
       'content_source.enrich.enqueue',
     );

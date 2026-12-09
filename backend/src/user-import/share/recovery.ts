@@ -1,3 +1,6 @@
+import {reconcileChildren} from '../../tokens/childWork';
+import {getProductResolveQueue} from '../../product-intelligence/jobs/productResolveQueue';
+import {getIngestQueue} from '../../workers/queue';
 import { createStashSyncPort, reconcileStashSync } from '../find/stashSync';
 import { createPrivateImageService } from '../media/factory';
 import {reconcileFindDelivery} from '../find/terminalDelivery';
@@ -83,6 +86,8 @@ export function startShareRecovery(db: SupabaseClient, stopped: () => boolean): 
     try { await createPrivateImageService(db).reconcile(); }
     catch { logger.warn({ event:'find.image_cleanup.deferred' },'find.image_cleanup.deferred'); }
     if(process.env.MYSTASH_TOKEN_PILOT_ENABLED==='true')try {
+      const queues=[getContentSourceProcessingQueue(),getProductResolveQueue(),getIngestQueue()];
+      await reconcileChildren(Object.fromEntries(queues.map(q=>[q.name,q])));
       const {error}=await db.rpc('token_sweep');
       if(error)throw error;
     } catch { logger.warn({event:'token.reconciliation.deferred'},'token.reconciliation.deferred'); }

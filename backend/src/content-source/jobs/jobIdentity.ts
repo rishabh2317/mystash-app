@@ -5,6 +5,7 @@ export const CONTENT_SOURCE_QUEUE = 'content-source-processing';
  * from `content_sources` / `user_imports`, so the queue never carries stale copies.
  */
 export type ContentSourceProcessingJobData = {
+  tokenChildId?:string;
   youtubeRecovery?: boolean;
   contentSourceId: string;
   /** Triggering submission, for tracing only. Work identity is the content source. */
@@ -14,6 +15,7 @@ export type ContentSourceProcessingJobData = {
 
 /** Background merchant enrichment after Bag insertion (user-import only). */
 export type ContentSourceEnrichmentJobData = {
+  tokenChildId?:string;
   contentSourceId: string;
   contentSourceProductId: string;
   discoveredProductId: string;

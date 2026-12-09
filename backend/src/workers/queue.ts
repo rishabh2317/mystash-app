@@ -1,3 +1,4 @@
+import {openChild} from '../tokens/childWork';
 import { Queue } from 'bullmq';
 import { logger } from '../logger';
 import {
@@ -17,6 +18,7 @@ export const ENQUEUE_TIMEOUT_MS = 5_000;
 export const QUEUE_READY_TIMEOUT_MS = 2_500;
 
 export type IngestPipelineJobData = {
+  tokenChildId?:string;
   ingestRequestId: string;
   traceId: string;
 };
@@ -108,7 +110,7 @@ export async function enqueueIngestPipeline(data: IngestPipelineJobData): Promis
   }
   return enqueueOnReadyQueue(
     getIngestQueue(),
-    data,
+    {...data,tokenChildId:await openChild(data.ingestRequestId,getIngestQueue().name,`ingest-${data.ingestRequestId}`)},
     {},
     describeRedisEnqueueState(redis),
   );

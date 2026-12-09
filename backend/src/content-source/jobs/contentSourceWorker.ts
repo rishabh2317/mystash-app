@@ -1,3 +1,4 @@
+import {childIsOpen} from '../../tokens/childWork';
 import { probeYoutubeFrame, youtubeProbeJob } from '../../providers/video/youtubeProbe';
 import { YoutubeRateLimited } from '../../providers/video/youtubeCooldown';
 import {startOfferRecovery} from './offerRecovery';
@@ -79,6 +80,7 @@ export function startContentSourceProcessingWorker(
   const worker = new Worker<ContentSourceQueueJobData>(
     CONTENT_SOURCE_QUEUE,
     async (job: Job<ContentSourceQueueJobData>) => {
+      if ('tokenChildId' in job.data && !await childIsOpen(job.data.tokenChildId))return;
       if (job.name === youtubeProbeJob) {
         await withFreeTestExtractionSlot(probeYoutubeFrame);
         return;

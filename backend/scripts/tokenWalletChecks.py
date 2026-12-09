@@ -93,5 +93,26 @@ def check_wallet(sql, migrations, user):
       select token_finish('{task}')""")
     assert sql(f"select charged=ceil(0.0096*100000/0.086436) and quote=11250 from token_jobs where id='{task}'")=='t'
     assert sql(f"select sum(daily_delta)||'/'||sum(extra_delta) from token_entries where user_id='{user}'")==balance()
+    sql((migrations/'20261209120000_token_dispatch_safety.sql').read_text())
+    delayed,marker=map(str,[uuid4(),uuid4()])
+    admit(delayed)
+    assert sql(f"select token_open_child('{marker}','{delayed}','product-resolve','draft')")=='t'
+    sql(f"""update finops_operations set outcome='empty',outcome_at=now()-interval '3 hours' where id='{delayed}';
+      update token_jobs set expires_at=now()-interval '1 hour' where id='{delayed}';
+      select token_sweep()""")
+    assert sql(f"select state from token_jobs where id='{delayed}'")=='reserved'
+    sql(f"""insert into finops_events(id,operation_id,provider,stage,state,billing_scope,units,started_at)
+        values(gen_random_uuid(),'{delayed}','places','venue_search','observed','default','{{"2DB9-E41E-AC2A":1}}','2026-12-08 01:00Z');
+        update token_child_work set finished_at=now() where id='{marker}'""")
+    assert sql(f"select token_finish('{delayed}')")=='settled'
+    assert sql(f"select charged from token_jobs where id='{delayed}'")=='9600'
+    claim=f"select create_action_claim('{user}','retry-key','body',gen_random_uuid(),false)->>'state'"
+    with ThreadPoolExecutor(2) as pool:
+        assert sorted(pool.map(sql,[claim,claim]))==['new','pending']
+    sql("update create_action_receipts set status=201,response='{}' where request_key='retry-key'")
+    assert sql(claim)=='replay'
+    assert sql(claim.replace("'body'","'other'"))=='conflict'
+    assert sql("select has_function_privilege('authenticated','token_open_child(uuid,uuid,text,text)','execute')")=='f'
+    print('PASS delayed child beyond expiry; concurrent Create claim, mismatch, and replay')
     print('PASS USD pilot defaults, pinned Create policy, child expense and public photo exclusion')
     print('PASS wallet concurrency, top-up replay, held-share retry, empty settlement, quote cap, refill, crash release and ledger reconciliation')

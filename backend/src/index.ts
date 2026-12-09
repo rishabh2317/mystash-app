@@ -1,3 +1,4 @@
+import {protectCreateReplay} from './tokens/createReplay';
 import {registerTokenRoutes} from './tokens/routes';
 import {geminiModelAccess} from './providers/video/geminiAccess';
 import { meteringEnabled, withOperation } from './finops/meter';
@@ -68,11 +69,11 @@ app.use(cors({ origin: true }));
 app.use(express.json({ limit: '512kb' }));
 app.use(analyticsContextMiddleware);
 registerAnalyticsRoutes(app);
-registerPublicStashRoutes(app);
+
 registerPublicStashWeb(app);
 
-app.get('/health', (_req, res) => {
-  res.json({ ok: true });
+app.get('/health', async (_req, res) => {
+  const ready=await findSchemaReady;res.status(ready?200:503).json({ok:ready});
 });
 
 // Cache the startup verdict; a schema change requires restarting the release together.
@@ -85,6 +86,9 @@ app.use(async (_req, res, next) => {
   next();
 });
 
+app.use(protectCreateReplay);
+registerPublicStashRoutes(app);
+
 // Liveness stays backward compatible; readiness also checks an ingestion consumer.
 app.get('/ready/ingestion', async (_req, res) => {
   const redis = getBullmqCommandRedis();
@@ -92,7 +96,7 @@ app.get('/ready/ingestion', async (_req, res) => {
     ping: () => redis.ping(), persistence: () => redis.info('persistence'),
     clients: () => redis.client('LIST') as Promise<string>,
   });
-  res.status(result.ready ? 200 : 503).json({ ...result, meteringEnabled: meteringEnabled(),
+  res.status(result.ready ? 200 : 503).json({ ...result, meteringEnabled: meteringEnabled(), tokenDispatchContract:2,
     scopedFindEnabled: process.env.FIND_SCOPED_BRANCHES_ENABLED === 'true',
     geminiModelAccess,
     youtubeVisualOrder: process.env.FIND_GEMINI_YOUTUBE_FALLBACK === 'true' && meteringEnabled() ? 'gemini_then_download' : 'download',

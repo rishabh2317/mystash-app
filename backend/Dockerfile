@@ -9,6 +9,7 @@ COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
 FROM node:22-bookworm-slim AS runtime
+ENV MYSTASH_TOKEN_PILOT_ENABLED=true FINOPS_METERING_ENABLED=true
 ENV NODE_ENV=production \
     INGEST_WORKER_EMBEDDED=false \
     PATH="/opt/video-tools/bin:${PATH}"

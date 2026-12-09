@@ -1,3 +1,4 @@
+import {childIsOpen} from '../tokens/childWork';
 import { Worker } from 'bullmq';
 import { logger } from '../logger';
 import { createSupabaseAdmin } from '../supabase';
@@ -16,6 +17,7 @@ export function startIngestPipelineWorker(): Worker<IngestPipelineJobData> {
     INGEST_QUEUE_NAME,
     async (job) => withFreeTestExtractionSlot(async () => {
       const admin = createSupabaseAdmin();
+      if(!await childIsOpen(job.data.tokenChildId))return;
       const { ingestRequestId, traceId } = job.data;
       logger.info({ ingestRequestId, traceId, jobId: job.id }, 'ingest.worker.start');
       const result = await runClaimedIngest(ingestRequestId, {

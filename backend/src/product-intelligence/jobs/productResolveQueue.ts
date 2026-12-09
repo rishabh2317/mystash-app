@@ -1,3 +1,4 @@
+import {openChild,childIsOpen} from '../../tokens/childWork';
 import { currentOperation, withOperation } from '../../finops/meter';
 import { ingestMerchantCountry } from '../merchantCountry';
 import { Queue, Worker } from 'bullmq';
@@ -25,6 +26,7 @@ export type ProductResolveJobData = {
   videoProductId?: string;
   traceId?: string;
   operationId?: string;
+  tokenChildId?:string;
 };
 
 let resolveQueue: Queue<ProductResolveJobData> | null = null;
@@ -50,8 +52,10 @@ export async function enqueueProductResolve(data: ProductResolveJobData): Promis
   }
   const q = getProductResolveQueue();
   // One job per draft — background enrichment updates catalog in place.
+  const operationId=currentOperation()?.id ?? data.operationId ?? data.ingestId;
+  const tokenChildId=await openChild(operationId,PRODUCT_RESOLVE_QUEUE,`resolve-${data.draftId}`);
   await withTimeout(
-    q.add('resolve', {...data,operationId:currentOperation()?.id ?? data.operationId}, {
+    q.add('resolve', {...data,operationId,tokenChildId}, {
       jobId: `resolve-${data.draftId}`,
     }),
     5_000,
@@ -102,7 +106,7 @@ async function syncVideoProductFromCatalog(
 export function startProductResolveWorker(admin: SupabaseClient): Worker<ProductResolveJobData> {
   const worker = new Worker<ProductResolveJobData>(
     PRODUCT_RESOLVE_QUEUE,
-    async (job) => withOperation({id:job.data.operationId ?? job.data.ingestId,kind:'create',action:'resolve'},async () => {
+    async (job) => {if(!await childIsOpen(job.data.tokenChildId))return;return withOperation({id:job.data.operationId ?? job.data.ingestId,kind:'create',action:'resolve'},async () => {
       const { draftId, ingestId, videoProductId } = job.data;
       logger.info({ draftId, ingestId, videoProductId }, 'product.resolve.job.start');
 
@@ -205,7 +209,7 @@ export function startProductResolveWorker(admin: SupabaseClient): Worker<Product
         );
       }
       logger.info({ draftId, result: r?.decision }, 'product.resolve.job.done');
-    },job.attemptsMade),
+    },job.attemptsMade);},
     { connection: duplicateBullmqWorkerRedis('product-resolve-worker'), concurrency: 2 },
   );
 
