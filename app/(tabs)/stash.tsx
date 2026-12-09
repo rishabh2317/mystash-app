@@ -11,7 +11,6 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator,
   Linking,
-  Pressable,
   FlatList,
   StyleSheet,
   useWindowDimensions,
@@ -177,7 +176,7 @@ export default function StashScreen() {
   const [filter,setFilter]=useState<{owner:string;key:string|null}|null>(null);
   const activeFilter=filter?.owner===user?.id?filter?.key??null:null;
   const pages=useStashProductPages(stashTab===STASH_SEGMENT.products?user?.id:undefined,activeFilter,revision+sourceRevision);
-  const stashProducts=pages.state?.rows??[];
+  const stashProducts=useMemo(() => pages.state?.rows ?? [], [pages.state?.rows]);
   const publicationMap=useMemo(()=>new Map([...(pages.state?.publications??[]),...(publicationSettings?.products??[])].map(p=>[p.membershipId,p])),[pages.state?.publications,publicationSettings]);
   const bagItems=useMemo(()=>stashProducts.filter((row):row is BagItemView=>!('finding' in row)),[stashProducts]);
   const privateFindings=useMemo(()=>stashProducts.flatMap(row=>'finding' in row?[row.finding]:[]),[stashProducts]);

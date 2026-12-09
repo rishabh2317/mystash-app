@@ -70,4 +70,3 @@ export function harness(options: { leaseClock?: () => number; persistedCheck?:()
     }, { attemptsMade, maxAttempts: 3 }),
   };
 }
-

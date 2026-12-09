@@ -27,7 +27,7 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
     const loadedWork = state.items.some(findNeedsRefresh), globalWork = (state.counts?.processing ?? 0)+(state.counts?.attention ?? 0)>0;
     if (loadedWork || globalWork || state.error) timer = timers.schedule(() => { timer = null; void refresh(false); }, loadedWork ? 5000 : 20000);
   };
-  async function refresh(full = true) {
+  async function refresh(full = true, restoring = false) {
     if (!active || !state.owner) return;
     if (busy) { queuedRefresh = true; return; }
     busy = true; const token = epoch, owner = state.owner; revision++; pageBusy = false;
@@ -35,7 +35,7 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
     try {
       let updated = state.items, gone: string[] = [];
       if (expanded && updated.length && full) {
-        const candidates = visibleIds.length ? visibleIds : updated.slice(0, 20).map(row => row.id);
+        const candidates = visibleIds.length ? visibleIds : (restoring ? updated.slice(0, 20) : updated).map(row => row.id);
         const rows: FindItem[] = [];
         for (let offset = 0; offset < candidates.length; offset += 100) {
           const result = await api.batch(candidates.slice(offset, offset+100), owner);
@@ -97,7 +97,7 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
       state = { ...(saved?.state ?? empty(owner, filter, source)), counts: counts ?? saved?.state.counts ?? null,
         loadingMore: false, refreshing: false, moreError: null };
       publish({});
-      if (active) void refresh();
+      if (active) void refresh(true, Boolean(saved));
     },
     setActive(value: boolean) {
       if (active === value) return;
