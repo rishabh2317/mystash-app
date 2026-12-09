@@ -26,6 +26,7 @@ import type {
 import type { SearchStrategy } from '../interfaces/ProductSearchProvider';
 import { MatchScorer } from '../matcher/MatchScorer';
 import { ProductNormalizer } from '../normalizer/ProductNormalizer';
+import { computeWeightedMetadataCompleteness } from '../enrichment/MetadataQuality';
 import { mergeEnrichedCandidates } from '../enrichment/MetadataMergeService';
 import { resolvePersistableCategory } from '../domain/categoryTaxonomy';
 import { emitPiEvent } from '../observability';
@@ -505,7 +506,8 @@ export class ProductResolver {
       return { ...result, enqueueBackground: promoteOnMiss };
     }
 
-    if (searchResult.candidates.length === 0 && !acceptedEvidence.length) {
+    const reference = !promoteOnMiss ? searchResult.reference : null;
+    if (!reference && searchResult.candidates.length === 0 && !acceptedEvidence.length) {
       emitPiEvent('search.succeeded_empty', { draftId: draft.draftId });
       const result = await this.writeMiss(promoteOnMiss, draft, norm, 'created_unverified_empty_search', 'search succeeded with no acceptable PDP', 0.4, {
         specificityScore: specificity.score,
@@ -583,7 +585,7 @@ export class ProductResolver {
     const commerceCandidates = structuredFind ? commerceCandidatesUrlDeduped : pickOneOfferPerMerchant(commerceCandidatesUrlDeduped, merchantCountry)
       .slice(0, Math.max(1, this.cfg.userImportMaxAdditionalMerchantOffers) + (creatorUrl && acceptedEvidence.some(e => merchantUrlsMatch(e.url, creatorUrl)) ? 1 : 0));
 
-    if (!imageCandidates.length && !commerceCandidates.length) {
+    if (!reference && !imageCandidates.length && !commerceCandidates.length) {
       const metadataCandidateUrls = new Set(
         metadataCandidates.map((candidate) => candidate.merchantUrl),
       );
@@ -657,6 +659,31 @@ export class ProductResolver {
     const merged = { ...mergeEnrichedCandidates(metadataCandidates), heroImage: imageMerged.heroImage, gallery: imageMerged.gallery };
     for (const field of ['heroImage', 'gallery'] as const) {
       if (imageMerged.metadataSourceMap[field]) merged.metadataSourceMap[field] = imageMerged.metadataSourceMap[field];
+    }
+    const referenceFields: Record<string, {source:string; sourceUrl:string; value:unknown}> = {};
+    if (reference) {
+      const record = (field:string,value:unknown) => {
+        referenceFields[field] = {source:'reference_page',sourceUrl:reference.pageUrl,value};
+      };
+      if (!merged.heroImage && reference.image) {
+        merged.heroImage = reference.image;
+        merged.gallery = [reference.image,...merged.gallery.filter(url=>url!==reference.image)];
+        record('heroImage',reference.image);
+        record('gallery',reference.image);
+      }
+      if (!merged.description && reference.description) {
+        merged.description = reference.description;
+        record('description',reference.description);
+      }
+      for (const [key,value] of Object.entries(reference.specifications)) {
+        if (Object.hasOwn(merged.specifications,key)) continue;
+        merged.specifications[key] = value;
+        record('specifications.'+key,value);
+      }
+      if (Object.keys(referenceFields).length) {
+        merged.metadataSources = [...new Set([...merged.metadataSources,sourceHost(reference.pageUrl)])];
+        merged.metadataCompleteness = computeWeightedMetadataCompleteness(merged);
+      }
     }
     ingestLog('info', 'metadata.merge.completed', {
       svc: 'product-intelligence',
@@ -820,7 +847,11 @@ export class ProductResolver {
     const selectedEvidence = acceptedEvidence.find(e => merchantUrlsMatch(e.url, identityUrl));
     const selectedMatch = identityCandidate ? this.scorer.score(norm, identityCandidate) : bestMatch;
     const verificationStatus: VerificationStatus = selectedEvidence ? 'VERIFIED' : 'UNVERIFIED';
-    const resolutionDecision = selectedEvidence ? 'created_verified' : !structuredFind && metadataCandidates.length ? 'created_metadata_only' : 'created_unverified_low_score';
+    // A reference supplies no offer. Display a Find price only alongside its own qualified destination.
+    const pricedOffer = promoteOnMiss || (merged.offer && merchantUrlsMatch(identityUrl, merged.offer.merchantUrl) &&
+      commerceCandidates.some(c => merchantUrlsMatch(c.merchantUrl,merged.offer!.merchantUrl) && c.price === merged.offer!.price &&
+        c.currency === merged.offer!.currency)) ? merged.offer : null;
+    const resolutionDecision = selectedEvidence ? 'created_verified' : (reference && !requireMerchantPage || !structuredFind && metadataCandidates.length) ? 'created_metadata_only' : 'created_unverified_low_score';
     const fieldProvenance: Record<
       string,
       {
@@ -858,7 +889,7 @@ export class ProductResolver {
       model: merged.model ?? norm.model,
       category: resolvePersistableCategory(merged.category, norm.category),
       description: merged.description ?? (trustSeedFacts ? seedCandidate?.description ?? null : null),
-      imageUrl: imageCandidates.length ? merged.heroImage ?? (legacyTrustSeed ? seedCandidate?.image ?? null : null) ?? norm.imageHint : norm.imageHint,
+      imageUrl: imageCandidates.length || reference ? merged.heroImage ?? (legacyTrustSeed ? seedCandidate?.image ?? null : null) ?? norm.imageHint : norm.imageHint,
       merchant:
         (trustSeed ? seedCandidate?.merchant : null) ??
         merged.offer?.merchant ??
@@ -868,8 +899,8 @@ export class ProductResolver {
       preferredShoppingUrl: shopping?.preferredShoppingUrl ?? (trustSeed ? creatorUrl : null) ?? null,
       affiliateUrl: merged.offer && commerceCandidates.some(c => merchantUrlsMatch(c.merchantUrl, merged.offer!.merchantUrl)) ? merged.offer.affiliateUrl : null,
       shoppingProvider: shopping?.shoppingProvider ?? null,
-      price: merged.offer?.price ?? null,
-      currency: merged.offer?.currency ?? null,
+      price: pricedOffer?.price ?? null,
+      currency: pricedOffer?.currency ?? null,
       verificationStatus,
       verificationSource: searchResult.provider,
       verificationProvider: searchResult.provider,
@@ -934,7 +965,7 @@ export class ProductResolver {
           ? { shoppingSelection: existingCatalog.metadata.shoppingSelection }
           : {}),
         shoppingSelectionSource: shoppingChoice.source,
-        field_provenance: fieldProvenance,
+        field_provenance: {...fieldProvenance,...referenceFields},
         scores: {
           specificity: specificity.score,
           pdpClassifier: bestPdpScore,

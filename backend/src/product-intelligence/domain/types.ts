@@ -125,6 +125,7 @@ export type SearchCandidate = {
 };
 
 export type SearchSucceeded = {
+  reference?: import('../search/productReference').ProductReference | null;
   kind: 'Succeeded';
   candidates: SearchCandidate[];
   /** Merchant-only evidence; never an image/metadata merge input. */

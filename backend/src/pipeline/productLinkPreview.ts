@@ -455,7 +455,7 @@ async function upsertCanonicalProduct(
   }
 }
 
-async function manualScrapeProductPage(merchantUrl: string): Promise<{
+async function manualScrapeProductPage(merchantUrl: string, referenceOnly = false): Promise<{
   name: string;
   price: string;
   currency?: string;
@@ -484,6 +484,7 @@ async function manualScrapeProductPage(merchantUrl: string): Promise<{
     res = await safeFetch(merchantUrl, {
       timeoutMs: productRequestTimeout(FETCH_TIMEOUT_MS),
       maxBytes: MAX_EXTENDED_HEAD_BYTES,
+      ...(referenceOnly ? {maxRedirects:0} : {}),
       headers: { 'User-Agent': UA },
     });
   } catch (e) {
@@ -511,7 +512,7 @@ async function manualScrapeProductPage(merchantUrl: string): Promise<{
   if (!price) price = '—';
   const priceEvidence = inspectPriceEvidence(price === '—' ? null : price);
 
-  const pageEvidence = readMerchantPageEvidence(html, merchantUrl);
+  const pageEvidence = readMerchantPageEvidence(html, merchantUrl, referenceOnly);
   let name = pageEvidence.name ?? extractTitle(html);
   if (!name || name.length < 2) {
     name = parsed.hostname.replace(/^www\./, '');
@@ -896,4 +897,20 @@ export async function previewProductLink(
       },
     ),
   );
+}
+
+// Reference reads share merchant HTTP safeguards, byte limits, FinOps and deadlines.
+export async function readProductReferencePage(url:string) {
+  const page = await manualScrapeProductPage(url, true);
+  const facts = page.pageEvidence;
+  if (!page.fetchOk || !facts) return undefined;
+  if (facts.referencePageSingleProduct) {
+    const title = facts.reference?.title ?? extractTitle(page.html);
+    if (title) facts.reference = {
+      title,
+      image:facts.reference?.image ?? metaTag(page.html,'og:image'),
+      description:facts.reference?.description ?? metaTag(page.html,'og:description'),
+    };
+  }
+  return facts;
 }

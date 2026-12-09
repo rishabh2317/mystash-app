@@ -15,7 +15,10 @@ import { decoratePdpCandidates, shortlistPdpCandidates, type ShortlistedCandidat
 import { scoreCandidateDecisions } from '../scoring/CandidateScoring';
 import { isStrongDirectUrlCandidate, merchantUrlsMatch, normalizeMerchantUrl } from './directUrlIdentity';
 import { isExactProductBuyingUrl } from '../../shopping/productUrlIdentity';
-import { PRODUCT_BUDGET } from '../budget';
+import { localEvent } from '../../finops/meter';
+import {readProductReferencePage} from '../../pipeline/productLinkPreview';
+import {matchedReference, referencePublisher} from './productReference';
+import { admitProductRequest, PRODUCT_BUDGET } from '../budget';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { compareAttributes } from '../../product-observation/contract';
 import { assessProductIdentityCompatibility, isProductIdentityCompatible, merchantAttributeFacts } from './productIdentityCompatibility';
@@ -47,7 +50,8 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
   async search(query: string, hints?: SearchStrategyHints): Promise<SearchResult> {
     const merchantEvidence: MerchantEvidenceInput[] = [];
     const userImportExpansion = Boolean(hints?.enrichAllCommerce);
-    const seed = hints?.seedMerchantUrl
+    const referenceSeed = !!(userImportExpansion && hints?.seedMerchantUrl && referencePublisher(hints.seedMerchantUrl,getPdpSearchHints().brand));
+    const seed = hints?.seedMerchantUrl && !referenceSeed
       ? await this.enrichSeedUrl(hints.seedMerchantUrl, merchantEvidence)
       : null;
     const seedRetained = Boolean(seed);
@@ -355,18 +359,19 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
       + Number(resemblesRequestedVariant(candidate));
     const shortlist = (hits: SearchCandidate[]) =>
       decoratePdpCandidates(hits, identity).filter(candidate => {
-        if (!candidate.capabilities.commerce) return false;
+        if (!candidate.capabilities.commerce || referencePublisher(candidate.merchantUrl,identity.brand)) return false;
         const { reason } = qualifyMerchantEvidence(identity, { url: candidate.merchantUrl, pageRead: 'NOT_ATTEMPTED' });
         return reason !== 'not_product_destination' && reason !== 'unsafe_destination';
       }).sort((a, b) => readPriority(b) - readPriority(a));
     const initial = shortlist(primaryHits);
+    const merchantSeed = hints.seedMerchantUrl && !referencePublisher(hints.seedMerchantUrl,identity.brand) ? hints.seedMerchantUrl : null;
     let remaining = Math.max(0, Math.min(
       hints.maxAdditionalMerchantOffers ?? PRODUCT_BUDGET.pages,
-      PRODUCT_BUDGET.pages - Number(Boolean(hints.seedMerchantUrl)),
+      PRODUCT_BUDGET.pages - Number(Boolean(merchantSeed)),
     ));
-    let pageReadAttemptCount = Number(Boolean(hints.seedMerchantUrl));
+    let pageReadAttemptCount = Number(Boolean(merchantSeed));
     const destinationKey = (url: string) => normalizeMerchantUrl(canonicalizeProductUrl(url)) ?? url;
-    const attempted = new Set(hints.seedMerchantUrl ? [destinationKey(hints.seedMerchantUrl)] : []);
+    const attempted = new Set(merchantSeed ? [destinationKey(merchantSeed)] : []);
     const candidates = seed ? [seed] : [];
     const readPages = async (pool: ShortlistedCandidate[], limit: number) => {
       const selected: ShortlistedCandidate[] = [];
@@ -422,11 +427,27 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
 
     // After an unproductive first wave, prefer a new route over another attempt at the same results.
     const recovered = shortlist(targeted);
+    const raw = mergeSearchCandidates(primaryHits, targeted);
+    const suppliedReference = hints.seedMerchantUrl && referencePublisher(hints.seedMerchantUrl,identity.brand) ? hints.seedMerchantUrl : null;
+    const referenceUrl = identity.brand && identity.model && (suppliedReference ?? raw.find(hit =>
+      referencePublisher(hit.merchantUrl,identity.brand) && !attempted.has(destinationKey(hit.merchantUrl))
+      && assessMerchantIdentity(identity,{title:hit.title}).ok)?.merchantUrl);
+    const existing = mergeEnrichedCandidates(candidates);
+    let reference = null;
+    const pendingOffers = [...initial,...recovered].some(hit => !attempted.has(destinationKey(hit.merchantUrl)));
+    const reserveOfferRead = pendingOffers && (!hasVerifiedPage || needsRequestedVariant) ? 1 : 0;
+    const missingDetails = !existing.heroImage || !existing.description || !Object.keys(existing.specifications).length;
+    if (remaining > reserveOfferRead && referenceUrl && missingDetails && admitProductRequest('pages')) {
+      remaining--;
+      pageReadAttemptCount++;
+      const facts = await readProductReferencePage(referenceUrl).catch(() => undefined);
+      if (facts) reference = matchedReference(referenceUrl,identity,facts);
+      await localEvent('product_reference_page',{reads:1, matched:Number(Boolean(reference)), photo:Number(Boolean(reference?.image))});
+    }
     await readPages(hasVerifiedPage && !needsRequestedVariant && !needsPhoto
       ? [...initial, ...recovered]
       : [...recovered, ...initial], remaining);
 
-    const raw = mergeSearchCandidates(primaryHits, targeted);
     ingestLog('info', 'merchant.discovery.evaluated', {
       draftId: hints.draftId,
       primaryCandidateCount: primaryHits.length,
@@ -443,9 +464,10 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
       kind: 'Succeeded',
       provider: this.discovery.name,
       candidates,
+      reference,
       merchantEvidence: [
         ...evidence,
-        ...raw.filter(candidate => !evidence.some(item => merchantUrlsMatch(item.url, candidate.merchantUrl)))
+        ...raw.filter(candidate => !referencePublisher(candidate.merchantUrl,identity.brand) && !evidence.some(item => merchantUrlsMatch(item.url, candidate.merchantUrl)))
           .map(candidate => ({
             url: candidate.merchantUrl,
             discovery: { title: candidate.title, snippet: candidate.snippet, provider: this.discovery.name },

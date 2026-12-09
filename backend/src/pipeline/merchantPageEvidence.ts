@@ -2,6 +2,8 @@ import type {ProductAttribute} from '../product-observation/contract';
 import {countryCodeForEvidence} from '../merchant-pricing/country';
 /** Facts read from the fetched merchant page, never from extraction/search hints. */
 export type MerchantPageEvidence = {
+  referencePageSingleProduct?: boolean;
+  reference?: {title:string;image:string|null;description:string|null};
   hasProductJsonLd: boolean;
   attributes?:ProductAttribute[];
   countryAvailability?:import('../shopping/countrySuitability').CountryAvailability;
@@ -17,7 +19,7 @@ export type MerchantPageEvidence = {
 
 /** Keep Product schema evidence even when Offer/price is absent. Ambiguous
  * multi-product documents are not evidence for a particular merchant URL. */
-export function readMerchantPageEvidence(html: string, pageUrl: string): MerchantPageEvidence {
+export function readMerchantPageEvidence(html: string, pageUrl: string, includeReference = false): MerchantPageEvidence {
   const empty: MerchantPageEvidence = { hasProductJsonLd: false, hasAddToCart: false };
   if (/captcha|robot check|verify (?:that )?you(?:'re| are) human|access denied/i.test(html.slice(0, 20000))) return empty;
   const text = (value: unknown): string | undefined => typeof value === 'string' && value.trim() ? value.trim().replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").slice(0, 240) : undefined;
@@ -70,6 +72,12 @@ export function readMerchantPageEvidence(html: string, pageUrl: string): Merchan
   const title = html.match(/<title\b[^>]*>([^<]*)<\/title>/i)?.[1] ?? '';
   const editorialScorePage = !hasAddToCart && /\bscore\s*[:–-]\s*\d+(?:\.\d+)?\s*\/\s*10\b/i.test(title);
   return {
+    ...(includeReference && nodes.length <= 1 && (!nodes.length || product) ? {referencePageSingleProduct:true} : {}),
+    ...(includeReference && product && text(product.name) ? {reference:{
+      title:text(product.name)!,
+      image:nodeImage(product.image),
+      description:text(product.description) ?? null,
+    }} : {}),
     hasProductJsonLd: Boolean(product),
     attributes,
     ...(countries.size?{countryAvailability:{availableCountries:[...countries]}}:{}),
@@ -79,4 +87,10 @@ export function readMerchantPageEvidence(html: string, pageUrl: string): Merchan
     hasAddToCart,
     ...(editorialScorePage ? { editorialScorePage: true } : {}),
   };
+}
+
+function nodeImage(value:unknown):string|null {
+  const first = Array.isArray(value) ? value[0] : value;
+  const url = first && typeof first === 'object' ? first.contentUrl ?? first.url : first;
+  return typeof url === 'string' && url.length <= 4096 ? url : null;
 }

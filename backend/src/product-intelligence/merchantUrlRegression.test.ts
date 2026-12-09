@@ -32,9 +32,9 @@ function adminDouble(updates: Record<string, unknown>[] = []): SupabaseClient {
     upsert: async () => ({ error: null }), update(patch: Record<string, unknown>) { updates.push(patch); return chain; }, then(resolve: (value: unknown) => void) { resolve({ error: null }); } };
   return { from: () => chain } as unknown as SupabaseClient;
 }
-function resolver(url = merchantUrl, discoveryTitle = name) {
+function resolver(url = merchantUrl, discoveryTitle = name, additionalUrls:string[] = []) {
   const updates: Record<string, unknown>[] = [], db = adminDouble(updates), catalog = new InMemoryCatalogRepository();
-  const search = new TavilyEnrichedPdpSearchStrategy({ name: 'fixture', search: async () => ({ kind: 'Succeeded', provider: 'fixture', candidates: [{ merchant: new URL(url).hostname, merchantUrl: url, title: discoveryTitle, image: null, score: 1 }] }) }, new MerchantEnrichmentService(new TavilyMerchantExtractor(db)), 'fixture-import', 'fixture-trace');
+  const search = new TavilyEnrichedPdpSearchStrategy({ name: 'fixture', search: async () => ({ kind: 'Succeeded', provider: 'fixture', candidates: [url,...additionalUrls].map(merchantUrl => ({merchant:new URL(merchantUrl).hostname,merchantUrl,title:discoveryTitle,image:null,score:1})) }) }, new MerchantEnrichmentService(new TavilyMerchantExtractor(db)), 'fixture-import', 'fixture-trace');
   return { catalog, updates, search, resolver: new ProductResolver(new CatalogService(catalog), search, new SupabaseDraftUpdater(db), { write: async () => {} }, { ...getProductIntelligenceConfig(), backgroundResolve: false }, null, 'fixture-import') };
 }
 const draft = { draftId: 'fixture-draft', externalId: 'fixture-product', name, brand: 'Lenovo', model: 'X1 Carbon', category: 'laptops', confidence: 1 };
@@ -178,4 +178,93 @@ test('JBL exact-model Find reads the main Amazon photo and ignores recommendatio
   const system = resolver('https://www.amazon.in/JBL-Bluetooth-Headphones-Intelligent-Cancelling/dp/B0DDTVL8V2', title);
   const [result] = await system.resolver.resolveForUserImport([{...draft,name:title,brand:'JBL',model:'Tour Pro 3',category:'electronics'}]);
   assert.equal(result.discovered?.imageUrl, photo);
+});
+
+const referenceUrl = 'https://www.jbl.com/support/tour-pro-3';
+const jblName = 'JBL Tour Pro 3';
+const jblPhoto = 'https://www.jbl.com/images/tour-pro-3.jpg';
+const earbuds = {...draft,name:jblName,brand:'JBL',model:'Tour Pro 3',category:'electronics'};
+function jblPage(model:string, image?:string) {
+  return `<script type="application/ld+json">${JSON.stringify({
+    '@type':'Product',name:'JBL '+model,model,brand:'JBL',color:'black',description:'Wireless earbuds with a charging case.',
+    image,offers:{'@type':'Offer',price:'1',priceCurrency:'USD'},
+  })}</script>`;
+}
+test('a trusted reference can supply an exact photo and details without becoming an offer', async () => {
+  transport(jblPage('Tour Pro 3',jblPhoto));
+  const [result] = await resolver(referenceUrl,jblName).resolver.resolveForUserImport([earbuds]);
+  assert.equal(result.discovered?.imageUrl,jblPhoto);
+  assert.equal(result.merchantUrl,null);
+  assert.equal(result.discovered?.price,null);
+  assert.equal(result.discovered?.currency,null);
+  assert.deepEqual(result.discovered?.metadata.shopping_candidates,[]);
+  const fields = result.discovered?.metadata.field_provenance as Record<string,{sourceUrl:string}>;
+  assert.equal(fields.heroImage.sourceUrl,referenceUrl);
+  assert.equal(fields.description.sourceUrl,referenceUrl);
+});
+test('an exact support photo supplements a separately verified merchant', async () => {
+  const store='https://www.amazon.in/JBL-Bluetooth-Headphones-Intelligent-Cancelling/dp/B0DDTVL8V2';
+  transport('');
+  const reads:string[]=[];
+  global.fetch=async input=>{
+    const url=String(input); reads.push(url);
+    return new Response(url===referenceUrl?jblPage('Tour Pro 3',jblPhoto):jblPage('Tour Pro 3').replace('"price":"1"','"price":"249"'));
+  };
+  const system=resolver(store,jblName,[referenceUrl]);
+  const [result]=await system.resolver.resolveForUserImport([earbuds]);
+  assert.equal(result.merchantUrl,store);
+  assert.equal(result.discovered?.imageUrl,jblPhoto);
+  assert.ok(String(result.discovered?.price).includes('249'));
+  assert.equal(reads.filter(url=>url===referenceUrl).length,1);
+  assert.ok(reads.length<=3);
+});
+for (const [label,url,model] of [
+  ['wrong generation',referenceUrl,'Tour Pro 2'],
+  ['model extension',referenceUrl,'Tour Pro 3 Max'],
+  ['lookalike domain','https://www.jbl.com.example.org/support/tour-pro-3','Tour Pro 3'],
+]) test('reference rejects '+label, async () => {
+  transport(jblPage(model,jblPhoto));
+  const [result]=await resolver(url,jblName).resolver.resolveForUserImport([earbuds]);
+  assert.ok(!result.discovered?.imageUrl);
+});
+
+test('only the matched Product node can identify the reference image and variant', async () => {
+  const {matchedReference} = await import('./search/productReference');
+  const {readMerchantPageEvidence} = await import('../pipeline/merchantPageEvidence');
+  const requested = {brand:'JBL',model:'Tour Pro 3',offerAttributes:[
+    {attribute:'colour',value:'black',origin:'observed' as const},
+  ]};
+  const facts = readMerchantPageEvidence(jblPage('Tour Pro 3',jblPhoto),referenceUrl,true);
+  assert.equal(matchedReference(referenceUrl,requested,facts)?.image,jblPhoto);
+  assert.equal(matchedReference(referenceUrl,requested,{...facts,attributes:[]}),null);
+  assert.equal(matchedReference(referenceUrl,requested,{...facts,attributes:[
+    {attribute:'colour',value:'white',origin:'observed'},
+  ]}),null);
+  assert.equal(matchedReference(referenceUrl,requested,
+    readMerchantPageEvidence(jblPage('Tour Pro 3',jblPhoto)+jblPage('Tour Pro 2',jblPhoto),referenceUrl,true)),null);
+});
+
+test('a redirect from an approved reference cannot authorize a new publisher',async()=>{
+  transport('');
+  let calls=0;
+  global.fetch=async()=>{calls++;return new Response(null,{status:302,headers:{location:'https://elsewhere.example/product'}});};
+  const [result]=await resolver(referenceUrl,jblName).resolver.resolveForUserImport([earbuds]);
+  assert.equal(calls,1);
+  assert.ok(!result.discovered?.imageUrl);
+  assert.equal(result.merchantUrl,null);
+});
+
+test('an exhausted product page budget skips a trusted reference without fetching it', async () => {
+  const {withFindBudget,withProductBudget,admitProductRequest,PRODUCT_BUDGET} = await import('./budget');
+  transport('');
+  let reads=0;
+  global.fetch=async()=>{reads++;return new Response(jblPage('Tour Pro 3',jblPhoto));};
+  await withFindBudget(async()=>{
+    await withProductBudget(earbuds.draftId,true,async()=>{
+      for(let i=0;i<PRODUCT_BUDGET.pages;i++) assert.ok(admitProductRequest('pages'));
+    });
+    const [result]=await resolver(referenceUrl,jblName).resolver.resolveForUserImport([earbuds]);
+    assert.ok(!result.discovered?.imageUrl);
+    assert.equal(reads,0);
+  });
 });
