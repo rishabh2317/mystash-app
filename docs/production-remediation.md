@@ -12,3 +12,8 @@ Source of truth is the user's December 9 engineering priorities workbook, ranks 
 - #8 Restore and failover — BLOCKED for regional acceptance. The authorized workspace supplies neither isolated object storage with a backup and revocation stream nor writer-fencing controls and agreed recovery objectives. The SQL scratch tests recreate fixtures and cannot establish regional RPO, RTO or object recovery. No historical data was copied.
 
 Batch 1 cumulative checks: 42/42 worker, public-stash, readiness and Token tests passed with a loopback listener. finopsSqlScratch.py --with-create-redis --with-pool-burst passed on private sockets. The 24-job synthetic burst drained in 5.36 s; 53 reads per surface returned local database p95 of 27 ms Watch, 27 ms Settings and 30 ms Public Stash, with zero provider cost. Ranks #9–37 remain for subsequent batches.
+
+## Batch 2 · release, capacity and private-list work
+
+- #9 Release compatibility — added a contract gate before the Android release build and a candidate inventory of checked-in Edge functions, migration blobs and queue contract. bash scripts/release-contract-check.sh passed both client and backend TypeScript, 34 client and 53 backend tests, and private PostgreSQL/Redis replay and wallet checks. GitHub Actions was not run. The remote inventory, signed candidate and mixed-version staging rollout and rollback remain blocked by staging access.
+- #10 Regional capacity proof — BLOCKED for the three-region experiment. The P0 #3 fixture simulates provider work and measures local SQL reads. No approved three-region staging endpoints, load origins, arrival rates or agreed service thresholds were supplied. Local measurements are recorded under batch 1.
