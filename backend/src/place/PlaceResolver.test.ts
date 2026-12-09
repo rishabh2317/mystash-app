@@ -278,3 +278,17 @@ describe('PlaceResolver', () => {
     assert.equal(repo.places.size, 0);
   });
 });
+
+it('reuses only a verified name, numbered address and city that pass the identity gate', async () => {
+  const repo = new InMemoryPlaceRepository();
+  const name = 'Palace Café', city = 'Bengaluru', address = '12 Palace Road, Bengaluru';
+  await repo.insertPlace({provider:'google',providerPlaceId:'canonical',name,city,formattedAddress:address,category:'cafe'});
+  const search = provider(async () => ({ok:true,candidates:[]}));
+  const resolver = new PlaceResolver(repo, search);
+  const run = (source:string,mentionedAddress:string) => resolver.resolveMentions({contentSourceId:source,imports:[],
+    mentions:[mention({name,city,mentionedAddress,category:'cafe'})]});
+  assert.equal((await run(SOURCE_A,address)).resolved,1);
+  assert.equal(search.queries.length,0);
+  assert.equal((await run(SOURCE_B,'13 Palace Road, Bengaluru')).resolved,0);
+  assert.equal(search.queries.length,1);
+});

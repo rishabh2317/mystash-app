@@ -266,6 +266,13 @@ export class SupabasePlaceRepository implements PlaceRepository {
     return mapPlace(data as Row);
   }
 
+  async findAddressMatches(provider: string, name: string, address: string, city: string) {
+    const { data, error } = await this.admin.from('places').select('*').eq('provider', provider)
+      .eq('name', name).eq('formatted_address', address).eq('city', city).limit(2);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map(mapPlace);
+  }
+
   async findPlaceById(id: string): Promise<PlaceRecord | null> {
     const { data, error } = await this.admin.from('places').select('*').eq('id', id).maybeSingle();
     if (error) throw new Error(error.message);

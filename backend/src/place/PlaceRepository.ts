@@ -33,6 +33,7 @@ export type PlaceRepository = {
   setMembership(userId: string, saveId: string, restore: boolean): Promise<UserPlaceSaveRecord>;
   loadStash(userId: string): Promise<PlaceStashSnapshot>;
   insertPlace(row: InsertPlaceRow): Promise<PlaceRecord>;
+  findAddressMatches(provider: string, name: string, address: string, city: string): Promise<PlaceRecord[]>;
   findPlaceById(id: string): Promise<PlaceRecord | null>;
   findPlaceByProviderId(provider: string, providerPlaceId: string): Promise<PlaceRecord | null>;
 

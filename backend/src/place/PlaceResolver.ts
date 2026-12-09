@@ -6,7 +6,7 @@ import { decidePlaceMention } from './decidePlaceMention';
 import { placeHypothesisKey } from './domain/hypothesisKey';
 import type { InsertUnresolvedHypothesisRow, PlaceUnresolvedReason } from './domain/types';
 import type { ExtractedPlaceMention } from './parseReasonerPayload';
-import type { PlaceSearchCandidate } from './placeIdentityMatch';
+import { matchPlaceIdentity, type PlaceSearchCandidate } from './placeIdentityMatch';
 import { placeNameIsSpecific } from './placeNameIsSpecific';
 import { PlaceRepositoryError, type PlaceRepository } from './PlaceRepository';
 import {
@@ -105,6 +105,14 @@ export class PlaceResolver {
     let candidates: PlaceSearchCandidate[] = [];
     const started = Date.now();
     const decision = await decidePlaceMention(mention, async (query) => {
+      if (mention.city && mention.mentionedAddress && /\d/.test(mention.mentionedAddress)) {
+        const saved = await this.repository.findAddressMatches(this.search.name, mention.name, mention.mentionedAddress, mention.city).catch(() => []);
+        assertImportWorkActive();
+        if (saved.length === 1 && matchPlaceIdentity(mention, saved).outcome === 'resolved') {
+          candidates = saved;
+          return { ok: true, candidates };
+        }
+      }
       logger.info({ contentSourceId, query }, 'place.search.started');
       const work = importWorkContext.getStore();
       const key = `${this.search.name}:${query.trim().toLowerCase()}`;

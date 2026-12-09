@@ -22,7 +22,7 @@ export function createPlacePhotoHandler(deps: {
         res.status(400).json({error:'invalid_photo_request'}); return;
       }
       const service = kind === 'lead' ? deps.leadService : deps.service;
-      const result = service && await withOperation({id:randomUUID(),kind:'presentation',action:'place_photo',userId:auth.userId}, () => service.read(auth.userId,id,Number(width),importId as string | undefined,googleOnly==='google'));
+      const result = service && await withOperation({id:randomUUID(),kind:'presentation',action:'place_photo',userId:auth.userId}, () => service.read(auth.userId,id,Number(width),importId as string | undefined,googleOnly==='google' || req.query.publicImages!=='1'));
       if (!result) { res.status(404).json({error:'place_not_found'}); return; }
       res.json(result);
     } catch (error) {

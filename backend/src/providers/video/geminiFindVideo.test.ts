@@ -64,20 +64,25 @@ it('requires a read merchant page with the same brand and full model for a visua
   assert.deepEqual(qualify(page.model), [url]); assert.deepEqual(qualify(null), []);
 });
 
-it('keeps successful downloads local and suppresses dispatch on cancellation or restricted sources', async () => {
-  const steps: string[] = [];
-  const step = async (s: string) => { steps.push(s); return { action: s === 'start' ? 'download' : 'ok' }; };
-  const analyze = async () => { throw new Error('unexpected Gemini call'); };
+it('uses local video only for ineligible remote input, provider failure or unusable scoped evidence', async () => {
   const local = { localPath: 'fixture', durationMs: 123 };
-  assert.deepEqual(await downloadOrRecover(async () => local, step, analyze, both), { downloaded: local });
-  assert.deepEqual(steps, ['start', 'downloaded']); steps.length = 0;
-  await assert.rejects(downloadOrRecover(async () => { throw new Error('private video'); }, step, analyze, both), /private video/);
-  assert.deepEqual(steps, ['start']); steps.length = 0;
+  const rows = visualRows([sample], both);
+  const generic = visualRows([{kind:'place',item:'volcano summit',seconds:1,visibleEvidence:'rocky slope',
+    landmarkFeatures:['rocky slope','sea of clouds']}], both);
+  for (const analyze of [async () => [], async () => generic, async () => { throw Error('HTTP 503'); }]) {
+    const calls: string[] = [];
+    const run = await downloadOrRecover(async () => { calls.push('download'); return local; },
+      async s => { calls.push(s); return {action:s==='start'?'download':'ok'}; },
+      async () => { calls.push('gemini'); return analyze(); },both);
+    assert.deepEqual(run,{downloaded:local});
+    assert.deepEqual(calls,['start','dispatch','gemini','finish','download']);
+  }
+  const step = async (s:string) => ({action:s==='start'?'download':'ok'});
+  assert.deepEqual(await downloadOrRecover(async()=>local,step,async()=>assert.fail('restricted'),both,false),{downloaded:local});
   const controller = new AbortController();
-  await importWorkContext.run({ sourceId: 's', attemptId: 'a', signal: controller.signal }, async () => {
-    await assert.rejects(downloadOrRecover(async () => { controller.abort(); throw new Error(); }, step, analyze, both), /abort/i);
+  await importWorkContext.run({sourceId:'s',attemptId:'a',signal:controller.signal},async()=>{
+    await assert.rejects(downloadOrRecover(async()=>assert.fail('cancelled'),step,async()=>{ controller.abort(); return rows; },both),/abort/i);
   });
-  assert.deepEqual(steps, ['start']);
 });
 
 it('replays a metered JSON result across worker retries through the progressive extractor', async (t) => {
@@ -85,6 +90,7 @@ it('replays a metered JSON result across worker retries through the progressive 
   const env = keys.map(k => process.env[k]);
   t.after(() => keys.forEach((k, i) => { if (env[i] === undefined) delete process.env[k]; else process.env[k] = env[i]; }));
   Object.assign(process.env, { GEMINI_API_KEY: 'fixture', FINOPS_METERING_ENABLED: 'true', FIND_GEMINI_YOUTUBE_FALLBACK: 'true' });
+  let localSuccess = false, framePasses = 0;
   let downloads = 0, requests = 0, phase = '', observations: unknown = null;
   let finishReason = 'STOP', responseText = JSON.stringify([sample]);
   const attempts: Record<string, unknown>[] = [];
@@ -113,14 +119,22 @@ it('replays a metered JSON result across worker retries through the progressive 
     correlationId: 'source', traceId: 'trace', cacheScope: 'user-import'
   }, {
     context: async () => ({ title: '', description: '', creator: '', descriptionSource: 'none', thumbnailUrl: null, transcript: '' }),
-    readCache: async () => null, writeCache: async () => assert.fail('partial clip must not populate shared extraction cache'),
+    readCache: async () => null, writeCache: async () => { assert.ok(localSuccess, 'partial clip must not populate shared extraction cache'); return 'fixture'; },
     reasoner: { name: 'fixture', reason: async () => ({ products: [], places: [], meta: { provider: 'fixture', durationMs: 0 } }) },
     workDir: async () => '/fixture', video: {
       name: 'fixture', download: async (_url, _dir, opts) => {
-        assert.ok(opts?.singleAttempt); downloads++; throw new YoutubeDownloadFailed('HTTP 403');
+        assert.ok(opts?.singleAttempt); downloads++;
+        if (localSuccess) return {localPath:'/fixture/movie',durationMs:1000};
+        throw new YoutubeDownloadFailed('HTTP 403');
       }
     },
-    adaptiveFrames: async () => assert.fail('remote analysis must not produce local frames')
+    adaptiveFrames: async () => {
+      assert.ok(localSuccess); framePasses++;
+      return {durationMs:1000,frames:[{index:0,timestampMs:0,storagePath:'fixture'}]};
+    },
+    upload: async (_,batch) => ({...batch,objectPaths:[],sha256s:[]}), moreFrames: async () => [],
+    media: {name:'local frames',analyze:async ({frames})=>({frames,objects:[],ocr:[],logos:[],activities:[],
+      scene:{label:'room',confidence:.8},providerMeta:{vision:'local',ocr:'local',logo:'local',scene:'local'}})}
   });
   await withOperation({ id: 'find', kind: 'find', action: 'extract' }, () => importWorkContext.run(
     { sourceId: 'source', attemptId: 'lease', signal: new AbortController().signal }, async () => {
@@ -128,6 +142,7 @@ it('replays a metered JSON result across worker retries through the progressive 
         const r = await run();
         assert.ok(r.kind === 'ok' && r.finalStage === 'gemini_youtube' && r.products[0]?.model === 'WF-C710NSA');
       }
+      assert.equal(downloads,0); assert.equal(requests,1); assert.equal(framePasses,0);
       phase = 'dispatch'; observations = null;
       const lost = await run(); assert.ok(lost.kind === 'ok' && lost.productsIncomplete);
       for (const [finish, text] of [['MAX_TOKENS', JSON.stringify([sample])], ['STOP', 'invalid JSON']]) {
@@ -136,10 +151,13 @@ it('replays a metered JSON result across worker retries through the progressive 
         assert.ok(invalid.kind === 'ok' && invalid.productsIncomplete && !invalid.products.length);
         await run(); // ambiguous or unusable provider response must not dispatch again
       }
+      phase=''; finishReason='STOP'; responseText='[]'; localSuccess=true;
+      const fromFrames=await run(); assert.ok(fromFrames.kind==='ok' && fromFrames.finalStage==='stage2');
+      assert.equal(framePasses,1);
       assert.equal(findVideoRecovery(admin, 'wrong-source', 'abcdefghijk', both), undefined);
     }), 0, store);
-  assert.equal(downloads, 3); assert.equal(requests, 3);
+  assert.equal(downloads, 4); assert.equal(requests, 4);
   const remote = attempts.filter(e => e.provider === 'gemini');
-  assert.equal(remote.length, 3); assert.equal(remote[0].operation_id, 'find');
+  assert.equal(remote.length, 4); assert.equal(remote[0].operation_id, 'find');
   assert.deepEqual(remote[0].units, { direct_video_input_video: 99, output: 15 });
 });

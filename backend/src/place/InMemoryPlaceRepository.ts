@@ -91,6 +91,11 @@ export class InMemoryPlaceRepository implements PlaceRepository {
     return { ...record };
   }
 
+  async findAddressMatches(provider: string, name: string, address: string, city: string) {
+    return [...this.places.values()].filter(row => row.provider === provider && row.name === name &&
+      row.formattedAddress === address && row.city === city).slice(0, 2);
+  }
+
   async findPlaceById(id: string): Promise<PlaceRecord | null> {
     const row = this.places.get(id);
     return row ? { ...row } : null;

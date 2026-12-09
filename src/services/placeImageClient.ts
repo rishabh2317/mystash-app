@@ -110,12 +110,13 @@ export function createPlaceImageClient(deps: {
           const base = deps.baseURL()?.replace(/\/$/, ''); if (!base) return null;
           const started = now(); let resource: PlaceImageResource | null = null;
           let googlePlaceId: string | undefined;
+          let googleFallback=false;
           for (let attempt = 0; attempt < 3; attempt++) {
             if (controller.signal.aborted || epoch !== generation) return null;
             try {
               if (!resource) {
                 metrics.apiRequests++;
-                const query = new URLSearchParams({ width: String(width), ...(kind ? { kind } : {}), ...(importId ? { importId } : {}) });
+                const query = new URLSearchParams({ publicImages: '1', width: String(width), ...(googleFallback?{fallback:'google'}:{}), ...(kind ? { kind } : {}), ...(importId ? { importId } : {}) });
                 const { response, result } = await fetchTimed(`${base}/places/${encodeURIComponent(placeId)}/photo?${query}`, {
                   cache: 'no-store', headers: { Authorization: `Bearer ${session.accessToken}`, Accept: 'application/json', 'Cache-Control': 'no-store' },
                 }, 15000, controller.signal, async response => ({response,result:response.ok?await response.json() as PlaceImageResponse:null}));
@@ -150,7 +151,13 @@ export function createPlaceImageClient(deps: {
               return image;
             } catch (error) {
               const failure = classify(error); metrics.failures[failure.kind]++;
-              if (controller.signal.aborted || failure.kind === 'offline' || failure.kind === 'invalid') return null;
+              if (controller.signal.aborted || failure.kind === 'offline') return null;
+              if (resource && resource.source !== 'google_places' && !googleFallback) {
+                googleFallback=true;
+                resource=null;
+                continue;
+              }
+              if (failure.kind === 'invalid') return null;
               if (failure.kind === 'expired') resource = null;
               const delay = Math.max(500 * 2 ** attempt, Math.min(failure.retryAfterMs, 60000));
               if (attempt === 2 || delay > 4000) { cooldowns.set(id, now() + Math.max(delay, 30000)); if (cooldowns.size > 128) cooldowns.delete(cooldowns.keys().next().value!); return null; }

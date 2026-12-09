@@ -5,8 +5,7 @@ import { assertImportWorkActive, importProviderFetch, importWorkContext } from '
 import type { BranchScope } from '../../user-import/share/branchScope';
 import type { ExtractedPlaceMention } from '../../place/parseReasonerPayload';
 import { videoUsage } from './directVideoUsage';
-import { YoutubeDownloadFailed, type DownloadedVideo } from './VideoProvider';
-import { YoutubeRateLimited } from './youtubeCooldown';
+import { type DownloadedVideo } from './VideoProvider';
 
 import {geminiErrorReason, regionalVideoRequest} from './geminiAccess';
 import {buildFindVideoRequest,findVideoModel as model,modelEndpoint} from './geminiRequest';
@@ -110,26 +109,45 @@ export async function analyzeFindVideo(video: string, scope: BranchScope, key: s
 type Step = (action: 'start' | 'dispatch' | 'downloaded' | 'finish', observations?: VisualRow[]) => Promise<{ action: string; observations?: unknown }>;
 export async function downloadOrRecover(download: () => Promise<DownloadedVideo>, step: Step,
   analyzeOnce: () => Promise<VisualRow[]>, scope: BranchScope, allowRemote = true) {
+  assertImportWorkActive();
   const start = await step('start');
+  if (!allowRemote) {
+    if (start.action !== 'download') throw new Error('Prior restricted video attempt');
+    const downloaded = await download();
+    await step('downloaded');
+    return { downloaded };
+  }
   if (start.action === 'replay') {
     await localEvent('youtube_fallback_reuse', { receipt_reuse: 1 });
-    if (!allowRemote || !Array.isArray(start.observations)) throw new Error('Prior video attempt has no usable receipt');
-    return { visual: findings(visualRows(start.observations, scope)) };
+    if (start.observations == null) {
+      // A previous worker may have died after dispatch. Only one live lease can
+      // claim local recovery by transitioning the dispatched receipt to finished.
+      await step('finish', []);
+      await localEvent('youtube_local_frame_fallback', { attempts: 1 });
+      assertImportWorkActive();
+      return { downloaded: await download() };
+    }
+    const visual = findings(visualRows(start.observations, scope));
+    if (!visual.products.length && !visual.places.length) throw new Error('Prior video attempt has no usable receipt');
+    return { visual };
   }
-  if (start.action !== 'download') throw new Error('Unable to admit video download');
-  let downloaded: DownloadedVideo;
-  try { downloaded = await download(); }
-  catch (error) {
+  // The existing receipt RPC names its initial exclusive grant "download".
+  if (start.action !== 'download') throw new Error('Unable to admit video analysis');
+  await step('dispatch');
+  let rows: VisualRow[] = [];
+  try {
+    rows = await analyzeOnce();
+  } catch (error) {
     assertImportWorkActive();
-    if (!allowRemote || !(error instanceof YoutubeDownloadFailed || error instanceof YoutubeRateLimited)) throw error;
-    await step('dispatch');
-    const rows = await analyzeOnce();
-    assertImportWorkActive();
-    await step('finish', rows);
-    return { visual: findings(rows) };
+    if (error instanceof Error && error.message.startsWith('FinOps')) throw error;
   }
-  await step('downloaded');
-  return { downloaded };
+  assertImportWorkActive();
+  await step('finish', rows);
+  const visual = findings(rows);
+  if (visual.products.length || visual.places.length) return { visual };
+  await localEvent('youtube_local_frame_fallback', { attempts: 1 });
+  assertImportWorkActive();
+  return { downloaded: await download() };
 }
 
 export function findVideoRecovery(db: SupabaseClient, source: string, video: string, scope: BranchScope, allowRemote = true, sourceContext = '') {

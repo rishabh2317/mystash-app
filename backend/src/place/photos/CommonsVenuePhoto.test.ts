@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CommonsVenuePhoto } from './CommonsVenuePhoto';
+import type { ContentSourcePlaceRecord } from '../domain/types';
+import { PlaceLeadPhotoService } from './PlaceLeadPhotoService';
 import { PlacePhotoService } from './PlacePhotoService';
 import { withOperation, type MeterStore } from '../../finops/meter';
 const place = {provider:'google',providerPlaceId:'test',name:'India Gate',latitude:28.6129,longitude:77.2295};
@@ -60,4 +62,17 @@ test('official photo requires the selected branch, approved host and individual 
   owned.officialPhoto.providerPlaceId='other-branch';
   assert.equal((await service.read('owner','place',256))?.image,null);
   assert.equal(google,1);
+});
+
+test('matched leads use licensed public imagery before Google Photos and reuse their verified branch', async () => {
+  const {lookup,requests}=fixture(article,file);
+  const lead = {extractedName:place.name,city:'New Delhi',category:'landmark'} as ContentSourcePlaceRecord;
+  let google=0, searches=0;
+  const service=new PlaceLeadPhotoService(async()=>lead,{name:'google',search:async()=>{
+    searches++;return {ok:true,candidates:[{...place,city:'New Delhi',category:'landmark'}]};
+  }},{photo:async()=>{google++;return null;}},Date.now,lookup);
+  const publicPhoto=await service.read('owner','lead',256);
+  assert.equal(publicPhoto?.image?.source,'wikimedia');assert.equal(google,0);
+  await service.read('owner','lead',256,undefined,true);
+  assert.equal(google,1);assert.equal(searches,1);assert.equal(requests.length,2);
 });

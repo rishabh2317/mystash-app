@@ -51,9 +51,9 @@ starting a new run. Modality-specific input units need verified effective-dated
 tariffs before interpreting gross cost. Review the output as model predictions.
 
 `FIND_SCOPED_BRANCHES_ENABLED` controls worker branch selection. Private delivery honors the accepted intent independently. `FIND_PUBLIC_PLACE_IMAGES` controls Wikimedia lookups and
-also requires FinOps metering. Both default off.
+also requires FinOps metering and a client that requests licensed public images. Set it to false to disable public lookup. Older clients continue to receive Google-compatible resources.
 
-The Find worker can recover a failed public YouTube download with one Gemini request.
+The Find worker tries one direct Gemini call when an eligible public YouTube Find needs visuals. The existing download and frame pipeline runs if the call fails or supplies no usable candidate.
 Apply `20261208200000_find_youtube_video.sql` before setting
 `FIND_GEMINI_YOUTUBE_FALLBACK=true` on workers with an approved `GEMINI_API_KEY` and
 `FINOPS_METERING_ENABLED=true`. The switch defaults off. The worker samples the

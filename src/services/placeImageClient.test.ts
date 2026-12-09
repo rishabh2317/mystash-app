@@ -123,6 +123,7 @@ it('keeps lead-photo requests separate from canonical IDs and sends the owner-sc
   }});
   const lead=client.acquire('a','same-id',128,'owned-find','lead');
   await lead.promise;lead.release();
+  assert.equal(new URL(urls[0]).searchParams.get('publicImages'),'1');
   assert.equal(new URL(urls[0]).searchParams.get('kind'),'lead');
   assert.equal(new URL(urls[0]).searchParams.get('importId'),'owned-find');
   await view(client,'same-id',128);

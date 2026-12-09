@@ -6,9 +6,12 @@ import { SupabasePlaceRepository } from '../SupabasePlaceRepository';
 import { decidePlaceMention } from '../decidePlaceMention';
 import { placeMaySearch } from '../placeMaySearch';
 import { searchPlacesWithTimeout, DEFAULT_PLACE_SEARCH_TIMEOUT_MS, type PlaceSearchProvider } from '../PlaceSearchProvider';
-import { PlacePhotoService } from './PlacePhotoService';
+import type { PlaceSearchCandidate } from '../placeIdentityMatch';
+import type { CommonsVenuePhoto } from './CommonsVenuePhoto';
+import { PlacePhotoService, type OwnedPhotoPlace } from './PlacePhotoService';
 import type { PlacePhotoProvider } from './GooglePlacePhotoProvider';
 
+type MatchedVenue = NonNullable<Awaited<ReturnType<OwnedPhotoPlace>>>;
 export type OwnedPhotoLead = (user: string, id: string, importId?: string) => Promise<ContentSourcePlaceRecord | null>;
 
 /** Authorize existing personal membership or an owned, visible Find. No writes. */
@@ -34,11 +37,11 @@ export class PlaceLeadPhotoService {
   private readonly photos: PlacePhotoService;
   private readonly budgets = new Map<string, { since: number; count: number }>();
   private readonly cooldowns = new Map<string, number>();
-  // Short-lived provider IDs only, scoped to owner and unchanged evidence. No photo metadata/bytes.
-  private readonly selections = new Map<string, { context: string; providerPlaceId: string; until: number }>();
-  private readonly pending = new Map<string, Promise<{ provider: string; providerPlaceId: string } | null>>();
+  // Short-lived matched venue identity, scoped to owner and unchanged evidence. No photo metadata/bytes.
+  private readonly selections = new Map<string, { context: string; venue: MatchedVenue; until: number }>();
+  private readonly pending = new Map<string, Promise<MatchedVenue | null>>();
 
-  constructor(owned: OwnedPhotoLead, search: PlaceSearchProvider, provider: PlacePhotoProvider, now = Date.now) {
+  constructor(owned: OwnedPhotoLead, search: PlaceSearchProvider, provider: PlacePhotoProvider, now = Date.now, commons?: CommonsVenuePhoto) {
     this.photos = new PlacePhotoService(async (user, id, importId) => {
       const lead = await owned(user, id, importId);
       if (!lead || lead.retiredAt) return null;
@@ -51,7 +54,7 @@ export class PlaceLeadPhotoService {
       const time = now();
       for (const [k, value] of this.selections) if (value.until <= time) this.selections.delete(k);
       const selected = this.selections.get(key);
-      if (selected?.context === context) return { provider: 'google', providerPlaceId: selected.providerPlaceId };
+      if (selected?.context === context) return selected.venue;
       for (const [k, until] of this.cooldowns) if (until <= time) this.cooldowns.delete(k);
       for (const [k, value] of this.budgets) if (time - value.since >= 60000) this.budgets.delete(k);
       const budget = this.budgets.get(user) ?? { since: time, count: 0 };
@@ -60,17 +63,24 @@ export class PlaceLeadPhotoService {
         || this.cooldowns.size >= 1000 || this.selections.size >= 1000 || this.budgets.size >= 1000 && !this.budgets.has(user)) return null;
       budget.count++; this.budgets.set(user, budget); this.cooldowns.set(key, time + 60000);
       const work = (async () => {
-        const decision = await decidePlaceMention(mention, query => searchPlacesWithTimeout(search, query, DEFAULT_PLACE_SEARCH_TIMEOUT_MS));
+        let candidates: PlaceSearchCandidate[] = [];
+        const decision = await decidePlaceMention(mention, async query => {
+          const attempt = await searchPlacesWithTimeout(search, query, DEFAULT_PLACE_SEARCH_TIMEOUT_MS);
+          if (attempt.ok) candidates = attempt.candidates;
+          return attempt;
+        });
         if (decision.outcome !== 'resolved') return null;
-        this.selections.set(key, { context, providerPlaceId: decision.providerPlaceId, until: time + 60000 });
-        return { provider: 'google', providerPlaceId: decision.providerPlaceId };
+        const match = candidates.find(candidate => candidate.providerPlaceId === decision.providerPlaceId);
+        const venue = { provider: 'google', providerPlaceId: decision.providerPlaceId, name: match?.name, latitude: match?.latitude, longitude: match?.longitude };
+        this.selections.set(key, { context, venue, until: time + 60000 });
+        return venue;
       })();
       this.pending.set(`${key}:${context}`, work);
       try { return await work; } finally { this.pending.delete(`${key}:${context}`); }
-    }, provider, now);
+    }, provider, now, commons);
   }
 
-  read(user: string, id: string, width: number, importId?: string) {
-    return this.photos.read(user, id, width, importId);
+  read(user: string, id: string, width: number, importId?: string, googleOnly = false) {
+    return this.photos.read(user, id, width, importId, googleOnly);
   }
 }
