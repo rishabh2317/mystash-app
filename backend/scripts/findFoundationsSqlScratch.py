@@ -145,9 +145,15 @@ INSERT INTO cart_items(user_id,catalog_product_id) VALUES('11111111-1111-4111-81
             # Establish parity using the installed previous body on seeded, owned histories.
             def membership_set():
                 return sql("SELECT md5(string_agg(to_jsonb(m)::text,',' ORDER BY m.import_id)) FROM find_import_memberships('55555555-5555-4555-8555-555555555555',ARRAY(SELECT id FROM user_imports)) m")
+            def history_filters():
+                return sql(f"""SELECT jsonb_agg(find_query_by_source('{owner}',src,status,1) ORDER BY src,status)
+                  FROM unnest(ARRAY['all','instagram','youtube','web','image']) src
+                  CROSS JOIN unnest(ARRAY['processing','completed','attention','saved']) status""")
+            previous_filters = history_filters()
             previous_memberships = membership_set()
             sql((root / 'supabase/migrations/20261210080000_find_membership_counts.sql').read_text())
             assert membership_set() == previous_memberships
+            assert history_filters() == previous_filters
             print('PASS membership projection parity with the prior function on the seeded account')
             # The pagination fixture exercises both branches after the intent-edit race.
             sql(f"SELECT share_update_intent('{owner}','{imported}','both',NULL,1);")
