@@ -75,6 +75,7 @@ function createHarness(
     video?: VideoFn;
     web?: WebFn;
     resolution?: ContentSourceResolutionPort;
+    enrichPlacePhoto?: (id: string) => Promise<void>;
     places?: InMemoryPlaceRepository;
     placeResolver?: ContentSourcePlaceResolutionPort;
   } = {},
@@ -114,6 +115,7 @@ function createHarness(
     web,
     processorVersion: 'test-processor',
     resolution: options.resolution ?? null,
+    enrichPlacePhoto: options.enrichPlacePhoto,
     places: options.places ?? null,
     placeResolver: options.placeResolver ?? null,
   });
@@ -766,6 +768,11 @@ describe('ContentSourceProcessor place leads', () => {
     };
     const harness = createHarness({
       places,
+      enrichPlacePhoto: async id => {
+        assert.ok(places.places.has(id));
+        await new Promise(resolve => setTimeout(resolve, 5));
+        events.push('public-photo-settled');
+      },
       placeResolver: new PlaceResolver(places, search, 1000),
       resolution: {
         resolveAndFanOut: async () => {
@@ -812,6 +819,8 @@ describe('ContentSourceProcessor place leads', () => {
     });
     assert.ok(events.indexOf('product-start') < events.indexOf('place-end'));
     assert.ok(events.indexOf('place-start') < events.indexOf('product-end'));
+    assert.equal(events.filter(event => event === 'public-photo-settled').length, 1);
+    assert.ok(events.indexOf('mark-ready') > events.indexOf('public-photo-settled'));
     assert.ok(events.indexOf('mark-ready') > events.indexOf('place-end'));
     assert.ok(events.indexOf('mark-ready') > events.indexOf('product-end'));
     const stored = await harness.sources.findById(source.id);

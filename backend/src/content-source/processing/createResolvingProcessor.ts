@@ -1,3 +1,7 @@
+import { CommonsVenuePhoto } from '../../place/photos/CommonsVenuePhoto';
+import { StoredVenuePhoto } from '../../place/photos/StoredVenuePhoto';
+import { resolvePublicVenuePhoto } from '../../place/photos/PlacePhotoService';
+import { importProviderFetch } from '../../user-import/workContext';
 import {readFindMemberships} from '../../user-import/find/membershipQuery';
 import {resolveCountryCode} from '../../merchant-pricing/country';
 import { SupabaseImportProgressRepository } from '../../user-import/ImportProgressRepository';
@@ -57,7 +61,14 @@ export function createResolvingContentSourceProcessor(
     : null;
 
   const places = new SupabasePlaceRepository(admin);
+  const commons = process.env.FIND_PUBLIC_PLACE_IMAGES !== 'false' && process.env.FINOPS_METERING_ENABLED === 'true'
+    ? new CommonsVenuePhoto(importProviderFetch) : undefined;
+  const venuePhotos = new StoredVenuePhoto(admin);
   return new ContentSourceProcessor({
+    enrichPlacePhoto: commons && (async id => {
+      const place = await places.findPlaceById(id);
+      if (place) await resolvePublicVenuePhoto(id, place, commons, venuePhotos);
+    }),
     progress: new SupabaseImportProgressRepository(admin),
     async claimVisualRecovery(sourceId,attemptId,importId) {
       const {data,error}=await admin.rpc('find_claim_visual_recovery',{p_source:sourceId,p_attempt:attemptId,p_import:importId});

@@ -30,6 +30,28 @@ export function supabaseOwnedPhotoPlace(db: SupabaseClient): OwnedPhotoPlace {
   };
 }
 
+export async function resolvePublicVenuePhoto(
+  id: string, place: NonNullable<Awaited<ReturnType<OwnedPhotoPlace>>>,
+  commons?: CommonsVenuePhoto, stored?: StoredVenuePhoto,
+) {
+  if (!commons || !place.name) return null;
+  const discover = async () => {
+    const image = await commons.lookup({name:place.name!,latitude:place.latitude??null,
+      longitude:place.longitude??null},640);
+    if (image) return image;
+    const record = place.officialPhoto as {providerPlaceId?:string;resource?:unknown}|undefined;
+    if (record?.providerPlaceId===place.providerPlaceId) {
+      const official=readPlaceImageResource(record.resource);
+      const hosts=(process.env.FIND_OFFICIAL_PHOTO_HOSTS??'').split(',').map(host=>host.trim().toLowerCase());
+      if (official?.source==='official' && hosts.includes(new URL(official.uri).hostname))
+        return official;
+    }
+    return null;
+  };
+  const identity = venuePhotoIdentity(place);
+  return (stored ? stored.resolve(id,identity,discover) : discover()).catch(()=>null);
+}
+
 export class PlacePhotoService {
   private readonly budgets = new Map<string,{ since:number; count:number }>();
   constructor(private readonly owned: OwnedPhotoPlace, private readonly provider: PlacePhotoProvider, private readonly now = Date.now,
@@ -44,22 +66,7 @@ export class PlacePhotoService {
     if (budget.count >= 60 || this.budgets.size >= 1000 && !this.budgets.has(user)) return { image:null, failure:'rate_limit', retryAfterMs:60000 };
     budget.count++; this.budgets.set(user,budget);
     if (!googleOnly) {
-      if (!this.commons || !place.name) return {image:null};
-      const discover = async () => {
-        const image = await this.commons!.lookup({name:place.name!,latitude:place.latitude??null,
-          longitude:place.longitude??null},640);
-        if (image) return image;
-        const record = place.officialPhoto as {providerPlaceId?:string;resource?:unknown}|undefined;
-        if (record?.providerPlaceId===place.providerPlaceId) {
-          const official=readPlaceImageResource(record.resource);
-          const hosts=(process.env.FIND_OFFICIAL_PHOTO_HOSTS??'').split(',').map(host=>host.trim().toLowerCase());
-          if (official?.source==='official' && hosts.includes(new URL(official.uri).hostname))
-            return official;
-        }
-        return null;
-      };
-      const identity = venuePhotoIdentity(place);
-      const image = await (this.stored ? this.stored.resolve(id,identity,discover) : discover()).catch(()=>null);
+      const image = await resolvePublicVenuePhoto(id, place, this.commons, this.stored);
       return {image,googlePlaceId:place.providerPlaceId};
     }
     try { return { image: await this.provider.photo(place.providerPlaceId,width), googlePlaceId:place.providerPlaceId }; }

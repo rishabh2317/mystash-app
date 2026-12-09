@@ -34,7 +34,7 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
   const fallback=owner && failedPreview!==previewKey && sourcePreview?.startsWith('https://') ? sourcePreview : null;
   const attempts=retry.key===key?retry.count:0;
   useEffect(()=>{
-    if(!owner||!placeId||fallback){setState(null);setCredits(false);return;}
+    if(!owner||!placeId||(!canonicalId&&fallback)){setState(null);setCredits(false);return;}
     if(!visibility.visible){
       // Brief edge crossings keep their current image; offscreen views release local byte references.
       const timer=setTimeout(()=>{setState(null);setCredits(false);},600);
@@ -49,7 +49,7 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
     return()=>{alive=false;cancel();release?.();};
     // Completed state deliberately survives visibility changes; the service owns session reuse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[visibility.visible,owner,placeId,variant,importId,key,attempts,kind,fallback]);
+  },[visibility.visible,owner,placeId,variant,importId,key,attempts,kind,fallback,canonicalId]);
   const current=owner&&placeId&&state?.key===key?state:null,photo=current?.photo;
   const activePhoto=useRef<{key:string;uri:string|null}>({key,uri:null});activePhoto.current={key,uri:photo?.uri??null};
   const paidRequest=useRef<ReturnType<typeof placeImages.acquire>|null>(null);
@@ -78,7 +78,7 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
     style={[{backgroundColor:tokens.color.surfaceSubtle,overflow:'hidden',alignItems:'center',justifyContent:'center'},style]}>
     <Ionicons accessible={false} name="location-outline" size={24} color={tokens.color.textMuted}/>
     {fallback ? <Image source={{uri:fallback}} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityLabel="Original capture preview" recyclingKey={previewKey} cachePolicy="none" onError={()=>setFailedPreview(previewKey)}/> : null}
-    {photo?<Image source={{uri:photo.uri,headers:{'Cache-Control':'no-store'}}} style={[StyleSheet.absoluteFill,{opacity:current?.loaded?1:0}]} contentFit="cover" cachePolicy="none"
+    {photo?<Image source={{uri:photo.source==='google_places'?photo.uri:photo.thumbnailUrl??photo.uri,headers:{'Cache-Control':'no-store'}}} style={[StyleSheet.absoluteFill,{opacity:current?.loaded?1:0}]} contentFit="cover" cachePolicy="none"
       accessibilityLabel={`Photo of ${name}`} recyclingKey={`${key}:${attempts}`}
       transition={reduceMotion?tokens.motion.thumbnailFadeReducedMs:tokens.motion.thumbnailFadeMs}
       onLoad={()=>{if(activePhoto.current.key!==key||activePhoto.current.uri!==photo.uri)return;
@@ -94,7 +94,7 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
       <SafeAreaView style={{flex:1,backgroundColor:tokens.color.canvas}}>
         <ScrollView contentContainerStyle={{padding:tokens.space.md,gap:tokens.space.md}}>
           <Text accessibilityRole="header" style={typeStyle(tokens,'sectionTitle')}>Photo credits</Text>
-          <Image source={{uri:photo.uri,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" contentFit="contain" style={{width:'100%',aspectRatio:photo.width/photo.height,maxHeight:340}} accessibilityLabel={`Photo of ${name}`}/>
+          <Image source={{uri:photo.source==='google_places'?photo.uri:photo.thumbnailUrl??photo.uri,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" contentFit="contain" style={{width:'100%',aspectRatio:photo.width/photo.height,maxHeight:340}} accessibilityLabel={`Photo of ${name}`}/>
           {photo.source==='google_places'?<View style={{paddingHorizontal:10,paddingTop:10,paddingBottom:5,alignSelf:'flex-start'}}>
             <Image source={tokens.mode==='nebula'?require('../../assets/attribution/google-maps-white.png'):require('../../assets/attribution/google-maps-dark.png')}
               style={{height:18,width:98}} contentFit="contain" cachePolicy="none" accessibilityLabel="Google Maps"/>

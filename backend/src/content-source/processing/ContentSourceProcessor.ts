@@ -50,6 +50,7 @@ export type ContentSourceProcessorDeps = {
   processorVersion?: string;
   resolution?: ContentSourceResolutionPort | null;
   /** When set without a resolver, specific video place mentions are saved as unresolved leads. */
+  enrichPlacePhoto?: (id: string) => Promise<void>;
   places?: PlaceRepository | null;
   /** When set, video place mentions are resolved. Canonical rows are written only on an accepted match. */
   placeResolver?: ContentSourcePlaceResolutionPort | null;
@@ -226,7 +227,7 @@ export class ContentSourceProcessor {
           if (scoped && !requestedBranches(activeImports).places) return;
           await this.resolvePlaces({ mediaKind: claimed.mediaKind, contentSourceId: claimed.id,
             imports: activeImports, mentions: snapshot.earlyPlaces!, provisional: true });
-          if (snapshot.placesSettled && reporting && this.deps.places) {
+          if (!this.deps.enrichPlacePhoto && snapshot.placesSettled && reporting && this.deps.places) {
             const hypotheses = await this.deps.places.listHypotheses(claimed.id);
             const resolvedKeys = new Set(hypotheses.filter((h) => h.placeId).map((h) => h.hypothesisKey));
             if (snapshot.earlyPlaces!.every((p) => resolvedKeys.has(placeHypothesisKey({ extractedName: p.name, ...p })))) {
@@ -287,6 +288,21 @@ export class ContentSourceProcessor {
           catch {
             assertImportWorkActive();
             logger.warn({ userImportId: row.id }, 'place.stash_sync.deferred');
+          }
+        }
+        if (this.deps.places && this.deps.enrichPlacePhoto) {
+          const hypotheses = await this.deps.places.listHypotheses(claimed.id);
+          const ids = new Set(hypotheses.filter(h => h.resolutionState === 'resolved').map(h => h.placeId));
+          for (const id of ids) {
+            assertImportWorkActive();
+            if (scoped && !(await liveInterest()).places) break;
+            if (!id) continue;
+            try {
+              await this.deps.enrichPlacePhoto(id);
+            } catch {
+              assertImportWorkActive();
+              logger.warn({ placeId: id }, 'place.photo.enrichment_failed');
+            }
           }
         }
       }));
