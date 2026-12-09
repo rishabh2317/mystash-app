@@ -66,6 +66,7 @@ CREATE TABLE public.videos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),url tex
             sql((root / 'supabase/migrations' / name).read_text())
         sql("INSERT INTO auth.users VALUES ('11111111-1111-4111-8111-111111111111');")
         sql((root / 'supabase/migrations/20261028140000_publication_concurrency.sql').read_text())
+        sql((root / 'supabase/migrations/20261210070000_publication_ownership.sql').read_text())
         print(sql((root / 'backend/scripts/sql/publication_checks.sql').read_text()))
 
         user = '11111111-1111-4111-8111-111111111111'
@@ -208,6 +209,13 @@ CREATE TRIGGER fail_fixture_link BEFORE UPDATE ON ingest_requests FOR EACH ROW E
         assert sql(f"SELECT title FROM collections WHERE id='{canonical}';") == 'in-flight winner'
         release(ingest, successor)
         print('PASS in-flight write versus expired-lease takeover, stale-write fencing, token-safe release')
+        moved, lease, successor_owner = draft(),str(uuid.uuid4()),str(uuid.uuid4())
+        assert claim(moved,lease)=='t'
+        sql(f"insert into auth.users values('{successor_owner}');update ingest_requests set user_id='{successor_owner}' where id='{moved}'")
+        assert sql(f"select publication_renew('{moved}','{lease}')")=='f'
+        sql(scope(moved,lease)+"select publication_assert()",fail=True)
+        print('PASS ownership transfer fences both renewal and writes')
+
     finally:
         if started:
             run('pg_ctl', '-D', work / 'data', '-w', 'stop', '-m', 'immediate')
