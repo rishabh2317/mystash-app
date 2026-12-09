@@ -194,3 +194,20 @@ test('filter changes and three page appends do not invalidate cart membership',a
   assert.equal(observe('a',[changed]),false);
   assert.equal(observe('b',[rows[2]]),false);
 });
+
+test('returning to an expanded filter restores rows, cursor and offset only for the same owner', async () => {
+  const controller = createFindHistoryController({
+    list: async input => input?.cursor ? page([findFixture(2)], 'tail') : page([findFixture(1)], 'next'),
+    batch: async () => ({items: [], unavailableIds: []}), refreshLoaded: async rows => rows,
+  }, timers());
+  controller.configure('owner','all'); controller.setActive(true); await flush(); await controller.loadMore();
+  controller.trackViewport('owner','all','all',360);
+  controller.configure('owner','processing'); controller.configure('owner','all');
+  assert.equal(controller.getState().cursor,'tail');
+  assert.equal(controller.getState().items.length,2);
+  assert.equal(controller.scrollOffset(),360);
+  controller.configure('other','all'); controller.configure('owner','all');
+  assert.equal(controller.getState().items.length,0);
+  assert.equal(controller.scrollOffset(),0);
+  controller.setActive(false);
+});

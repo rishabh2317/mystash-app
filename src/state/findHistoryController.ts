@@ -11,6 +11,9 @@ const empty = (owner: string | null, filter: FindViewFilter, source: FindSourceF
 /** One foreground reader. Cursor ownership and epochs fence filter, navigation and account races. */
 export function createFindHistoryController(api: Api, timers: { schedule(fn: () => void, ms: number): unknown; cancel(handle: unknown): void }) {
   let state = empty(null, 'completed'), active = false, epoch = 0, revision = 0, busy = false, pageBusy = false, expanded = false;
+  const windows = new Map<string, { state: FindHistoryState; expanded: boolean; offset: number }>();
+  let offset = 0;
+  let visibleIds: string[] = [];
   let queuedRefresh = false;
   let timer: unknown = null;
   const listeners = new Set<() => void>();
@@ -31,13 +34,14 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
     try {
       let updated = state.items, gone: string[] = [];
       if (expanded && updated.length && full) {
+        const candidates = visibleIds.length ? visibleIds : updated.map(row => row.id);
         const rows: FindItem[] = [];
-        for (let offset = 0; offset < updated.length; offset += 100) {
-          const result = await api.batch(updated.slice(offset, offset+100).map(item => item.id), owner);
+        for (let offset = 0; offset < candidates.length; offset += 100) {
+          const result = await api.batch(candidates.slice(offset, offset+100), owner);
           if (!current(token)) return;
           rows.push(...result.items); gone.push(...result.unavailableIds);
         }
-        updated = rows;
+        updated = findHistoryMerge(updated, rows, gone, state.filter);
       } else if (expanded && updated.length) updated = await api.refreshLoaded(updated, owner);
       if (!current(token)) return;
       const head = await api.list({ filter: state.filter, source: state.source, limit: 20 });
@@ -61,13 +65,32 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
   return {
     getState: () => state,
     subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    scrollOffset: () => offset,
+    trackViewport(owner: string | null, filter: FindViewFilter, source: FindSourceFilter, y: number | null, ids?: string[]) {
+      if (owner !== state.owner || filter !== state.filter || source !== state.source) return;
+      if (y !== null) offset = Math.max(0, y);
+      if (ids) visibleIds = ids.slice(0, 50);
+    },
     configure(owner: string | null, filter: FindViewFilter, source: FindSourceFilter = 'all') {
       if (state.owner === owner && state.filter === filter && state.source === source) return;
       // Counts cover every status for one owner/source, so a status switch does
       // not invalidate them. Never carry them across accounts or source scopes.
       const counts = owner && state.owner === owner && state.source === source ? state.counts : null;
+      if (owner !== state.owner) windows.clear();
+      else if (owner && state.loaded && state.items.length <= 100) {
+        const key = state.source + '/' + state.filter;
+        windows.delete(key);
+        windows.set(key, { state, expanded, offset });
+        if (windows.size > 6) windows.delete(windows.keys().next().value!);
+      } else windows.delete(state.source + '/' + state.filter);
+      const saved = windows.get(source + '/' + filter);
+      offset = saved?.offset ?? 0;
+      visibleIds = [];
       epoch++; revision++; queuedRefresh = false; clear(); busy = false; pageBusy = false; expanded = false;
-      state = { ...empty(owner, filter, source), counts }; publish({});
+      expanded = saved?.expanded ?? false;
+      state = { ...(saved?.state ?? empty(owner, filter, source)), counts: counts ?? saved?.state.counts ?? null,
+        loadingMore: false, refreshing: false, moreError: null };
+      publish({});
       if (active) void refresh();
     },
     setActive(value: boolean) {

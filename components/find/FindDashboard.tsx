@@ -29,12 +29,20 @@ const introGlass = {
 } as const;
 
 export type FindDashboardProps = {
-  state: FindHistoryState; activity:FindItem|null; activityOwner:string|null; activityBusy:boolean; activityError:string|null; onRetryActivity(kind:'extraction'|'saving'):void;
+  state: FindHistoryState & { scrollOffset?: number; trackViewport?(y: number | null, ids?: string[]): void }; activity:FindItem|null; activityOwner:string|null; activityBusy:boolean; activityError:string|null; onRetryActivity(kind:'extraction'|'saving'):void;
   signedIn: boolean; authLoading?: boolean; onFilter(filter: FindViewFilter): void; onSource(source: FindSourceFilter):void;
   onOpen(id: string): void; onHighlightActions(): void; onSignIn(): void; onRefresh(): void; onLoadMore(): void; onExplore?: () => void;
 };
 export function FindDashboard({ state,activity,activityOwner,activityBusy,activityError,onRetryActivity,signedIn,authLoading,onFilter,onSource,onOpen,onHighlightActions,onSignIn,onRefresh,onLoadMore,onExplore }: FindDashboardProps) {
   const { tokens } = useThemeMode();
+  const latestState = React.useRef(state);
+  latestState.current = state;
+  const scope = [activityOwner, state.filter, state.source].join('/');
+  const restored = React.useRef('');
+  const listRef = React.useRef<FlatList<FindItem>>(null);
+  const onVisible = React.useRef(({ viewableItems }: {viewableItems: {item: FindItem}[]}) => {
+    latestState.current.trackViewport?.(null, viewableItems.map(token => token.item.id));
+  }).current;
   const glass = introGlass[tokens.mode];
   const source=state.source;
   const loading=Boolean(authLoading || (signedIn && !state.loaded));
@@ -78,7 +86,14 @@ export function FindDashboard({ state,activity,activityOwner,activityBusy,activi
         body={source !== 'all' || state.counts?.all ? 'Try another filter to see more finds.' : 'Paste a link or add a photo to find products and places.'} /> : null}
     </>}
   </View>;
-  return <FlatList style={{flex:1}} data={signedIn&&!loading?items:[]} keyExtractor={item=>item.id} ListHeaderComponent={header} contentContainerStyle={{flexGrow:1,justifyContent:!signedIn&&!loading?'center':undefined,paddingHorizontal:tokens.space.md,paddingTop:tokens.space.xs,paddingBottom:tokens.space.xl,gap:tokens.space.sm}} refreshing={state.refreshing} onRefresh={onRefresh} onEndReached={()=>{if(state.cursor&&!state.moreError&&!state.loadingMore)onLoadMore();}} onEndReachedThreshold={0.35}
+  return <FlatList key={scope} ref={listRef} onViewableItemsChanged={onVisible}
+    onContentSizeChange={() => {
+      if (!state.loaded || restored.current === scope) return;
+      restored.current = scope;
+      if (state.scrollOffset) listRef.current?.scrollToOffset({offset: state.scrollOffset, animated: false});
+    }}
+    onScroll={event => { if (restored.current === scope) state.trackViewport?.(event.nativeEvent.contentOffset.y); }}
+    scrollEventThrottle={32} style={{flex:1}} data={signedIn&&!loading?items:[]} keyExtractor={item=>item.id} ListHeaderComponent={header} contentContainerStyle={{flexGrow:1,justifyContent:!signedIn&&!loading?'center':undefined,paddingHorizontal:tokens.space.md,paddingTop:tokens.space.xs,paddingBottom:tokens.space.xl,gap:tokens.space.sm}} refreshing={state.refreshing} onRefresh={onRefresh} onEndReached={()=>{if(state.cursor&&!state.moreError&&!state.loadingMore)onLoadMore();}} onEndReachedThreshold={0.35}
     ListFooterComponent={state.moreError?<FailureState error={state.moreError} variant="inline" onRetry={onLoadMore}/>:state.loadingMore?<SkeletonBlock height={80} radius={tokens.radius.xxl}/>:state.cursor&&signedIn?<ActionButton wrapLabel minTouchHeight={48} label="Load more Finds" variant="quiet" onPress={onLoadMore}/>:null}
     renderItem={({item})=><FindCard item={item} onPress={()=>onOpen(item.id)}/>}/>;
 }
