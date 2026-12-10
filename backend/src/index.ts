@@ -1,5 +1,6 @@
 import {registerApiHealth} from './diagnostics/apiHealth';
 import { configureTrustedIngress } from './public-stash/trustedIngress';
+import { createUserService, UserServiceError } from './user/factory';
 import {protectCreateReplay} from './tokens/createReplay';
 import {registerTokenRoutes} from './tokens/routes';
 import {geminiModelAccess} from './providers/video/geminiAccess';
@@ -99,6 +100,25 @@ app.use(async (_req, res, next) => {
   next();
 });
 
+// A denied Create must leave both the wallet and the retry key available.
+app.post(['/ingest', '/ingest/manual', '/collections'], async (req, res, next) => {
+  const user = await requireAuthUser(req, res);
+  if (!user) return;
+  try {
+    const service = createUserService(createSupabaseAdmin());
+    await service.ensureFromAuth(user);
+    await service.assertCanCreateCollections(user.id);
+  } catch (error) {
+    if (error instanceof UserServiceError) {
+      res.status(error.statusCode).json({ error: error.message });
+    } else {
+      logger.error({ err: error }, 'create.eligibility_unavailable');
+      res.status(503).json({ error: 'create_admission_unavailable' });
+    }
+    return;
+  }
+  next();
+});
 app.use(protectCreateReplay);
 registerPublicStashRoutes(app);
 
