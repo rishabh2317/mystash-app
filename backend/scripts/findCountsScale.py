@@ -83,6 +83,11 @@ def check(sql, root):
     rollback_check(f"""insert into discovered_products(id,identity_key,name) values({discovered},'scale-only','Fixture');
       update content_source_products set catalog_product_id=null,discovered_product_id={discovered} where id={sku};
       select {rpc}; update discovered_products set catalog_product_id='{product}' where id={discovered}""")
+    intermediate="md5('scale-intermediate')::uuid"
+    destination="md5('scale-destination')::uuid"
+    rollback_check(f"""insert into catalog_products(id) values({intermediate}),({destination});
+      update catalog_products set status='MERGED',merged_into_id={intermediate} where id='{product}';
+      select {rpc}; update catalog_products set status='MERGED',merged_into_id={destination} where id={intermediate}""")
     # Rolled-back changes leave the committed projection valid.
     assert current()
     src="md5('count-source-1')::uuid"

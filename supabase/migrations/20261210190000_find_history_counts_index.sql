@@ -173,11 +173,11 @@ BEGIN
      WHERE p.content_source_id IN (SELECT content_source_id FROM owned)
    UNION SELECT r.product_id,r.product_id FROM user_import_product_reviews r JOIN owned o ON o.id=r.import_id
      WHERE r.user_id=p_user AND r.state='accepted'
- ), catalog_path(id) AS (
-   SELECT id FROM (SELECT c AS id FROM product_refs UNION SELECT d.catalog_product_id FROM discovered_products d
+ ), catalog_path(id,depth) AS (
+   SELECT id,1 FROM (SELECT c AS id FROM product_refs UNION SELECT d.catalog_product_id FROM discovered_products d
      JOIN product_refs r ON d.id=r.d) raw WHERE id IS NOT NULL
-   UNION SELECT p.merged_into_id FROM catalog_path k JOIN catalog_products p ON p.id=k.id
-     WHERE p.status='MERGED' AND p.merged_into_id IS NOT NULL
+   UNION SELECT p.merged_into_id,k.depth+1 FROM catalog_path k JOIN catalog_products p ON p.id=k.id
+     WHERE k.depth<16 AND p.status='MERGED' AND p.merged_into_id IS NOT NULL
  ), deps AS (
    SELECT 'source' AS domain,find_history_bucket(content_source_id) bucket FROM owned WHERE content_source_id IS NOT NULL
    UNION SELECT 'catalog',find_history_bucket(id) FROM catalog_path

@@ -8,5 +8,7 @@ if __name__ == '__main__':
     parser.add_argument("--release-schema", action="store_true")
     parser.add_argument("--count-scale", action="store_true")
     args=parser.parse_args()
+    if args.count_scale and not args.release_schema:
+        parser.error("--count-scale requires --release-schema")
     main(verify_queries=True,verify_images=args.release_schema,verify_delivery=args.release_schema,
          verify_observations=args.release_schema,verify_history_plans=args.history_plans,verify_count_scale=args.count_scale)
