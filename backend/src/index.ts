@@ -1,3 +1,4 @@
+import {registerApiHealth} from './diagnostics/apiHealth';
 import { configureTrustedIngress } from './public-stash/trustedIngress';
 import {protectCreateReplay} from './tokens/createReplay';
 import {registerTokenRoutes} from './tokens/routes';
@@ -89,13 +90,10 @@ if (process.env.MYSTASH_DIAGNOSTICS_WORKER_PROBE==='true') {
 }
 
 app.get('/live',(_req,res)=>res.status(200).json({ok:true}));
-app.get('/health', async (_req, res) => {
-  const ready=await findSchemaReady.available();res.status(ready?200:503).json({ok:ready});
-});
-
 const findSchemaReady = schemaReadiness(()=>assertFindSchema(createSupabaseAdmin()),error=>{
   logger.warn({message:error instanceof Error?error.message:'Schema unavailable'},'find.schema.not_ready');
 });
+registerApiHealth(app, () => findSchemaReady.available());
 app.use(async (_req, res, next) => {
   if (!(await findSchemaReady.available())) { res.status(503).json({ error: 'Find schema incompatible', ready: false }); return; }
   next();

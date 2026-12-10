@@ -84,10 +84,32 @@
     },
     "diagnostics-staging": {
       "distribution": "internal",
-      "environment": "preview"
+      "environment": "preview",
+      "env": {
+        "MYSTASH_CRASH_REPORTING": "true",
+        "MYSTASH_DIAGNOSTICS_ENVIRONMENT": "staging"
+      }
     },
     "production": {
-      "autoIncrement": true
+      "autoIncrement": true,
+      "environment": "production",
+      "env": {
+        "MYSTASH_CRASH_REPORTING": "true",
+        "MYSTASH_DIAGNOSTICS_ENVIRONMENT": "production"
+      }
+    },
+    "diagnostics-staging-js": {
+      "extends": "diagnostics-staging",
+      "env": {
+        "MYSTASH_DIAGNOSTICS_DRILL": "js"
+      }
+    },
+    "diagnostics-staging-native": {
+      "extends": "diagnostics-staging",
+      "env": {
+        "MYSTASH_DIAGNOSTICS_DRILL": "native",
+        "MYSTASH_NATIVE_CRASH_REPORTING": "true"
+      }
     }
   },
   "submit": {

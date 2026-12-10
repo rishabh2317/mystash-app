@@ -55,3 +55,23 @@ test('actual Sentry JS client emits only the reviewed crash fields and preserves
   assert.equal(payload.release,release);
   await client.close();
 });
+test('EAS launch profiles resolve one project locally and on the builder', () => {
+  const profiles = require('../eas.json').build;
+  const sha = 'abcdef01'.repeat(5);
+  const config = {version: '1.0.0'};
+  for (const name of ['production', 'diagnostics-staging', 'diagnostics-staging-js', 'diagnostics-staging-native']) {
+    const profile = profiles[name];
+    const settings = {...env, ...profiles[profile.extends]?.env, ...profile.env,
+      EAS_BUILD_PROFILE: undefined, MYSTASH_DIAGNOSTICS_RELEASE: undefined};
+    const local = configure(config, settings).extra.crashDiagnostics;
+    assert.match(local.release, /^mystash@1\.0\.0\+[a-f0-9]{40}$/);
+    const remote = configure(config, {...settings, EAS_BUILD_PROFILE:name, EAS_BUILD_GIT_COMMIT_HASH:sha,
+      EAS_BUILD:'true', SENTRY_AUTH_TOKEN:'fixture'}).extra.crashDiagnostics;
+    assert.equal(remote.release, 'mystash@1.0.0+'+sha);
+    assert.equal(remote.dsn, env.MYSTASH_MOBILE_SENTRY_DSN);
+    assert.equal(remote.environment, name === 'production' ? 'production' : 'staging');
+    assert.equal(remote.drill, profile.env.MYSTASH_DIAGNOSTICS_DRILL);
+    assert.throws(() => configure(config, {...settings, EAS_BUILD_PROFILE:'preview'}));
+    assert.throws(() => configure(config, {...settings, EAS_BUILD_GIT_COMMIT_HASH:sha, MYSTASH_DIAGNOSTICS_RELEASE:release}));
+  }
+});
