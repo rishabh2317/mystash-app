@@ -82,6 +82,10 @@
         "EXPO_PUBLIC_PUSH_ENABLED": "false"
       }
     },
+    "diagnostics-staging": {
+      "distribution": "internal",
+      "environment": "preview"
+    },
     "production": {
       "autoIncrement": true
     }

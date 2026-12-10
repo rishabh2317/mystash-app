@@ -31,6 +31,7 @@ import { logger } from './logger';
 import { admitCreate } from './workers/createDispatch';
 import { startEmbeddedIngestPipelineWorker } from './workers/ingestPipelineWorker';
 import { getBullmqCommandRedis } from './workers/redisConnection';
+import {overdueQueues,registerProgressProbe} from './diagnostics/ingestionProgress';
 import { ingestionReadiness } from './workers/ingestionRuntime';
 import { trackFreeTestWorker } from './workers/freeTestBudget';
 import { startProductResolveWorker } from './product-intelligence';
@@ -74,6 +75,18 @@ app.use(analyticsContextMiddleware);
 registerAnalyticsRoutes(app);
 
 registerPublicStashWeb(app);
+
+if (process.env.MYSTASH_DIAGNOSTICS_WORKER_PROBE==='true') {
+  const limit=Number(process.env.MYSTASH_DIAGNOSTICS_JOB_MAX_AGE_MS??900000);
+  if (!Number.isSafeInteger(limit) || limit<=0) throw Error('Invalid diagnostic job age');
+  const redis=getBullmqCommandRedis().duplicate({lazyConnect:true,enableOfflineQueue:false,commandTimeout:3000,maxRetriesPerRequest:1});
+  // Poll failures are reported by the sampler without printing connection details.
+  redis.on('error',()=>undefined);
+  registerProgressProbe(app,async()=>{
+    if (redis.status==='wait' || redis.status==='end') await redis.connect();
+    return overdueQueues(redis,Date.now(),limit);
+  },(state,queues)=>logger.info({state,queues},'diagnostics.ingestion_progress'));
+}
 
 app.get('/live',(_req,res)=>res.status(200).json({ok:true}));
 app.get('/health', async (_req, res) => {

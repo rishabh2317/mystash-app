@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {test} from 'node:test';
+import {progressMonitor} from './ingestionProgress';
+test('fresh samples recover; a stuck or failed sampler cannot claim readiness',async()=>{
+  let now=1000;
+  let next:()=>Promise<string[]>=async()=>[];
+  const signals:string[]=[];
+  const monitor=progressMonitor(()=>next(),s=>signals.push(s),()=>now);
+  assert.equal(monitor.ready(),false);
+  await monitor.poll();await monitor.poll();assert.equal(monitor.ready(),true);
+  let release!:()=>void;
+  next=()=>new Promise(resolve=>{release=()=>resolve([]);});
+  const pending=monitor.poll();await monitor.poll();
+  now+=91000;assert.equal(monitor.ready(),false);
+  release();await pending;
+  next=async()=>{throw Error('private diagnostic');};
+  await monitor.poll();assert.equal(monitor.ready(),false);
+  next=async()=>[];await monitor.poll();assert.equal(monitor.ready(),true);
+  assert.deepEqual(signals,['ready','unavailable','ready']);
+});

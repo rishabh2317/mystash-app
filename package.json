@@ -1,6 +1,6 @@
 {
   "name": "mystash",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "version": "1.0.0",
   "scripts": {
     "analytics:pilot": "python3 backend/scripts/analyticsPilot.py",
@@ -34,6 +34,7 @@
     "@react-navigation/bottom-tabs": "^7.4.0",
     "@react-navigation/elements": "^2.6.3",
     "@react-navigation/native": "^7.1.8",
+    "@sentry/react-native": "7.2.0",
     "@supabase/supabase-js": "^2.105.3",
     "expo": "~54.0.37",
     "expo-blur": "~15.0.8",
