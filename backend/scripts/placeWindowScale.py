@@ -1,8 +1,11 @@
 """Compare the two actual RPC definitions on the same owner and snapshot."""
 import json
+import os
 from statistics import median
 
 def check(sql, root):
+    size = int(os.environ.get('MYSTASH_SCALE_RECORDS', '1000'))
+    assert size in (1000, 10000)
     owner = '70000000-0000-4000-8000-000000000001'
     source = '70000000-0000-4000-8000-000000000002'
     imp = '70000000-0000-4000-8000-000000000003'
@@ -10,14 +13,14 @@ def check(sql, root):
       insert into content_sources(id) values ('{source}');
       insert into user_imports(id,user_id,content_source_id) values ('{imp}','{owner}','{source}');
       insert into content_source_places(id,content_source_id,extracted_name,resolution_state,unresolved_reason,hypothesis_key)
-        select md5('scale-h'||n)::uuid,'{source}','Recorded venue','unresolved','ambiguous',n::text from generate_series(1,1000) n;
+        select md5('scale-h'||n)::uuid,'{source}','Recorded venue','unresolved','ambiguous',n::text from generate_series(1,{size}) n;
       insert into user_place_saves(id,user_id,content_source_id,content_source_place_id,user_import_id)
-        select md5('scale-s'||n)::uuid,'{owner}','{source}',md5('scale-h'||n)::uuid,'{imp}' from generate_series(1,1000) n;
+        select md5('scale-s'||n)::uuid,'{owner}','{source}',md5('scale-h'||n)::uuid,'{imp}' from generate_series(1,{size}) n;
       analyze user_place_saves; analyze user_place_save_sources;""")
     rpc = f"stash_place_window('{owner}',null,null,24)"
     def snapshot():
         page = json.loads(sql('select '+rpc))
-        assert len(page['keys'])==24 and len(set(page['members']))==1000
+        assert len(page['keys'])==24 and len(set(page['members']))==size
         page['members'].sort()
         return page
     def timing():
@@ -37,11 +40,17 @@ def check(sql, root):
             'first',(w->'members')?(md5('scale-s1')::uuid)::text,
             'second',(w->'members')?(md5('scale-s2')::uuid)::text)
           from (select {rpc} w) page; rollback;""")
-        assert json.loads(output)==dict(count=999,first=True,second=False)
-    mixed_graph()
-    before = snapshot()
-    old = timing()
+        assert json.loads(output)==dict(count=size-1,first=True,second=False)
+    # Keep the historical recursive comparison on its original fixture.
+    if size == 1000:
+        mixed_graph()
+        before = snapshot()
+        old = timing()
     sql((root/'supabase/migrations/20261210180000_place_window_expansion.sql').read_text())
-    assert snapshot()==before
+    current = snapshot()
+    if size == 1000:
+        assert current == before
     mixed_graph()
-    print(f'1000 same-source Places, database window median: {old} ms before, {timing()} ms after')
+    if size == 1000:
+        print(f'Historical window median: {old} ms')
+    print(f'{size} same-source Places, current window median: {timing()} ms')

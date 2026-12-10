@@ -1,24 +1,27 @@
-"""Release-counts parity and timings on 1,000 source-linked Finds."""
+"""Release-counts parity and timings on source-linked Finds."""
 import json
+import os
 from statistics import median
 from concurrent.futures import ThreadPoolExecutor
 
 def check(sql, root):
+    size = int(os.environ.get('MYSTASH_SCALE_RECORDS', '1000'))
+    assert size in (1000, 10000)
     user = '70000000-0000-4000-8000-000000000010'
     other = '70000000-0000-4000-8000-000000000011'
     product = '70000000-0000-4000-8000-000000000020'
     sql(f"""INSERT INTO catalog_products(id) VALUES ('{product}');
-      INSERT INTO catalog_products(id) SELECT md5('scale-sku-'||n)::uuid FROM generate_series(2,1000) n;
+      INSERT INTO catalog_products(id) SELECT md5('scale-sku-'||n)::uuid FROM generate_series(2,{size}) n;
       INSERT INTO auth.users VALUES ('{user}'),('{other}');
       INSERT INTO content_sources(id,platform,external_id,canonical_url,media_kind,processing_status,pipeline_version)
       SELECT md5('count-source-'||n)::uuid,'web','scale-'||n,'https://fixture.invalid/scale/'||n,'WEB_PAGE','READY','fixture'
-      FROM generate_series(1,1000) n;
+      FROM generate_series(1,{size}) n;
       INSERT INTO content_source_products(content_source_id,position,external_id,name,extraction_method,processor_version,catalog_product_id)
-      SELECT md5('count-source-'||n)::uuid,0,'sku','Fixture','cache','fixture',CASE WHEN n=1 THEN '{product}'::uuid ELSE md5('scale-sku-'||n)::uuid END FROM generate_series(1,1000) n;
+      SELECT md5('count-source-'||n)::uuid,0,'sku','Fixture','cache','fixture',CASE WHEN n=1 THEN '{product}'::uuid ELSE md5('scale-sku-'||n)::uuid END FROM generate_series(1,{size}) n;
       INSERT INTO user_imports(user_id,raw_input,source_url,normalized_url,dedupe_key,platform,content_source_id,stash_sync_state)
       SELECT '{user}','fixture','fixture','fixture','scale-'||n,CASE WHEN n%5=0 THEN 'youtube' ELSE 'web' END,
-        md5('count-source-'||n)::uuid,CASE WHEN n%2=0 THEN 'complete' ELSE 'pending' END FROM generate_series(1,1000) n;
-      INSERT INTO cart_items(user_id,catalog_product_id) SELECT '{user}',CASE WHEN n=1 THEN '{product}'::uuid ELSE md5('scale-sku-'||n)::uuid END FROM generate_series(1,1000) n;
+        md5('count-source-'||n)::uuid,CASE WHEN n%2=0 THEN 'complete' ELSE 'pending' END FROM generate_series(1,{size}) n;
+      INSERT INTO cart_items(user_id,catalog_product_id) SELECT '{user}',CASE WHEN n=1 THEN '{product}'::uuid ELSE md5('scale-sku-'||n)::uuid END FROM generate_series(1,{size}) n;
       UPDATE user_imports SET stash_sync_state=CASE WHEN split_part(dedupe_key,'-',2)::int%2=0 THEN 'complete' ELSE 'pending' END WHERE user_id='{user}';
       ANALYZE user_imports; ANALYZE content_sources; ANALYZE content_source_products;""")
     rpc = f"find_query('{user}','counts')"
@@ -31,7 +34,7 @@ def check(sql, root):
         assert response(rpc) == response(f"find_history_scoped_page('{user}','all','all',20,null,null,true,null)")
     before = response(rpc)
     before_page = response(page)
-    assert before['counts']==dict(all=1000,saved=1000,attention=0,processing=500,completed=500), before
+    assert before['counts']==dict(all=size,saved=size,attention=0,processing=size//2,completed=size//2), before
     assert len(before_page['items'])==7 and before_page['cursor']
     old = median(measure(rpc) for _ in range(5))
     old_page = median(measure(page) for _ in range(5))
@@ -50,6 +53,10 @@ def check(sql, root):
     page = page.replace("find_query_by_source_kind(", "find_query_by_source_kind(true,")
     # A read-only replica can serve a cold account without writing.
     assert json.loads(sql('begin read only; select '+rpc+'; commit'))==before
+    # Roll back the page-first build to measure a genuinely missing projection
+    # for both entry points, on identical inputs.
+    cold_page = json.loads(sql('begin; explain (analyze,format json) select '+page+'; rollback'))[0]['Execution Time']
+    assert sql(f"select find_history_index_current('{user}') is null")=='t'
     cold = measure(rpc)
     assert response(rpc)==before and response(page)==before_page
     warm = median(measure(rpc) for _ in range(5))
@@ -108,6 +115,6 @@ def check(sql, root):
         assert not current(), mutation
         verify_live()
     assert sql("select has_table_privilege('authenticated','find_history_index_rows','select') OR has_function_privilege('anon','find_history_build_index(uuid)','execute')")=='f'
-    print(f'1000 linked Finds, counts median {old} ms before, {warm} ms warm after; first rebuild {cold} ms')
-    print(f'1000 linked Finds, source/kind/status page median {old_page} ms before, {warm_page} ms warm after')
+    print(f'{size} linked Finds, counts median {old} ms before, {warm} ms warm after; first rebuild {cold} ms')
+    print(f'{size} linked Finds, source/kind/status page median {old_page} ms before, {warm_page} ms warm after; first rebuild {cold_page} ms')
     print('PASS owner isolation, read-only fallback, exact counts, cursor, four concurrent readers, source/cart/history/catalog invalidation')
