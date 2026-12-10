@@ -3,7 +3,7 @@ FROM node:22.18.0-bookworm-slim AS web
 WORKDIR /src
 COPY package.json package-lock.json ./
 RUN npm ci --include=dev
-COPY app.config.js app.json babel.config.js eas.json tsconfig.json ./
+COPY app.config.js app.json babel.config.js eas.json index.js metro.config.js tsconfig.json ./
 COPY scripts/renderBuildEnv.cjs ./scripts/renderBuildEnv.cjs
 COPY public-web ./public-web
 COPY public ./public
