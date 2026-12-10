@@ -149,6 +149,26 @@ export class PlaceService {
         if (page.category && cached.index) return this.readCardPage(userId, page, revision,
           cached.index.categories.get(page.category) ?? [], cached.index.groups, cached.view);
       }
+      // A process restart or local eviction can reuse another replica's work.
+      // Unrecognized legacy cursors retain the original in-memory seek rules.
+      let head:string|null=null, stamp:string|null=null;
+      let canSeek=true;
+      if (page.cursor && !page.summary) {
+        try {
+          const cursor=JSON.parse(Buffer.from(page.cursor,'base64url').toString('utf8'));
+          canSeek=cursor?.v===2 && cursor.owner===userId && cursor.rev===revision &&
+            cursor.category===page.category && typeof cursor.saveId==='string' && typeof cursor.addedAt==='string';
+          if (canSeek) {head=cursor.saveId;stamp=cursor.addedAt;}
+        } catch { canSeek=false; }
+      }
+      if (canSeek && this.repository.readFacetPage) {
+        const stored=await this.repository.readFacetPage(userId,revision,page.category??null,head,stamp,page.limit);
+        if (stored) {
+          if (page.summary) return stored.view;
+          const groups=new Map(stored.cards.flatMap(card=>Object.entries(card.groups??{})));
+          return this.readCardPage(userId,{...page,cursor:undefined},revision,stored.cards,groups,stored.view);
+        }
+      }
       const key = JSON.stringify([userId,revision]);
       let pending = this.pendingFacets.get(key);
       if (!pending) {
@@ -207,6 +227,15 @@ export class PlaceService {
     const {categories,view} = this.indexCards(items,true);
     if (await this.repository.readRevision!(userId) !== revision)
       throw new PlacePageChanged('Places changed; refresh the list');
+    if (this.repository.storeFacets) {
+      const stored=Object.fromEntries([...categories].map(([category,cards])=>[category,cards.map(card=>{
+        const mapping=card.members.flatMap(id=>groups.has(id)?[[id,groups.get(id)!]]:[]);
+        return mapping.length ? {...card,groups:Object.fromEntries(mapping)} : card;
+      })]));
+      await this.repository.storeFacets(userId,revision,view,stored);
+      if (await this.repository.readRevision!(userId)!==revision)
+        throw new PlacePageChanged('Places changed; refresh the list');
+    }
     this.categorySummaries.delete(userId);
     // Retain only ordered membership keys. Cap rows across all accounts,
     // while allowing a 10,000-save account to page without rebuilding its index.

@@ -140,6 +140,9 @@ try:
  if '--place-scale' in sys.argv:
   from placeWindowScale import check
   check(sql,ROOT)
+  sql((ROOT/'supabase/migrations/20261210200000_stash_place_category_index.sql').read_text())
+  subprocess.run(['node','--import','tsx','scripts/placeFacetScale.ts',str(work),port,'70000000-0000-4000-8000-000000000001'],
+    cwd=ROOT/'backend',check=True)
  # This fixture owns the cart/Places schema. Use the actual release migration
  # definitions for capability checking; history execution is in the Find fixture.
  sql((ROOT/'supabase/migrations/20261210140000_first_public_release_ready.sql').read_text())

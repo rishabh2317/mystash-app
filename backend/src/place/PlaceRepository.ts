@@ -29,7 +29,12 @@ export type PlaceStashSnapshot = {
   media: Map<string, PlaceSourceMedia>;
 };
 
+export type FacetCard = {id:string; addedAt:string; saveId:string; members:string[]; groups?:Record<string,string>};
+export type FacetSummary = Pick<import('./PlaceService').PlaceListView,'items'|'itemCount'|'displayItemCount'|'facets'|'nextCursor'>;
 export type PlaceRepository = {
+  readFacetPage?(user:string,revision:string,category:string|null,head:string|null,stamp:string|null,limit:number):
+    Promise<{view:FacetSummary;cards:FacetCard[]}|null>;
+  storeFacets?(user:string,revision:string,summary:FacetSummary,categories:Record<string,FacetCard[]>):Promise<void>;
   readRevision?(user:string):Promise<string>;
   readWindow?(user:string,before:{stamp:string;id:string}|null,limit:number):Promise<{
     revision:string;keys:string[];members:string[];next:{stamp:string;id:string}|null

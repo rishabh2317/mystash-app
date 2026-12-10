@@ -1,3 +1,4 @@
+import {logger} from '../logger';
 import { isGeographyOnly } from './placeClassification';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { placeHypothesisKey } from './domain/hypothesisKey';
@@ -15,7 +16,7 @@ import type {
 } from './domain/types';
 import type { PlaceSourceMedia } from './placeListImage';
 import { imageAttributions } from '../user-import/media/attribution';
-import { PlaceRepositoryError, type PlaceRepository, type PlaceStashSnapshot } from './PlaceRepository';
+import { PlaceRepositoryError, type FacetCard, type FacetSummary, type PlaceRepository, type PlaceStashSnapshot } from './PlaceRepository';
 
 type Row = Record<string, unknown>;
 
@@ -159,6 +160,23 @@ function mediaUrl(value: unknown): string | null {
 
 export class SupabasePlaceRepository implements PlaceRepository {
   constructor(private readonly admin: SupabaseClient) {}
+
+  async readFacetPage(user:string,revision:string,category:string|null,head:string|null,stamp:string|null,limit:number) {
+    const {data,error}=await this.admin.rpc('stash_place_facets_page',{
+      p_user:user,p_revision:revision,p_category:category,p_head:head,p_stamp:stamp,p_limit:limit});
+    if (error) {
+      if (error.code!=='PGRST202') logger.warn({event:'place.facets.read_unavailable'},'Using current Place memberships');
+      return null;
+    }
+    return data as {view:FacetSummary;cards:FacetCard[]}|null;
+  }
+
+  async storeFacets(user:string,revision:string,summary:FacetSummary,
+    categories:Record<string,FacetCard[]>) {
+    const {error}=await this.admin.rpc('stash_place_facets_store',{
+      p_user:user,p_revision:revision,p_summary:summary,p_categories:categories});
+    if (error && error.code!=='PGRST202') logger.warn({event:'place.facets.store_unavailable'},'Using process-local Place facets');
+  }
 
   async readRevision(user:string):Promise<string> {
     const {data,error}=await this.admin.rpc('stash_place_revision',{p_user:user});

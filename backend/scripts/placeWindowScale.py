@@ -22,8 +22,26 @@ def check(sql, root):
         return page
     def timing():
         return median(json.loads(sql('explain (analyze, format json) select '+rpc))[0]['Execution Time'] for _ in range(5))
+    def mixed_graph():
+        # An unresolved mention may lead to a canonical save. Sharing a second
+        # attribution between two canonical saves cannot join them directly.
+        output=sql(f"""begin;
+          insert into places(id,provider,provider_place_id,name) select md5('scale-canonical-'||n)::uuid,
+            'test','scale-canonical-'||n,'Venue' from generate_series(1,2) n;
+          update user_place_saves set place_id=md5('scale-canonical-1')::uuid,created_at='2000-01-01' where id=md5('scale-s1')::uuid;
+          update user_place_saves set place_id=md5('scale-canonical-2')::uuid,created_at='2000-01-01' where id=md5('scale-s2')::uuid;
+          insert into user_place_save_sources(save_id,user_id,content_source_place_id,content_source_id,user_import_id)
+          select md5('scale-s'||n)::uuid,'{owner}', md5('scale-h'||h)::uuid,'{source}','{imp}'
+          from (values(3,3),(1,3),(1,1),(2,1)) links(n,h);
+          select jsonb_build_object('count',jsonb_array_length(w->'members'),
+            'first',(w->'members')?(md5('scale-s1')::uuid)::text,
+            'second',(w->'members')?(md5('scale-s2')::uuid)::text)
+          from (select {rpc} w) page; rollback;""")
+        assert json.loads(output)==dict(count=999,first=True,second=False)
+    mixed_graph()
     before = snapshot()
     old = timing()
     sql((root/'supabase/migrations/20261210180000_place_window_expansion.sql').read_text())
     assert snapshot()==before
+    mixed_graph()
     print(f'1000 same-source Places, database window median: {old} ms before, {timing()} ms after')

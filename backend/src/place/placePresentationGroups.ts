@@ -55,7 +55,8 @@ export function placePresentationGroups(
   }
   // A full normalized address identifies a branch even if extraction formatted it
   // differently. Require pairwise agreement: a sparse row cannot bridge branches.
-  type Cluster = {save: UserPlaceSaveRecord; row: ContentSourcePlaceRecord}[];
+  type Member = {save: UserPlaceSaveRecord; row: ContentSourcePlaceRecord};
+  type Cluster = {members:Member[]; representatives:Map<string,Member>};
   const exactClusters = new Map<string, Cluster[]>();
   for(const save of saves) {
     const row=byId.get(save.contentSourcePlaceId ?? '');
@@ -64,12 +65,18 @@ export function placePresentationGroups(
       && samePlaceMention({...other.row,name:other.row.extractedName},{...row,name:row.extractedName});
     const key = JSON.stringify([save.userId, save.contentSourceId, normalizedPlaceAddress(row.mentionedAddress)]);
     const candidates = exactClusters.get(key) ?? [];
-    const cluster = candidates.find(c => c.every(compatible));
-    if (cluster) cluster.push({save, row});
-    else candidates.push([{save, row}]);
+    // The predicate reads these fields only. Repeated evidence needs one
+    // representative, but different aliases or branch evidence still get checked.
+    const signature=JSON.stringify([row.extractedName,row.category,row.locality,row.city,row.region,row.country,
+      row.mentionedAddress,row.evidence.aliases,row.evidence.branch,row.evidence.locationAliases,row.evidence.summary]);
+    let cluster = candidates.find(c => [...c.representatives.values()].every(compatible));
+    if (!cluster) { cluster={members:[],representatives:new Map()}; candidates.push(cluster); }
+    const member={save,row};
+    cluster.members.push(member);
+    cluster.representatives.set(signature,member);
     exactClusters.set(key, candidates);
   }
-  for(const clusters of exactClusters.values())for(const cluster of clusters)if(cluster.length>1){
+  for(const clusters of exactClusters.values())for(const {members:cluster} of clusters)if(cluster.length>1){
     const stable=[...cluster].sort((a,b)=>a.save.createdAt.localeCompare(b.save.createdAt)||a.save.id.localeCompare(b.save.id))[0];
     for(const {save} of cluster)groups.set(save.id,stable.save.id);
   }

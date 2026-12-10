@@ -287,3 +287,16 @@ it('concurrent cold category and summary requests share one owner-scoped metadat
   assert.equal(other.items.length,0);
   assert.equal(repo.scans,2);
 });
+
+it('preserves pairwise evidence without requiring a single anchor shared by all mentions', async () => {
+  const repo=new InMemoryPlaceRepository();
+  const anchors=['Buckingham Palace walk','Buckingham Palace visit','Buckingham Palace tour'];
+  for (const [left,right] of [[0,1],[1,2],[2,0]]) {
+    await add(repo,{...buckingham,locality:left?'Westminster':null,
+      mentionedAddress:null,evidence:{summary:`Notes "${anchors[left]}" and "${anchors[right]}".`},
+      region:left===1 ? null : 'England'});
+  }
+  const view=await new PlaceService(repo).listForUser('owner');
+  assert.equal(view.itemCount,3);
+  assert.equal(view.displayItemCount,1);
+});
