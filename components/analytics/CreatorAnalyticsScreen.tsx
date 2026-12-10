@@ -119,6 +119,11 @@ export default function CreatorAnalyticsScreen() {
                   <Text style={typeStyle(tokens, 'tileTitle')}>{utcDateLabel(report.current.start)} – {utcDateLabel(rangeEnd)}</Text>
                   <Text style={typeStyle(tokens, 'tileMeta')}>{report.refreshedAt ? `Updated ${new Date(report.refreshedAt).toLocaleString()}` : 'New activity will appear here'}</Text>
                 </View>
+                <View style={[...card, { backgroundColor: tokens.color.surfaceSubtle }]}>
+                  <Text style={typeStyle(tokens, 'tileTitle')}>{report.stale ? 'Updates delayed' : report.current.coveredDays < days ? 'Limited data' : 'Recorded activity'}</Text>
+                  <Text style={typeStyle(tokens, 'bodyMuted')}>These counts include actions from people who allowed activity measurement. A dash means data is unavailable.</Text>
+                  {report.provisional && <Text style={typeStyle(tokens, 'tileMeta')}>Recent counts are provisional and may change as activity arrives.</Text>}
+                </View>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm }}>
                   {HEADLINES.map(name => <View key={name} style={[...card, { width: twoColumns ? '48%' : '100%', flexGrow: 1 }]}>
                     <Text style={typeStyle(tokens, 'tileMeta')}>{METRIC_LABELS[name]}</Text>
@@ -164,6 +169,7 @@ export default function CreatorAnalyticsScreen() {
                 </View>
                 <View style={{ gap: tokens.space.sm }}>
                   <Text style={typeStyle(tokens, 'sectionTitle')}>Top products</Text>
+                  <Text style={typeStyle(tokens, 'tileMeta')}>Shopping link requests measure attempts to open a merchant page. They are not confirmed purchases.</Text>
                   {report.topProducts.length ? report.topProducts.map(p => <View key={`${p.namespace}:${p.id}`} style={[...card, styles.contentRow]}>
                     {p.thumbnail_url ? <Image source={{ uri: p.thumbnail_url }} style={styles.productThumb} contentFit="contain" /> : <View style={[styles.productThumb, { backgroundColor: tokens.color.surfaceSubtle }]} />}
                     <View style={{ flex: 1, gap: tokens.space.xs }}><Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={2}>{p.title}</Text>
