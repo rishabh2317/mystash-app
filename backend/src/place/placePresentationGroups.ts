@@ -33,16 +33,21 @@ export function placePresentationGroups(
   const groups = new Map<string, string>();
   for (const cluster of clusters.values()) {
     if (cluster.length < 2) continue;
-    let compatible = true;
-    for (let i = 0; i < cluster.length && compatible; i++) for (let j = i + 1; j < cluster.length; j++) {
-      const a = cluster[i].hypothesis, b = cluster[j].hypothesis;
-      if (LOCATION_FIELDS.some(field => fold(a[field]) && fold(b[field]) && fold(a[field]) !== fold(b[field]))) {
-        compatible = false; break;
-      }
-      const anchors = evidenceAnchors(a);
-      if (![...evidenceAnchors(b)].some(anchor => anchors.has(anchor))) { compatible = false; break; }
+    const conflicts = LOCATION_FIELDS.some(field =>
+      new Set(cluster.map(({hypothesis}) => fold(hypothesis[field])).filter(Boolean)).size > 1);
+    if (conflicts) continue;
+    // One shared anchor proves every pair agrees. Without a universal anchor,
+    // preserve the original pairwise rule on distinct evidence sets.
+    const signatures = new Map<string,Set<string>>();
+    for (const {hypothesis} of cluster) {
+      const anchors = evidenceAnchors(hypothesis);
+      signatures.set(JSON.stringify([...anchors].sort()), anchors);
     }
-    if (!compatible) continue;
+    const sets = [...signatures.values()];
+    if (sets.some(set => !set.size)) continue;
+    const common = [...sets[0]].some(anchor => sets.every(set => set.has(anchor)));
+    if (!common && sets.some((set,i) => sets.slice(i+1).some(other =>
+      ![...set].some(anchor => other.has(anchor))))) continue;
     const specificity = (row: ContentSourcePlaceRecord) => LOCATION_FIELDS.filter(field => fold(row[field])).length;
     if (new Set(cluster.map(row => specificity(row.hypothesis))).size < 2) continue;
     const stable = [...cluster].sort((a, b) => a.save.createdAt.localeCompare(b.save.createdAt) || a.save.id.localeCompare(b.save.id))[0];

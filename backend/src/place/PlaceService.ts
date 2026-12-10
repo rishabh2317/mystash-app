@@ -104,6 +104,7 @@ type PlaceIndex = {
 
 export class PlaceService {
   private readonly categorySummaries = new Map<string,{revision:string;view:PlaceListView;index?:PlaceIndex}>();
+  private readonly pendingFacets = new Map<string, Promise<PlaceIndex>>();
   constructor(private readonly repository: PlaceRepository) {}
 
   async listForUser(userId: string, page?: PlacePageOptions, saveIds?:string[]): Promise<PlaceListView> {
@@ -141,22 +142,36 @@ export class PlaceService {
     const useFacets = Boolean(page?.facets || page?.category);
     const revision = useFacets && !saveIds && this.repository.readRevision
       ? await this.repository.readRevision(userId) : undefined;
-    if (page && revision !== undefined) {
+    if (page && (page.summary || page.category) && revision !== undefined) {
       const cached = this.categorySummaries.get(userId);
       if (cached?.revision === revision) {
         if (page.summary) return cached.view;
         if (page.category && cached.index) return this.readCardPage(userId, page, revision,
           cached.index.categories.get(page.category) ?? [], cached.index.groups, cached.view);
       }
+      const key = JSON.stringify([userId,revision]);
+      let pending = this.pendingFacets.get(key);
+      if (!pending) {
+        pending = this.buildFacetIndex(userId, revision).finally(() => this.pendingFacets.delete(key));
+        this.pendingFacets.set(key, pending);
+      }
+      const index = await pending;
+      if (page.summary) return index.view;
+      if (page.category) return this.readCardPage(userId,page,revision,
+        index.categories.get(page.category) ?? [],index.groups,index.view);
     }
     const snapshot = await this.repository.loadStash(userId,saveIds,!page);
     const groups = placePresentationGroups(snapshot.saves, snapshot.hypotheses);
     const items = this.project(snapshot,groups);
-    // Legacy requests keep all records and their original identities. Opt-in
-    // pagination slices display groups together, so refinements never split pages.
+    if (!page) return {items,itemCount:items.length,displayItemCount:displayGroups(items,false).size};
+    const {categories,allKeys,view} = this.indexCards(items,useFacets);
+    if (page.summary) return view;
+    return this.readCardPage(userId,page,revision,page.category ? categories.get(page.category) ?? [] : allKeys,groups,view);
+  }
+
+  private indexCards(items: PlaceListItem[], useFacets: boolean) {
     const grouped=displayGroups(items,useFacets);
     const cards = [...grouped.entries()];
-    if (!page) return { items, itemCount: items.length, displayItemCount: cards.length };
     // The immutable membership timestamp and ID survive removal of a page anchor.
     const order = (a: PlaceListItem, b: {addedAt: string; saveId: string}) =>
       Date.parse(b.addedAt) - Date.parse(a.addedAt) || a.saveId.localeCompare(b.saveId);
@@ -182,26 +197,31 @@ export class PlaceService {
     }
     const view = { items: [], itemCount: items.length, displayItemCount: cards.length,
       facets: [...facets.values()], nextCursor: null };
-    if (revision !== undefined && (page.summary || page.category)) {
-      if (await this.repository.readRevision!(userId) !== revision)
-        throw new PlacePageChanged('Places changed; refresh the list');
-      this.categorySummaries.delete(userId);
-      // Retain only ordered membership keys. Cap rows across all accounts,
-      // while allowing a 10,000-save account to page without rebuilding its index.
-      let retained = items.length;
-      for (const entry of this.categorySummaries.values()) {
-        if (entry.index) retained += entry.view.itemCount;
-      }
-      for (const entry of this.categorySummaries.values()) {
-        if (retained <= 24_000 || items.length > 24_000) break;
-        if (entry.index) { retained -= entry.view.itemCount; delete entry.index; }
-      }
-      this.categorySummaries.set(userId, { revision, view,
-        index: items.length <= 24_000 ? { view, groups, categories } : undefined });
-      if (this.categorySummaries.size > 256) this.categorySummaries.delete(this.categorySummaries.keys().next().value!);
+    return {categories,allKeys,view};
+  }
+
+  private async buildFacetIndex(userId:string, revision:string):Promise<PlaceIndex> {
+    const snapshot = await this.repository.loadStash(userId,undefined,false);
+    const groups = placePresentationGroups(snapshot.saves,snapshot.hypotheses);
+    const items = this.project(snapshot,groups);
+    const {categories,view} = this.indexCards(items,true);
+    if (await this.repository.readRevision!(userId) !== revision)
+      throw new PlacePageChanged('Places changed; refresh the list');
+    this.categorySummaries.delete(userId);
+    // Retain only ordered membership keys. Cap rows across all accounts,
+    // while allowing a 10,000-save account to page without rebuilding its index.
+    let retained = items.length;
+    for (const entry of this.categorySummaries.values()) {
+      if (entry.index) retained += entry.view.itemCount;
     }
-    if (page.summary) return view;
-    return this.readCardPage(userId, page, revision, page.category ? categories.get(page.category) ?? [] : allKeys, groups, view);
+    for (const entry of this.categorySummaries.values()) {
+      if (retained <= 24_000 || items.length > 24_000) break;
+      if (entry.index) { retained -= entry.view.itemCount; delete entry.index; }
+    }
+    this.categorySummaries.set(userId, { revision, view,
+      index: items.length <= 24_000 ? { view, groups, categories } : undefined });
+    if (this.categorySummaries.size > 256) this.categorySummaries.delete(this.categorySummaries.keys().next().value!);
+    return {categories,groups,view};
   }
 
   private async readCardPage(userId: string, page: PlacePageOptions, revision: string | undefined,

@@ -137,6 +137,9 @@ try:
  print(sql((ROOT/'backend/scripts/sql/private_stash_page_benchmark.sql').read_text()).strip())
  sql((ROOT/'supabase/migrations/20261210110000_place_page_partitions.sql').read_text())
  print(sql((ROOT/'backend/scripts/sql/stash_place_window_checks.sql').read_text()).strip())
+ if '--place-scale' in sys.argv:
+  from placeWindowScale import check
+  check(sql,ROOT)
  # This fixture owns the cart/Places schema. Use the actual release migration
  # definitions for capability checking; history execution is in the Find fixture.
  sql((ROOT/'supabase/migrations/20261210140000_first_public_release_ready.sql').read_text())

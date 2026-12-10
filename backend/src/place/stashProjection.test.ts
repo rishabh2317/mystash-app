@@ -264,3 +264,26 @@ it('warm category pages read only selected members, preserve credits, and reject
   repo.revision='2';
   await assert.rejects(service.listForUser('owner',{category:'cafes',limit:1,cursor:first.nextCursor!}),/Places changed/);
 });
+
+it('concurrent cold category and summary requests share one owner-scoped metadata scan', async () => {
+  class Repository extends InMemoryPlaceRepository {
+    scans = 0;
+    readRevision = async () => '1';
+    async loadStash(user:string, ids?:string[], media=true) {
+      if (!ids) this.scans++;
+      return super.loadStash(user,ids,media);
+    }
+  }
+  const repo = new Repository();
+  await add(repo,buckingham);
+  const service = new PlaceService(repo);
+  const [summary,category,other] = await Promise.all([
+    service.listForUser('owner',{summary:true,facets:true,limit:1}),
+    service.listForUser('owner',{category:'attractions',limit:1}),
+    service.listForUser('other',{category:'attractions',limit:1}),
+  ]);
+  assert.equal(summary.itemCount,1);
+  assert.equal(category.items.length,1);
+  assert.equal(other.items.length,0);
+  assert.equal(repo.scans,2);
+});
