@@ -92,3 +92,19 @@ test('history pages and polling include merchants for discovery-only finds in on
   assert.equal(enrichments.length,2);
   for (const call of enrichments) assert.deepEqual(call.args,{p_user:id,p_ids:[id,other],p_country:'IN'});
 });
+
+test('count reads opt into the index and only retry a missing RPC signature', async () => {
+  const calls:Record<string,unknown>[]=[];
+  let code='PGRST202';
+  const db={rpc(_name:string,args:Record<string,unknown>){
+    calls.push(args);
+    return {abortSignal:async()=>args.p_index ? {data:null,error:{code}}
+      : {data:{counts:{all:1,saved:0,completed:0,processing:0,attention:1}},error:null}};
+  }} as unknown as SupabaseClient;
+  const service=new FindQueryService(db);
+  assert.equal((await service.counts(id)).all,1);
+  assert.deepEqual(calls.map(args=>args.p_index),[true,undefined]);
+  code='42883';
+  await assert.rejects(service.counts(id),ShareError);
+  assert.equal(calls.length,3);
+});

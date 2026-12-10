@@ -35,7 +35,9 @@ const db = { rpc(name: string, args: Record<string, unknown>) {
       return { data: JSON.parse(stdout), error: null };
     } catch (error) {
       const message = (error as { stderr?: string }).stderr ?? '';
-      return { data: null, error: { code: message.match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1] ?? 'storage' } };
+      const code = message.match(/ERROR:\s+([0-9A-Z]{5}):/)?.[1] ?? 'storage';
+      const missingOverload = code === '42883' && 'p_index' in args && message.includes('p_index =>');
+      return { data: null, error: { code: missingOverload ? 'PGRST202' : code } };
     }
   };
   return { abortSignal: operation };

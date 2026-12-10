@@ -38,7 +38,15 @@ type CountryReader = () => Promise<string>;
 export class FindQueryService {
   constructor(private readonly db: SupabaseClient) {}
   private async rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
-    const { data, error } = await this.db.rpc(name, args).abortSignal(AbortSignal.timeout(25_000));
+    const signal = AbortSignal.timeout(25_000);
+    const indexed = (name === 'find_query' && args.p_mode !== 'batch')
+      || name === 'find_query_by_source' || name === 'find_query_by_source_kind';
+    let reply = await this.db.rpc(name, indexed ? {...args,p_index:true} : args).abortSignal(signal);
+    // Older deployments still provide the exact read-only signature.
+    if (indexed && reply.error?.code === 'PGRST202') {
+      reply = await this.db.rpc(name,args).abortSignal(signal);
+    }
+    const {data,error} = reply;
     if (error) {
       if (error.code === 'P0002') throw new ShareError('find_not_found', 404);
       if (error.code === '23514') throw new ShareError('find_result_unavailable', 409);

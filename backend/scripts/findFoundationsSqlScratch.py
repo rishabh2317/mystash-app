@@ -10,7 +10,7 @@ import tempfile
 import time
 
 
-def main(verify_queries=False, verify_images=False, verify_delivery=False, verify_readiness=False, verify_observations=False, verify_history_plans=False):
+def main(verify_queries=False, verify_images=False, verify_delivery=False, verify_readiness=False, verify_observations=False, verify_history_plans=False, verify_count_scale=False):
     root = Path(__file__).resolve().parents[2]
     binaries = Path('/opt/homebrew/opt/postgresql@17/bin')
     for name in ('initdb', 'pg_ctl', 'psql'):
@@ -455,6 +455,10 @@ INSERT INTO users(id) SELECT id FROM auth.users;
                 linked_after=counts_request()
                 assert sql(f"SELECT find_query('{plan_owner}','counts',20,NULL,NULL,'all',NULL)->'counts'")==linked_counts
                 print(f'10,000 distinct source-linked Finds with saved products: {linked_before} ms before, {linked_after} ms after; counts {linked_counts}')
+            if verify_count_scale:
+                from findCountsScale import check
+                check(sql,root)
+                assert outcome_rows()==before and all_pages(owner)==previous_pages and saved_kind_pages()==prior_pages
             print('PASS batched full-release outcome and private finding parity')
 
         if verify_readiness:
