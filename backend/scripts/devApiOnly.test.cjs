@@ -48,12 +48,15 @@ test('supports an independent test port but refuses the supervised port and inva
 
 test('the API startup gate still surrounds all embedded consumers and notifications', () => {
   const source = readFileSync(path.join(__dirname, '../src/index.ts'), 'utf8');
-  const gateStart = source.indexOf("if (getEnv('INGEST_WORKER_EMBEDDED') !== 'false')");
-  const gate = source.slice(gateStart, source.indexOf('app.listen(', gateStart));
+  const gateStart = source.indexOf("if (process.env.MYSTASH_POOL_ROLE !== 'api' && getEnv('INGEST_WORKER_EMBEDDED') !== 'false') {");
+  assert.ok(gateStart >= 0, 'embedded consumers must be disabled for the API pool and API-only mode');
+  const gateEnd = source.indexOf('\n}', gateStart);
+  assert.ok(gateEnd > gateStart, 'embedded worker startup block must close');
+  const gate = source.slice(gateStart, gateEnd);
   for (const start of ['startEmbeddedIngestPipelineWorker()', 'startNotificationWorker(createSupabaseAdmin())',
     'startProductResolveWorker(createSupabaseAdmin())', 'startProductAiReviewWorker(createSupabaseAdmin())',
     'startContentSourceProcessingWorker(createSupabaseAdmin())', 'startCreatorLibrarySyncWorker(createSupabaseAdmin())']) {
     assert.ok(gate.includes(start), start);
-    assert.ok(!source.slice(0, gateStart).includes(start), `startup moved outside gate: ${start}`);
+    assert.ok(!source.slice(0, gateStart).includes(start) && !source.slice(gateEnd).includes(start), `startup moved outside gate: ${start}`);
   }
 });

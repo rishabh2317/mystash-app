@@ -14,6 +14,7 @@ export type CaptionSource = { language?: string; kind: 'automatic' | 'standard';
 export type CaptionCue = { startMs: number; endMs?: number; text: string };
 
 export type DetectedObject = {
+  identifierRecovery?: boolean;
   objectId?: string;
   label: string;
   confidence: number;
@@ -30,6 +31,7 @@ export type DetectedObject = {
 };
 
 export type DetectedLogo = {
+  objectId?: string;
   description: string;
   confidence: number;
   frameIndex: number;

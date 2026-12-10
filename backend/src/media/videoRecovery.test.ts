@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { extractAdaptiveFrames, planStage3Timestamps, representativeTimes, runMediaTool } from './FrameExtractor';
@@ -114,4 +114,42 @@ it('keeps the frame stage open when a caption names a second model omitted by th
   const [prepared] = prepareFindHypotheses([product],{...context,media:null,metadata:{description:text}},'s1');
   assert.equal(textSettlesFindProducts([prepared],text),false);
   assert.equal(textSettlesFindProducts([prepared],'Watch model AX705'),true);
+});
+
+it('targets two distinct items of the same kind and skips the unmarked item',async()=>{
+  const dir=await mkdtemp(path.join(tmpdir(),'find-targeted-'));
+  try {
+    const localPath=path.join(dir,'frame.jpg');
+    const jpeg=await runMediaTool('ffmpeg',['-v','error','-f','lavfi','-i','color=white:s=600x300','-frames:v','1',localPath]);
+    assert.equal(jpeg.code,0);
+    const frames=[{index:0,timestampMs:10,localPath,storagePath:''}];
+    const objects=[0,1,2].map(i=>({label:'chair',frameIndex:0,timestampMs:10,objectId:'chair'+i,
+      confidence:0.9,identifierRecovery:i!==1,bbox:{x:i/3,y:0,w:0.3,h:0.8}}));
+    const result=await readObjectCrops({ingestId:'fixture',traceId:'fixture',frames},objects,{name:'fixture',async extractText({frames}) {
+      const value=frames[0].localPath!.includes('chair0')?'MX-7138':'MX-7148';
+      return {lines:[{frameIndex:0,timestampMs:10,confidence:0.9,text:value}],meta:{provider:'fixture',durationMs:0}};
+    }},2,true);
+    assert.equal(result.attempted,2);
+    assert.deepEqual(result.lines.map(l=>[l.objectId,l.text]),[['chair0','MX-7138'],['chair2','MX-7148']]);
+  } finally {await rm(dir,{recursive:true,force:true});}
+});
+
+it('decodes an actual EAN-13 crop before invoking OCR',async t=>{
+  if ((await runMediaTool('zbarimg',['--version'])).code!==0) {t.skip('requires zbar-tools');return;}
+  // ISO EAN-13 modules for 4006381333931, with quiet zones on each side.
+  const bits='0'.repeat(16)+'101'+'0001101'+'0100111'+'0101111'+'0111101'+'0001001'+'0110011'
+    +'01010'+'1000010'+'1000010'+'1000010'+'1110100'+'1000010'+'1100110'+'101'+'0'.repeat(16);
+  const dir=await mkdtemp(path.join(tmpdir(),'find-ean-'));
+  try {
+    const width=bits.length*4,height=180,localPath=path.join(dir,'code.pgm');
+    const pixels=Buffer.alloc(width*height,255);
+    for(let y=15;y<height-15;y++) for(let x=0;x<width;x++) if(bits[Math.floor(x/4)]==='1') pixels[y*width+x]=0;
+    await writeFile(localPath,Buffer.concat([Buffer.from('P5\n'+width+' '+height+'\n255\n'),pixels]));
+    const frames=[{index:3,timestampMs:400,storagePath:'',localPath}];
+    const crops=await readObjectCrops({frames,ingestId:'fixture',traceId:'fixture'},[
+      {objectId:'bottle',label:'bottle',frameIndex:3,timestampMs:400,confidence:0.9,identifierRecovery:true,bbox:{x:0,y:0,w:1,h:1}}
+    ],{name:'unexpected-ocr',async extractText(){throw Error('Unexpected OCR');}},1,true);
+    assert.deepEqual(crops.lines.map(l=>[l.objectId,l.decodedGtin]),[['bottle','4006381333931']]);
+    assert.equal(crops.calls.some(c=>c.modality==='cropOcr'),false);
+  } finally {await rm(dir,{recursive:true,force:true});}
 });

@@ -13,6 +13,7 @@ function words(value: unknown): string[] {
  * the same literal label on a single object. Unrelated OCR from another package
  * must never change the search identity. */
 export function corroboratedImageBrand(proposed:string|null|undefined, facts:MediaUnderstandingResult):string|null {
+  if (facts.providerMeta?.vision === 'gemini' && facts.providerMeta.ocr === 'gemini') return null;
   const literal=facts.objects.length===1 ? facts.objects[0]?.attributes?.brandText?.trim() : null;
   if(!literal || !proposed || literal.length>80 || /[@<>:/]/.test(literal)) return null;
   const observed=words(literal).join(' ');
@@ -28,6 +29,13 @@ export function groundImageIdentity(
   product: ProductCandidate,
   facts: MediaUnderstandingResult,
 ): ProductEvidence['imageIdentityEvidence'] {
+  if (facts.providerMeta?.vision === 'gemini' && facts.objects.length > 1) {
+    const ids = typeof product.evidence === 'object' ? product.evidence.objectIds ?? [] : [];
+    const matching = facts.objects.filter(o => o.objectId && ids.includes(o.objectId));
+    const owners = new Set(matching.length === 1 ? [matching[0].objectId] : []);
+    // Global or neighboring inscriptions must not substantiate an exact label in a multi-item photo.
+    facts = {...facts, objects: matching, ocr: facts.ocr.filter(line => line.objectId && owners.has(line.objectId))};
+  }
   const brandText = product.brand;
   const brand = words(brandText);
   if (!brandText || !brand.length) {

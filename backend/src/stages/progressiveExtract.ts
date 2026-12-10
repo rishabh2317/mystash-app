@@ -1,3 +1,4 @@
+import { groundVisualPlaces } from '../media/visualPlaceEvidence';
 import { findVideoRecovery } from '../providers/video/geminiFindVideo';
 import { YoutubeRateLimited } from '../providers/video/youtubeCooldown';
 import type { ReasonerProvider } from '../providers/reasoner/ReasonerProvider';
@@ -153,7 +154,8 @@ async function reasonValidateRank(
     rejectionReasons: JSON.stringify({ unsupportedEvidence: reasoned.products.length - hypotheses.length, validation: hypotheses.length - validated.length }) });
   const ranked = ranker.rank(validated, ctx);
   emitPipelineEvent('rank.complete', { ingestId: correlationId, traceId, count: ranked.length });
-  return { products: ranked, places: includePlaces ? groundPlaceLocality(reasoned.places ?? [],
+  return { products: ranked, places: includePlaces ? groundVisualPlaces(groundPlaceLocality(reasoned.places ?? [],
+    [ctx.metadata.title, ctx.metadata.description, ctx.transcript.text].filter(Boolean).join('\n')), ctx.media,
     [ctx.metadata.title, ctx.metadata.description, ctx.transcript.text].filter(Boolean).join('\n')) : [] };
 }
 
@@ -376,13 +378,14 @@ export async function runProgressiveExtract(
   let durationMs = 0;
   let suggestedTimes: number[] = [];
 
-  const mu = runtime.media ?? new CompositeMediaUnderstanding(
+  const composite = new CompositeMediaUnderstanding(
     new OpenAiVisionProvider(admin, includePlaces),
     new GoogleVisionOcrProvider(),
     new GoogleVisionLogoProvider(),
     new OpenAiSceneProvider(admin),
     includePlaces ? 2 : 0,
   );
+  const mu = runtime.media ?? composite;
   const videoProvider = runtime.video ?? new YtDlpVideoProvider();
 
   try {

@@ -86,3 +86,19 @@ For matched-arm human scoring, set psql variable `run_id`, include
 again in the same session. Review each cache condition independently. Require
 150 paired cases for a complete cohort. Report post-delivery image and background
 costs alongside extraction costs using the linked-operation report.
+
+Instagram Reel and Camera/Gallery Find entrypoints use the existing four visual
+services followed by the reasoner. The Gemini-first image provider is available
+to the development benchmark only. YouTube Finds that need visual evidence
+try the metered direct-video call first when eligible, and fall back to a single
+download and the existing frame pipeline on provider failure or unusable
+evidence. A usable receipt is replayed without repeating provider work.
+
+The December 9 development replay compared four Reels and four stills using
+identical frame bytes and the downstream reasoner, validator and ranker.
+The legacy flow recovered 16 of 16 annotated targets and the revised flow
+recovered 14. The revised flow recovered the cricket cutaways but missed the
+top and jeans in the handbag Reel. Both flows kept two similar chairs separate
+and read both printed model strings in the still and repeated-frame controls.
+These scores cover candidates before the save cap. They do not verify merchant
+matches. Keep this comparison experimental pending wider paired evaluation.

@@ -25,6 +25,13 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
 
   private cropsAttempted = 0;
 
+  async recoverIdentifiers(input:MediaUnderstandingInput, facts:MediaUnderstandingResult) {
+    const crops=await readObjectCrops(input,facts.objects,this.ocr,this.maxCrops-this.cropsAttempted,true);
+    this.cropsAttempted+=crops.attempted;
+    facts.ocr.push(...crops.lines);
+    (facts.providerMeta.calls??=[]).push(...crops.calls);
+  }
+
   async analyze(input: MediaUnderstandingInput): Promise<MediaUnderstandingResult> {
     const { frames, ingestId, traceId } = input;
     ingestLog('info', 'media_understanding.started', {

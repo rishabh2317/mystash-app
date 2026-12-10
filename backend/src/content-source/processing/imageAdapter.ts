@@ -1,3 +1,4 @@
+import { groundVisualPlaces } from '../../media/visualPlaceEvidence';
 import {validRegion} from '../../product-observation/continuity';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { mkdtemp,writeFile,rm } from 'node:fs/promises';
@@ -24,7 +25,7 @@ import { readObservation } from '../../product-observation/contract';
 import { corroboratedImageBrand, groundImageIdentity } from './imageIdentityEvidence';
 
 export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{images?:PrivateImageService;media?:MediaUnderstandingProvider;reasoner?:ReasonerProvider}={}):VideoExtractionPort {
-  const images=runtime.images??createPrivateImageService(admin),media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin,true),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
+  const images=runtime.images??createPrivateImageService(admin);
   const reasoner=runtime.reasoner??new OpenAiReasonerProvider(admin);
   return { async extract({contentSource:source,traceId}) {
     if(source.mediaKind!=='IMAGE'||!source.ownerId||!source.privateMediaId)throw new ShareError('private_image_unavailable',404);
@@ -35,6 +36,7 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
     const work=await mkdtemp(join(tmpdir(),'mystash-image-evidence-'));
     try {
       assertImportWorkActive();const localPath=join(work,'image.jpg');await writeFile(localPath,bytes,{mode:0o600});
+      const media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin,true),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
       const facts=await abortImportOperation(media.analyze({frames:[{index:0,timestampMs:0,storagePath:'',localPath,base64Jpeg:bytes.toString('base64')}],ingestId:source.id,traceId}));
       if(facts.providerMeta.failed?.includes('vision')&&!facts.ocr.length)throw new ShareError('image_understanding_unavailable',503);
       const context=new ContextBuilder().build({platform:'image',externalVideoId:source.id,sourceUrl:'',metadata:{title:'Private still image'},transcriptText:'',media:{...facts,frames:[{index:0,timestampMs:0,storagePath:''}]}});
@@ -63,7 +65,7 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
           image: null, merchantUrl: null, price: null, currency: null,
         };
       });
-      return {products,places:reasoned.places??[],cacheHit:false,empty:!products.length,finalStage:'private_image',extractionMethod:'ai_extract'};
+      return {products,places:groundVisualPlaces(reasoned.places??[],facts,''),cacheHit:false,empty:!products.length,finalStage:'private_image',extractionMethod:'ai_extract'};
     }catch(error){assertImportWorkActive();if(error instanceof ShareError)throw error;throw new ShareError('image_extraction_unavailable',503);}
     finally{await rm(work,{recursive:true,force:true});}
   } };

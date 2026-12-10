@@ -75,3 +75,7 @@ __pycache__/
 
 # Exported public web assets; the source remains in public-web/app
 public-web/dist/
+
+# Local exports, APKs, audit artifacts and scratch work
+/output/
+/tmp/

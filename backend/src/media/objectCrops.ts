@@ -22,7 +22,7 @@ function valid(box?: BBox): box is BBox {
     && box.w >= 0.05 && box.h >= 0.05 && box.x + box.w <= 1 && box.y + box.h <= 1;
 }
 
-export async function readObjectCrops(input: MediaUnderstandingInput, objects: DetectedObject[], ocr: OCRProvider, limit: number) {
+export async function readObjectCrops(input: MediaUnderstandingInput, objects: DetectedObject[], ocr: OCRProvider, limit: number, targeted = false) {
   const lines: OcrLine[] = [];
   const calls: (ProviderCallMeta & {modality:string;frameCount:number})[] = [];
   const labels = new Set<string>();
@@ -31,12 +31,14 @@ export async function readObjectCrops(input: MediaUnderstandingInput, objects: D
     if (labels.size >= limit) break;
     const box = object.bbox;
     const frame = input.frames.find(f => f.index === object.frameIndex);
-    if (!frame?.localPath || !valid(box) || !object.objectId || object.confidence < 0.6 || labels.has(object.label)
+    const key = targeted ? object.objectId : object.label;
+    if (!key || (targeted && !object.identifierRecovery)) continue;
+    if (!frame?.localPath || !valid(box) || !object.objectId || object.confidence < 0.6 || labels.has(key)
       || /^(person|woman|man|people)$/i.test(object.label)) continue;
     if (objects.some(other => other !== object && other.frameIndex === object.frameIndex && valid(other.bbox)
       && other.bbox.x < box.x + box.w && other.bbox.x + other.bbox.w > box.x
       && other.bbox.y < box.y + box.h && other.bbox.y + other.bbox.h > box.y)) continue;
-    labels.add(object.label);
+    labels.add(key);
     const file = path.join(path.dirname(frame.localPath), `crop-${object.objectId}.jpg`);
     const cropStart = performance.now();
     try {
