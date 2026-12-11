@@ -1,88 +1,139 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFindActivityController } from './findActivityController';
+import { createFindActivityController, selectFindActivityCards } from './findActivityController';
 import { findFixture } from '../ui/findTestFixtures';
-import type { FindItem } from '../services/findClient';
+import type { FindItem, FindOwnedPage } from '../services/findClient';
 
-const flush = async () => { for (let i = 0; i < 12; i++) await Promise.resolve(); };
+const flush = () => new Promise<void>(resolve => setImmediate(resolve));
+const counts = {all: 8, processing: 4, completed: 3, attention: 1, saved: 3};
+const page = (items: FindItem[], ownerId = 'A'): FindOwnedPage => ({items, ownerId, counts, nextCursor: null});
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => {resolve = done;});
+  return {promise, resolve};
+}
 function setup() {
-  let rows: FindItem[] = [], owner = 'A';
-  let wait: Promise<void> | null = null;
-  const reads: string[] = [], scheduled: { fn: () => void; ms: number }[] = [];
+  let rows: FindItem[] = [], owner = 'A', failure: string | null = null;
+  const reads: {filter?: string; limit?: number}[] = [];
+  const jobs = new Map<number, {fn: () => void; ms: number}>();
+  let index = 0;
   const controller = createFindActivityController({
     async list(options) {
-      reads.push(options?.filter ?? 'all');
-      const items = rows.filter(row => options?.filter === 'all' || row.outcome.category === options?.filter).slice(0, 1), ownerId = owner;
-      if (wait) await wait;
-      return { items, ownerId, nextCursor: null, counts: { all: rows.length, processing: 0, completed: 0, attention: 0, saved: 0 } };
+      reads.push(options!);
+      if (failure === options?.filter) throw new Error('offline');
+      return page(rows.filter(item => item.outcome.category === options?.filter).slice(0, options?.limit), owner);
     },
-    async batch(ids) {
-      const items = rows.filter(row => ids.includes(row.id));
-      if (wait) await wait;
-      return { items, unavailableIds: ids.filter(id => !items.some(row => row.id === id)) };
-    },
-  }, { schedule(fn, ms) { const task = { fn, ms }; scheduled.push(task); return task; }, cancel(handle) { const i = scheduled.indexOf(handle as typeof scheduled[number]); if (i >= 0) scheduled.splice(i, 1); } });
+  }, {
+    schedule(fn, ms) { jobs.set(++index, {fn, ms}); return index; },
+    cancel(handle) { jobs.delete(handle as number); },
+  });
   controller.configure(owner);
-  return { controller, reads, scheduled, rows(value: FindItem[]) { rows = value; }, account(value: string) { owner = value; controller.configure(value); }, defer() { let resolve!: () => void; wait = new Promise<void>(r => { resolve = r; }); return () => { wait = null; resolve(); }; } };
+  return {controller, reads, jobs, rows(value: FindItem[]) {rows = value;},
+    account(value: string) { owner = value; controller.configure(value); },
+    fail(value: string | null) { failure = value; }};
 }
-test('receipt appears synchronously even during a stale history read', async () => {
-  const f = setup(), release = f.defer();
-  f.rows([findFixture(3, 'attention')]); f.controller.setActive(true);
-  const accepted = findFixture(1, 'processing');
-  f.rows([accepted]);
-  f.controller.received({ owner: 'A', id: accepted.id, created: true, sourceUrl: accepted.sourceUrl! });
-  assert.equal(f.controller.getState().item?.id, accepted.id);
-  assert.equal(f.controller.getState().item?.outcome.extractionActive, true);
-  release(); await flush();
-  assert.equal(f.controller.getState().item?.id, accepted.id);
-  assert.equal(f.scheduled[0].ms, 3000);
-  f.controller.setActive(false);
-});
-test('tracked work stays visible through completion rather than changing to attention or older work', async () => {
-  const f = setup(), active = findFixture(1, 'processing'), attention = findFixture(3, 'attention'), older = findFixture(5, 'processing');
-  f.rows([active, older, attention]); f.controller.setActive(true); await flush();
-  assert.equal(f.controller.getState().item?.id, active.id);
-  const done = { ...active, outcome: findFixture(1).outcome };
-  f.rows([done, older, attention]); await f.controller.refresh();
-  assert.equal(f.controller.getState().item?.id, active.id);
-  assert.equal(f.controller.getState().item?.outcome.category, 'completed');
-  assert.equal(f.scheduled[0].ms, 20000);
-  const newest = findFixture(0, 'processing');
-  f.rows([newest, done, older, attention]); await f.controller.refresh();
-  assert.equal(f.controller.getState().item?.id, newest.id);
-  f.controller.setActive(false);
-});
-test('account changes clear activity and fence late requests and receipt events', async () => {
-  const f = setup(), release = f.defer();
-  f.rows([findFixture(1, 'processing')]); f.controller.setActive(true);
-  f.rows([]); f.account('B');
-  f.controller.received({ owner: 'A', id: findFixture(2).id, created: true, sourceUrl: 'https://example.com' });
-  assert.equal(f.controller.getState().item, null);
-  release(); await flush();
-  assert.deepEqual(f.controller.getState(), { owner: 'B', item: null });
-  f.controller.setActive(false); assert.equal(f.scheduled.length, 0);
-});
-test('removed tracked Finds are cleared on refresh', async () => {
-  const f = setup(); f.rows([findFixture(1, 'processing')]); f.controller.setActive(true); await flush();
-  f.rows([]); await f.controller.refresh(); assert.equal(f.controller.getState().item, null);
-  f.controller.setActive(false);
-});
-test('an already captured link opens its real state instead of flashing as new processing', async () => {
-  const f = setup(), old = findFixture(3, 'attention'), existing = findFixture(1);
-  f.rows([old, existing]); f.controller.setActive(true); await flush();
-  assert.equal(f.controller.getState().item?.id, old.id);
-  f.controller.received({ owner: 'A', id: existing.id, created: false, sourceUrl: existing.sourceUrl! });
-  assert.equal(f.controller.getState().item?.outcome.extractionActive, false);
-  await flush();
-  assert.equal(f.controller.getState().item?.id, existing.id);
-  assert.equal(f.controller.getState().item?.outcome.category, 'completed');
-  f.controller.setActive(false);
-});
+const ids = (items: FindItem[]) => items.map(item => item.id);
 
-test('a newly shared Find that finishes between reads replaces the old Activity card', async () => {
-  const f = setup(), old = findFixture(3), recent = findFixture(1);
-  f.rows([old]); f.controller.setActive(true); await flush();
-  f.rows([recent, old]); await f.controller.refresh();
-  assert.equal(f.controller.getState().item?.id, recent.id);
-  f.controller.setActive(false);
+test('every processing count fills at most three slots with the newest processing then completed Finds', () => {
+  for (let processing = 0; processing <= 6; processing++) {
+    for (let completed = 0; completed <= 6; completed++) {
+      const active = Array.from({length: processing}, (_,i) => findFixture(10+i, 'processing'));
+      const done = Array.from({length: completed}, (_,i) => findFixture(1+i));
+      const input = [...done, findFixture(99,'attention'), ...active].reverse();
+      const copy = [...input];
+      assert.deepEqual(ids(selectFindActivityCards(input)), ids([...active, ...done].slice(0,3)));
+      assert.deepEqual(input, copy);
+    }
+  }
+});
+test('deduplicates transitions, excludes review and orders timestamp ties deterministically', () => {
+  const active = findFixture(1,'processing'), done = findFixture(1);
+  assert.deepEqual(selectFindActivityCards([active, done]), [done]);
+  const a = findFixture(2), b = {...findFixture(3), createdAt: a.createdAt};
+  assert.deepEqual(ids(selectFindActivityCards([a,b,a])), ids([b,a]));
+  assert.deepEqual(selectFindActivityCards([findFixture(1,'attention')]), []);
+});
+test('bounded reads publish three cards and poll while active, including an idle dashboard', async () => {
+  const f = setup();
+  f.rows([findFixture(5,'processing'),findFixture(1),findFixture(2),findFixture(3)]);
+  f.controller.setActive(true); await flush();
+  assert.deepEqual(ids(f.controller.getState().items),ids([findFixture(5),findFixture(1),findFixture(2)]));
+  assert.deepEqual(f.reads,[{filter:'processing',limit:3},{filter:'completed',limit:3}]);
+  assert.equal([...f.jobs.values()][0].ms,3000);
+  f.rows([findFixture(1),findFixture(2),findFixture(3)]);
+  await f.controller.refresh();
+  assert.equal([...f.jobs.values()][0].ms,20000);
+  f.controller.setActive(false);assert.equal(f.jobs.size,0);
+  const calls=f.reads.length;await f.controller.refresh();assert.equal(f.reads.length,calls);
+});
+test('completions, new work, removal, and review reclassification refill from authoritative heads', async () => {
+  const f=setup();f.rows([findFixture(1,'processing'),findFixture(2,'processing'),findFixture(3),findFixture(4)]);
+  f.controller.setActive(true);await flush();
+  f.rows([findFixture(1),findFixture(2,'attention'),findFixture(3),findFixture(4)]);
+  await f.controller.refresh();assert.deepEqual(ids(f.controller.getState().items),ids([findFixture(1),findFixture(3),findFixture(4)]));
+  f.rows([findFixture(7,'processing'),findFixture(3),findFixture(4)]);
+  await f.controller.refresh();assert.deepEqual(ids(f.controller.getState().items),ids([findFixture(7),findFixture(3),findFixture(4)]));
+});
+test('one failed half retains the entire prior snapshot, exposes an error, then recovers', async () => {
+  const f=setup();f.rows([findFixture(1)]);f.controller.setActive(true);await flush();
+  const prior=f.controller.getState().items;
+  f.rows([findFixture(2,'processing')]);f.fail('completed');await f.controller.refresh();
+  assert.equal(f.controller.getState().items,prior);assert.ok(f.controller.getState().error);
+  assert.equal([...f.jobs.values()][0].ms,3000);
+  f.fail(null);await f.controller.refresh();assert.equal(f.controller.getState().error,null);
+  assert.equal(f.controller.getState().items[0].id,findFixture(2).id);
+});
+test('initial failure is recoverable without presenting a successful empty result', async () => {
+  const f=setup();f.fail('processing');f.controller.setActive(true);await flush();
+  assert.equal(f.controller.getState().loaded,true);assert.ok(f.controller.getState().error);
+  assert.deepEqual(f.controller.getState().items,[]);
+  f.fail(null);f.rows([findFixture(1)]);await f.controller.refresh();assert.equal(f.controller.getState().items.length,1);
+});
+test('a completion between the two reads replaces the processing version without duplicate slots', async () => {
+  const controller=createFindActivityController({list:async options=>page(options?.filter==='processing'?
+    [findFixture(1,'processing')]:[findFixture(1),findFixture(2),findFixture(3)])},
+    {schedule(){return 1;},cancel(){}});
+  controller.configure('A');controller.setActive(true);await flush();
+  assert.deepEqual(controller.getState().items.map(x=>x.outcome.category),['completed','completed','completed']);
+});
+test('account switches and blur fence late responses, clear timers and prevent private data leakage', async () => {
+  const delayed=deferred<FindOwnedPage>();let call=0;
+  const c=createFindActivityController({list:async()=>++call===1?delayed.promise:page([findFixture(2)],'B')},{schedule(){return 1;},cancel(){}});
+  c.configure('A');c.setActive(true);c.configure('B');
+  assert.deepEqual(c.getState().items,[]);await flush();
+  delayed.resolve(page([findFixture(1,'processing')]));await flush();
+  assert.equal(c.getState().owner,'B');assert.deepEqual(ids(c.getState().items),[findFixture(2).id]);
+  c.configure(null);assert.deepEqual(c.getState().items,[]);assert.equal(c.getState().counts,null);
+  const late=deferred<FindOwnedPage>();
+  const blurred=createFindActivityController({list:()=>late.promise},{schedule(){throw Error('must not poll');},cancel(){}});
+  blurred.configure('A');blurred.setActive(true);blurred.setActive(false);
+  late.resolve(page([findFixture(1)]));await flush();assert.deepEqual(blurred.getState().items,[]);
+});
+test('wrong-owner pages reject the snapshot and remain retryable', async () => {
+  for(const bad of ['processing','completed']){
+    const c=createFindActivityController({list:async options=>page([findFixture(1)],options?.filter===bad?'B':'A')},
+      {schedule(){return 1;},cancel(){}});
+    c.configure('A');c.setActive(true);await flush();
+    assert.deepEqual(c.getState().items,[]);assert.ok(c.getState().error);
+  }
+});
+test('receipt fences in-flight reads; duplicate receipts never invent processing', async () => {
+  const late=deferred<FindOwnedPage>();let call=0;
+  const c=createFindActivityController({list:async options=>++call===1?late.promise:
+    page(options?.filter==='processing'?[findFixture(2,'processing')]:[findFixture(3)])},{schedule(){return 1;},cancel(){}});
+  c.configure('A');c.setActive(true);
+  c.received({owner:'B',id:findFixture(99).id,created:true});assert.deepEqual(c.getState().items,[]);
+  c.received({owner:'A',id:findFixture(2).id,created:true});
+  assert.equal(c.getState().items[0].id,findFixture(2).id);
+  await flush();late.resolve(page([findFixture(1)]));await flush();
+  assert.deepEqual(ids(c.getState().items),ids([findFixture(2),findFixture(3)]));
+  c.received({owner:'A',id:findFixture(3).id,created:false});
+  assert.equal(c.getState().items.find(x=>x.id===findFixture(3).id)?.outcome.category,'completed');
+});
+test('overlapping refresh requests coalesce and latest work gets one follow-up snapshot', async () => {
+  const late=deferred<FindOwnedPage>();let calls=0;
+  const c=createFindActivityController({list:async()=>++calls===1?late.promise:page([])},{schedule(){return 1;},cancel(){}});
+  c.configure('A');c.setActive(true);
+  await Promise.all([c.refresh(),c.refresh(),c.refresh()]);assert.equal(calls,1);
+  late.resolve(page([]));await flush();assert.equal(calls,4);
 });

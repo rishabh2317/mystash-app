@@ -1,4 +1,8 @@
 import {useStashProductPages,type StashProduct} from '@/src/hooks/useStashProductPages';
+import { Ionicons } from '@expo/vector-icons';
+import { StashScrollFrame, StashScrollList, StashStaticContent } from '@/components/commerce/StashScrollFrame';
+import { StashFilters } from '@/components/commerce/StashFilters';
+import { StashCardMenus } from '@/components/commerce/CardMediaActions';
 import { EmptyState } from '@/components/status/EmptyState';
 import {PrivateProductFindingCard} from '@/components/commerce/PrivateProductFindings';
 import type { PrivateFinding } from '@/backend/src/user-import/find/contract';
@@ -11,12 +15,14 @@ import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator,
   Linking,
-  FlatList,
+  Pressable,
   StyleSheet,
   useWindowDimensions,
   View } from 'react-native';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
+import { FIND_ROUTES } from '@/src/ui/find';
+import { FIND_ACTION_INK } from '@/src/theme/tokens';
 import { TopBar } from '@/components/chrome/TopBar';
 import { collectionReelPath } from '@/src/ui/collectionLayout';
 import { PrivateFindImage, PrivateOriginalModal } from '@/components/find/PrivateFindImage';
@@ -339,7 +345,7 @@ export default function StashScreen() {
   /** Product and place cards share the same independent media actions. */
   const renderRelatedGrid = (list: StashProduct[], header: React.ReactNode) => {
     const gridCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP) / 2;
-    return <FlatList data={list} numColumns={2} keyExtractor={item => item.cartItemId}
+    return <StashScrollList data={list} numColumns={2} keyExtractor={item => item.cartItemId}
       onEndReached={()=>{if(!pages.state?.error) void pages.more();}} onEndReachedThreshold={0.4}
       ListFooterComponent={pages.facetError ? <FailureState error={pages.facetError} onRetry={pages.retryFacets} /> : pages.state?.error ? <FailureState error={pages.state.error} onRetry={()=>void (pages.state?.cursor?pages.more():pages.refresh())} /> : null}
       initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
@@ -386,6 +392,14 @@ export default function StashScreen() {
     paddingBottom: tabBarHeight + tokens.space.lg,
   };
 
+  const findInk = FIND_ACTION_INK[tokens.mode];
+  const findMore = <Pressable accessibilityRole="link" accessibilityLabel="Find more" onPress={()=>router.navigate(FIND_ROUTES.home)}
+    style={{minHeight:44,alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:tokens.space.xxs}}>
+    <Ionicons accessible={false} name="sparkles-outline" size={14} color={findInk}/>
+    <Text style={[typeStyle(tokens,'caption'),{color:findInk,fontFamily:tokens.fontFamily.medium}]}>Find more</Text>
+    <Ionicons accessible={false} name="arrow-forward-outline" size={14} color={findInk}/>
+  </Pressable>;
+
   const body = (() => {
     if (authLoading) {
       return (
@@ -401,7 +415,7 @@ export default function StashScreen() {
 
     if (contentTab === STASH_SEGMENT.places) {
       return (
-        <StashPlacesContent
+        <StashPlacesContent findMore={findMore}
           error={placesError}
           key={user.id}
           items={withPlaceSourceVideos(placeItems, shares)}
@@ -433,21 +447,21 @@ export default function StashScreen() {
       error: status === 'error',
     });
     if (productsLoad === 'skeleton') {
-      return <StashHomeSkeleton />;
+      return <StashStaticContent><StashHomeSkeleton /></StashStaticContent>;
     }
 
     if ((pages.state?.error || status === 'error') && stashProducts.length === 0) {
-      return <FailureState error={pages.state?.error??errorMessage} title={BAG_COPY.loadError} onRetry={()=>{void pages.refresh();void refresh();}} fill />;
+      return <StashStaticContent><FailureState error={pages.state?.error??errorMessage} title={BAG_COPY.loadError} onRetry={()=>{void pages.refresh();void refresh();}} fill /></StashStaticContent>;
     }
 
     if (stashProducts.length === 0 && !looking && !activeFilter && !pages.state?.cursor && !pages.facetError) {
       return (
-        <View style={{ paddingHorizontal: GUTTER }}><EmptyState icon="bag-outline" title={BAG_COPY.empty}
-          body={BAG_COPY.emptyHint} action={BAG_COPY.continueDiscovering} onAction={() => router.replace('/(tabs)')} /></View>
+        <StashStaticContent><View style={{ paddingHorizontal: GUTTER }}>{findMore}<EmptyState icon="bag-outline" title={BAG_COPY.empty}
+          body={BAG_COPY.emptyHint} action={BAG_COPY.continueDiscovering} onAction={() => router.replace('/(tabs)')} /></View></StashStaticContent>
       );
     }
 
-    return <StashRecentProducts key={user?.id} items={stashProducts} categories={categories}
+    return <StashRecentProducts findMore={findMore} key={user?.id} items={stashProducts} categories={categories}
       selected={activeFilter} onSelect={key=>{if(user)setFilter({owner:user.id,key});}}
       renderGrid={renderRelatedGrid} banner={looking && itemCount === 0 ? (
           <View style={[styles.banners, { paddingHorizontal: GUTTER }]}>
@@ -464,31 +478,40 @@ export default function StashScreen() {
         ) : null} />;
   })();
 
-  return (
-    <View style={[styles.screen, { backgroundColor: tokens.color.canvasSoft }]}>
-      <TopBar
-        mode="page"
+  const titleBar = <TopBar
+        mode="page" includeTopInset={!user || authLoading}
         title={topTitle}
         trailing={publicOwner.enabled?<PublicStashControls owner={publicOwner} products={bagItems}/>:undefined}
         showBack={false}
         showBag={false}
         onBack={onBack}
-      />
-      {user ? (
-        <View
-          style={{
-            paddingHorizontal: GUTTER,
-            paddingBottom: tokens.space.sm,
-            gap: tokens.space.md,
-          }}
-        >
+      />;
+  return (
+    <View style={[styles.screen, { backgroundColor: tokens.color.canvasSoft }]}>
+      {user && !authLoading ? <StashScrollFrame key={user.id} header={<>
+        {titleBar}
+        <View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.md}}>
           <StashSourceRail key={user.id} owner={user.id} revision={`${revision}:${sourceRevision}`}
             onOpen={id => router.push(`/stash/source/${id}` as Href)} />
-          <ProfileContentTabs tabs={STASH_SEGMENT_TABS} active={stashTab} onChange={onStashTabChange} />
         </View>
-      ) : null}
-      {actionError ? <FailureState error={actionError} variant="inline" actionLabel="Dismiss" onRetry={()=>setActionError(null)} /> : null}
-      {body}
+      </>} controls={<View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.sm,gap:tokens.space.md}}>
+          <View accessible accessibilityRole="text" accessibilityLabel="Search your Stash, unavailable"
+            accessibilityState={{disabled:true}} style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs,
+              minHeight:44,paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>
+            <Ionicons accessible={false} name="search-outline" size={18} color={tokens.color.textMuted}/>
+            <Text style={typeStyle(tokens,'bodyMuted')}>Search your Stash</Text>
+          </View>
+          <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm}}>
+            <View style={{flex:1}}><ProfileContentTabs tabs={STASH_SEGMENT_TABS} active={stashTab} onChange={onStashTabChange} /></View>
+            <StashFilters key={user.id+':'+stashTab} places={stashTab===STASH_SEGMENT.places}
+              categories={stashTab===STASH_SEGMENT.places?(placeSummary?.owner===user.id?placeSummary.page.facets??[]:[]):categories}
+              selected={stashTab===STASH_SEGMENT.places?placeFilter:activeFilter}
+              onApply={key=>stashTab===STASH_SEGMENT.places?setPlaceChoice({owner:user.id,category:key}):setFilter({owner:user.id,key})}/>
+          </View>
+        {actionError ? <FailureState error={actionError} variant="inline" actionLabel="Dismiss" onRetry={()=>setActionError(null)} /> : null}
+      </View>}>
+        <StashCardMenus.Provider value>{body}</StashCardMenus.Provider>
+      </StashScrollFrame> : <>{titleBar}{body}</>}
       <FeedProductSheet video={null} product={shopping} shoppingProductId={shopping?.id} visible={Boolean(shopping)} onClose={() => setShopping(null)} />
       {photo && photo.owner === user?.id && <PrivateOriginalModal id={photo.id} onClose={() => setPhoto(null)} />}
       {selectedSources?.[0] ? <PlaceSourceVideoModal key={selectedSources[0].url} source={selectedSources[0]} sources={selectedSources} onClose={() => setSelectedSources(null)} /> : null}

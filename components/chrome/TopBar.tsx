@@ -13,6 +13,7 @@ type Props = {
   mode: TopBarMode;
   title?: string;
   showBack?: boolean;
+  includeTopInset?: boolean;
   /**
    * @deprecated Stash lives in the tab bar. Ignored — kept so call sites stay stable.
    */
@@ -33,6 +34,7 @@ export function TopBar({
   mode,
   title,
   showBack = false,
+  includeTopInset = true,
   backAccessibilityLabel,
   onBack,
   trailing,
@@ -48,7 +50,7 @@ export function TopBar({
       style={[
         styles.row,
         {
-          paddingTop: insets.top + tokens.space.xs,
+          paddingTop: (includeTopInset ? insets.top : 0) + tokens.space.xs,
           paddingHorizontal: tokens.space.md,
           paddingBottom: tokens.space.sm,
           gap: tokens.space.xs,

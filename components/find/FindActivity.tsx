@@ -31,13 +31,14 @@ export function FindActivityPreviewRows({rows,onOpen}:{rows:FindActivityPreview[
   })}</>;
 }
 
-export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindItem;owner:string|null;onOpen():void;onRetry(kind:'extraction'|'saving'):void;busy:boolean;error:string|null}){
+export function FindActivity({item,owner,onOpen,onRetry,busy,error,historyRow=false}:{item:FindItem;owner:string|null;onOpen():void;onRetry(kind:'extraction'|'saving'):void;busy:boolean;error:string|null;historyRow?:boolean}){
   const {tokens}=useThemeMode();
-  const [choice,setChoice]=useState<{id:string;expanded:boolean}|null>(()=>({id:item.id,expanded:findActivityExpanded(item,null)}));
+  const [choice,setChoice]=useState<{id:string;expanded:boolean}|null>(()=>({id:item.id,expanded:!historyRow && findActivityExpanded(item,null)}));
   const working=item.outcome.extractionActive||item.outcome.stashSync==='pending';
   const previousWork=useRef(working);
   useEffect(()=>{if(working&&!previousWork.current)setChoice({id:item.id,expanded:true});previousWork.current=working;},[working,item.id]);
-  const expanded=findActivityExpanded(item,choice);
+  const expandable = item.outcome.category === 'processing';
+  const expanded=expandable && findActivityExpanded(item,choice);
   const status=findDetailStatus(item);
   const revision=findActivityRevision(item),hasResults=item.outcome.foundProducts+item.outcome.foundPlaces+item.outcome.savedProducts+(item.outcome.discoveryProducts??0)>0;
   const completed=!working && item.outcome.category==='completed';
@@ -49,18 +50,31 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindIt
   if(!controllerRef.current)controllerRef.current=createFindActivityPreviewController(findApi);
   const controller=controllerRef.current;
   const preview=useSyncExternalStore(controller.subscribe,controller.getState,controller.getState);
-  useEffect(()=>{controller.configure(owner,item.id,revision,expanded || completed,hasResults);},[controller,owner,item.id,revision,expanded,completed,hasResults]);
+  useEffect(()=>{controller.configure(owner,item.id,revision,expanded || (completed && !historyRow),hasResults);},[controller,owner,item.id,revision,expanded,completed,historyRow,hasResults]);
   useEffect(()=>()=>controller.clear(),[controller]);
   const visiblePreview=preview.owner===owner&&preview.id===item.id&&preview.revision===revision;
-  return <View style={{...outlineCardChrome(tokens),borderWidth:tokens.stroke.thin,borderRadius:tokens.radius.lg,padding:tokens.space.sm,gap:tokens.space.xs}}>
-    <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm,minHeight:64}}>
-      <Pressable accessibilityRole="button" accessibilityLabel={`Open ${item.title || findSourceLabel(item.sourceType)}`} onPress={onOpen} style={{width:80,height:64,borderRadius:tokens.radius.md,overflow:'hidden',backgroundColor:tokens.color.surfaceSubtle}}>{item.sourceType==='image'?<PrivateFindImage id={item.id} style={{width:'100%',height:'100%'}}/>:<FindImage url={item.thumbnailUrl} cacheKey={item.id} style={{width:'100%',height:'100%'}}/>}</Pressable>
-      <Pressable accessibilityRole="button" accessibilityState={{expanded}} accessibilityLabel={`${item.title || findSourceLabel(item.sourceType)}. ${findResultLabel(item)}`} onPress={()=>setChoice({id:item.id,expanded:!expanded})} style={{flex:1,minWidth:0,flexDirection:'row',alignItems:'center',gap:tokens.space.xs,minHeight:64}}>
-      <View style={{flex:1,minWidth:0,gap:tokens.space.xxs}}><Text numberOfLines={2} style={typeStyle(tokens,'cardTitle')}>{item.title||findSourceLabel(item.sourceType)}</Text><Text numberOfLines={2} style={typeStyle(tokens,'tileMeta')}>{findResultLabel(item)}</Text><Text style={typeStyle(tokens,'tileMeta')}>{shareActivityRelativeTime(item.createdAt)}</Text></View>
-      <Ionicons name={expanded?'chevron-up-outline':'chevron-down-outline'} size={18} color={tokens.color.textMuted}/>
-      </Pressable>
-    </View>
-    {expanded?<View style={{borderTopWidth:tokens.stroke.thin,borderTopColor:tokens.color.divider,paddingTop:tokens.space.sm,gap:tokens.space.xs}}>
+  const title = item.title || findSourceLabel(item.sourceType);
+  const providers = visiblePreview && preview.providers?.length ? preview.providers : item.merchantProviders ?? [];
+  return <View style={{...outlineCardChrome(tokens),borderWidth:tokens.stroke.thin,borderRadius:tokens.radius.lg}}>
+    <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}. ${status.label}. ${findResultLabel(item)}`}
+      onPress={onOpen} style={{padding:tokens.space.sm,gap:tokens.space.xs}}>
+      <View style={{flexDirection:'row',gap:tokens.space.sm,minHeight:64}}>
+        <View style={{width:80,height:64,borderRadius:tokens.radius.md,overflow:'hidden',backgroundColor:tokens.color.surfaceSubtle}}>
+          {item.sourceType==='image'?<PrivateFindImage id={item.id} style={{width:'100%',height:'100%'}}/>:<FindImage url={item.thumbnailUrl} cacheKey={item.id} style={{width:'100%',height:'100%'}}/>}
+        </View>
+        <View style={{flex:1,minWidth:0,gap:tokens.space.xxs}}>
+          <Text numberOfLines={2} style={[typeStyle(tokens,'cardTitle'),{paddingRight:expandable ? 44 : 0}]}>{title}</Text>
+          <View style={{flexDirection:'row',alignItems:'flex-end',gap:tokens.space.xs}}>
+            <View style={{flex:1,minWidth:0}}>
+              <Text style={typeStyle(tokens,'tileMeta')}>{findResultLabel(item)}</Text>
+              <Text style={typeStyle(tokens,'tileMeta')}>{completed ? '' : status.label + ' · '}{shareActivityRelativeTime(item.createdAt)}</Text>
+            </View>
+            <MerchantBadges sources={providers}/>
+          </View>
+        </View>
+      </View>
+    </Pressable>
+    {expanded?<Pressable accessible={false} onPress={onOpen} style={{borderTopWidth:tokens.stroke.thin,borderTopColor:tokens.color.divider,padding:tokens.space.sm,gap:tokens.space.xs}}>
       <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs}}>
         <Ionicons accessible={false} name={completed?'checkmark-circle-outline':status.icon} size={18}
           color={completed?tokens.color.success:status.tone==='error'?tokens.color.danger:tokens.color.accent}/>
@@ -78,14 +92,14 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error}:{item:FindIt
       {error?<FailureState error={error} variant="inline"/>:null}
       {item.outcome.canRetryExtraction?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>onRetry('extraction')} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start'}}><Text style={typeStyle(tokens,'link')}>{busy?'Retrying…':'Retry finding'}</Text></Pressable>:null}
       {item.outcome.canRetrySaving && item.outcome.stashSync==='failed'?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>onRetry('saving')} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start'}}><Text style={typeStyle(tokens,'link')}>{busy?'Retrying…':'Retry saving'}</Text></Pressable>:null}
-    </View>:null}
-    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:tokens.space.sm}}>
-      <Pressable accessibilityRole="button" accessibilityLabel="View Find" onPress={onOpen}
-        style={{minHeight:44,justifyContent:'center',paddingHorizontal:tokens.space.xs,flexDirection:'row',alignItems:'center',gap:tokens.space.xxs}}>
-        <Text style={typeStyle(tokens,'link')}>View Find</Text>
-        <Ionicons name="chevron-forward-outline" size={16} color={tokens.color.primary}/>
-      </Pressable>
-      {visiblePreview && <MerchantBadges sources={preview.providers ?? []}/>}
-    </View>
+    </Pressable>:null}
+    {expandable && <Pressable accessibilityRole="button" accessibilityLabel={`${expanded?'Collapse':'Expand'} ${title}`}
+      accessibilityState={{expanded}} onPress={()=>setChoice({id:item.id,expanded:!expanded})}
+      style={{position:'absolute',right:2,top:2,width:44,height:44,alignItems:'center',justifyContent:'center'}}>
+      <View style={{width:32,height:32,borderRadius:tokens.radius.sm,backgroundColor:tokens.color.surfaceSubtle,
+        alignItems:'center',justifyContent:'center'}}>
+        <Ionicons name={expanded?'chevron-up-outline':'chevron-down-outline'} size={18} color={tokens.color.textMuted}/>
+      </View>
+    </Pressable>}
   </View>;
 }

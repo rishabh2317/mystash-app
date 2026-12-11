@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
-import React, { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import React, { useRef, useState } from 'react';
+import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -29,6 +29,7 @@ type Props = {
   size?: number;
   trigger?: React.ReactNode;
   disabled?: boolean;
+  deferUntilDismiss?: boolean;
 };
 
 const CONTROL_SIZE = 40;
@@ -43,11 +44,12 @@ export function OverflowMenu({
   orientation = 'horizontal',
   bare = true,
   size = CONTROL_SIZE,
-  trigger, disabled = false,
+  trigger, disabled = false, deferUntilDismiss = false,
 }: Props) {
   const { tokens } = useThemeMode();
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
+  const pending = useRef<(() => void) | null>(null);
   if (items.length === 0) return null;
 
   return (
@@ -84,6 +86,11 @@ export function OverflowMenu({
         visible={open}
         animationType="fade"
         transparent
+        onDismiss={() => {
+          const action = pending.current;
+          pending.current = null;
+          action?.();
+        }}
         onRequestClose={() => setOpen(false)}
       >
         <Pressable
@@ -109,7 +116,8 @@ export function OverflowMenu({
                 onPress={event => {
                   event.stopPropagation();
                   setOpen(false);
-                  item.onPress();
+                  if (deferUntilDismiss && Platform.OS === 'ios') pending.current = item.onPress;
+                  else item.onPress();
                 }}
                 accessibilityRole="button"
                 accessibilityLabel={item.label}

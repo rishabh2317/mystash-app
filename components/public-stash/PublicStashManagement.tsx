@@ -173,9 +173,9 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={`Public Stash settings, ${settings?.visibility ?? 'loading'}`}
       onPress={() => { setError(null); setScreen('status'); void refresh(); }}
-      style={[styles.pill, { borderRadius: tokens.radius.pill, borderColor: live ? colors.sageTint : colors.border, backgroundColor: live ? colors.sageTint : colors.canvas }]}>
-      <Ionicons accessible={false} name="globe-outline" size={18} color={live ? colors.sageText : colors.muted} />
-      <Text style={[strong, { color: live ? colors.sageText : colors.ink }]}>{live ? 'Public' : 'Private'}</Text>
+      hitSlop={{top:6,bottom:6,left:2,right:2}} style={[styles.pill, { borderRadius: tokens.radius.pill, borderColor: live ? colors.sageTint : colors.border, backgroundColor: live ? colors.sageTint : colors.canvas }]}>
+      <Ionicons accessible={false} name="globe-outline" size={15} color={live ? colors.sageText : colors.muted} />
+      <Text style={[strong, { color: live ? colors.sageText : colors.ink }]}>Public Stash</Text>
       <Ionicons accessible={false} name="chevron-forward" size={15} color={live ? colors.sageText : colors.muted} />
     </Pressable>
     {open ? <Modal visible={focused} onRequestClose={back} presentationStyle="fullScreen">
@@ -261,7 +261,7 @@ function HeroArtwork({ live }: { live: boolean }) {
 
 const styles = StyleSheet.create({
   page: { maxWidth: 600, width: '100%', alignSelf: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 44, paddingHorizontal: 12, borderWidth: 1 },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, paddingHorizontal: 10, borderWidth: 1 },
   hero: { alignItems: 'center' },
   badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, paddingVertical: 8, gap: 8 },
   center: { textAlign: 'center', alignSelf: 'stretch' },

@@ -14,10 +14,11 @@ type Props<T> = {
   onSelect?:(key:string|null)=>void;
   renderGrid: (items: T[], header: ReactNode) => ReactNode;
   banner?: ReactNode;
+  findMore?: ReactNode;
 };
 
 /** Account-keyed by Stash; existing Product cards/grid and collage navigation remain unchanged. */
-export function StashRecentProducts<T extends { addedAt?: string; category?: string | null }>({ items, categories, renderGrid, banner,selected:external,onSelect }: Props<T>) {
+export function StashRecentProducts<T extends { addedAt?: string; category?: string | null }>({ items, categories, renderGrid, banner,findMore,selected:external,onSelect }: Props<T>) {
   const tokens = useThemeTokens();
   const [selected, setSelected] = useState<string | null>(null);
   const options = useMemo(() => stashFilterOptions(categories), [categories]);
@@ -25,8 +26,11 @@ export function StashRecentProducts<T extends { addedAt?: string; category?: str
   const filtered = useMemo(() => onSelect?items:filterRecentStash(items, active, item => bagCategoryKey(item.category)), [active, items,onSelect]);
   const header = <View style={{ gap: tokens.space.xs }}>
     {banner}
-    <Text style={typeStyle(tokens, 'sectionTitle')}>{STASH_FILTER_COPY.recentlyStashed}</Text>
-    <StashFilterBar options={options} selected={active} onSelect={onSelect??setSelected} accessibilityLabel={STASH_FILTER_COPY.products} />
+    <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:tokens.space.xs}}>
+      <Text style={[typeStyle(tokens, 'sectionTitle'),{flexShrink:1}]}>{STASH_FILTER_COPY.recentlyStashed}</Text>
+      {findMore}
+    </View>
+    {!onSelect && <StashFilterBar options={options} selected={active} onSelect={onSelect??setSelected} accessibilityLabel={STASH_FILTER_COPY.products} />}
   </View>;
   return <>{renderGrid(filtered, header)}</>;
 }

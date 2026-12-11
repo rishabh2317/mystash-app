@@ -3,8 +3,9 @@ import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
-import { BackHandler, FlatList, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { BackHandler, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { StashScrollList } from '@/components/commerce/StashScrollFrame';
 import { StashFilterBar } from '@/components/commerce/StashFilterBar';
 import { activeStashFilter, filterRecentStash, stashFilterOptions, STASH_FILTER_COPY } from '@/src/ui/stashFilters';
 import { normalizedPlaceCategory } from '@/src/ui/placeCategories';
@@ -20,6 +21,7 @@ import { PlaceCardSkeleton } from './PlaceCardSkeleton';
 import { PlaceSourceVideoModal } from './PlaceSourceVideoModal';
 
 type Props = {
+  findMore?: React.ReactNode;
   page?:{filter:string|null;setFilter:(value:string|null)=>void;categories:{key:string;title:string;count:number}[];total:number;more:()=>void};
   sourceImageFor?: (item: PlaceStashItem) => string | undefined;
   onOpenImage?: (id: string) => void;
@@ -40,7 +42,7 @@ type ShelfRow = { kind: 'categories'; key: string; items: PlaceCategoryShelf[] }
   | { kind: 'filters'; key: string };
 
 /** One virtualized shelf surface for resolved and unverified entries on Android/iOS. */
-export function StashPlacesContent({ page,sourceImageFor, onOpenImage, renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
+export function StashPlacesContent({ page,findMore,sourceImageFor, onOpenImage, renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
   const { tokens } = useThemeMode();
   const dimensions = useWindowDimensions();
   const [contentWidth, setContentWidth] = useState(dimensions.width);
@@ -78,7 +80,7 @@ export function StashPlacesContent({ page,sourceImageFor, onOpenImage, renderPub
     } else {
       if (home.count || page?.total) {
         result.push({ kind: 'heading', key: 'recent', title: STASH_FILTER_COPY.recentlyStashed });
-        result.push({ kind: 'filters', key: 'recent-filters' });
+        if (!page) result.push({ kind: 'filters', key: 'recent-filters' });
       }
       for (let i = 0; i < recentItems.length; i += columns) {
         const items = recentItems.slice(i, i + columns);
@@ -86,7 +88,7 @@ export function StashPlacesContent({ page,sourceImageFor, onOpenImage, renderPub
       }
     }
     return result;
-  }, [category, columns, home, recentItems,page?.total]);
+  }, [category, columns, home, recentItems,page]);
 
   const notice = (cached: boolean) => <FailureState error={error} variant={cached?'inline':'page'} title={cached?STASH_PLACES_COPY.refreshError:STASH_PLACES_COPY.loadError} message={cached?STASH_PLACES_COPY.refreshErrorHint:STASH_PLACES_COPY.loadErrorHint} onRetry={onRetry} pending={refreshing} />;
 
@@ -108,7 +110,7 @@ export function StashPlacesContent({ page,sourceImageFor, onOpenImage, renderPub
   </View> : failed ? notice(false) : <EmptyState icon="location-outline" title={STASH_PLACES_COPY.empty} body={STASH_PLACES_COPY.emptyHint} />;
 
   return <>
-    <FlatList
+    <StashScrollList
       key={category?.key ?? 'home'}
       style={styles.list}
       onLayout={event => setContentWidth(event.nativeEvent.layout.width)}
@@ -118,6 +120,7 @@ export function StashPlacesContent({ page,sourceImageFor, onOpenImage, renderPub
         ? <View style={[styles.titleRow, { marginTop: tokens.space.xs, gap: tokens.space.sm }]}>
           <Text accessibilityRole="header" style={[typeStyle(tokens, 'sectionTitle'), { flexShrink: 1 }]}>{row.title}</Text>
           <Text style={[typeStyle(tokens, 'tileMeta'), { flexShrink: 0 }]}>{countLabel}</Text>
+          {findMore}
         </View>
         : row.kind === 'filters'
           ? <StashFilterBar options={filters} selected={activeFilter} onSelect={page?.setFilter??setRecentFilter} accessibilityLabel={STASH_FILTER_COPY.places} />
@@ -132,7 +135,7 @@ export function StashPlacesContent({ page,sourceImageFor, onOpenImage, renderPub
           {row.items.length < columns ? <View style={styles.cell} /> : null}
         </View>}
       ItemSeparatorComponent={() => <View style={{ height: tokens.space.sm }} />}
-      ListHeaderComponent={header}
+      ListHeaderComponent={<>{header}{!rows.length && findMore}</>}
       ListEmptyComponent={empty}
       contentContainerStyle={[styles.content, { paddingHorizontal: tokens.space.md, paddingBottom: bottomInset + tokens.space.lg }]}
       showsVerticalScrollIndicator={false} alwaysBounceVertical overScrollMode="always"

@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { TactileFilterChip } from '@/components/ui/TactileFilterChip';
@@ -11,6 +11,7 @@ import type { StashFilterOption } from '@/src/ui/stashFilters';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 
 type Props = {
+  wrap?: boolean;
   options: readonly StashFilterOption[];
   selected: string | null;
   onSelect: (key: string | null) => void;
@@ -18,7 +19,7 @@ type Props = {
 };
 
 /** Single-row capsule controls; horizontal scrolling preserves large-text labels. */
-export function StashFilterBar({ options, selected, onSelect, accessibilityLabel }: Props) {
+export function StashFilterBar({ options, selected, onSelect, accessibilityLabel, wrap = false }: Props) {
   const tokens = useThemeTokens();
   const reduceMotion = usePrefersReducedMotion();
   const scroll = useRef<ScrollView>(null);
@@ -29,12 +30,7 @@ export function StashFilterBar({ options, selected, onSelect, accessibilityLabel
   }, [reduceMotion, selected, tokens.space.xs]);
   useEffect(revealSelection, [revealSelection, options]);
 
-  return <ScrollView ref={scroll} horizontal directionalLockEnabled nestedScrollEnabled
-    accessibilityLabel={accessibilityLabel} showsHorizontalScrollIndicator={false}
-    style={styles.scroll} onContentSizeChange={revealSelection}
-    contentContainerStyle={{ flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: tokens.space.xs, paddingVertical: tokens.space.xs,
-      paddingHorizontal: tokens.space.xs }}>
-    {options.map(option => {
+  const chips = options.map(option => {
       const active = selected === option.key;
       return <TactileFilterChip key={option.key === null ? 'all' : `category:${option.key}`} selected={active} accessibilityRole="button"
         accessibilityLabel={option.label} accessibilityState={{ selected: active }}
@@ -48,7 +44,14 @@ export function StashFilterBar({ options, selected, onSelect, accessibilityLabel
         <Text numberOfLines={1} style={[typeStyle(tokens, 'caption'), { color: tokens.color.text,
           fontFamily: active ? tokens.fontFamily.medium : tokens.fontFamily.regular }]}>{option.label}</Text>
       </TactileFilterChip>;
-    })}
+    });
+  if (wrap) return <View accessibilityLabel={accessibilityLabel} style={{flexDirection:'row',flexWrap:'wrap',gap:tokens.space.xs}}>{chips}</View>;
+  return <ScrollView ref={scroll} horizontal directionalLockEnabled nestedScrollEnabled
+    accessibilityLabel={accessibilityLabel} showsHorizontalScrollIndicator={false}
+    style={styles.scroll} onContentSizeChange={revealSelection}
+    contentContainerStyle={{ flexDirection: 'row', flexWrap: 'nowrap', alignItems: 'center', gap: tokens.space.xs, paddingVertical: tokens.space.xs,
+      paddingHorizontal: tokens.space.xs }}>
+    {chips}
   </ScrollView>;
 }
 const styles = StyleSheet.create({

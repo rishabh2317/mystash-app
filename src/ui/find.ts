@@ -1,6 +1,6 @@
 import type { FindItem, FindDetail } from '@/src/services/findClient';
 export type FindViewFilter = 'all' | 'processing' | 'completed' | 'attention';
-export const FIND_ROUTES = { home: '/(tabs)/find', history: '/(tabs)/find?filter=all', capture: '/(tabs)/find/capture', studio: '/(tabs)/create', profile: '/(tabs)/profile' } as const;
+export const FIND_ROUTES = { home: '/(tabs)/find', history: '/(tabs)/find/history', capture: '/(tabs)/find/capture', studio: '/(tabs)/create', profile: '/(tabs)/profile' } as const;
 export const findDetailPath = (id: string) => `/find/${encodeURIComponent(id)}` as const;
 export const FIND_COPY = { title: 'Your Finds', subtitle: 'Capture anything. Find what caught your eye.', recent: 'Recently Found',
   automatic: 'Find saves matched products, places, and products with store links to My Stash.', capture: 'Paste URL', unavailable: 'Not available yet' } as const;

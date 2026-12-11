@@ -22,7 +22,7 @@ export function StashSourceRail({ owner, revision, onOpen }: { owner: string; re
     return () => controller.setActive(false);
   }, [controller, owner, revision]));
   const visible = state.owner === owner ? state.items : [];
-  const cardWidth = Math.max(112, Math.min(170, (width - 32 - 24) / 2.5));
+  const cardWidth = Math.floor((width - 2 * tokens.space.md - 3 * tokens.space.xs) / 3.4);
   return <View style={{ gap: tokens.space.xs }}>
     <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>Saved from your Finds</Text>
     {!state.loaded && !visible.length ? <ActivityIndicator color={tokens.color.primary} /> : visible.length ?
@@ -31,8 +31,8 @@ export function StashSourceRail({ owner, revision, onOpen }: { owner: string; re
         maintainVisibleContentPosition={{ minIndexForVisible: 0 }}
         keyExtractor={source => source.id}
         renderItem={({item}) => <StashSourceCard source={item} width={cardWidth} onPress={() => onOpen(item.id)} />}
-        getItemLayout={(_, index) => ({ index, length: cardWidth, offset: index * (cardWidth + tokens.space.sm) })}
-        contentContainerStyle={{ gap: tokens.space.sm, paddingVertical: tokens.space.xxs, paddingRight: tokens.space.sm }}
+        getItemLayout={(_, index) => ({ index, length: cardWidth, offset: index * (cardWidth + tokens.space.xs) })}
+        contentContainerStyle={{ gap: tokens.space.xs, paddingVertical: tokens.space.xxs, paddingRight: tokens.space.sm }}
         ListFooterComponent={state.hasMore ? <Pressable accessibilityRole="button" disabled={state.more} onPress={() => void controller.loadMore()}
           style={{ minWidth: 80, minHeight: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={typeStyle(tokens, 'link')}>{state.more ? 'Loading…' : 'See more'}</Text>

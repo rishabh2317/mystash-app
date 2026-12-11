@@ -6,16 +6,17 @@ const React=require('react'),{renderToStaticMarkup}=require('react-dom/server'),
 const ionRoot=path.join(path.dirname(require.resolve('@expo/vector-icons/package.json')),'build/vendor/react-native-vector-icons');
 const ionCodepoints=require(path.join(ionRoot,'glyphmaps/Ionicons.json'));
 const root=path.dirname(require.resolve('../package.json')),cache=new Map(),output=process.env.FIND_RENDER_DIR;
-let tokens,platform='ios',dimensions={width:390,height:844,fontScale:1,scale:1},actions=[],images=[],lists=[],navigation=[],apiCalls=[],keyboardAvoiders=[],overrideStates=null,stateIndex=0,stateWrites=[],clipboardReads=0,clipboardSupported=true;
+let tokens,platform='ios',dimensions={width:390,height:844,fontScale:1,scale:1},actions=[],images=[],lists=[],navigation=[],apiCalls=[],keyboardAvoiders=[],visibleModals=[],overrideStates=null,stateIndex=0,stateWrites=[],clipboardReads=0,clipboardSupported=true;
+let fixtureFindings=[], recordMenuTrigger=false;
 let stashCart={items:[],itemCount:0,status:'ready',refresh:async()=>{},removeItem:async()=>{}};
 let signedIn=true,authLoading=false,history,detail,capture,params={},imageSupported=true,imageResult=null;
-const adapter={...React,useState(initial){const pair=React.useState(initial),index=stateIndex++;return overrideStates&&index<overrideStates.length?[overrideStates[index],value=>stateWrites.push({index,value})]:pair;}};
+const adapter={...React,useState(initial){const pair=React.useState(initial),index=stateIndex++;return overrideStates?[index in overrideStates?overrideStates[index]:pair[0],value=>{if(index in overrideStates || recordMenuTrigger)stateWrites.push({index,value});}]:pair;}};
 const native={...web,Linking:{openURL:async url=>{apiCalls.push(['openURL',url]);}},useWindowDimensions:()=>dimensions,Platform:{...web.Platform,OS:platform,select:choices=>choices[platform]??choices.default},
  Pressable:props=>{actions.push(props);return React.createElement(web.Pressable,props);},
  FlatList:props=>{lists.push(props);return React.createElement(web.FlatList,props);},
  Text:props=>{const flat=web.StyleSheet.flatten(props.style)??{};return React.createElement(web.Text,{...props,style:[props.style,props.allowFontScaling===false?null:{fontSize:flat.fontSize?flat.fontSize*dimensions.fontScale:undefined,lineHeight:flat.lineHeight?flat.lineHeight*dimensions.fontScale:undefined}]});},
- TextInput:props=>React.createElement(web.TextInput,props),Modal:props=>props.visible?React.createElement(web.View,{style:{position:'absolute',zIndex:100,top:0,bottom:0,left:0,right:0}},props.children):null,Keyboard:{dismiss(){}},KeyboardAvoidingView:props=>{keyboardAvoiders.push(props);return React.createElement(web.View,{style:props.style},props.children);}};
-const router={push:value=>navigation.push(['push',value]),replace:value=>navigation.push(['replace',value]),back:()=>navigation.push(['back']),canGoBack:()=>false,setParams:value=>navigation.push(['params',value])};
+ TextInput:props=>React.createElement(web.TextInput,props),Modal:props=>{if(!props.visible)return null;visibleModals.push(props);return React.createElement(web.View,{style:{position:'absolute',zIndex:100,top:0,bottom:0,left:0,right:0}},props.children);},Keyboard:{dismiss(){}},KeyboardAvoidingView:props=>{keyboardAvoiders.push(props);return React.createElement(web.View,{style:props.style},props.children);}};
+const router={navigate:value=>navigation.push(['navigate',value]),push:value=>navigation.push(['push',value]),replace:value=>navigation.push(['replace',value]),back:()=>navigation.push(['back']),canGoBack:()=>false,setParams:value=>navigation.push(['params',value])};
 const glyphs={'sparkles-outline':'✦','play-outline':'▷','search-outline':'⌕','layers-outline':'▱','bag-handle-outline':'♧','person-outline':'♙','notifications-outline':'♧','chevron-forward-outline':'›','arrow-back':'‹','arrow-back-outline':'‹','link-outline':'↗','scan-outline':'▣','camera-outline':'◎','film-outline':'▣','logo-youtube':'▷','alert-circle-outline':'!','ellipse-outline':'◌','image-outline':'▧','cube-outline':'◇','location-outline':'⌾'};
 const api=new Proxy({}, {get:(_target,name)=>async(...args)=>{apiCalls.push([name,...args]);return name==='suggestions'?{products:[],places:[]}:{};}});
 const tabHaptics=[];
@@ -47,13 +48,17 @@ function load(file){
   if(id==='@/contexts/CartContext')return{useCartOptional:()=>({itemCount:7,refresh:async()=>{}}),useCart:()=>stashCart};
   if(id==='@react-navigation/native')return{useFocusEffect(){},useIsFocused:()=>true};
   if(id==='@react-navigation/bottom-tabs')return{useBottomTabBarHeight:()=>80};
+  if(id==='@/src/hooks/useStashProductPages')return{useStashProductPages:()=>({
+   categories:['Electronics'],state:{loaded:true,rows:[...stashCart.items.map(load(path.join(root,'src/ui/bag')).bagItemFromLine),
+    ...fixtureFindings.map(finding=>({cartItemId:'private:'+finding.id,finding}))],publications:[]}
+  })};
   if(id==='@/src/hooks/useImportSharesPoll')return{useImportSharesPoll:()=>({shares:[],loaded:true,refresh:async()=>{}})};
   if(id==='@/src/public-stash/usePublicStashOwner')return{usePublicStashOwner:()=>({enabled:false})};
   if(id==='@/components/public-stash/PublicStashControls')return{PublicStashControls:()=>null,PublicationMenu:()=>null};
   if(id==='@/components/commerce/StashSignedOutState')return{StashSignedOutState:()=>null};
   if(id==='@/contexts/NotificationsContext')return{useNotificationsContext:()=>({enabled:true,unread:{unread:2,capped:false}})};
   if(id==='@/src/hooks/useFindHistory')return{useFindHistory:(filter,options)=>({...history,items:options?.supplemental?history.items.filter(item=>item.outcome.category===filter):history.items,refresh:async()=>{apiCalls.push(['refresh']);},loadMore:async()=>{apiCalls.push(['loadMore']);}})};
-  if(id==='@/src/hooks/useFindActivity')return{useFindActivity:()=>({item:history.items.find(item=>item.outcome.extractionActive||item.outcome.stashSync==='pending')??history.items[0]??null,refresh:async()=>{apiCalls.push(['refreshActivity']);}})};
+  if(id==='@/src/hooks/useFindActivity')return{useFindActivity:()=>({...history,items:load(path.join(root,'src/state/findActivityController')).selectFindActivityCards(history.items),refresh:async()=>{apiCalls.push(['refreshActivity']);}})};
   if(id==='@/src/hooks/useFindDetail')return{useFindDetail:()=>({...detail,refresh:async()=>{apiCalls.push(['refreshDetail']);},run:async(_key,fn)=>{await fn();return true;}})};
   if(id==='@/src/hooks/useFindCapture')return{useFindCapture:()=>({...capture,setInput:value=>apiCalls.push(['input',value]),submit:async()=>{apiCalls.push(['submit']);},clearAck:()=>{}})};
   if(id==='@/src/hooks/useFindImageCapture')return{useFindImageCapture:()=>({supported:imageSupported,busy:false,result:imageResult,capture:async origin=>apiCalls.push(['imageCapture',origin]),openSettings:async()=>apiCalls.push(['settings'])})};
@@ -83,7 +88,7 @@ function load(file){
   if(id==='react-native-safe-area-context')return{useSafeAreaInsets:()=>({top:platform==='ios'?47:24,bottom:platform==='ios'?34:24,left:0,right:0}),SafeAreaView:native.View};
   if(id==='expo-router')return{useRouter:()=>router,usePathname:()=>'/'+focusedTab,useLocalSearchParams:()=>params,useFocusEffect(){},Tabs,Redirect:props=>React.createElement(web.Text,null,`Redirect ${props.href}`),Stack:Object.assign(props=>React.createElement(web.View,null,props.children),{Screen:()=>null})};
   if(id==='@expo/vector-icons')return{Ionicons:props=>React.createElement('span',{'aria-hidden':true,style:{fontSize:props.size,color:props.color,lineHeight:1,fontFamily:output?'Ionicons':undefined}},output?String.fromCodePoint(ionCodepoints[props.name]??0x25c7):(glyphs[props.name]??'◇'))};
-  if(id==='react-native-svg'){const element=name=>function SvgElement(props){return React.createElement(name,props,props.children);};return{__esModule:true,default:element('svg'),Circle:element('circle'),Defs:element('defs'),RadialGradient:element('radialGradient'),Stop:element('stop')};}
+  if(id==='react-native-svg'){const element=name=>function SvgElement(props){return React.createElement(name,props,props.children);};return{__esModule:true,default:element('svg'),Circle:element('circle'),Path:element('path'),Defs:element('defs'),RadialGradient:element('radialGradient'),Stop:element('stop')};}
   if(id==='expo-image')return{Image:props=>{images.push(props);const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="500" height="400"><defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#b7c8bd"/><stop offset="1" stop-color="#6b837c"/></linearGradient></defs><rect width="500" height="400" fill="url(#a)"/><circle cx="410" cy="82" r="45" fill="#f2dcc0"/><path d="M0 360L150 110L250 260L340 170L500 390V400H0" fill="#294840"/><path d="M150 110L183 167L143 152L112 174Z" fill="#eef0e8"/><text x="30" y="370" fill="#edf0e9" font-family="sans-serif" font-size="22">Offline visual fixture</text></svg>`;return React.createElement('img',{src:`data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,alt:'',style:{width:'100%',height:'100%',objectFit:'cover',position:'absolute',inset:0}});}};
   if(id==='react-native-reanimated')return{__esModule:true,default:{View:web.View},useReducedMotion:()=>true,ReduceMotion:{System:"system"},Easing:{inOut:x=>x,out:x=>x,cubic:x=>x*x*x,quad:()=>{}},useSharedValue:value=>({value}),useAnimatedStyle:()=>({}),withTiming:x=>x,withRepeat:x=>x};
   if(id==='@/src/ui/usePrefersReducedMotion')return{usePrefersReducedMotion:()=>true};
@@ -96,6 +101,7 @@ function load(file){
 }
 const {getThemeTokens}=load(path.join(root,'src/theme/tokens')),{findFixture,findDetailFixture}=load(path.join(root,'src/ui/findTestFixtures'));
 const SavedFindScreen=load(path.join(root,'app/stash/private-product/[productId]')).default;
+const History=load(path.join(root,'app/(tabs)/find/history')).default;
 const Dashboard=load(path.join(root,'app/(tabs)/find/index')).default,Detail=load(path.join(root,'app/(tabs)/find/[findId]')).default,Capture=load(path.join(root,'app/(tabs)/find/capture')).default;
 const {AppTabBar}=load(path.join(root,'components/chrome/AppTabBar')),{FindImage}=load(path.join(root,'components/find/FindImage'));
 const {PersonalProfile}=load(path.join(root,'components/profile/PersonalProfile'));
@@ -109,7 +115,7 @@ const {FindPasteSheet}=load(path.join(root,'components/find/FindPasteSheet'));
 const {FindActivity,FindActivityPreviewRows}=load(path.join(root,'components/find/FindActivity'));
 const {findActivityPreviews}=load(path.join(root,'src/ui/findDashboard'));
 const baseHistory=()=>({owner:'owner',filter:'completed',source:'all',items:Array.from({length:8},(_,i)=>({...findFixture(i+1),thumbnailUrl:i<2?'https://fixture.invalid/preview.jpg':null})),counts:{all:1205,processing:10,completed:1190,attention:5,saved:900},loaded:true,refreshing:false,loadingMore:false,cursor:'more',error:null,moreError:null});
-function reset(){actions=[];images=[];lists=[];navigation=[];apiCalls=[];keyboardAvoiders=[];overrideStates=null;stateIndex=0;stateWrites=[];signedIn=true;authLoading=false;params={};history=baseHistory();detail={data:findDetailFixture(),loaded:true,refreshing:false,pending:null,error:null,actionError:null};capture={owner:'owner',input:'https://example.com/product',busy:false,error:null,ack:null};}
+function reset(){visibleModals=[];actions=[];images=[];lists=[];navigation=[];apiCalls=[];keyboardAvoiders=[];overrideStates=null;stateIndex=0;stateWrites=[];signedIn=true;authLoading=false;params={};history=baseHistory();detail={data:findDetailFixture(),loaded:true,refreshing:false,pending:null,error:null,actionError:null};capture={owner:'owner',input:'https://example.com/product',busy:false,error:null,ack:null};}
 function render(Component,props={},withTabs=false){stateIndex=0;return renderToStaticMarkup(React.createElement(web.View,{style:{width:dimensions.width,height:dimensions.height,backgroundColor:tokens.color.canvasSoft}},React.createElement(Component,props),withTabs?React.createElement(AppTabBar):null));}
 function save(name,body){if(!output || (process.env.WELCOME_RENDER_ONLY && !name.startsWith('welcome-')))return;fs.mkdirSync(output,{recursive:true});const sheet=web.StyleSheet.getSheet();fs.copyFileSync(path.join(ionRoot,'Fonts/Ionicons.ttf'),path.join(output,'Ionicons.ttf'));let fonts='@font-face{font-family:Ionicons;src:url(Ionicons.ttf)}';for(const [weight,face] of [['400','Regular'],['500','Medium'],['600','SemiBold'],['700','Bold']]){const font=path.join(root,`node_modules/@expo-google-fonts/inter/${weight}${face}/Inter_${weight}${face}.ttf`);if(fs.existsSync(font)){fs.copyFileSync(font,path.join(output,path.basename(font)));fonts+=`@font-face{font-family:Inter_${weight}${face};src:url(${path.basename(font)})}`;}}
  fs.writeFileSync(path.join(output,`${name}.html`),`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${fonts}${sheet.textContent}html,body{margin:0;background:${tokens.color.canvasSoft};width:100%;height:100%}</style></head><body>${body}<script>document.fonts.ready.then(()=>{const w=document.documentElement.clientWidth;const overflow=[];for(const e of document.querySelectorAll('div,span,input')){const r=e.getBoundingClientRect();if(r.width>0&&(r.left< -1||r.right>w+1)&&getComputedStyle(e).position!=='absolute')overflow.push({tag:e.tagName,text:e.textContent.slice(0,32),left:r.left,right:r.right});}document.body.dataset.horizontalOverflow=JSON.stringify(overflow.slice(0,8));});</script></body></html>`);}
@@ -204,8 +210,17 @@ async function main(){
    idleTab.onPress();assert.deepEqual(navigation.at(-1),['tab','find']);
    if(width===320&&scale===1)save(`navigation-search-${theme}-${os}`,otherTab);
    focusedTab='find';actions=[];render(Dashboard,{},true);
-   for(const text of ['Your Finds','Your Activity','All Finds','Completed','Processing','Needs Attention','1190','10','5'])assert.ok(html.includes(text),`${theme}/${os}/${width}: ${text}`);
-   const statusButtons=['Processing, 10 finds','Completed, 1190 finds','Needs Attention, 5 finds'].map(label=>actions.find(action=>action.accessibilityLabel===label));
+   assert.ok(html.includes('Your Activity') && html.includes('Find history'));
+   actions.find(a=>a.accessibilityLabel==='See saved finds in My Stash').onPress();
+   assert.deepEqual(navigation.at(-1),['push','/(tabs)/stash']);
+   actions.find(a=>a.accessibilityLabel==='Find history').onPress();
+   assert.deepEqual(navigation.at(-1),['push','/(tabs)/find/history']);
+   actions=[];lists=[];
+   const historyHtml=render(History);
+   assert.ok(!actions.some(a=>a.accessibilityLabel==='Images'));
+   assert.ok(actions.some(a=>a.accessibilityLabel==='Show source filters'));
+   for(const text of ['Find history','Search Find history','Completed','Processing','Review','1190','10','5'])assert.ok(historyHtml.includes(text),`${theme}/${os}/${width}: ${text}`);
+   const statusButtons=['Processing, 10 finds','Completed, 1190 finds','Review, 5 finds'].map(label=>actions.find(action=>action.accessibilityLabel===label));
    assert.ok(statusButtons.every(Boolean),`${theme}/${os}/${width}: all status buttons render`);
    for(const button of statusButtons){const style=web.StyleSheet.flatten(typeof button.style==='function'?button.style({pressed:false}):button.style);assert.ok(style.minHeight>=44);}
    assert.ok((width-2*tokens.space.md-2*tokens.space.xs)/3>=80,`${theme}/${os}/${width}: filter width remains usable`);
@@ -216,7 +231,7 @@ async function main(){
    const paste=actions.find(a=>a.accessibilityLabel==='Paste a URL to Find');
    assert.ok(paste&&!paste.disabled);
    assert.deepEqual(actions.filter(a=>[paste,gallery,camera].includes(a)),[paste,gallery,camera]);
-   assert.ok(html.indexOf('All Finds') < html.indexOf('Paste a URL to Find'), 'capture row follows the Find list');
+   assert.ok(html.indexOf('Your Activity') < html.indexOf('Paste a URL to Find'), 'capture row follows the Find list');
    for(const control of [paste,gallery,camera]){
     const style=web.StyleSheet.flatten(control.style);
     assert.ok(style.minHeight>=44);
@@ -227,25 +242,37 @@ async function main(){
    }
    gallery.onPress();camera.onPress();assert.deepEqual(apiCalls.slice(-2),[['imageCapture','gallery'],['imageCapture','camera']]);
    const beforeNavigation=navigation.length;
-   overrideStates=[{owner:'owner',source:'all'},false,null,0];actions=[];
+   overrideStates=[{owner:'owner',source:'all'},false,null,false];actions=[];
    const screenOnly=render(Dashboard);
    assert.ok(!actions.some(a=>a.accessibilityLabel==='Find'));
    const orbArtwork=fs.readFileSync(path.join(root,'components/find/mystash-find-sphere.png')).toString('base64');
    assert.ok(!screenOnly.includes(orbArtwork), 'the large Find orb belongs to the tab bar');
-   assert.ok(screenOnly.includes('Find automatically saves products and places to your Stash.'));
-   const banner=actions.find(a=>a.accessibilityLabel==='Share a video link or add a photo');
+   assert.ok(screenOnly.includes('Share a link or add a photo. Finds are saved automatically to your Stash.'));
+   const banner=actions.find(a=>a.accessibilityLabel==='Find it. Stash it.');
    const mutations=apiCalls.length;
    banner.onPress();
    const cue=stateWrites.pop();
    assert.equal(cue.index,3);
-   assert.equal(cue.value(0),1);
+   assert.equal(cue.value,true);
    assert.equal(apiCalls.length,mutations);
    checks+=3;
    actions.find(a=>a.accessibilityLabel===paste.accessibilityLabel).onPress();
    assert.deepEqual(stateWrites,[{index:1,value:true}]);
    assert.equal(navigation.length,beforeNavigation);
+   actions=[];render(History);
    actions.find(action=>action.accessibilityLabel==='Processing, 10 finds').onPress();assert.deepEqual(navigation.at(-1),['params',{filter:'processing'}]);
-   checks+=8;
+   overrideStates[3]=true;actions=[];
+   const focused=render(Dashboard);
+   if(width===390&&scale===1)save(`dashboard-focused-${theme}-${os}`,focused);
+   const dismiss=actions.find(a=>a.accessibilityLabel==='Dismiss capture options');
+   assert.ok(dismiss);
+   dismiss.onPress();
+   assert.deepEqual(stateWrites.at(-1),{index:3,value:false});
+   actions.findLast(a=>a.accessibilityLabel===gallery.accessibilityLabel).onPress();
+   assert.deepEqual(stateWrites.at(-1),{index:3,value:false});
+   if(os==='ios')visibleModals.at(-1).onDismiss();
+   assert.deepEqual(apiCalls.at(-1),['imageCapture','gallery']);
+   checks+=12;
    if(width===390&&scale===1)save(`dashboard-${theme}-${os}`,html);
    if(width===320&&scale===1)save(`dashboard-narrow-${theme}-${os}`,html);
    if(width===320&&scale===1.7)save(`dashboard-large-${theme}-${os}`,html);
@@ -258,8 +285,8 @@ async function main(){
    if(variant==='attention'){params={filter:'attention'};history.filter='attention';history.items=[findFixture(3,'attention')];}
    if(variant==='error')history.error='Couldn’t refresh your Finds. Check your connection and try again.';
    if(variant==='signed-out')signedIn=false;
-   const html=render(Dashboard);
-   if(variant!=='signed-out')assert.equal(actions.filter(a=>/^(Processing|Completed|Needs Attention), /.test(a.accessibilityLabel??'')).length,3,'status controls never disappear during loading or empty states');
+   const html=render(variant==='signed-out'?Dashboard:History);
+   if(variant!=='signed-out')assert.equal(actions.filter(a=>/^(Processing|Completed|Review), /.test(a.accessibilityLabel??'')).length,3,'status controls never disappear during loading or empty states');
    if(variant==='loading')assert.ok(html.includes('Loading your Finds')&&!html.includes('Your next find starts here'));
    if(variant==='empty')assert.ok(html.includes('Your next find starts here'));
    if(variant==='error')assert.ok(html.includes('Try again')&&html.includes('A weekend'));
@@ -274,10 +301,31 @@ async function main(){
    }
    checks++;
   }
-  reset();params={filter:'processing'};history.filter='processing';history.items=[];history.counts.processing=0;save(`dashboard-processing-empty-${theme}-${os}`,render(Dashboard,{},true));
-  reset();const live=findFixture(2,'processing');let activityOpens=0;let activityHtml=render(FindActivity,{item:live,owner:'owner',onOpen(){activityOpens++;},onRetry(){},busy:false,error:null});assert.equal(actions.find(a=>a.accessibilityState?.expanded!==undefined).accessibilityState.expanded,true);assert.ok(activityHtml.includes('Products: 2 found, still looking')&&activityHtml.includes('Places: 1 found')&&activityHtml.includes('View Find'));actions.find(a=>a.accessibilityLabel==='View Find').onPress();assert.equal(activityOpens,1);assert.ok(activityHtml.includes('role="progressbar"'));
-  reset();const done=findFixture(1);activityHtml=render(FindActivity,{item:done,owner:'owner',onOpen(){},onRetry(){},busy:false,error:null});assert.equal(actions.find(a=>a.accessibilityState?.expanded!==undefined).accessibilityState.expanded,false);assert.ok(activityHtml.includes('View Find'));checks+=4;
-  reset();activityHtml=render(FindActivity,{item:findFixture(3,'attention'),owner:'owner',onOpen(){},onRetry(){},busy:false,error:null});assert.equal(actions.find(a=>a.accessibilityState?.expanded!==undefined).accessibilityState.expanded,false);checks++;
+  reset();params={filter:'processing'};history.filter='processing';history.items=[];history.counts.processing=0;save(`dashboard-processing-empty-${theme}-${os}`,render(History,{},true));
+  const processingItem=findFixture(1,'processing'),attentionItem=findFixture(2,'attention'),completedItem=findFixture(3);
+  for(const [items,expected] of [
+   [[processingItem,attentionItem,completedItem],[processingItem,completedItem]],
+   [[attentionItem,completedItem],[completedItem]],
+   [[completedItem],[completedItem]],
+   [[processingItem],[processingItem]],
+   [[findFixture(4),completedItem,findFixture(5),findFixture(6)],[completedItem,findFixture(4),findFixture(5)]],
+   [[processingItem,findFixture(2,'processing'),completedItem,findFixture(4)],[processingItem,findFixture(2,'processing'),completedItem]],
+   [[processingItem,findFixture(2,'processing'),findFixture(3,'processing'),findFixture(4,'processing'),findFixture(5)],[processingItem,findFixture(2,'processing'),findFixture(3,'processing')]],
+  ]){
+   reset();history.items=items;history.counts.attention=items.includes(attentionItem)?1:0;
+   render(Dashboard);
+   assert.deepEqual(lists[0].data.map(item=>item.id),expected.map(item=>item.id));checks++;
+  }
+  reset();render(History);
+  const toggle=actions.find(action=>action.accessibilityLabel==='Show source filters');
+  assert.equal(toggle.accessibilityState.expanded,false);
+  overrideStates=[{owner:'owner',source:'all'},false,null,false,true];actions=[];
+  render(History);assert.ok(actions.find(action=>action.accessibilityLabel==='Hide source filters').accessibilityState.expanded);
+  actions.find(action=>action.accessibilityLabel==='Images').onPress();
+  assert.deepEqual(stateWrites.at(-1).value,{owner:'owner',source:'image'});checks+=3;
+  reset();const live=findFixture(2,'processing');let activityOpens=0;let activityHtml=render(FindActivity,{item:live,owner:'owner',onOpen(){activityOpens++;},onRetry(){},busy:false,error:null});assert.equal(actions.find(a=>a.accessibilityState?.expanded!==undefined).accessibilityState.expanded,true);assert.ok(activityHtml.includes('Products: 2 found, still looking')&&activityHtml.includes('Places: 1 found')&&!activityHtml.includes('View Find'));actions.find(a=>a.accessibilityLabel?.startsWith('Open ')).onPress();assert.equal(activityOpens,1);assert.ok(activityHtml.includes('role="progressbar"'));
+  reset();const done=findFixture(1);activityHtml=render(FindActivity,{item:done,owner:'owner',onOpen(){},onRetry(){},busy:false,error:null});assert.ok(!actions.some(a=>a.accessibilityState?.expanded!==undefined));assert.ok(!activityHtml.includes('View Find'));checks+=4;
+  reset();activityHtml=render(FindActivity,{item:findFixture(3,'attention'),owner:'owner',onOpen(){},onRetry(){},busy:false,error:null});assert.ok(!actions.some(a=>a.accessibilityState?.expanded!==undefined));checks++;
   reset();const previewHtml=render(FindActivityPreviewRows,{rows:findActivityPreviews(findDetailFixture()),onOpen(){}});assert.ok(previewHtml.includes('Everyday camera')&&previewHtml.includes('Linen jacket')&&previewHtml.includes('Corner café'));assert.equal(actions.filter(a=>a.accessibilityLabel?.startsWith('View ')&&a.accessibilityLabel?.endsWith(' in Find')).length,3);checks+=2;
   reset();history.items=[findFixture(2,'processing'),...history.items];save(`dashboard-active-${theme}-${os}`,render(Dashboard,{},true));
   reset();clipboardReads=0;capture.input='';const sheetCapture={...capture,setInput:value=>apiCalls.push(['pasteInput',value]),submit:async()=>{apiCalls.push(['sheetSubmit']);}};
@@ -362,7 +410,7 @@ async function main(){
   reset();imageResult={queued:true,message:'Securely queued on this device. We’ll send it when you’re connected.',settings:false};
   html=render(Dashboard,{},true);
   assert.ok(!html.includes('Images on this device')&&!html.includes('On this device')&&!html.includes('Try sending pending')&&!html.includes('Securely queued on this device'));
-  assert.ok(html.includes('Your Activity')&&html.includes('All Finds'));checks+=2;
+  assert.ok(html.includes('Your Activity')&&html.includes('Find history'));checks+=2;
   imageResult=null;
   reset();detail.data.sourceType='image';detail.data.sourceUrl=null;detail.data.privateMedia={state:'available',original:'/finds/fixture/media/original',thumbnail:'/finds/fixture/media/thumbnail'};params={findId:detail.data.id};html=render(Detail);
   assert.ok(html.includes('View original')&&!html.includes('Open original link'));assert.ok(images.some(image=>image.cachePolicy==='none'&&image.source.headers?.Authorization==='Bearer FIXTURE_PRIVATE_TOKEN'));checks+=2;
@@ -445,7 +493,7 @@ async function main(){
   platform=os;native.Platform.OS=os;dimensions={width,height:844,fontScale:scale,scale:1};tokens=getThemeTokens(theme);reset();params={sourceId:'fixture-import'};
   const products=Array.from({length:4},(_,i)=>({kind:'product',result:{id:`source-product-${i}`,identityKey:`c:catalog-${i}`,title:`Source product ${i}`,imageUrl:null,catalogProductId:`catalog-${i}`,discoveredProductId:null,matchKind:'exact',saved:true,removed:false}}));
   const places=Array.from({length:3},(_,i)=>({kind:'place',result:{id:`source-place-${i}`,name:`Source place ${i}`,placeId:`place-${i}`,resolution:'resolved',locality:'Paris',city:null,saved:true,removed:false}}));
-  overrideStates=[{owner:'owner',id:'fixture-import',items:[products[0],places[0],...products.slice(1),...places.slice(1)],cursor:'next',source:{...findFixture(),id:'fixture-import',title:'Fixture URL',sourceUrl:'https://www.youtube.com/watch?v=abcdefghijk',outcome:{...findFixture().outcome,savedProducts:4,savedPlaces:3}},places:[],loaded:true,loading:false,refreshing:false,more:false,error:false,moreError:false},null,null];
+  overrideStates=[{owner:'owner',id:'fixture-import',items:[products[0],places[0],...products.slice(1),...places.slice(1)],cursor:'next',source:{...findFixture(),id:'fixture-import',title:'Fixture URL',sourceUrl:'https://www.youtube.com/watch?v=abcdefghijk',outcome:{...findFixture().outcome,savedProducts:4,savedPlaces:3}},places:[],lines:[],loaded:true,loading:false,refreshing:false,more:false,error:false,moreError:false},null,null];
   const html=render(SourceScreen);assert.ok(html.includes('Products (4)')&&html.includes('Places (3)')&&html.includes('Fixture URL'));
   assert.ok(html.includes('Source product 0')&&html.includes('Source place 2'));
   assert.equal(lists[0].data.filter(row=>row.kind==='products').flatMap(row=>row.items).length,4);
@@ -488,6 +536,33 @@ async function main(){
   }
   checks+=10;
  }
+ function stashStates(tab,places=[],sources=[]) {
+  return [null,null,null,0,null,tab,null,{owner:'owner',category:null,items:places},null,'ready',null,false,null,{owner:'owner',items:sources}];
+ }
+ function openStashMenu(title) {
+  const trigger=actions.find(a=>a.accessibilityLabel==='More actions for '+title);
+  assert.ok(trigger);
+  recordMenuTrigger=true;trigger.onPress({stopPropagation(){}});recordMenuTrigger=false;
+  overrideStates[stateWrites.at(-1).index]=true;
+  actions=[];render(StashScreen);
+ }
+ function invokeMenu(action) {
+  action.onPress({stopPropagation(){}});
+  if(platform==='ios')visibleModals.at(-1).onDismiss();
+ }
+ // Choosing a chip is local to the sheet until Show results is pressed.
+ const {StashFilters}=load(path.join(root,'components/commerce/StashFilters'));
+ for(const places of [false,true]){
+  reset();let applied=[];
+  const category=places?'Cafes':'Bags',props={places,categories:[{key:category,title:category}],selected:null,onApply:key=>applied.push(key)};
+  overrideStates=[true,null];render(StashFilters,props);
+  actions.find(a=>a.accessibilityLabel===category).onPress();
+  assert.deepEqual(stateWrites.at(-1),{index:1,value:category});
+  actions.find(a=>a.accessibilityLabel==='Close filters').onPress();assert.deepEqual(applied,[]);
+  overrideStates=[true,category];actions=[];render(StashFilters,props);
+  actions.find(a=>a.accessibilityLabel==='Show results').onPress({stopPropagation(){}});
+  assert.deepEqual(applied,[category]);checks+=3;
+ }
  // Render the actual Stash route under both tabs; the mixed rail is a single sibling above the tab content.
  for(const theme of ['titanium','nebula'])for(const os of ['android','ios'])for(const width of [320,360,414]){
   platform=os;native.Platform.OS=os;dimensions={width,height:844,fontScale:1,scale:1};tokens=getThemeTokens(theme);
@@ -495,14 +570,19 @@ async function main(){
   stashCart={items:[{cartItemId:'save-1',productId:'catalog-1',catalogProductId:'catalog-1',product,addedAt:'2026-11-10T00:00:00Z',availability:'AVAILABLE',source:{userImportId:'import-1',contentSourceId:'content-1',surface:'USER_IMPORT'}}],itemCount:1,status:'ready',refresh:async()=>{},removeItem:async()=>{}};
   const place={kind:'resolved',id:'place-1',saveId:'place-save-1',name:'Saved place',category:'Cafe',localityLabel:'Paris',formattedAddress:null,image:null,destination:{kind:'google_search',query:'Saved place Paris',url:'https://www.google.com/search?q=Saved+place+Paris'},sourceVideo:{url:'https://www.youtube.com/watch?v=abcdefghijk',thumbnailUrl:null}};
   for(const tab of ['products','places']){
-   reset();overrideStates=[null,null,null,0,null,null,tab,{owner:'owner',items:[place]},'ready',null,false,null,{owner:'owner',items:[{...findFixture(),id:'import-1',sourceType:'youtube',contentSourceId:'content-1',sourceUrl:place.sourceVideo.url}]}];
+   reset();overrideStates=stashStates(tab,[place],[{...findFixture(),id:'import-1',sourceType:'youtube',contentSourceId:'content-1',sourceUrl:place.sourceVideo.url}]);
    const html=render(StashScreen);assert.equal((html.match(/Saved from your Finds/g)||[]).length,1);
    assert.ok(html.indexOf('Saved from your Finds')<html.indexOf('Products'),'mixed sources precede the Product/Place tabs');
    assert.ok(!actions.some(a=>a.accessibilityLabel==='Electronics, 1 product'),'removed category shelf stays absent');
    const title=tab==='products'?'Saved product':'Saved place';
-   assert.ok(actions.some(action=>action.accessibilityLabel===`Remove ${title} from My Stash`));
-   const play=actions.find(action=>action.accessibilityLabel===`Source video, ${title}`);assert.ok(play);
-   play.onPress({stopPropagation(){}});
+   assert.ok(html.includes('Search your Stash'));assert.ok(actions.some(a=>a.accessibilityLabel==='Filters'));
+   assert.ok(!actions.some(a=>a.accessibilityLabel==='Remove'));
+   actions.find(a=>a.accessibilityLabel==='Find more').onPress();
+   assert.deepEqual(navigation.at(-1),['navigate','/(tabs)/find']);
+   openStashMenu(title);
+   assert.ok(actions.some(action=>action.accessibilityLabel==='Remove'));
+   const play=actions.find(action=>action.accessibilityLabel==='Source video');assert.ok(play);
+   invokeMenu(play);
    if(tab==='products')assert.ok(actions.some(action=>action.accessibilityLabel==='Buy now, Saved product'));
    if(width===360)save(`stash-${tab}-${theme}-${os}`,html);
    checks+=5;
@@ -510,29 +590,30 @@ async function main(){
  }
  // A photo-backed save opens its owned original, even when a product already has a cover.
  reset();
- overrideStates=[null,null,null,0,null,null,'products',null,'idle',null,false,null,
-   {owner:'owner',items:[{...findFixture(),id:'import-1',contentSourceId:'content-1',sourceType:'image',sourceUrl:null}]}];
+ overrideStates=stashStates('products',[],[{...findFixture(),id:'import-1',contentSourceId:'content-1',sourceType:'image',sourceUrl:null}]);
  render(StashScreen);
- const photoAction=actions.find(a=>a.accessibilityLabel==='Source image, Saved product');
- assert.ok(photoAction);photoAction.onPress({stopPropagation(){}});
+ openStashMenu('Saved product');
+ const photoAction=actions.find(a=>a.accessibilityLabel==='Source image');
+ assert.ok(photoAction);invokeMenu(photoAction);
  assert.deepEqual(stateWrites.at(-1).value,{owner:'owner',id:'import-1'});checks+=2;
- reset();stashCart={...stashCart,items:stashCart.items.map(row=>({...row,source:{surface:'COLLECTION',collectionId:'collection-1'}}))};
+ reset();overrideStates=stashStates('products');stashCart={...stashCart,items:stashCart.items.map(row=>({...row,source:{surface:'COLLECTION',collectionId:'collection-1'}}))};
  render(StashScreen);
- const reelAction=actions.find(a=>a.accessibilityLabel==='Source video, Saved product');
- assert.ok(reelAction);reelAction.onPress({stopPropagation(){}});
+ openStashMenu('Saved product');
+ const reelAction=actions.find(a=>a.accessibilityLabel==='Source video');
+ assert.ok(reelAction);invokeMenu(reelAction);
  assert.deepEqual(navigation.at(-1),['push','/reel/collection-1']);checks+=2;
  reset();
  const imageCapture={...findFixture(),id:'photo-import',contentSourceId:'photo-content',sourceType:'image',sourceUrl:null};
  const photoPlace={kind:'resolved',id:'cafe',saveId:'saved-cafe',name:'Photo cafe',source:{userImportId:imageCapture.id,contentSourceId:imageCapture.contentSourceId},destination:{kind:'google_search',query:'Photo cafe',url:'https://www.google.com/search?q=cafe'}};
  const privateFinding={id:'private-product',importId:imageCapture.id,title:'Private shoes',sourceType:'private_finding',imageUrl:null};
  for(const tab of ['products','places']){
-  reset();overrideStates=[null,null,null,0,null,null,tab,{owner:'owner',items:[photoPlace]},'ready',null,false,
-   {owner:'owner',rows:[privateFinding]},{owner:'owner',items:[imageCapture]}];
+  reset();fixtureFindings=[privateFinding];overrideStates=stashStates(tab,[photoPlace],[imageCapture]);
   render(StashScreen);
   const title=tab==='products'?privateFinding.title:photoPlace.name;
-  assert.ok(actions.some(a=>a.accessibilityLabel===`Remove ${title} from My Stash`));
-  const original=actions.find(a=>a.accessibilityLabel===`Source image, ${title}`);
-  assert.ok(original);original.onPress({stopPropagation(){}});
+  openStashMenu(title);
+  assert.ok(actions.some(a=>a.accessibilityLabel==='Remove'));
+  const original=actions.find(a=>a.accessibilityLabel==='Source image');
+  assert.ok(original);invokeMenu(original);
   assert.deepEqual(stateWrites.at(-1).value,{owner:'owner',id:imageCapture.id});checks+=3;
  }
  // Exercise actual capture and Stash transports with an injected existing-session boundary.

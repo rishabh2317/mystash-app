@@ -1,80 +1,100 @@
-import type { createFindClient, FindItem } from '../services/findClient';
+import type { createFindClient, FindCounts, FindItem } from '../services/findClient';
 import { receivedFindItem, type FindReceipt } from '../services/findActivityEvents';
 
-type Api = Pick<ReturnType<typeof createFindClient>, 'list' | 'batch'>;
-export type FindActivityState = { owner: string | null; item: FindItem | null };
-const working = (item: FindItem) => item.outcome.extractionActive || item.outcome.stashSync === 'pending';
+type Api = Pick<ReturnType<typeof createFindClient>, 'list'>;
+type Timers = { schedule(fn: () => void, ms: number): unknown; cancel(handle: unknown): void };
+export type FindActivityState = {
+  owner: string | null;
+  items: FindItem[];
+  counts: FindCounts | null;
+  loaded: boolean;
+  refreshing: boolean;
+  error: string | null;
+};
 
-/** Follow the displayed Find through completion, independently of history filters. */
-export function createFindActivityController(api: Api, timers: { schedule(fn: () => void, ms: number): unknown; cancel(handle: unknown): void }) {
-  let state: FindActivityState = { owner: null, item: null }, active = false, epoch = 0, busy = false, again = false;
+export function selectFindActivityCards(items: readonly FindItem[]): FindItem[] {
+  const unique = [...new Map(items.map(item => [item.id, item])).values()];
+  const newest = (a: FindItem, b: FindItem) => b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id);
+  return [
+    ...unique.filter(item => item.outcome.category === 'processing').sort(newest),
+    ...unique.filter(item => item.outcome.category === 'completed').sort(newest),
+  ].slice(0, 3);
+}
+
+const empty = (owner: string | null): FindActivityState => ({
+  owner, items: [], counts: null, loaded: false, refreshing: false, error: null,
+});
+
+/** A bounded dashboard snapshot, independent of paginated history and its filters. */
+export function createFindActivityController(api: Api, timers: Timers) {
+  let state = empty(null), active = false, epoch = 0, busy = false, queued = false;
   let timer: unknown = null;
   const listeners = new Set<() => void>();
-  const publish = (item: FindItem | null) => { state = { ...state, item }; listeners.forEach(fn => fn()); };
-  const clear = () => { if (timer !== null) timers.cancel(timer); timer = null; };
+  const publish = (patch: Partial<FindActivityState>) => {
+    state = {...state, ...patch};
+    listeners.forEach(listener => listener());
+  };
+  const clearTimer = () => { if (timer !== null) timers.cancel(timer); timer = null; };
   const current = (token: number) => active && token === epoch && Boolean(state.owner);
+  const invalidate = () => { epoch++; busy = false; queued = false; clearTimer(); };
+
   async function refresh() {
     if (!active || !state.owner) return;
-    if (busy) { again = true; return; }
-    busy = true; clear();
-    const token = epoch, owner = state.owner, displayed = state.item;
+    if (busy) { queued = true; return; }
+    busy = true;
+    clearTimer();
+    const token = epoch, owner = state.owner;
+    publish({refreshing: state.loaded});
     try {
-      // The head is read immediately, rather than behind refreshes of older rows.
-      const [processing, attention, latest, tracked] = await Promise.all([
-        displayed ? Promise.resolve(null) : api.list({ filter: 'processing', limit: 1 }),
-        displayed ? Promise.resolve(null) : api.list({ filter: 'attention', limit: 1 }),
-        api.list({ filter: displayed ? 'all' : 'completed', limit: 1 }),
-        displayed ? api.batch([displayed.id], owner) : Promise.resolve(null),
-      ]);
-      if (!current(token) || [processing, attention, latest].some(page => page && page.ownerId !== owner)) return;
-      // A receipt arriving during this read wins over its stale snapshot.
-      if (state.item?.id !== displayed?.id) { again = true; return; }
-      const retained = tracked?.items[0] ?? null;
-      const newest = displayed ? latest.items[0] : processing?.items[0];
-      // Older concurrent work must not replace the Find that just finished.
-      const next = newest && (!retained || newest.id === retained.id || newest.createdAt > retained.createdAt)
-        ? newest : retained ?? newest ?? attention?.items[0] ?? latest.items[0] ?? null;
-      publish(next);
+      const processing = await api.list({filter: 'processing', limit: 3});
+      if (!current(token)) return;
+      if (processing.ownerId !== owner) throw new Error('Activity owner changed');
+      // Read completed second: a Find completing between reads replaces its
+      // processing snapshot, and duplicates consume only one dashboard slot.
+      const completed = await api.list({filter: 'completed', limit: 3});
+      if (!current(token)) return;
+      if (completed.ownerId !== owner) throw new Error('Activity owner changed');
+      publish({
+        items: selectFindActivityCards([...processing.items, ...completed.items]),
+        counts: completed.counts, loaded: true, error: null,
+      });
     } catch {
-      // Keep the last known state during a connection failure; never invent completion.
+      if (current(token)) publish({loaded: true, error: 'Couldn’t refresh your activity. Pull to refresh or try again.'});
     } finally {
       if (current(token)) {
         busy = false;
-        if (again) { again = false; void refresh(); }
-        else timer = timers.schedule(() => { timer = null; void refresh(); }, state.item && working(state.item) ? 3000 : 20000);
+        publish({refreshing: false});
+        if (queued) { queued = false; void refresh(); }
+        else timer = timers.schedule(() => { timer = null; void refresh(); },
+          state.items.some(item => item.outcome.category === 'processing') || state.error ? 3000 : 20000);
       }
     }
   }
   return {
     getState: () => state,
-    subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; },
+    subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
     configure(owner: string | null) {
-      if (owner === state.owner) return;
-      epoch++; busy = false; again = false; clear(); state = { owner, item: null }; publish(null);
+      if (state.owner === owner) return;
+      invalidate();
+      state = empty(owner);
+      publish({});
       if (active) void refresh();
     },
     setActive(value: boolean) {
-      if (value === active) return;
-      active = value; epoch++; busy = false; again = false; clear();
+      if (active === value) return;
+      active = value;
+      invalidate();
+      publish({refreshing: false});
       if (active) void refresh();
     },
     received(receipt: FindReceipt) {
-      if (receipt.owner !== state.owner) return;
-      // Supersede a poll already in flight before applying this receipt.
-      epoch++; busy = false; again = false; clear();
-      const token = epoch;
-      // Only a newly accepted import has a known initial state. Duplicate links
-      // are fetched by ID so a completed Find never flashes as processing.
-      if (receipt.created && state.item?.id !== receipt.id) {
-        publish(receivedFindItem(receipt));
-        void refresh();
-      } else {
-        void api.batch([receipt.id], receipt.owner).then(result => {
-          if (!current(token)) return;
-          if (result.items[0]) publish(result.items[0]);
-          void refresh();
-        }).catch(() => { if (current(token)) void refresh(); });
+      if (!active || receipt.owner !== state.owner) return;
+      invalidate();
+      if (receipt.created && !state.items.some(item => item.id === receipt.id)) {
+        publish({items: selectFindActivityCards([...state.items, receivedFindItem(receipt)])});
       }
+      // A duplicate receipt has no known state; refresh its real server status.
+      void refresh();
     },
     refresh,
   };
