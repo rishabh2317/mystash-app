@@ -33,7 +33,7 @@ test('Firebase configuration is scoped to QA and missing remote credentials fail
   withEnv({ EAS_BUILD_PROFILE: 'universal-find-qa', EAS_BUILD: 'true' }, () => assert.throws(() => resolve({ config }), /requires the approved/));
 });
 test('QA accepts only Firebase client configuration for the approved project and same Android package', () => {
-  const directory = mkdtempSync('/private/tmp/mystash-qa-config-'), file = path.join(directory, 'google-services.json');
+  const directory = mkdtempSync(path.join(require('node:os').tmpdir(), 'mystash-qa-config-')), file = path.join(directory, 'google-services.json');
   const valid = { project_info: { project_id: 'mystash-e0057' }, client: [{ client_info: { android_client_info: { package_name: config.android.package } } }] };
   try { withEnv({ EAS_BUILD_PROFILE: 'universal-find-qa', EAS_BUILD: 'true', GOOGLE_SERVICES_JSON: file, MYSTASH_QA_FIREBASE_PROJECT_ID: 'mystash-e0057' }, () => {
     for (const invalid of [{ type: 'service_account', private_key: 'FIXTURE' }, { ...valid, project_info: { project_id: 'other' } }, { ...valid, client: [] }]) {
