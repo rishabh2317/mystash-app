@@ -2,8 +2,8 @@ import { FindTokenButton } from './FindTokenButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect, useNavigation, type ParamListBase } from '@react-navigation/native';
-import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import { useFocusEffect } from '@react-navigation/native';
+import { useFindTabAction } from './FindTabActions';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { TopBar } from '@/components/chrome/TopBar';
 import { FindCaptureActions } from '@/components/find/FindCaptureActions';
@@ -45,20 +45,13 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
   const {showToast}=useAppToast();
   const [retryState,setRetryState]=useState<{owner:string;id:string;busy:boolean;error:string|null}|null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
-  const navigation = useNavigation();
+  const tabAction = useFindTabAction();
   const showCaptureActions = React.useCallback(() => setActionsOpen(true), []);
   useFocusEffect(React.useCallback(() => {
     if (historyPage) return;
-    const tabs = navigation.getParent<BottomTabNavigationProp<ParamListBase>>();
-    return tabs?.addListener('tabPress', event => {
-      const state = tabs.getState();
-      const selected = state.routes[state.index];
-      if (selected.name === 'find' && event.target === selected.key) {
-        event.preventDefault();
-        showCaptureActions();
-      }
-    });
-  }, [navigation, historyPage, showCaptureActions]));
+    tabAction.current = showCaptureActions;
+    return () => { tabAction.current = null; };
+  }, [tabAction, historyPage, showCaptureActions]));
   const afterDismiss = useRef<(() => void) | null>(null);
   const retryRef=useRef(false);
   const retryGeneration=useRef(0),ownerRef=useRef(user?.id);

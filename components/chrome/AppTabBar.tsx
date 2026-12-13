@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FIND_ACTION_INK } from '@/src/theme/tokens';
 import { HapticTab, TabPill } from '@/components/haptic-tab';
+import { useFindTabAction } from '@/components/find/FindTabActions';
 import { FindOrb } from '@/components/chrome/FindOrb';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCartOptional } from '@/contexts/CartContext';
@@ -59,6 +60,7 @@ function StashTabIcon({ color }: { color: string }) {
  * chrome (`canvasSoft`) so scaffold + header + footer read as one surface.
  */
 export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) {
+  const findTabAction = useFindTabAction();
   const insets = useSafeAreaInsets();
   const { tokens } = useThemeMode();
   const bottomInset = Math.max(insets.bottom, tokens.space.xs);
@@ -147,6 +149,14 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
       />
       <Tabs.Screen
         name={APP_TAB_ITEMS[2].name}
+        listeners={({ navigation }) => ({
+          tabPress: event => {
+            if (navigation.isFocused() && findTabAction.current) {
+              event.preventDefault();
+              findTabAction.current();
+            }
+          },
+        })}
         options={{
           title: APP_TAB_ITEMS[2].title,
           tabBarButton: (props) => props['aria-selected'] ? (
@@ -189,7 +199,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  findTabButton: { alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  findTabButton: { height: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   stashIconWrap: {
     width: APP_TAB_ICON_SIZE + 8,
     height: APP_TAB_ICON_SIZE + 4,
