@@ -222,7 +222,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           const params = getAuthParamsFromUrl(interpreted.url);
           const completed = await completeAuthCallback(supabaseAuthCallbackDeps(), params);
-          void WebBrowser.dismissBrowser().catch(() => undefined);
           if (completed.status === 'error') {
             return { error: completed.message ?? AUTH_COPY.googleFailed };
           }
