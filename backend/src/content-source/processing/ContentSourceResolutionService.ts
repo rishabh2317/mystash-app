@@ -34,7 +34,7 @@ import type { ContentSourceRepository } from '../ContentSourceRepository';
 import type { ContentSourceProductRecord } from '../domain/types';
 import { enqueueContentSourceEnrichment } from '../jobs/contentSourceQueue';
 import type { UserCommerceCountryPort, UserImportLookupPort } from '../ports';
-import { hypothesisMayResolve, isAttachableUserDecision } from './userAttachPolicy';
+import { imageListingOnly, packageLookupCandidate, hypothesisMayResolve, isAttachableUserDecision } from './userAttachPolicy';
 import { privateImageContext } from '../../user-import/media/privacy';
 import { publicMerchantIdentity } from '../../user-import/media/publicIdentity';
 
@@ -157,10 +157,16 @@ export class ContentSourceResolutionService {
     );
   }
 
+  private async resolutionProducts(sourceId: string, privateImage: boolean) {
+    const products = await this.sources.listProducts(sourceId);
+    // A frame-level logo and quantity cannot disambiguate multiple products.
+    return privateImage && products.length === 1 ? [packageLookupCandidate(products[0]!)] : products;
+  }
+
   private async validateAndAttach(contentSourceId: string, userImportId?: string, productIds?:readonly string[], repairBoundPhotos = false): Promise<void> {
     const source = await this.sources.findById(contentSourceId);
     if (!source) return;
-    const products = await this.sources.listProducts(source.id);
+    const products = await this.resolutionProducts(source.id, source.mediaKind === 'IMAGE');
     const processorVersion = getPipelineConfig().pipelineVersion;
     const imports = await this.userImports.listByContentSourceId(contentSourceId);
     const countryImportId = userImportId ?? imports[0]?.id;
@@ -187,7 +193,7 @@ export class ContentSourceResolutionService {
         continue;
       }
 
-      const listingOnly = product.evidence.videoIdentityEvidence === 'identifier_only' || source.mediaKind === 'IMAGE' && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence));
+      const listingOnly = product.evidence.videoIdentityEvidence === 'identifier_only' || source.mediaKind === 'IMAGE' && imageListingOnly(product);
       const visual = product.evidence.videoIdentityEvidence === 'gemini_visual';
       if (product.catalogProductId && !listingOnly && !visual) {
         const catalogOk = await this.catalogHitMatchesExpectation(
@@ -286,7 +292,7 @@ export class ContentSourceResolutionService {
       const imports=await this.userImports.listByContentSourceId(sourceId);
       const owner=imports.find(row=>!row.hiddenAt && row.interestKind!=='place' && (!source.ownerId || row.userId===source.ownerId));
       if(!owner) return;
-      const product=(await this.sources.listProducts(sourceId)).find(row=>row.id===productId);
+      const product=(await this.resolutionProducts(sourceId, source.mediaKind === 'IMAGE')).find(row=>row.id===productId);
       if(!product || !hypothesisMayResolve(product,source.mediaKind==='IMAGE')) return;
       const draft=await this.draftForResolve(product,undefined,country);
       const result=await this.resolveDraft(draft);
@@ -458,7 +464,7 @@ export class ContentSourceResolutionService {
       if (!current || current.userId !== row.userId || current.hiddenAt ||
           current.interestKind==='place' || current.interestNote) return;
     }
-    const products = await this.sources.listProducts(row.contentSourceId);
+    const products = await this.resolutionProducts(row.contentSourceId, source?.mediaKind === 'IMAGE');
     let failed = false;
     for (const product of products) {
       try { await this.attachValidatedBagLine(row, product, source?.mediaKind === 'IMAGE'); }
@@ -480,7 +486,7 @@ export class ContentSourceResolutionService {
     privateImage: boolean,
   ): Promise<void> {
     if (product.evidence.refinedFinding===true) return; // The existing private finding owns membership across refinement.
-    if (product.evidence.videoIdentityEvidence === 'identifier_only' || !hypothesisMayResolve(product, privateImage) || (privateImage && ['visual_hypothesis','identifier_only'].includes(String(product.evidence.imageIdentityEvidence)))) return;
+    if (product.evidence.videoIdentityEvidence === 'identifier_only' || !hypothesisMayResolve(product, privateImage) || (privateImage && imageListingOnly(product))) return;
     const item = product.catalogProductId
       ? { catalogProductId: product.catalogProductId }
       : product.discoveredProductId
@@ -604,7 +610,7 @@ function toDraft(product: ContentSourceProductRecord, privateImage = false): AiD
     name: groundedName ?? product.name,
     brand: product.brand,
     model: groundedName ? null : product.model,
-    ...(groundedName || imageEvidence === 'gemini_visual' || imageEvidence === 'identifier_only' || imageEvidence === 'visual_brand' || imageEvidence === 'visual_hypothesis'
+    ...(groundedName || imageEvidence === 'gemini_visual' || imageEvidence === 'identifier_only' || imageEvidence === 'visual_brand' || imageEvidence === 'package_label_lookup' || imageEvidence === 'visual_hypothesis'
       ? { requireMerchantPage: true } : {}),
     category: resolvePersistableCategory(product.category) ?? product.category,
     confidence: product.confidence ?? 0.5,

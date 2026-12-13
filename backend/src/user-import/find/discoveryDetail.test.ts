@@ -21,3 +21,28 @@ test('confirmed-only pages neither resolve country nor expose fallback actions',
  const d=await f.service.detail('owner',id,async()=>{throw new Error('Unnecessary country lookup');});
  assert.equal(d.products[0].discovery,null);
 });
+
+test('Find cards show the extracted brand on generic descriptions without implying a merchant match',async()=>{
+ const f=make();
+ for(const [brand,title,expected] of [['Xiaomi','smart tv','Xiaomi smart tv'],['Lumio','smart tv','Lumio smart tv'],["Haldiram's","Haldiram’s Bhujia Sev","Haldiram’s Bhujia Sev"]]){
+   Object.assign(f.detail.products[0],{title,discoverySeed:{brand,attributes:[]}});
+   const {products:[row]}=await f.service.detail('owner',id,'IN');
+   assert.equal(row.title,expected);
+   assert.equal(row.identityKey,null);
+   assert.equal(row.discovery?.kind,'google_search');
+ }
+});
+
+test('unbound TV cards include the extracted model once', async () => {
+  const f = make();
+  for (const [brand, model, title, expected] of [
+    ['Xiaomi', 'S Mini LED', 'smart tv', 'Xiaomi S Mini LED smart tv'],
+    ['Lumio', 'Vision 7 II', 'smart tv', 'Lumio Vision 7 II smart tv'],
+    ['Lumio', 'Vision 7 II', 'Lumio Vision 7 II smart tv', 'Lumio Vision 7 II smart tv'],
+  ]) {
+    Object.assign(f.detail.products[0], {title, discoverySeed: {brand, model, attributes: []}});
+    const {products: [card]} = await f.service.detail('owner', id, 'IN');
+    assert.equal(card.title, expected);
+    assert.equal(card.identityKey, null);
+  }
+});

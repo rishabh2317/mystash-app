@@ -36,7 +36,7 @@ describe('Google OAuth client diagnostics', () => {
     assert.match(config, /minimum_password_length = 8/);
     assert.match(config, /enable_confirmations = true/);
     assert.match(config, /mystash:\/\/auth\/callback/);
-    const profile = readFileSync(join(ROOT, 'app/(tabs)/profile.tsx'), 'utf8');
+    const profile = readFileSync(join(ROOT, 'components/profile/AccountEntry.tsx'), 'utf8');
     assert.match(profile, /forgot-password/);
     assert.match(profile, /MIN_PASSWORD_LENGTH/);
     assert.match(profile, /pendingConfirmationEmail/);
@@ -49,6 +49,20 @@ describe('Google OAuth client diagnostics', () => {
     assert.match(profile, /signInWithGoogle/);
     assert.match(profile, /passwordMeetsPolicy/);
     assert.match(profile, /confirmPassword/);
+  });
+
+  it('opens the shared credentials form directly from Find and Stash and retains capture intent', () => {
+    const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
+    const route = read('app/auth/sign-in.tsx');
+    assert.match(route, /<AccountEntry params=\{params\} onBack=/);
+    assert.match(read('components/profile/AccountEntry.tsx'), /direct \? 'form' : 'welcome'/);
+    for (const screen of ['components/find/FindScreen.tsx', 'app/(tabs)/stash.tsx',
+      'app/(tabs)/find/capture.tsx', 'app/(tabs)/find/[findId].tsx']) {
+      assert.match(read(screen), /FIND_ROUTES\.signIn/);
+    }
+    assert.match(route, /params\.from === 'stash'/);
+    assert.match(route, /pathname: FIND_ROUTES\.capture/);
+    assert.match(route, /intent === 'FIND_CAMERA' \? 'camera' : intent === 'FIND_PHOTO' \? 'photo' : 'link'/);
   });
 
   it('keeps Profile auth presentation wired to existing submit and Google handlers', () => {

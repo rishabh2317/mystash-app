@@ -410,7 +410,7 @@ export default function StashScreen() {
     }
 
     if (!user) {
-      return <StashSignedOutState onSignIn={() => router.push('/(tabs)/profile')} />;
+      return <StashSignedOutState onSignIn={() => router.push({pathname: FIND_ROUTES.signIn, params: {from: 'stash'}})} />;
     }
 
     if (contentTab === STASH_SEGMENT.places) {

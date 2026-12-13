@@ -26,3 +26,27 @@ test('grant uses verified administrator identity and rejects client-asserted pri
   assert.equal(await admin.grant(body),204);
   assert.deepEqual(admin.calls,[{name:'token_topup',args:{p_actor:actor,p_user:recipient,p_request:actor,p_amount:123,p_reason:'pilot'}}]);
 });
+
+test('activity validates pagination and uses the authenticated wallet for every filter', async () => {
+  let read!: (req:Request,res:Response)=>Promise<void>;
+  const app = {
+    get(path:string, handler:typeof read) { if (path==='/tokens/activity') read=handler; },
+    put() {}, post() {},
+  } as unknown as Express;
+  const calls: unknown[]=[];
+  const db = {rpc(name:string,args:unknown) {
+    calls.push({name,args});
+    return {data:[{id:'7'},{id:'6'},{id:'5'}],error:null};
+  }} as unknown as SupabaseClient;
+  registerTokenRoutes(app,db,async()=>({id:actor,app_metadata:{}} as User));
+  let status=200, body:unknown;
+  const res={setHeader(){},sendStatus(value:number){status=value;},json(value:unknown){body=value;}} as unknown as Response;
+  for (const query of [{filter:'invalid'},{limit:'51'},{before:'9223372036854775808'}]) {
+    await read({query} as unknown as Request,res);
+    assert.equal(status,400);
+  }
+  assert.equal(calls.length,0);
+  await read({query:{filter:'recharges',limit:'2',before:'9',user:recipient}} as unknown as Request,res);
+  assert.deepEqual(calls,[{name:'token_activity_page',args:{p_user:actor,p_filter:'recharges',p_limit:3,p_before:'9'}}]);
+  assert.deepEqual(body,{entries:[{id:'7'},{id:'6'}],next:'6'});
+});

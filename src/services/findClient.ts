@@ -4,7 +4,10 @@ import { readFindOutcome, readFindCounts, type FindItem, type FindPage, type Fin
 export type { FindItem, FindPage, FindBatch, FindDetail, FindCounts } from '../../backend/src/user-import/find/contract';
 export type { FindSourceSummary, FindSourceSummaryPage, FindSourceResult, FindSourceResultPage } from '../../backend/src/user-import/find/contract';
 
-export type TokenBalance = { enabled: false } | { enabled: true; daily: number; topup: number; nextRefill: string };
+export type TokenBalance = { enabled: false } | { enabled: true; daily: number; topup: number; nextRefill: string; refillSeconds?: number };
+export type TokenFilter = 'all' | 'finds' | 'recharges';
+export type TokenEntry = {id: string; happened_at: string; title: string; amount: number; recharge: boolean};
+export type TokenPage = {entries: TokenEntry[]; next: string | null};
 export type FindScreenDetail = FindDetail & { capabilities: { intent: boolean; suggestions: boolean } };
 
 type Session = { userId: string; accessToken: string };
@@ -62,6 +65,11 @@ export function createFindClient(deps: {
   return {
     tokenBalance(owner: string) {
       return request<TokenBalance>('/balance', 'GET', undefined, owner, '/tokens');
+    },
+    tokenActivity(owner: string, filter: TokenFilter, limit: number, before?: string) {
+      const query = new URLSearchParams({filter, limit: String(limit)});
+      if (before) query.set('before', before);
+      return request<TokenPage>('/activity?' + query, 'GET', undefined, owner, '/tokens');
     },
     tokenStatus(id:string,owner:string,retry=false){
       return request<{state:string;quote?:number;nextRefill?:string}>(`/finds/${encodeURIComponent(id)}${retry?'/retry':''}`,retry?'POST':'GET',undefined,owner,'/tokens');

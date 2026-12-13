@@ -43,7 +43,7 @@ export default function FindDetailScreen() {
         id: 'remove', label: 'Remove from history', icon: 'trash-outline', destructive: true, onPress: confirmRemoval,
       }]} />
     ) : null} showBack onBack={() => router.canGoBack() ? router.back() : router.replace(FIND_ROUTES.home as Href)} />
-    {!user && !loading ? <View style={{ padding: tokens.space.lg, gap: tokens.space.md }}><Text style={typeStyle(tokens,'body')}>Sign in to open your Find.</Text><ActionButton wrapLabel minTouchHeight={48} label="Sign in" onPress={() => router.push(FIND_ROUTES.profile)} /></View> : hold&&hold.id===id&&hold.owner===owner ? <View style={{padding:tokens.space.lg,gap:tokens.space.md}}>
+    {!user && !loading ? <View style={{ padding: tokens.space.lg, gap: tokens.space.md }}><Text style={typeStyle(tokens,'body')}>Sign in to open your Find.</Text><ActionButton wrapLabel minTouchHeight={48} label="Sign in" onPress={() => router.push(FIND_ROUTES.signIn)} /></View> : hold&&hold.id===id&&hold.owner===owner ? <View style={{padding:tokens.space.lg,gap:tokens.space.md}}>
       <Text style={typeStyle(tokens,'sectionTitle')}>Saved for later</Text>
       <Text style={typeStyle(tokens,'body')}>This Find needs up to {hold.quote?.toLocaleString()} Tokens. {hold.refill?'Your next refill is '+new Date(hold.refill).toLocaleString()+'.':''}</Text>
       <ActionButton label="Retry Find" onPress={()=>{void findApi.tokenStatus(id,hold.owner,true).then(r=>{

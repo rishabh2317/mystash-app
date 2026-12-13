@@ -1,3 +1,4 @@
+import { FittedArtwork } from '@/components/status/FittedArtwork';
 import { artLayout } from '@/src/ui/artwork';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
@@ -126,67 +127,14 @@ export function ProfileAuthForm({
 
 function WelcomeState({ onOpenMode }: { onOpenMode: (mode: ProfileAuthMode) => void }) {
   const tokens = useThemeTokens();
-  const { width, height } = useWindowDimensions();
-  const contentWidth = width - tokens.space.lg * 2;
-  const visAspect = WELCOME_ART.visWidth / WELCOME_ART.visHeight;
-  const maxHero = Math.min(height * 0.5, 440);
-  const minHero = 220;
-  const heroBoxHeight = Math.max(
-    minHero,
-    Math.min(maxHero, contentWidth / visAspect),
-  );
-  const heroImg = artLayout(WELCOME_ART, { width: contentWidth, height: heroBoxHeight });
-
   return (
-    <ScrollView
-      style={styles.flex}
-      contentContainerStyle={{
-        flexGrow: 1,
-        paddingHorizontal: tokens.space.lg,
-        paddingTop: tokens.space.sm,
-        paddingBottom: tokens.space.md,
-      }}
-      showsVerticalScrollIndicator={false}
-    >
-      <View style={{ gap: tokens.space.xs, marginBottom: tokens.space.sm }}>
-        <Text
-          style={{
-            color: tokens.color.text,
-            fontSize: tokens.fontSize.headline,
-            lineHeight: tokens.lineHeight.headline,
-            fontFamily: tokens.fontFamily.extraBold,
-          }}
-        >
-          {AUTH_COPY.landingHeadline}
-        </Text>
-        <Text style={typeStyle(tokens, 'bodyMuted')}>{AUTH_COPY.landingBody}</Text>
+    <View style={{ flex: 1, width: '100%', maxWidth: 440, alignSelf: 'center',
+      justifyContent: 'center', gap: tokens.space.xs, paddingHorizontal: tokens.space.lg, paddingVertical: tokens.space.xs }}>
+      <View style={{gap: tokens.space.xxs}}>
+        <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>{AUTH_COPY.landingHeadline}</Text>
+        <Text style={typeStyle(tokens, 'caption')}>{AUTH_COPY.landingBody}</Text>
       </View>
-
-      <View
-        pointerEvents="none"
-        style={{
-          flexGrow: 1,
-          minHeight: heroBoxHeight,
-          justifyContent: 'center',
-          overflow: 'visible',
-        }}
-      >
-        <View style={{ height: heroBoxHeight, overflow: 'visible' }}>
-          <Image
-            source={WELCOME_HERO}
-            resizeMode="contain"
-            accessibilityIgnoresInvertColors
-            importantForAccessibility="no"
-            style={{
-              width: heroImg.width,
-              height: heroImg.height,
-              marginLeft: heroImg.marginLeft,
-              marginTop: heroImg.marginTop,
-            }}
-          />
-        </View>
-      </View>
-
+      <FittedArtwork source={WELCOME_HERO} bounds={WELCOME_ART} maxHeight={240} />
       <View style={{ gap: tokens.space.sm, marginTop: tokens.space.sm }}>
         <ChoiceRow
           icon="mail-outline"
@@ -205,7 +153,7 @@ function WelcomeState({ onOpenMode }: { onOpenMode: (mode: ProfileAuthMode) => v
       <View style={{ marginTop: tokens.space.md }}>
         <TermsLine />
       </View>
-    </ScrollView>
+    </View>
   );
 }
 
@@ -482,7 +430,8 @@ function ChoiceRow({
         flexDirection: 'row',
         alignItems: 'center',
         gap: tokens.space.md,
-        paddingVertical: tokens.space.md,
+        minHeight: 44,
+        paddingVertical: tokens.space.xs,
         paddingHorizontal: tokens.space.md,
         backgroundColor: tokens.color.surface,
         borderColor: tokens.color.border,

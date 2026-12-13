@@ -301,7 +301,7 @@ INSERT INTO users(id) SELECT id FROM auth.users;
                            '20261208140000_find_branch_coverage.sql','20261208150000_find_note_target.sql',
                            '20261208160000_find_visual_recovery.sql','20261208170000_place_official_photo.sql',
                            '20261208180000_find_progressive_offer_revision.sql','20261208190000_find_identity_refinement.sql',
-                           '20261209220000_exact_product_photo_outcome.sql'):
+                           '20261209220000_exact_product_photo_outcome.sql','20261213100000_find_detail_model.sql'):
                 sql((root/'supabase/migrations'/change).read_text())
             lease='88888888-8888-4888-8888-888888888888'
             sql(f"UPDATE user_imports SET interest_note='ice cream',interest_kind='product',intent_revision=intent_revision+1 WHERE id='{imported}'")
@@ -335,6 +335,7 @@ INSERT INTO users(id) SELECT id FROM auth.users;
             def refined_card():
                 return next(p for p in json.loads(sql(f"SELECT find_detail('{owner}','{imported}')"))['products'] if p['id']==candidate)
             card=refined_card()
+            assert card['discoverySeed']['model']=='new verified model'
             assert card['matchKind']=='exact' and card['saved'] and card['privateFinding'] and not card['removed']
             saved=json.loads(sql(f"SELECT private_product_findings_read('{owner}')"))
             assert [r['title'] for r in saved if r['id']==candidate]==['Exact Ice Cream']

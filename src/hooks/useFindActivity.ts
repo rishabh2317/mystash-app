@@ -5,7 +5,7 @@ import { findCartChanges } from '../state/findCartChanges';
 import { useFocusEffect } from 'expo-router';
 import { findApi } from '../services/findApi';
 import { subscribePendingShares } from '../services/nativeShare';
-import { subscribeFindReceived } from '../services/findActivityEvents';
+import { subscribeFindReceived, takeFindReceipts } from '../services/findActivityEvents';
 import { createFindActivityController } from '../state/findActivityController';
 
 export function useFindActivity(owner: string | null) {
@@ -16,10 +16,21 @@ export function useFindActivity(owner: string | null) {
   useEffect(() => { controller.configure(owner); }, [controller, owner]);
   useFocusEffect(useCallback(() => {
     controller.configure(owner);
-    const receipts = subscribeFindReceived(controller.received);
+    let active = false;
+    const deliver = () => {
+      if (active && owner) {
+        for (const receipt of takeFindReceipts(owner)) controller.received(receipt);
+      }
+    };
+    const setActive = (value: boolean) => {
+      active = value;
+      controller.setActive(value);
+      deliver();
+    };
+    const receipts = subscribeFindReceived(deliver);
     const pending = subscribePendingShares(() => { void controller.refresh(); });
-    controller.setActive(AppState.currentState === 'active');
-    const app = AppState.addEventListener('change', value => controller.setActive(value === 'active'));
+    setActive(AppState.currentState === 'active');
+    const app = AppState.addEventListener('change', value => setActive(value === 'active'));
     return () => { receipts(); pending(); app.remove(); controller.setActive(false); };
   }, [controller, owner]));
   const cart = useCartOptional();

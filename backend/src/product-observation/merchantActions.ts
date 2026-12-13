@@ -44,7 +44,7 @@ export function decideFindOffers(
   const ambiguous = identifierOnly && !expectation.gtin && brands.size > 1;
   const listings = ambiguous ? [] : qualifiedListings(expectation, corroborated, {
     country, observedName: observation?.visibleName, observedLine: observation?.productLine,
-    includeVerifiedPages: true,
+    includeVerifiedPages: true, requireExactPackage: grounding === 'package_label_lookup',
   });
   const actions = listings.filter(listing => !visual || (listing.evidence.state === 'PAGE_VERIFIED' && pageConfirmsVisualIdentity(expectation,listing.evidence))).map(listing => {
     const exactCatalogOffer = result?.catalogProductId && merchantUrlsMatch(result.merchantUrl, listing.url)

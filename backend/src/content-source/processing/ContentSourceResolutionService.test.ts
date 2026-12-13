@@ -1492,3 +1492,55 @@ it('retries a transient merchant failure from the stored observation',async()=>{
   assert.equal(decision?.status,'ready');
   assert.deepEqual(decision?.actions.map(a=>a.url),[url]);
 });
+
+it('recovers a single labelled package from stored evidence and verifies the exact pack on retry', async () => {
+  const brand = "Haldiram's", name = brand + ' Bhujia Sev';
+  const path = 'https://grocer.in/products/haldiram-bhujia-sev-';
+  let available = false;
+  const harness = createHarness({commerceCountry: 'IN', search: async () => available
+    ? {kind: 'Succeeded', provider: 'fixture', candidates: [], merchantEvidence: [
+        {url: path + 'smaller', pageRead: 'READ', page: {title: name + ' 200 g', brand}},
+        {url: path + 'other', pageRead: 'READ', page: {title: brand + ' Aloo Sev 600 g', brand}},
+        {url: path + 'snippet', pageRead: 'UNAVAILABLE', discovery: {title: name + ' 600 g', provider: 'fixture'}},
+        {url: path + 'exact', pageRead: 'READ', page: {title: name + ' 600 g', brand}},
+      ]}
+    : {kind: 'Failed', provider: 'fixture', errorKind: 'timeout', message: 'fixture deadline'}});
+  const source = await harness.sources.insert({platform: 'image', externalId: 'labelled-package', canonicalUrl: null,
+    mediaKind: 'IMAGE', processingStatus: 'PROCESSING', pipelineVersion: 'test'});
+  const row = await addImport(harness.imports, USER_A, source.id, 'https://source.example/package');
+  const observation = {version: 1, productType: 'extruded fried Indian snack', subcategory: 'bhujia sev',
+    attributes: [{attribute: 'net_quantity', origin: 'source_text', value: '600 g'},
+      {attribute: 'product_form', origin: 'observed', value: 'packaged snack'}]};
+  const product = candidate(source.id, {position: 0, externalId: 'package', name, brand, category: 'food',
+    sources: ['VISION'], evidence: {logoHits: [brand], observation}});
+  const [item] = await harness.sources.replaceProducts(source.id, [product]);
+  const key = item!.id + '-IN';
+  await harness.service.resolveAndFanOut(source.id, row.id);
+  assert.equal(harness.sources.offerDecisions.get(key)?.status, 'pending');
+  available = true;
+  await harness.service.retryOffers(source.id, item!.id, 'IN', 'fixture-lease');
+  assert.deepEqual(harness.sources.offerDecisions.get(key)?.actions.map(a => a.url), [path + 'exact'], JSON.stringify(harness.sources.offerDecisions.get(key)));
+  assert.equal(harness.cartRepo.items.size, 0);
+  assert.equal(harness.discoveredRepo.products.size, 0);
+});
+
+it('keeps ambiguous or ungrounded package observations out of merchant search', async () => {
+  const brand = "Haldiram's", name = brand + ' Bhujia Sev';
+  for (const [logo, origin, productsInImage] of [
+    ['Another brand', 'source_text', 1], [brand, 'observed', 1], [brand, 'source_text', 2],
+  ] as const) {
+    const harness = createHarness({commerceCountry: 'IN'});
+    const source = await harness.sources.insert({platform: 'image', externalId: 'package', canonicalUrl: null,
+      mediaKind: 'IMAGE', processingStatus: 'PROCESSING', pipelineVersion: 'test'});
+    const row = await addImport(harness.imports, USER_A, source.id, 'https://source.example/package');
+    const products = Array.from({length: productsInImage}, (_, position) => candidate(source.id, {
+      position, externalId: String(position), brand, name, category: 'food', sources: ['VISION'],
+      evidence: {logoHits: [logo], observation: {version: 1, subcategory: 'Bhujia Sev',
+        attributes: [{attribute: 'net_quantity', origin, value: '600 g'}]}},
+    }));
+    await harness.sources.replaceProducts(source.id, products);
+    await harness.service.resolveAndFanOut(source.id, row.id);
+    assert.equal(harness.searched(), 0);
+    assertNoStashRows(harness);
+  }
+});

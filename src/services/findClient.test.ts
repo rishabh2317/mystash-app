@@ -121,8 +121,10 @@ test('wallet balance, Find reservation and retry use authenticated root Token ro
       return Response.json({ enabled: true, daily: 75, topup: 25 });
     } });
   await client.tokenBalance('owner');
+  await client.tokenActivity('owner','finds',20,'42');
+  await assert.rejects(client.tokenActivity('other','all',2), FindApiError);
   await client.tokenStatus('abc', 'owner');
   await client.tokenStatus('abc', 'owner', true);
   await assert.rejects(client.tokenBalance('other'), FindApiError);
-  assert.deepEqual(requests, ['GET /tokens/balance', 'GET /tokens/finds/abc', 'POST /tokens/finds/abc/retry']);
+  assert.deepEqual(requests, ['GET /tokens/balance', 'GET /tokens/activity', 'GET /tokens/finds/abc', 'POST /tokens/finds/abc/retry']);
 });

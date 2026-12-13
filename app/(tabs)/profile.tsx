@@ -7,14 +7,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
-import { Text } from '@/components/ui/Text';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
-import { StatusBlock } from '@/components/status/StatusBlock';
 import { CollectionTileSkeleton } from '@/components/collection/CollectionTileSkeleton';
 import { PersonalProfile } from '@/components/profile/PersonalProfile';
-import { ProfileAuthForm, type ProfileAuthStep } from '@/components/profile/ProfileAuthForm';
+import { AccountEntry } from '@/components/profile/AccountEntry';
 import { ProfileHeaderSkeleton } from '@/components/profile/ProfileHeaderSkeleton';
 import { SkeletonGrid } from '@/components/status/SkeletonStack';
 import { useAuth } from '@/contexts/AuthContext';
@@ -41,8 +39,6 @@ import {
 } from '@/src/ui/personalProfile';
 import { reconcilePublicCollectionCount } from '@/src/ui/publicCreatorProfile';
 import { pageCanvasGradient } from '@/src/theme/tokens';
-import { AUTH_COPY } from '@/src/auth/authErrors';
-import { MIN_PASSWORD_LENGTH, passwordMeetsPolicy } from '@/src/auth/passwordPolicy';
 import { ensureMe } from '@/src/services/userApi';
 import { maybePromptForPush } from '@/src/notifications/permissionPrompt';
 import type { CollectionViewModel } from '@/src/types/collection';
@@ -62,29 +58,14 @@ export default function ProfileScreen() {
     user,
     loading,
     emailVerified,
-    pendingConfirmationEmail,
     passwordRecoveryPending,
-    signInWithEmail,
-    signUpWithEmail,
-    signInWithGoogle,
-    resendConfirmationEmail,
-    dismissPendingConfirmation,
-    signOut,
   } = useAuth();
   const notifications = useUnreadNotifications();
-  const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signup');
-  const [authStep, setAuthStep] = useState<ProfileAuthStep>('welcome');
-  const [name, setName] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const consumedAuthIntentRef = useRef<string | null>(null);
 
   const [creator, setCreator] = useState<CreatorViewModel | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
-  const {showFailure,clearFailure,error:authFailure,notice:failureNotice}=useFailureNotice(user?.id);
+  const {clearFailure,notice:failureNotice}=useFailureNotice(user?.id);
   const [profileError, setProfileError] = useState<string | null>(null);
 
   const [collections, setCollections] = useState<CollectionViewModel[]>([]);
@@ -278,77 +259,8 @@ export default function ProfileScreen() {
     }
   }, [creator]);
 
-  const onSubmitAuth = async () => {
-    if (!email.trim() || !password.trim()) {
-      Alert.alert('Missing fields', 'Email and password are required.');
-      return;
-    }
-
-    if (authMode === 'signup') {
-      if (!name.trim() || !username.trim()) {
-        Alert.alert('Missing fields', 'Full name and username are mandatory for sign up.');
-        return;
-      }
-      if (!passwordMeetsPolicy(password)) {
-        Alert.alert('Weak password', `Password must be at least ${MIN_PASSWORD_LENGTH} characters.`);
-        return;
-      }
-      if (password !== confirmPassword) {
-        Alert.alert('Password mismatch', 'Password and confirm password must match.');
-        return;
-      }
-    }
-
-    setSubmitting(true);
-    try {
-      if (authMode === 'signin') {
-        const { error } = await signInWithEmail(email.trim(), password);
-        if (error) showFailure(error);
-      } else {
-        const { error, needsEmailConfirmation } = await signUpWithEmail({
-          fullName: name.trim(),
-          username: username.trim(),
-          email: email.trim(),
-          password,
-        });
-        if (error) {
-          showFailure(error);
-        } else if (needsEmailConfirmation) {
-          Alert.alert(AUTH_COPY.pendingTitle, AUTH_COPY.pendingBody);
-        }
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onResendConfirmation = async () => {
-    setSubmitting(true);
-    try {
-      const { error } = await resendConfirmationEmail(email.trim() || undefined);
-      if (error) showFailure(error);
-      else Alert.alert(AUTH_COPY.pendingTitle, AUTH_COPY.confirmationSent);
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const onGoogleSignIn = async () => {
-    setSubmitting(true);
-    try {
-      const authIntent = parseAuthIntent(params);
-      const { error } = await signInWithGoogle({ authIntent });
-      if (error && error !== 'Google sign in canceled.') {
-        showFailure(error);
-      }
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   const bg = [...pageCanvasGradient(tokens), tokens.color.canvas] as const;
   const text = tokens.color.text;
-  const muted = tokens.color.textMuted;
 
   if (loading) {
     return (
@@ -361,72 +273,7 @@ export default function ProfileScreen() {
     );
   }
 
-  if ((pendingConfirmationEmail && !user) || (user && !emailVerified)) {
-    return (
-      <View style={styles.screen}>
-        <TopBar mode="page" title="Profile" showBag={false} />
-        <View style={[styles.centered, { paddingHorizontal: 24 }]}>
-          <StatusBlock
-            kind="empty"
-            title={AUTH_COPY.pendingTitle}
-            message={AUTH_COPY.pendingBody}
-            actionLabel={submitting ? 'Sending…' : AUTH_COPY.resend}
-            onAction={() => void onResendConfirmation()}
-          />
-          <Pressable
-            onPress={() => {
-              void dismissPendingConfirmation();
-              if (user) void signOut();
-            }}
-            style={{ marginTop: 16 }}
-          >
-            <Text style={{ color: muted, fontWeight: '600' }}>Use a different email</Text>
-          </Pressable>
-        </View>
-      </View>
-    );
-  }
-
-  if (!user) {
-    return (
-      <View style={[styles.screen, { backgroundColor: tokens.color.canvasSoft }]}>
-        <TopBar
-          mode="page"
-          title="Profile"
-          showBag={false}
-          showBack={authStep === 'form'}
-          onBack={() => setAuthStep('welcome')}
-        />
-        {(authFailure === AUTH_COPY.invalidCredentials || failureNotice) && <View style={{ paddingHorizontal: tokens.space.md, marginBottom: tokens.space.xs }}>
-          {authFailure === AUTH_COPY.invalidCredentials ? <FailureState error={authFailure} variant="inline"
-          title="Couldn’t sign in" message="Check your email and password, or reset your password."
-          actionLabel="Reset password" onRetry={() => router.push('/auth/forgot-password' as Href)}/> : failureNotice}
-        </View>}
-        <ProfileAuthForm
-          step={authStep}
-          onOpenMode={(mode) => {
-            setAuthMode(mode);
-            setAuthStep('form');
-          }}
-          authMode={authMode}
-          onChangeMode={setAuthMode}
-          name={name}
-          onChangeName={setName}
-          onChangeUsername={setUsername}
-          email={email}
-          onChangeEmail={setEmail}
-          password={password}
-          onChangePassword={setPassword}
-          confirmPassword={confirmPassword}
-          onChangeConfirmPassword={setConfirmPassword}
-          submitting={submitting}
-          onSubmit={() => void onSubmitAuth()}
-          onGoogle={() => void onGoogleSignIn()}
-          onForgotPassword={() => router.push('/auth/forgot-password' as Href)}
-        />
-      </View>
-    );
-  }
+  if (!user || !emailVerified) return <AccountEntry params={params} />;
 
   return (
     <View style={styles.screen}>

@@ -56,15 +56,15 @@ describe('UX-B.2 chrome contracts', () => {
     assert.match(stash, /useBottomTabBarHeight/);
     assert.match(stash, /BAG_COPY\.yourStash/);
     assert.match(stash, /StashSignedOutState/);
-    assert.match(stash, /router\.push\('\/\(tabs\)\/profile'\)/);
+    assert.match(stash, /pathname: FIND_ROUTES\.signIn, params: \{from: 'stash'\}/);
     assert.match(cart, /Redirect/);
     assert.match(cart, /\/stash/);
   });
 
-  it('keeps My Stash signed-out illustration, copy, and Profile destination', () => {
+  it('keeps My Stash signed-out illustration, copy, and direct sign-in destination', () => {
     const empty = readFileSync(join(ROOT, 'components/commerce/StashSignedOutState.tsx'), 'utf8');
     assert.match(empty, /my_stash_empty_state\.png/);
-    assert.match(empty, /resizeMode="contain"/);
+    assert.match(empty, /FittedArtwork source=\{HERO\}/);
     assert.match(empty, /BAG_COPY\.signInTitle/);
     assert.match(empty, /BAG_COPY\.signInBody/);
     assert.match(empty, /action="Sign in" onAction=\{onSignIn\}/);

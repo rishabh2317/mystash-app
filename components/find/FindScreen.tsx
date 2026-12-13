@@ -1,3 +1,4 @@
+import { FindTokenButton } from './FindTokenButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -56,7 +57,7 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
   useEffect(()=>{if(image.result?.queued)showToast({tone:'info',title:image.result.submitted?'Image received. Finding products and places…':'Image saved securely. We’ll send it when connected.'});},[image.result,showToast]);
   const openPaste=()=>{setPasteOpen(true);observeFind(user?.id??null,'find.capture_action_chosen',{origin:'url'});};
   const retryActivity=(id:string,kind:'extraction'|'saving')=>{if(!user||retryRef.current)return;retryRef.current=true;const owner=user.id,generation=retryGeneration.current;const current=()=>ownerRef.current===owner&&retryGeneration.current===generation;setRetryState({owner,id,busy:true,error:null});void findApi.retry(id,kind).then(async()=>{if(!current())return;await refresh();if(current())setRetryState(null);}).catch(()=>{if(current())setRetryState({owner,id,busy:false,error:'Couldn’t retry this Find. Please try again.'});}).finally(()=>{if(current())retryRef.current=false;});};
-  const captureImage=(origin:'camera'|'gallery')=>{if(!user)router.push({pathname:FIND_ROUTES.profile,params:{intent:origin==='camera'?'FIND_CAMERA':'FIND_PHOTO'}});else void image.capture(origin);};
+  const captureImage=(origin:'camera'|'gallery')=>{if(!user)router.push({pathname:FIND_ROUTES.signIn,params:{intent:origin==='camera'?'FIND_CAMERA':'FIND_PHOTO'}});else void image.capture(origin);};
   const chooseAction = (action: () => void) => {
     if (actionsOpen) {
       setActionsOpen(false);
@@ -72,9 +73,9 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
     onPaste={() => chooseAction(openPaste)} onGallery={() => chooseAction(() => captureImage('gallery'))}
     onCamera={() => chooseAction(() => captureImage('camera'))} />;
   return <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft, paddingLeft: insets.left, paddingRight: insets.right }}>
-    <TopBar mode="page" title={historyPage ? 'Find history' : 'Your Finds'} showBack={historyPage}
+    <TopBar mode="page" title={historyPage ? 'Find history' : 'Find'} showBack={historyPage}
       onBack={()=>router.canGoBack()?router.back():router.replace(FIND_ROUTES.home)}
-      trailing={historyPage ? undefined : <FindNotificationButton />} />
+      trailing={historyPage ? undefined : <>{user && <FindTokenButton key={user.id} owner={user.id}/>}<FindNotificationButton /></>} />
     <FindDashboard state={dashboardState} historyPage={historyPage} activity={activity} activityOwner={user?.id??null}
       retryState={retryState?.owner===user?.id?retryState:null} onRetryActivity={retryActivity}
       activityError={null} activityLoading={!historyPage && !activityReader.loaded}
@@ -82,7 +83,7 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
       onSource={next=>setSourceSelection({owner:user?.id??null,source:next})}
       onStash={()=>router.push('/(tabs)/stash')} onHistory={()=>router.push(FIND_ROUTES.history as Href)} onOpen={id => router.push(findDetailPath(id) as Href)}
       onShowActions={() => setActionsOpen(true)} onExplore={()=>router.push('/(tabs)/search')}
-      onSignIn={() => router.push(FIND_ROUTES.profile)} onRefresh={() => { void refresh(); }} onLoadMore={() => { void history.loadMore(); }} />
+      onSignIn={() => router.push(FIND_ROUTES.signIn)} onRefresh={() => { void refresh(); }} onLoadMore={() => { void history.loadMore(); }} />
     <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.sm, paddingTop: tokens.space.xs, paddingBottom: tokens.space.xl }}>
       <ImageCaptureFeedback result={image.result?.queued ? null : image.result} openSettings={() => void image.openSettings()} />
       <View pointerEvents={actionsOpen ? 'none' : 'auto'} accessibilityElementsHidden={actionsOpen}
@@ -110,6 +111,6 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
         </View>
       </View>
     </Modal>
-    <FindPasteSheet visible={pasteOpen} owner={user?.id??null} authLoading={loading} capture={capture} onClose={()=>{if(capture.input.trim()&&!capture.busy)observeFind(user?.id??null,'find.capture_cancelled',{origin:'url'});setPasteOpen(false);}} onSignIn={()=>{setPasteOpen(false);router.push({pathname:FIND_ROUTES.profile,params:{intent:'FIND_LINK'}});}}/>
+    <FindPasteSheet visible={pasteOpen} owner={user?.id??null} authLoading={loading} capture={capture} onClose={()=>{if(capture.input.trim()&&!capture.busy)observeFind(user?.id??null,'find.capture_cancelled',{origin:'url'});setPasteOpen(false);}} onSignIn={()=>{setPasteOpen(false);router.push({pathname:FIND_ROUTES.signIn,params:{intent:'FIND_LINK'}});}}/>
   </View>;
 }

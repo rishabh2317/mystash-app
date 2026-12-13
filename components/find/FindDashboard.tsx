@@ -1,5 +1,5 @@
 import { EmptyState } from '@/components/status/EmptyState';
-import { IllustratedEmptyState } from '@/components/status/IllustratedEmptyState';
+import { FittedArtwork } from '@/components/status/FittedArtwork';
 import { EMPTY_STATES } from '@/src/ui/emptyStates';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
@@ -32,17 +32,19 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
     trackViewport?.(null, viewableItems.map(token => token.item.id));
   }, [trackViewport]);
   const [sourcesOpen,setSourcesOpen] = React.useState(false);
+  const [guestHeight, setGuestHeight] = React.useState(0);
+  const compactGuest = !signedIn && !authLoading && guestHeight > 0 && guestHeight < 400;
   const source=state.source;
   const loading=Boolean(authLoading || (signedIn && (!state.loaded || activityLoading)));
   const items=historyPage ? state.items : activity;
   const filters:FindFilter[]=[{id:'all',label:'All',count:state.counts?.all??null},{id:'processing',label:'Processing',count:state.counts?.processing??null},{id:'completed',label:'Completed',count:state.counts?.completed??null},
     {id:'attention',label:'Review',count:state.counts?.attention??null}];
   const sources: {id:FindSourceFilter;label:string}[]=[{id:'all',label:'All'},{id:'image',label:'Images'},{id:'youtube',label:'YouTube'},{id:'instagram',label:'Instagram'},{id:'web',label:'Web'}];
-  const header=<View style={{gap:tokens.space.md}}>
+  const header=<View style={{gap:compactGuest ? tokens.space.xxs : tokens.space.md}}>
     {!historyPage && <Pressable accessibilityRole="button" accessibilityLabel="Find it. Stash it."
       accessibilityHint="Shows the paste link, gallery and camera options" onPress={onShowActions}>
       <LinearGradient colors={['#271B3E', '#35234F', '#432E65']}
-        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.9 }} style={banner.card}>
+        start={{ x: 0, y: 0 }} end={{ x: 1, y: 0.9 }} style={[banner.card, compactGuest && banner.compactCard]}>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={banner.light}>
           <Svg width={270} height={270} viewBox="0 0 270 270">
             <Defs>
@@ -60,12 +62,12 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
           </Svg>
         </View>
         <View style={banner.copy}>
-          <Text style={[typeStyle(tokens, 'emptyTitle'), banner.title]}>Find it. Stash it.</Text>
-          <Text style={[typeStyle(tokens, 'body'), banner.body]}>
+          <Text style={[typeStyle(tokens, 'emptyTitle'), banner.title, compactGuest && banner.compactTitle]}>Find it. Stash it.</Text>
+          {!compactGuest && <Text style={[typeStyle(tokens, 'body'), banner.body]}>
             Share a link or add a photo. Finds are saved automatically to your Stash.
-          </Text>
+          </Text>}
         </View>
-        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={banner.art}>
+        <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[banner.art, compactGuest && {height: 36}]}>
           <Image accessible={false} source={require('./find-source-marks.png')} resizeMode="contain" style={banner.marks} />
           <Svg width={24} height={24} viewBox="0 0 24 24">
             <Path d="M10 4.5 Q11.4 11 17 12.5 Q11.4 14 10 20.5 Q8.6 14 3 12.5 Q8.6 11 10 4.5Z"
@@ -99,12 +101,22 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
       </View>
     </View>}
     {(state.error||activityError)&&signedIn?<FailureState error={state.error||activityError!} variant="inline" onRetry={onRefresh}/>:null}
-    {loading?<View accessibilityLabel="Loading your Finds" style={{gap:tokens.space.md}}>{[1,2,3].map(key=><SkeletonBlock key={key} height={100} radius={tokens.radius.xxl}/>)}</View>:!signedIn?<IllustratedEmptyState {...EMPTY_STATES.find} onAction={onSignIn} onSecondaryAction={onExplore}/>:<>
+    {loading?<View accessibilityLabel="Loading your Finds" style={{gap:tokens.space.md}}>{[1,2,3].map(key=><SkeletonBlock key={key} height={100} radius={tokens.radius.xxl}/>)}</View>:signedIn?<>
       {!items.length && !state.error && !activityError ? <EmptyState icon="sparkles-outline"
         title={source !== 'all' ? 'No finds from this source' : !state.counts?.all ? 'Your next find starts here' : 'No finds in this view'}
         body={source !== 'all' || state.counts?.all ? 'Try another filter to see more finds.' : 'Paste a link or add a photo to find products and places.'} /> : null}
-    </>}
+    </>:null}
   </View>;
+  if (!signedIn && !loading) {
+    const guest = EMPTY_STATES.find;
+    return <View onLayout={({nativeEvent: {layout}}) => setGuestHeight(layout.height)}
+      style={{flex: 1, paddingHorizontal: tokens.space.md, paddingTop: tokens.space.xs}}>
+      {header}
+      <EmptyState fill compact title={guest.title} body={guest.body} action={guest.action} onAction={onSignIn}
+        secondaryAction={guest.secondaryAction} onSecondaryAction={onExplore}
+        artwork={<FittedArtwork source={guest.artwork} bounds={guest.artworkBounds} />} />
+    </View>;
+  }
   return <FlatList key={scope} ref={listRef} onViewableItemsChanged={onVisible}
     onContentSizeChange={() => {
       if (!state.loaded || restored.current === scope) return;
@@ -128,6 +140,8 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
 const banner = StyleSheet.create({
   card: { minHeight: 112, borderRadius: 21, overflow: 'hidden', flexDirection: 'row',
     alignItems: 'center', paddingHorizontal: 18, paddingVertical: 18, gap: 10 },
+  compactCard: {minHeight: 44, paddingVertical: 4},
+  compactTitle: {fontSize: 18, lineHeight: 24},
   light: { position: 'absolute', width: 270, height: 270, right: -87, top: -111 },
   copy: { flex: 1, minWidth: 0, gap: 5 },
   title: { color: '#FFFFFF', fontSize: 27, lineHeight: 33, letterSpacing: -0.8 },

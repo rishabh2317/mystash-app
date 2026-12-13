@@ -55,6 +55,24 @@ def check_wallet(sql, migrations, user):
     assert sql(f"select charged=quote from token_jobs where id='{job}'")=='t'
     assert sql(f"select sum(daily_delta)||'/'||sum(extra_delta) from token_entries where user_id='{user}'")==balance()
     assert sql("select has_function_privilege('authenticated','token_topup(uuid,bigint,uuid,uuid,text)','execute')")=='f'
+    sql((migrations/'20261214010000_token_activity.sql').read_text())
+    def activity(group='all', before='NULL', size=50, owner=user):
+        return f"token_activity_page('{owner}','{group}',{before},{size})"
+    assert sql(f"select sum(amount) from {activity()}")==str(sum(map(int,balance().split('/'))))
+    first=sql(f"select id from {activity(size=2)}").splitlines()
+    older=sql(f"select id from {activity(before=first[-1])}").splitlines()
+    assert first+older==sql(f"select id from {activity()}").splitlines()
+    assert sql(f"select bool_and(recharge) from {activity('recharges')}")=='t'
+    assert sql(f"select bool_and(not recharge) from {activity('finds')}")=='t'
+    assert sql(f"select count(*) from {activity(owner=uuid4())}")=='0'
+    assert sql("select has_function_privilege('authenticated','token_activity_page(uuid,text,bigint,integer)','execute')")=='f'
+    pilot=uuid4()
+    sql(f"insert into auth.users values('{pilot}'); select token_enroll('{pilot}',{policy},'shadow','{user}')")
+    sql(f"select token_topup('{pilot}',123,'{uuid4()}','{user}','retained grant')")
+    assert sql(f"select count(*) from {activity(owner=pilot)}")=='0'
+    sql(f"select token_enroll('{pilot}',{policy},'enforce','{user}')")
+    assert sql(f"select title||'/'||amount from {activity(owner=pilot)}")=='Starting balance/100123'
+    print('PASS token activity reconciles with available balance, filters before pagination and isolates accounts')
     # A settled operation rejects even a fresh remote attempt. Its costs cannot continue silently.
     sql(f"""do $$ begin
         begin

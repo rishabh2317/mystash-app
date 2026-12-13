@@ -11,11 +11,11 @@ export function CaptureDeliveryLifecycle(){
   useEffect(()=>{
     let disposed=false,timer:ReturnType<typeof setTimeout>|undefined,lastURLs='',synced=false,cycle=0;
     const accepted = session && NativeShare?.addListener?.('onFindAccepted', event => {
-      if (disposed || AppState.currentState !== 'active') return;
+      if (disposed) return;
       if (event.owner && event.owner !== session.user.id) return;
       if (event.id && event.owner) {
         notifyFindReceived({owner:event.owner,id:event.id,sourceUrl:event.sourceUrl,created:event.created === true});
-      } else {
+      } else if (AppState.currentState === 'active') {
         // The iOS extension wakes the app without sharing private data across processes.
         notifyPendingShares();
       }

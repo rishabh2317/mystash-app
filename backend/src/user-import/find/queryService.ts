@@ -35,6 +35,19 @@ function item(value: unknown): FindItem {
 type MarketProvider = {country:string;merchant:string};
 type CountryReader = () => Promise<string>;
 
+// The source name can be just a product type even when extraction stored a brand.
+function findingDisplayTitle(title: string, rawBrand?: string, model?: string): string {
+  const brand = rawBrand?.trim();
+  if (!brand || brand.length > 80 || /[<>@]|https?:|www\./i.test(brand)) return title;
+  const words = (value: string) => value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? '';
+  const label = words(brand);
+  const line = model?.trim();
+  const contains = (text: string, part: string) => (' ' + words(text) + ' ').includes(' ' + words(part) + ' ');
+  const named = line && line.length <= 100 && !/[<>@]|https?:|www\./i.test(line) && !contains(title, line)
+    ? (contains(title, brand) ? title + ' ' + line : line + ' ' + title) : title;
+  return !label || contains(named, brand) ? named : brand + ' ' + named;
+}
+
 export class FindQueryService {
   constructor(private readonly db: SupabaseClient) {}
   private async rpc<T>(name: string, args: Record<string, unknown>): Promise<T> {
@@ -207,7 +220,7 @@ export class FindQueryService {
     return { items, unavailableIds: ids.filter(id => !found.has(id)) };
   }
   async detail(userId: string, id: string, country?: string | (()=>Promise<string>)): Promise<FindDetail> {
-    const result = await this.rpc<Omit<FindDetail,'products'> & {products:Array<FindDetail['products'][number] & {offerMarkets?:Record<string,string>;discoverySeed?:{brand?:string;attributes?:unknown[]}}>}>('find_detail', { p_user: userId, p_import: findId(id) });
+    const result = await this.rpc<Omit<FindDetail,'products'> & {products:Array<FindDetail['products'][number] & {offerMarkets?:Record<string,string>;discoverySeed?:{brand?:string;model?:string;attributes?:unknown[]}}>}>('find_detail', { p_user: userId, p_import: findId(id) });
     if (result.intent?.kind==='place') { result.products=[]; result.savedSuggestions=[]; }
     if (result.intent?.kind==='product') result.places=[];
     const unresolved = result.products.filter(p => !p.identityKey);
@@ -226,7 +239,8 @@ export class FindQueryService {
     }
     const [places,products] = await Promise.all([this.visiblePlaces(result.places),this.representativePhotos(result.products)]);
     const target=selectFindTarget(result.products,places,result.intent?.note??null);
-    return { ...result, ...item(result), noteTarget:target.closest, noteTies:target.tied,products:products.map(({discoverySeed: _seed,offerMarkets,...p})=>({...p,
+    return { ...result, ...item(result), noteTarget:target.closest, noteTies:target.tied,products:products.map(({discoverySeed,offerMarkets,...p})=>({...p,
+      title: p.identityKey ? p.title : findingDisplayTitle(p.title, discoverySeed?.brand, discoverySeed?.model),
       offersPending:needsMarket(offerMarkets) || offerMarkets?.[shoppingCountry ?? '']==='pending',
       listingActions:p.listingActions?.filter(a=>a.country===shoppingCountry),
       discovery:p.identityKey?null:destinations.get(p.id)??null})),places };

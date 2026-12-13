@@ -1,3 +1,4 @@
+import { notifyFindReceived, takeFindReceipts } from '../services/findActivityEvents';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createFindActivityController, selectFindActivityCards } from './findActivityController';
@@ -12,12 +13,14 @@ function deferred<T>() {
   const promise = new Promise<T>(done => {resolve = done;});
   return {promise, resolve};
 }
+const noBatch = async () => { throw new Error('Unexpected receipt lookup'); };
 function setup() {
   let rows: FindItem[] = [], owner = 'A', failure: string | null = null;
   const reads: {filter?: string; limit?: number}[] = [];
   const jobs = new Map<number, {fn: () => void; ms: number}>();
   let index = 0;
   const controller = createFindActivityController({
+    batch: noBatch,
     async list(options) {
       reads.push(options!);
       if (failure === options?.filter) throw new Error('offline');
@@ -74,11 +77,11 @@ test('completions, new work, removal, and review reclassification refill from au
   f.rows([findFixture(7,'processing'),findFixture(3),findFixture(4)]);
   await f.controller.refresh();assert.deepEqual(ids(f.controller.getState().items),ids([findFixture(7),findFixture(3),findFixture(4)]));
 });
-test('one failed half retains the entire prior snapshot, exposes an error, then recovers', async () => {
+test('a failed completed read preserves confirmed new work and prior completed cards until recovery', async () => {
   const f=setup();f.rows([findFixture(1)]);f.controller.setActive(true);await flush();
   const prior=f.controller.getState().items;
   f.rows([findFixture(2,'processing')]);f.fail('completed');await f.controller.refresh();
-  assert.equal(f.controller.getState().items,prior);assert.ok(f.controller.getState().error);
+  assert.deepEqual(ids(f.controller.getState().items),[findFixture(2).id,...ids(prior)]);assert.ok(f.controller.getState().error);
   assert.equal([...f.jobs.values()][0].ms,3000);
   f.fail(null);await f.controller.refresh();assert.equal(f.controller.getState().error,null);
   assert.equal(f.controller.getState().items[0].id,findFixture(2).id);
@@ -90,7 +93,7 @@ test('initial failure is recoverable without presenting a successful empty resul
   f.fail(null);f.rows([findFixture(1)]);await f.controller.refresh();assert.equal(f.controller.getState().items.length,1);
 });
 test('a completion between the two reads replaces the processing version without duplicate slots', async () => {
-  const controller=createFindActivityController({list:async options=>page(options?.filter==='processing'?
+  const controller=createFindActivityController({batch:noBatch,list:async options=>page(options?.filter==='processing'?
     [findFixture(1,'processing')]:[findFixture(1),findFixture(2),findFixture(3)])},
     {schedule(){return 1;},cancel(){}});
   controller.configure('A');controller.setActive(true);await flush();
@@ -98,28 +101,28 @@ test('a completion between the two reads replaces the processing version without
 });
 test('account switches and blur fence late responses, clear timers and prevent private data leakage', async () => {
   const delayed=deferred<FindOwnedPage>();let call=0;
-  const c=createFindActivityController({list:async()=>++call===1?delayed.promise:page([findFixture(2)],'B')},{schedule(){return 1;},cancel(){}});
+  const c=createFindActivityController({batch:noBatch,list:async()=>++call===1?delayed.promise:page([findFixture(2)],'B')},{schedule(){return 1;},cancel(){}});
   c.configure('A');c.setActive(true);c.configure('B');
   assert.deepEqual(c.getState().items,[]);await flush();
   delayed.resolve(page([findFixture(1,'processing')]));await flush();
   assert.equal(c.getState().owner,'B');assert.deepEqual(ids(c.getState().items),[findFixture(2).id]);
   c.configure(null);assert.deepEqual(c.getState().items,[]);assert.equal(c.getState().counts,null);
   const late=deferred<FindOwnedPage>();
-  const blurred=createFindActivityController({list:()=>late.promise},{schedule(){throw Error('must not poll');},cancel(){}});
+  const blurred=createFindActivityController({batch:noBatch,list:()=>late.promise},{schedule(){throw Error('must not poll');},cancel(){}});
   blurred.configure('A');blurred.setActive(true);blurred.setActive(false);
   late.resolve(page([findFixture(1)]));await flush();assert.deepEqual(blurred.getState().items,[]);
 });
 test('wrong-owner pages reject the snapshot and remain retryable', async () => {
   for(const bad of ['processing','completed']){
-    const c=createFindActivityController({list:async options=>page([findFixture(1)],options?.filter===bad?'B':'A')},
+    const c=createFindActivityController({batch:noBatch,list:async options=>page([findFixture(1)],options?.filter===bad?'B':'A')},
       {schedule(){return 1;},cancel(){}});
     c.configure('A');c.setActive(true);await flush();
-    assert.deepEqual(c.getState().items,[]);assert.ok(c.getState().error);
+    assert.deepEqual(ids(c.getState().items),bad==='processing'?[]:[findFixture(1).id]);assert.ok(c.getState().error);
   }
 });
 test('receipt fences in-flight reads; duplicate receipts never invent processing', async () => {
   const late=deferred<FindOwnedPage>();let call=0;
-  const c=createFindActivityController({list:async options=>++call===1?late.promise:
+  const c=createFindActivityController({batch:noBatch,list:async options=>++call===1?late.promise:
     page(options?.filter==='processing'?[findFixture(2,'processing')]:[findFixture(3)])},{schedule(){return 1;},cancel(){}});
   c.configure('A');c.setActive(true);
   c.received({owner:'B',id:findFixture(99).id,created:true});assert.deepEqual(c.getState().items,[]);
@@ -132,8 +135,59 @@ test('receipt fences in-flight reads; duplicate receipts never invent processing
 });
 test('overlapping refresh requests coalesce and latest work gets one follow-up snapshot', async () => {
   const late=deferred<FindOwnedPage>();let calls=0;
-  const c=createFindActivityController({list:async()=>++calls===1?late.promise:page([])},{schedule(){return 1;},cancel(){}});
+  const c=createFindActivityController({batch:noBatch,list:async()=>++calls===1?late.promise:page([])},{schedule(){return 1;},cancel(){}});
   c.configure('A');c.setActive(true);
   await Promise.all([c.refresh(),c.refresh(),c.refresh()]);assert.equal(calls,1);
   late.resolve(page([]));await flush();assert.equal(calls,4);
+});
+
+
+test('accepted card renders before either list resolves and survives a stale filtered snapshot', async () => {
+  const snapshot = deferred<FindOwnedPage>();
+  const processing = findFixture(2,'processing');
+  const checked: string[][] = [];
+  const c = createFindActivityController({
+    list: async () => snapshot.promise,
+    batch: async (requested, owner) => {
+      assert.equal(owner, 'A');
+      checked.push(requested);
+      return { items: [processing], unavailableIds: [] };
+    },
+  }, {schedule(){return 1;}, cancel(){}});
+  c.configure('A');
+  c.setActive(true);
+  c.received({owner:'A',id:processing.id,created:true});
+  assert.equal(c.getState().loaded,true);
+  assert.deepEqual(ids(c.getState().items),[processing.id]);
+  snapshot.resolve(page([]));
+  await flush();
+  assert.deepEqual(checked,[[processing.id]]);
+  assert.deepEqual(c.getState().items,[processing]);
+  await c.refresh();
+  assert.deepEqual(c.getState().items,[processing]);
+  assert.equal(checked.length,2);
+});
+
+test('processing head is visible while the completed request is still pending', async () => {
+  const completed = deferred<FindOwnedPage>();
+  const processing = findFixture(1,'processing');
+  const c = createFindActivityController({
+    list: async opts => opts?.filter === 'processing' ? page([processing]) : completed.promise,
+    batch: noBatch,
+  }, {schedule(){return 1;}, cancel(){}});
+  c.configure('A'); c.setActive(true);
+  await flush();
+  assert.equal(c.getState().loaded,true);
+  assert.deepEqual(c.getState().items,[processing]);
+  completed.resolve(page([findFixture(2)]));
+  await flush();
+  assert.equal(c.getState().items.length,2);
+});
+
+test('background acceptance is replayed once on Find focus, only for its owner', () => {
+  notifyFindReceived({owner:'A',id:'accepted',created:true});
+  notifyFindReceived({owner:'A',id:'accepted',created:false});
+  assert.deepEqual(takeFindReceipts('B'),[]);
+  assert.deepEqual(takeFindReceipts('A'),[{owner:'A',id:'accepted',created:true}]);
+  assert.deepEqual(takeFindReceipts('A'),[]);
 });

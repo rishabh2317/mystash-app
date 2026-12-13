@@ -575,6 +575,12 @@ export function softCanvasGradient(tokens: ThemeTokens): readonly [string, strin
 export const FIND_ACTION_TINT = { titanium: 'rgba(120,76,216,0.065)', nebula: 'rgba(171,133,255,0.10)' } as const;
 export const FIND_ACTION_INK = { titanium: '#614578', nebula: '#D9C4EA' } as const;
 
+// Wallet chrome shares the Find violet hue, with a stronger fill for primary actions.
+export const FIND_TOKEN_COLORS = {
+  titanium: {ink: '#6540A3', tint: '#EFE8FA', fill: '#492D73', onFill: '#FFFFFF', credit: '#20684E', creditTint: '#E5F2EB'},
+  nebula: {ink: FIND_ACTION_INK.nebula, tint: '#342B44', fill: '#D6BDEF', onFill: '#291C37', credit: '#97D9BA', creditTint: '#253B33'},
+} as const;
+
 /** Orb depth relative to the capture accent; 0 keeps the accent, 1 is black.
  * Change FIND_ACTION_INK[mode] to recolor both sets of actions.
  * Tune these shade weights separately to keep the orb richer than the tiles. */

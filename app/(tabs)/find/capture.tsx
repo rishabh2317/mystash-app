@@ -50,7 +50,7 @@ export default function FindCaptureScreen() {
           {!image.supported?<Text style={typeStyle(tokens,'caption')}>Images need an updated native Mystash installation.</Text>:null}
           <ImageCaptureFeedback result={image.result} openSettings={()=>void image.openSettings()}/>
         </View>:null}
-        {loading ? <Text style={typeStyle(tokens,'bodyMuted')}>Checking your account…</Text> : !user ? <><Text style={typeStyle(tokens,'body')}>Sign in before capturing a link.</Text><ActionButton wrapLabel minTouchHeight={48} label="Sign in" onPress={() => router.push(FIND_ROUTES.profile)} /></> : accepted ? <View accessibilityLiveRegion="polite" style={{ gap: tokens.space.md }}>
+        {loading ? <Text style={typeStyle(tokens,'bodyMuted')}>Checking your account…</Text> : !user ? <><Text style={typeStyle(tokens,'body')}>Sign in before capturing a link.</Text><ActionButton wrapLabel minTouchHeight={48} label="Sign in" onPress={() => router.push(FIND_ROUTES.signIn)} /></> : accepted ? <View accessibilityLiveRegion="polite" style={{ gap: tokens.space.md }}>
           <Text style={typeStyle(tokens,'sectionTitle')}>{accepted.local?'Link securely queued':accepted.created ? 'Link received' : 'This link is already in your Finds'}</Text>
           <Text style={typeStyle(tokens,'bodyMuted')}>{accepted.local?'Saved on this device. We’ll send it when you’re connected, then find products and places automatically.':'You can leave this screen while we find products and places in the background.'}</Text>
           <ActionButton wrapLabel minTouchHeight={48} label={accepted.local?'View your Finds':'Open Find'} onPress={() => router.replace((accepted.local?FIND_ROUTES.home:findDetailPath(accepted.id)) as Href)} />

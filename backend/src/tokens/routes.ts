@@ -50,7 +50,21 @@ export function registerTokenRoutes(app:Express,db=createSupabaseAdmin(),authent
     if(wallet.error)throw wallet.error;
     if(wallet.data?.mode!=='enforce'){res.json({enabled:false});return;}
     const r=await db.rpc('token_refresh',{p_user:actor});if(r.error)throw r.error;
-    res.json({enabled:true,daily:r.data.daily,topup:r.data.extra,nextRefill:r.data.next_refill});
+    res.json({enabled:true,daily:r.data.daily,topup:r.data.extra,nextRefill:r.data.next_refill,refillSeconds:(Date.parse(r.data.next_refill)-Date.parse(r.data.period_start))/1000});
+  }));
+  app.get('/tokens/activity',route(false,async(req,res,actor)=>{
+    const {filter='all',before,limit='20'}=req.query;
+    if (typeof filter!=='string' || !['all','finds','recharges'].includes(filter)
+      || typeof limit!=='string' || !/^(?:[1-9]|[1-4][0-9]|50)$/.test(limit)
+      || (before!==undefined && (typeof before!=='string' || !/^[1-9][0-9]{0,18}$/.test(before)
+        || BigInt(before)>9223372036854775807n))) { res.sendStatus(400); return; }
+    const size=Number(limit);
+    const {data,error}=await db.rpc('token_activity_page',{
+      p_user:actor,p_filter:filter,p_before:before??null,p_limit:size+1,
+    });
+    if(error) throw error;
+    const entries=data.slice(0,size);
+    res.json({entries,next:data.length>size?entries[size-1].id:null});
   }));
   for(const retry of [false,true]){
     const handler=route(false,async(req,res,actor)=>{

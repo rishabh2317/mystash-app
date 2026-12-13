@@ -86,6 +86,7 @@ export default function RootLayout() {
                         <Stack.Screen name="shares" options={{ headerShown: false }} />
                         <Stack.Screen name="import" options={{ headerShown: false }} />
                         <Stack.Screen name="analytics" options={{ headerShown: false }} />
+                        <Stack.Screen name="token-activity" options={{ headerShown: false }} />
                         <Stack.Screen name="notifications" options={{ headerShown: false }} />
                         <Stack.Screen name="settings" options={{ headerShown: false }} />
                         <Stack.Screen name="profile" options={{ headerShown: false }} />

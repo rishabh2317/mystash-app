@@ -1,3 +1,4 @@
+import { observationFromEvidence } from '../../product-observation/contract';
 import type { ContentSourceProductRecord } from '../domain/types';
 
 /**
@@ -19,6 +20,26 @@ export function isAttachableUserDecision(decision: string | null | undefined): b
   return typeof decision === 'string' && ATTACHABLE_USER_DECISIONS.has(decision);
 }
 
+/** Recover a lookup-only lead from stored package evidence, including older Finds. */
+export function packageLookupCandidate(product: ContentSourceProductRecord): ContentSourceProductRecord {
+  if (product.evidence.imageIdentityEvidence || !product.sources.includes('VISION')) return product;
+  const words = (value: string) => value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? '';
+  const brand = words(product.brand ?? '');
+  const logos = product.evidence.logoHits;
+  if (!brand || !Array.isArray(logos) || !logos.some(logo => typeof logo === 'string' && words(logo) === brand)) return product;
+  const observation = observationFromEvidence(product.evidence);
+  const label = words(observation?.visibleName ?? observation?.subcategory ?? '');
+  const title = ' ' + words(product.name) + ' ';
+  if (!label || label === brand || !title.includes(' ' + label + ' ') || !title.includes(' ' + brand + ' ')) return product;
+  const quantities = observation?.attributes.filter(a => a.attribute === 'net_quantity') ?? [];
+  if (quantities.length !== 1 || quantities[0].origin !== 'source_text' || !quantities[0].normalized || quantities[0].normalized.amount <= 0) return product;
+  return {...product, evidence: {...product.evidence, imageIdentityEvidence: 'package_label_lookup'}};
+}
+
+export function imageListingOnly(product: ContentSourceProductRecord): boolean {
+  return ['visual_hypothesis', 'identifier_only', 'package_label_lookup'].includes(String(product.evidence.imageIdentityEvidence));
+}
+
 /**
  * Video reasoner output is a hypothesis. It may be resolved only when some
  * non-vision source named the product. A merchant page extracted only by the
@@ -27,6 +48,7 @@ export function isAttachableUserDecision(decision: string | null | undefined): b
 export function hypothesisMayResolve(product: ContentSourceProductRecord, privateImage = false): boolean {
   const identification = product.evidence?.identification as { kind?: string } | undefined;
   if (!privateImage && ['identifier_only','gemini_visual'].includes(String(product.evidence?.videoIdentityEvidence))) return true;
+  if (privateImage && product.evidence.imageIdentityEvidence === 'package_label_lookup') return true;
   if (identification?.kind === 'possible') return false;
   if (product.extractionMethod === 'merchant_enrichment') {
     return product.evidence?.identitySource !== 'tavily_gpt';

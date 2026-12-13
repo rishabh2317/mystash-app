@@ -6,6 +6,7 @@ import { AUTH_COPY } from '@/src/auth/authErrors';
 export default function AuthStackLayout() {
   return (
     <Stack>
+      <Stack.Screen name="sign-in" options={{ headerShown: false }} />
       <Stack.Screen name="callback" options={{ headerShown: false }} />
       <Stack.Screen
         name="forgot-password"
