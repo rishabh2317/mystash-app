@@ -40,7 +40,7 @@ export default function ResetPasswordScreen() {
         setError(result.error);
         return;
       }
-      router.replace('/(tabs)/profile');
+      router.replace('/(tabs)/find');
     } finally {
       setPending(false);
     }

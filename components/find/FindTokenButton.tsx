@@ -11,6 +11,8 @@ import { FIND_TOKEN_COLORS } from '@/src/theme/tokens';
 import { useFindTokenBalance } from '@/src/hooks/useFindTokenBalance';
 import { TokenAction, TokenEntries, TokenIcon, localTime, tokenCount } from './FindTokenActivity';
 
+const compactBalance = new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1});
+
 function duration(minutes: number) {
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
   return [hours && hours+'h', (rest || !hours) && rest+'m'].filter(Boolean).join(' ') || '0m';
@@ -40,7 +42,7 @@ export function FindTokenButton({owner}: {owner: string}) {
       onPress={()=>{setNow(Date.now());refresh();setOpen(true);}} style={{minHeight:44,justifyContent:'center'}}>
       <View style={{flexDirection:'row',alignItems:'center',gap:t.space.xs,borderRadius:t.radius.md,
         backgroundColor:tint,paddingVertical:t.space.sm,paddingHorizontal:t.space.sm}}>
-        <TokenIcon size={17} color={ink}/><Text style={[typeStyle(t,'tileTitle'),{color:ink}]}>{hasBalance?tokenCount(count):'Tokens'}</Text>
+        <TokenIcon size={17} color={ink}/><Text style={[typeStyle(t,'tileTitle'),{color:ink}]}>{hasBalance?compactBalance.format(count)+(count===1?' token':' tokens'):'Tokens'}</Text>
       </View>
     </Pressable>
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
@@ -67,6 +69,9 @@ export function FindTokenButton({owner}: {owner: string}) {
                 {open&&<TokenEntries owner={owner} filter="all" preview/>}</>}
             </>}
             <TokenAction label="View all activity" icon="chevron-forward" onPress={()=>{close();router.push('/token-activity');}}/>
+            <Text style={[typeStyle(t,'tileMeta'),{textAlign:'center',paddingHorizontal:t.space.sm}]}>
+              Mystash is totally free, but usage is limited until we start making money
+            </Text>
           </ScrollView>
         </View>
       </View>

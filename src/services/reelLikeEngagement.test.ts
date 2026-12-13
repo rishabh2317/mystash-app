@@ -32,7 +32,7 @@ describe('Reel Like optimistic state', () => {
   });
 
   it('wires Like independently from Collection Save in the Home action stack', () => {
-    const home = readFileSync(join(ROOT, 'app/(tabs)/index.tsx'), 'utf8');
+    const home = readFileSync(join(ROOT, 'app/(tabs)/watch.tsx'), 'utf8');
     const stack = readFileSync(join(ROOT, 'components/feed/ReelActionStack.tsx'), 'utf8');
     const hook = readFileSync(join(ROOT, 'src/services/reelLikeEngagement.ts'), 'utf8');
 

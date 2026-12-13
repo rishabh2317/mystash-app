@@ -19,7 +19,7 @@ export default function SignInScreen() {
         start: intent === 'FIND_CAMERA' ? 'camera' : intent === 'FIND_PHOTO' ? 'photo' : 'link',
       }}} />;
     }
-    return <Redirect href={origin} />;
+    return <Redirect href={FIND_ROUTES.home} />;
   }
   return <AccountEntry params={params} onBack={() => router.canGoBack() ? router.back() : router.replace(origin)} />;
 }

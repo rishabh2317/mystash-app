@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -7,6 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { TopBar } from '@/components/chrome/TopBar';
 import { Text } from '@/components/ui/Text';
 import { ActionButton } from '@/components/ui/ActionButton';
+import { FindFilterBar, type HistoryFilter } from '@/components/find/FindFilterBar';
 import { TokenEntries, TokenIcon, localDay, localTime, tokenCount } from '@/components/find/FindTokenActivity';
 import { useAuth } from '@/contexts/AuthContext';
 import { useFindTokenBalance } from '@/src/hooks/useFindTokenBalance';
@@ -15,6 +16,12 @@ import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { typeStyle } from '@/src/theme/typography';
 import type { TokenFilter } from '@/src/services/findClient';
 import { FIND_ROUTES } from '@/src/ui/find';
+
+const activityFilters: HistoryFilter<TokenFilter>[] = [
+  {id: 'all', label: 'All', icon: 'layers-outline'},
+  {id: 'finds', label: 'Finds', icon: 'sparkles-outline'},
+  {id: 'recharges', label: 'Recharges', icon: 'refresh-outline'},
+];
 
 function WalletActivity({owner,onBack}: {owner:string;onBack:()=>void}) {
   const t=useThemeTokens(), {balance,failed,refresh}=useFindTokenBalance(owner);
@@ -34,13 +41,7 @@ function WalletActivity({owner,onBack}: {owner:string;onBack:()=>void}) {
       </View>
       <View style={{padding:t.space.sm,borderRadius:t.radius.md,backgroundColor:t.color.surface}}><TokenIcon size={24} color={ink}/></View>
     </LinearGradient>
-    <View accessibilityRole="tablist" style={{flexDirection:'row',borderRadius:t.radius.md,padding:4,backgroundColor:t.color.surfaceSubtle}}>
-      {(['all','finds','recharges'] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:filter===value}}
-        onPress={()=>setFilter(value)} style={{flex:1,minHeight:44,justifyContent:'center',alignItems:'center',borderRadius:t.radius.sm,
-          backgroundColor:filter===value?t.color.surface:'transparent'}}>
-        <Text style={[typeStyle(t,'tileTitle'),{color:filter===value?ink:t.color.textMuted}]}>{value==='all'?'All':value==='finds'?'Finds':'Recharges'}</Text>
-      </Pressable>)}
-    </View>
+    <FindFilterBar<TokenFilter> accessibilityLabel="Filter token activity" filters={activityFilters} selected={filter} onSelect={setFilter}/>
   </View>;
   return <TokenEntries key={filter} owner={owner} filter={filter} header={header} onEmptyAction={filter==='all'?onBack:()=>setFilter('all')}/>;
 }

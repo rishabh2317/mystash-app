@@ -34,7 +34,7 @@ describe('Home feed product zone contracts', () => {
     const shelf = readFileSync(join(ROOT, 'components/feed/FeedProductShelf.tsx'), 'utf8');
     const card = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
     const sheet = readFileSync(join(ROOT, 'components/feed/FeedProductSheet.tsx'), 'utf8');
-    const home = readFileSync(join(ROOT, 'app/(tabs)/index.tsx'), 'utf8');
+    const home = readFileSync(join(ROOT, 'app/(tabs)/watch.tsx'), 'utf8');
 
     assert.match(shelf, /FEED_SHOP_COPY\.shopThisPost/);
     assert.match(shelf, /chevron-forward/);

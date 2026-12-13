@@ -210,15 +210,15 @@ export function buildSaveCollectionLoginHref(input: {
 
 /**
  * Profile destination after auth completes.
- * Forwards validated intent; otherwise plain Profile (no action).
+ * Forwards validated intent; otherwise open Find.
  */
 export function buildProfileHrefAfterAuth(params: ProfileAuthIntentParams): {
-  pathname: '/(tabs)/profile';
+  pathname: '/(tabs)/profile' | '/(tabs)/find';
   params?: AuthIntent;
 } {
   const intent = parseAuthIntent(params);
   if (!intent) {
-    return { pathname: '/(tabs)/profile' };
+    return { pathname: '/(tabs)/find' };
   }
   return {
     pathname: '/(tabs)/profile',

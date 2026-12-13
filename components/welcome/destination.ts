@@ -2,7 +2,7 @@ import { FIND_ROUTES } from '@/src/ui/find';
 import type { WelcomeDestination } from './Welcome';
 
 export function welcomeDestination(target: WelcomeDestination, signedIn: boolean) {
-  if (target === 'watch') return '/' as const;
+  if (target === 'watch') return '/(tabs)/watch' as const;
   if (target === 'find') return FIND_ROUTES.home;
   if (!signedIn) return {
     pathname: FIND_ROUTES.profile,

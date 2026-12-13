@@ -78,6 +78,19 @@ export default function ProfileScreen() {
   const loadGen = useRef(0);
   const profileOwner = useRef<string | null>(null);
 
+  // Redirect only a sign-in completed on Profile. Opening Profile with an existing session stays here.
+  const awaitingProfileLogin = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (loading) return;
+    if (!user || !emailVerified) {
+      awaitingProfileLogin.current = true;
+    } else if (awaitingProfileLogin.current) {
+      awaitingProfileLogin.current = false;
+      if (!passwordRecoveryPending && !parseAuthIntent(params)) router.replace('/(tabs)/find');
+    }
+  }, [loading, user, emailVerified, passwordRecoveryPending, params, router]));
+  useFocusEffect(useCallback(() => () => { awaitingProfileLogin.current = false; }, []));
+
   // OD-12: resume ADD_TO_CART / FOLLOW_CREATOR / SAVE_COLLECTION after successful auth.
   useEffect(() => {
     if (!loading && user && passwordRecoveryPending) {

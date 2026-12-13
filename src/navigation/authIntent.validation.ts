@@ -89,7 +89,7 @@ function run() {
     null,
   );
 
-  assert.deepEqual(buildProfileHrefAfterAuth({}), { pathname: '/(tabs)/profile' });
+  assert.deepEqual(buildProfileHrefAfterAuth({}), { pathname: '/(tabs)/find' });
   assert.deepEqual(
     buildProfileHrefAfterAuth({
       intent: AUTH_INTENT_ADD_TO_CART,
@@ -105,7 +105,7 @@ function run() {
       intent: 'FOLLOW',
       catalogProductId: 'prod_1',
     }),
-    { pathname: '/(tabs)/profile' },
+    { pathname: '/(tabs)/find' },
   );
   assert.deepEqual(
     buildSaveCollectionLoginHref({

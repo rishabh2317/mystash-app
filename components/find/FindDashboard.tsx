@@ -16,7 +16,7 @@ import type { FindItem, FindSourceFilter } from '@/src/services/findClient';
 import type { FindHistoryState } from '@/src/state/findHistoryController';
 import { Ionicons } from '@expo/vector-icons';
 import { FindActivity } from './FindActivity';
-import { FindFilterBar, type FindFilter } from './FindFilterBar';
+import { FindFilterBar, type HistoryFilter } from './FindFilterBar';
 export type FindDashboardProps = {
   state: FindHistoryState & { scrollOffset?: number; trackViewport?(y: number | null, ids?: string[]): void }; historyPage:boolean; activity:FindItem[]; activityOwner:string|null; activityLoading:boolean; activityError:string|null; retryState:{id:string;busy:boolean;error:string|null}|null; onRetryActivity(id:string,kind:'extraction'|'saving'):void;
   signedIn: boolean; authLoading?: boolean; onFilter(filter: FindViewFilter): void; onSource(source: FindSourceFilter):void;
@@ -37,8 +37,8 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
   const source=state.source;
   const loading=Boolean(authLoading || (signedIn && (!state.loaded || activityLoading)));
   const items=historyPage ? state.items : activity;
-  const filters:FindFilter[]=[{id:'all',label:'All',count:state.counts?.all??null},{id:'processing',label:'Processing',count:state.counts?.processing??null},{id:'completed',label:'Completed',count:state.counts?.completed??null},
-    {id:'attention',label:'Review',count:state.counts?.attention??null}];
+  const filters:HistoryFilter<FindViewFilter>[]=[{id:'all',label:'All',icon:'layers-outline',count:state.counts?.all??null},{id:'processing',label:'Processing',icon:'hourglass-outline',count:state.counts?.processing??null},{id:'completed',label:'Completed',icon:'checkmark-circle-outline',count:state.counts?.completed??null},
+    {id:'attention',label:'Review',icon:'alert-circle-outline',count:state.counts?.attention??null}];
   const sources: {id:FindSourceFilter;label:string}[]=[{id:'all',label:'All'},{id:'image',label:'Images'},{id:'youtube',label:'YouTube'},{id:'instagram',label:'Instagram'},{id:'web',label:'Web'}];
   const header=<View style={{gap:compactGuest ? tokens.space.xxs : tokens.space.md}}>
     {!historyPage && <Pressable accessibilityRole="button" accessibilityLabel="Find it. Stash it."
@@ -92,7 +92,7 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
         <Ionicons name="search-outline" size={18} color={tokens.color.textMuted}/>
         <Text accessibilityState={{disabled:true}} style={[typeStyle(tokens,'bodyMuted'),{flex:1}]}>Search Find history</Text>
       </View>
-      <FindFilterBar filters={filters} selected={state.filter} onSelect={onFilter}
+      <FindFilterBar accessibilityLabel="Filter Finds" filters={filters} selected={state.filter} onSelect={onFilter}
         sourcesOpen={sourcesOpen} sourceActive={source!=='all'} onToggleSources={()=>setSourcesOpen(open=>!open)}/>
       {sourcesOpen && <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Filter finds by source" contentContainerStyle={{gap:tokens.space.xs}}>{sources.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:source===option.id}} accessibilityLabel={option.label} onPress={()=>onSource(option.id)} style={{minHeight:44,justifyContent:'center'}}><View style={{paddingHorizontal:tokens.space.sm,paddingVertical:tokens.space.xxs,borderRadius:tokens.radius.pill,borderWidth:tokens.stroke.thin,borderColor:tokens.color.border,backgroundColor:source===option.id?tokens.color.primarySurface:tokens.color.surface}}><Text style={[typeStyle(tokens,'tileMeta'),{color:source===option.id?tokens.color.onPrimarySurface:tokens.color.text}]}>{option.label}</Text></View></Pressable>)}</ScrollView>}
       <View style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center'}}>

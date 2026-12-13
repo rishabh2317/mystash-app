@@ -10,7 +10,7 @@ test('navigation exposes Find centrally while retaining Creator Studio and legac
   assert.equal(FIND_ROUTES.studio,'/(tabs)/create'); assert.equal(findDetailPath('capture/id'),'/find/capture%2Fid');
   assert.match(readFileSync('components/chrome/AppTabBar.tsx','utf8'),/name="create" options=\{\{ href: null/);
   assert.match(readFileSync('components/profile/PersonalProfile.tsx','utf8'),/title="Creator Studio"[\s\S]*onPress=\{onCreateCollection\}/);
-  assert.match(readFileSync('app/shares.tsx','utf8'),/Redirect[\s\S]*find\?filter=all/);
+  assert.match(readFileSync('app/shares.tsx','utf8'),/Redirect href=\{FIND_ROUTES\.history/);
   assert.match(readFileSync('app/import.tsx','utf8'),/submitUserImport/);
   const search = readFileSync('app/(tabs)/search.tsx','utf8');
   assert.doesNotMatch(search,/FIND_ROUTES|submitUserImport|YourActivitySection/);

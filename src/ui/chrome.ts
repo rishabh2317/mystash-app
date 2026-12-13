@@ -4,10 +4,10 @@ export type TopBarMode = 'immersive' | 'page';
 
 /**
  * Canonical footer destinations (user-facing labels).
- * Watch keeps the Home feed route (`index`). Stash opens existing `/cart`.
+ * The root entry opens Find; Watch has its own feed route.
  */
 export const APP_TAB_ITEMS = [
-  { name: 'index', title: 'Watch', icon: 'play-outline' },
+  { name: 'watch', title: 'Watch', icon: 'play-outline' },
   { name: 'search', title: 'Search', icon: 'search-outline' },
   { name: 'find', title: 'Find', icon: 'sparkles-outline' },
   { name: 'stash', title: 'Stash', icon: 'bag-handle-outline' },
@@ -24,13 +24,7 @@ export const APP_TAB_ICON_SIZE = 22;
 export function isImmersiveTabRoute(pathname: string | null | undefined): boolean {
   const path = pathname?.trim();
   if (!path) return false;
-  return (
-    path === '/' ||
-    path === '/index' ||
-    path === '/(tabs)' ||
-    path === '/(tabs)/index' ||
-    path.endsWith('/(tabs)/index')
-  );
+  return path === '/watch' || path === '/(tabs)/watch';
 }
 
 /**

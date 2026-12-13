@@ -35,7 +35,7 @@ export default function AuthCallbackScreen() {
     const first = (value: string | string[] | undefined) =>
       Array.isArray(value) ? value[0] : value;
 
-    const goToProfile = () => {
+    const continueAfterAuth = () => {
       router.replace(
         buildProfileHrefAfterAuth({
           intent: params.intent,
@@ -66,7 +66,7 @@ export default function AuthCallbackScreen() {
           router.replace('/auth/reset-password' as Href);
           return;
         }
-        goToProfile();
+        continueAfterAuth();
       } catch (error) {
         if (active) {
           setCallbackError(apiFailureMessage(error));

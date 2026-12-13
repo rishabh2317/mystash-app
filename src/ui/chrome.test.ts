@@ -24,7 +24,7 @@ describe('UX-B.2 chrome contracts', () => {
     );
     assert.deepEqual(
       APP_TAB_ITEMS.map((t) => t.name),
-      ['index', 'search', 'find', 'stash', 'profile'],
+      ['watch', 'search', 'find', 'stash', 'profile'],
     );
     assert.equal(APP_TAB_ITEMS[0].icon, 'play-outline');
     assert.equal(APP_TAB_ITEMS[3].icon, 'bag-handle-outline');
@@ -90,9 +90,9 @@ describe('UX-B.2 chrome contracts', () => {
   });
 
   it('marks only the Watch/Home feed route as immersive chrome', () => {
-    assert.ok(isImmersiveTabRoute('/'));
-    assert.ok(isImmersiveTabRoute('/(tabs)/index'));
-    assert.ok(isImmersiveTabRoute('/index'));
+    assert.ok(!isImmersiveTabRoute('/'));
+    assert.ok(isImmersiveTabRoute('/(tabs)/watch'));
+    assert.ok(isImmersiveTabRoute('/watch'));
     assert.ok(!isImmersiveTabRoute('/search'));
     assert.ok(!isImmersiveTabRoute('/(tabs)/profile'));
     assert.ok(!isImmersiveTabRoute('/(tabs)/stash'));

@@ -2,21 +2,20 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { usePathname } from 'expo-router';
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { nativeNotifications } from '@/src/notifications/nativeNotifications';
-import { isImmersiveTabRoute } from '@/src/ui/chrome';
 
 export const seenKey = 'mystash.welcome.v1.seen';
 type Phase = 'checking' | 'welcome' | 'watch';
 const FirstLaunchContext = createContext({ phase: 'watch' as Phase, finish: () => {} });
 export const useFirstLaunch = () => useContext(FirstLaunchContext);
 
-// Leaving Watch via a link or notification bypasses the tour for this session.
+// Leaving the root entry via a link or notification bypasses the tour for this session.
 let bypassed = false;
 export function FirstLaunchProvider({ children }: React.PropsWithChildren) {
-  const onWatch = isImmersiveTabRoute(usePathname());
+  const atEntry = usePathname() === '/';
   const [phase, setPhase] = useState<Phase>(bypassed ? 'watch' : 'checking');
   useEffect(() => {
     let current = true;
-    if (!onWatch || bypassed) {
+    if (!atEntry || bypassed) {
       bypassed = true;
       setPhase('watch');
       return;
@@ -27,7 +26,7 @@ export function FirstLaunchProvider({ children }: React.PropsWithChildren) {
       })
       .catch(() => { if (current) setPhase('watch'); });
     return () => { current = false; };
-  }, [onWatch]);
+  }, [atEntry]);
 
   function finish() {
     bypassed = true;
@@ -35,7 +34,7 @@ export function FirstLaunchProvider({ children }: React.PropsWithChildren) {
     void AsyncStorage.setItem(seenKey, '1').catch(() => {});
   }
 
-  return <FirstLaunchContext.Provider value={{ phase: onWatch ? phase : 'watch', finish }}>
+  return <FirstLaunchContext.Provider value={{ phase: atEntry ? phase : 'watch', finish }}>
     {children}
   </FirstLaunchContext.Provider>;
 }

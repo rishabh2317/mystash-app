@@ -2,6 +2,8 @@ import { FindTokenButton } from './FindTokenButton';
 import React, { useEffect, useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useFocusEffect, useNavigation, type ParamListBase } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { TopBar } from '@/components/chrome/TopBar';
 import { FindCaptureActions } from '@/components/find/FindCaptureActions';
@@ -43,6 +45,20 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
   const {showToast}=useAppToast();
   const [retryState,setRetryState]=useState<{owner:string;id:string;busy:boolean;error:string|null}|null>(null);
   const [actionsOpen, setActionsOpen] = useState(false);
+  const navigation = useNavigation();
+  const showCaptureActions = React.useCallback(() => setActionsOpen(true), []);
+  useFocusEffect(React.useCallback(() => {
+    if (historyPage) return;
+    const tabs = navigation.getParent<BottomTabNavigationProp<ParamListBase>>();
+    return tabs?.addListener('tabPress', event => {
+      const state = tabs.getState();
+      const selected = state.routes[state.index];
+      if (selected.name === 'find' && event.target === selected.key) {
+        event.preventDefault();
+        showCaptureActions();
+      }
+    });
+  }, [navigation, historyPage, showCaptureActions]));
   const afterDismiss = useRef<(() => void) | null>(null);
   const retryRef=useRef(false);
   const retryGeneration=useRef(0),ownerRef=useRef(user?.id);
@@ -82,7 +98,7 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
       signedIn={Boolean(user)} authLoading={loading} onFilter={next=>router.setParams({filter:next})}
       onSource={next=>setSourceSelection({owner:user?.id??null,source:next})}
       onStash={()=>router.push('/(tabs)/stash')} onHistory={()=>router.push(FIND_ROUTES.history as Href)} onOpen={id => router.push(findDetailPath(id) as Href)}
-      onShowActions={() => setActionsOpen(true)} onExplore={()=>router.push('/(tabs)/search')}
+      onShowActions={showCaptureActions} onExplore={()=>router.push('/(tabs)/search')}
       onSignIn={() => router.push(FIND_ROUTES.signIn)} onRefresh={() => { void refresh(); }} onLoadMore={() => { void history.loadMore(); }} />
     <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.sm, paddingTop: tokens.space.xs, paddingBottom: tokens.space.xl }}>
       <ImageCaptureFeedback result={image.result?.queued ? null : image.result} openSettings={() => void image.openSettings()} />

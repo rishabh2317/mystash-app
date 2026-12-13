@@ -10,15 +10,15 @@ import {ActionButton} from '@/components/ui/ActionButton';
 import { CompactActionButton } from '@/components/ui/CompactActionButton';
 import {typeStyle} from '@/src/theme/typography';
 import {privateFindImageUrl} from '@/src/services/captureTransport';
-export function PrivateFindImage({id,variant='thumbnail',productId,savedFinding=false,similarImage,style}:{id:string;productId?:string;similarImage?:string;savedFinding?:boolean;variant?:'original'|'thumbnail';style:StyleProp<ViewStyle>}){
+export function PrivateFindImage({id,variant='thumbnail',showShareLabel=true,productId,savedFinding=false,similarImage,style}:{id:string;showShareLabel?:boolean;productId?:string;similarImage?:string;savedFinding?:boolean;variant?:'original'|'thumbnail';style:StyleProp<ViewStyle>}){
   const {session}=useAuth(),{tokens}=useThemeMode();const [failed,setFailed]=useState<string|null>(null);
   const [loaded,setLoaded]=useState<string|null>(null),[failedSimilar,setFailedSimilar]=useState<string|null>(null);
   const identity=`${session?.user.id}:${id}:${productId??variant}`,base=process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL;
   const uri=savedFinding?`${base}/finds/private-products/${encodeURIComponent(productId??id)}/image`:productId?`${base}/finds/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/image`:privateFindImageUrl(base,id,variant);
   return <View style={[{backgroundColor:tokens.color.surfaceSubtle,justifyContent:'center',alignItems:'center'},style]}>
     {variant==='thumbnail' && session && failed!==identity?<Ionicons name="bag-handle-outline" size={26} color={tokens.color.textMuted}/>:null}
-    {session&&uri&&failed!==identity?<><Image key={identity} source={{uri,headers:{Authorization:`Bearer ${session.access_token}`}}} cachePolicy="none" recyclingKey={identity} transition={0} contentFit="contain" style={StyleSheet.absoluteFill} accessible accessibilityLabel={variant==='original'?'Your private captured image':'Private capture preview'} onLoad={()=>setLoaded(identity)} onError={()=>setFailed(identity)}/>
-      {variant==='thumbnail' && loaded===identity?<Text style={{position:'absolute',bottom:0,backgroundColor:'#202020',color:'white',fontSize:10}}>From your share</Text>:null}</>
+    {session&&uri&&failed!==identity?<><Image key={identity} source={{uri,headers:{Authorization:`Bearer ${session.access_token}`}}} cachePolicy="none" recyclingKey={identity} transition={0} contentFit="contain" style={StyleSheet.absoluteFill} accessible accessibilityLabel={variant==='original'?'Your private captured image':'Private capture preview'} onLoad={showShareLabel ? ()=>setLoaded(identity) : undefined} onError={()=>setFailed(identity)}/>
+      {showShareLabel && variant==='thumbnail' && loaded===identity?<Text style={{position:'absolute',bottom:0,backgroundColor:'#202020',color:'white',fontSize:10}}>From your share</Text>:null}</>
       : session && similarImage && failedSimilar!==similarImage ? <><Image source={{uri:similarImage}} contentFit="cover" style={StyleSheet.absoluteFill}
         cachePolicy="none" accessibilityLabel="Similar item" onError={()=>setFailedSimilar(similarImage)}/>
         <Text style={{position:'absolute',bottom:0,backgroundColor:'#202020',color:'white',fontSize:10}}>Similar item</Text></>

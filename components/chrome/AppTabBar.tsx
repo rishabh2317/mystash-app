@@ -127,7 +127,7 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
   }
 
   return (
-    <Tabs screenOptions={screenOptions}>
+    <Tabs initialRouteName="find" screenOptions={screenOptions}>
       <Tabs.Screen
         name={APP_TAB_ITEMS[0].name}
         options={{
@@ -173,6 +173,7 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
           tabBarIcon: ({ color, focused }) => renderTabIcon(4, focused, color),
         }}
       />
+      <Tabs.Screen name="index" options={{ href: null, tabBarStyle: {display: 'none'} }} />
       <Tabs.Screen name="create" options={{ href: null, headerShown: false }} />
       {/* Nested detail stack — keeps bottom nav; not a tab destination. */}
       <Tabs.Screen name="collection" options={{ href: null, headerShown: false }} />

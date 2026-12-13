@@ -147,7 +147,7 @@ describe('searchReelNavigation', () => {
   });
 
   it('home feed host is unchanged and separate from search reel', () => {
-    const home = readFileSync(join(ROOT, 'app/(tabs)/index.tsx'), 'utf8');
+    const home = readFileSync(join(ROOT, 'app/(tabs)/watch.tsx'), 'utf8');
     const searchReel = readFileSync(join(ROOT, 'components/feed/CollectionReelFeed.tsx'), 'utf8');
     assert.doesNotMatch(home, /searchReelSession|beginSearchReelSession|searchReelPath/);
     assert.match(searchReel, /getSearchReelSession/);
