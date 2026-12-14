@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
+import { FIND_ROUTES } from '@/src/ui/find';
 import type { Video } from '@/src/mocks/videos';
 import {
   buildCreatorProductShelfSeeds,
@@ -65,8 +66,8 @@ describe('Search Discover UX wiring', () => {
     const shares = readFileSync(join(ROOT, 'app/shares.tsx'), 'utf8');
     const search = readFileSync(join(ROOT, 'app/(tabs)/search.tsx'), 'utf8');
     const card = readFileSync(join(ROOT, 'components/search/ShareActivityCard.tsx'), 'utf8');
-    assert.match(shares, /Redirect/);
-    assert.match(shares, /\/find\?filter=all/);
+    assert.match(shares, /<Redirect href=\{FIND_ROUTES\.history(?: as Href)?\}/);
+    assert.equal(FIND_ROUTES.history, '/(tabs)/find/history');
     assert.doesNotMatch(search, /YourActivitySection|shareActivityDestination|shareActivityLandingItems/);
     assert.match(card, /viewInBag|View in Bag/);
     assert.match(card, /SHARE_ACTIVITY_COPY\.retry/);

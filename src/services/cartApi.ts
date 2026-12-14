@@ -131,7 +131,19 @@ export type StashProductPage = {
   cursor: string|null;
 };
 
-export async function fetchStashProductPage(owner:string, category:string|null, cursor:string|null):Promise<StashProductPage> {
+export async function fetchStashSearch(owner:string,tab:'products'|'places',query:string,category:string|null,cursor:string|null) {
+  const response=await withRequestTimeout(20_000,signal=>cartFetch('/stash/search',{
+    method:'POST',signal,body:JSON.stringify({tab,query,category,cursor}),
+  },owner));
+  if(!response.ok) throw new CartApiError(await readError(response),response.status);
+  return response.json();
+}
+
+export async function fetchStashProductPage(owner:string, category:string|null, cursor:string|null, query = ''):Promise<StashProductPage> {
+  if(query) {
+    const page:StashProductPage = await fetchStashSearch(owner,'products',query,category,cursor);
+    return {...page,items:hydrateCartLines(page.items)};
+  }
   const params = new URLSearchParams();
   if(category) params.set('category',category);
   if(cursor) params.set('cursor',cursor);

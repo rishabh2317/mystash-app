@@ -4,6 +4,8 @@ import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
 import type { CollectionViewModel } from '@/src/types/collection';
 import type { CreatorViewModel } from '@/src/types/creator';
 
+export const SEARCH_DEBOUNCE_MS = 300;
+
 export type SearchSections = { collections: CollectionViewModel[]; creators: CreatorViewModel[]; products: CatalogProductViewModel[] };
 export type SearchTabState = { sections: SearchSections; loaded: boolean; loading: boolean; loadingMore: boolean; refreshing: boolean;
   error: string | null; zeroResult: boolean; nextCursor: string | null; intent: string | null };

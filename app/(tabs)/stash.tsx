@@ -67,6 +67,12 @@ import {
   type StashSegment,
 } from '@/src/ui/stashPlaces';
 
+import { TextInput } from '@/components/ui/TextInput';
+import { SEARCH_DEBOUNCE_MS } from '@/src/state/searchResultSession';
+import { CartApiError, fetchStashSearch } from '@/src/services/cartApi';
+import { hydratePlaceStashPage } from '@/src/ui/stashPlaces';
+
+const searchEnabled = process.env.EXPO_PUBLIC_STASH_SEARCH_ENABLED === 'true';
 const GUTTER = 16;
 const GRID_GAP = 12;
 
@@ -98,11 +104,24 @@ export default function StashScreen() {
 
   const [actionError, setActionError] = useState<string | null>(null);
   const [stashTab, setStashTab] = useState<StashSegment>(DEFAULT_STASH_SEGMENT);
+  const [draft,setDraft] = useState({owner:user?.id,text:''});
+  const [settled,setSettled] = useState(draft);
+  useEffect(() => {
+    setDraft(previous => previous.owner === user?.id ? previous : {owner:user?.id,text:''});
+  }, [user?.id]);
+  const input = draft.owner===user?.id ? draft.text : '';
+  const query = settled.owner===user?.id && input.trim() ? settled.text.trim() : '';
+  const typing = query!==input.trim();
+  useEffect(()=>{
+    if(!input.trim()) { setSettled({owner:user?.id,text:''}); return; }
+    const timer=setTimeout(()=>setSettled({owner:user?.id,text:input}),SEARCH_DEBOUNCE_MS);
+    return ()=>clearTimeout(timer);
+  },[input,user?.id]);
   const publicOwner=usePublicStashOwner(true);
   const {settings:publicationSettings,refresh:refreshPublication}=publicOwner;
   const [placeChoice,setPlaceChoice]=useState<{owner:string;category:string|null}|null>(null);
   const placeFilter=user && user.id===placeChoice?.owner?placeChoice.category:null;
-  type PlacesData=PlaceStashPage & {owner:string;category:string|null};
+  type PlacesData=PlaceStashPage & {owner:string;category:string|null;query:string};
   const [placesData,setPlacesData]=useState<PlacesData|null>(null);
   const placesLatest=useRef(placesData);placesLatest.current=placesData;
   const [placeSummary,setPlaceSummary]=useState<{owner:string;page:PlaceStashPage}|null>(null);
@@ -118,7 +137,7 @@ export default function StashScreen() {
     }
   },[user]);
   const placesBusy=useRef(false);
-  const visiblePlaces=placesData?.owner===user?.id && placesData?.category===placeFilter?placesData:null;
+  const visiblePlaces=placesData?.owner===user?.id && placesData?.category===placeFilter && placesData?.query===query?placesData:null;
   const placeItems=visiblePlaces?.items??[];
   const placePublications=useMemo(()=>new Map([...(visiblePlaces?.publications??[]),...(publicationSettings?.places??[])].map(p=>[p.membershipId,p])),[visiblePlaces,publicationSettings]);
   const scopeRef = useRef<ReturnType<typeof createPlacesRequestScope> | null>(null);
@@ -134,7 +153,7 @@ export default function StashScreen() {
     const accountId = user.id;
     const prior=placesLatest.current;
     let append=mode==='more';
-    if(append && (placesBusy.current || prior?.owner!==accountId || prior.category!==placeFilter || !prior.nextCursor)) return;
+    if(append && (placesBusy.current || prior?.owner!==accountId || prior.category!==placeFilter || prior.query!==query || !prior.nextCursor)) return;
     placesBusy.current=true;
     const ticket = placesScope.begin();
     const current = () => placesScope.isCurrent(ticket);
@@ -142,24 +161,24 @@ export default function StashScreen() {
     else setPlacesStatus((s) => (s === 'ready' ? 'ready' : 'loading'));
     try {
       const cursor=append?prior?.nextCursor??undefined:undefined;
-      const read=(after?:string)=>fetchPlaces({limit:24,category:placeFilter??undefined,cursor:after,
+      const read=(after?:string)=>query ? fetchStashSearch(accountId,'places',query,placeFilter,after??null).then(hydratePlaceStashPage) : fetchPlaces({limit:24,category:placeFilter??undefined,cursor:after,
         ...(placeFilter?{facets:true}:{view:'window' as const})},accountId);
       let page:PlaceStashPage;
       try {page=await read(cursor);}
       catch(error) {
-        if(!(error instanceof PlacesApiError) || error.statusCode!==409 || !current()) throw error;
+        if(!(error instanceof PlacesApiError || error instanceof CartApiError) || error.statusCode!==409 || !current()) throw error;
         append=false;page=await read();
       }
       if(append && cursor && cursor===page.nextCursor) throw new Error('Places cursor did not advance');
       if (!current()) return;
       const rows=new Map((append?prior?.items:[])?.map(p=>[p.saveId??p.id,p]));
       for(const row of page.items) rows.set(row.saveId??row.id,row);
-      const next={...page,owner:accountId,category:placeFilter,items:[...rows.values()],
+      const next={...page,owner:accountId,category:placeFilter,query,items:[...rows.values()],
         publications:[...(append?prior?.publications??[]:[]),...page.publications??[]]};
       placesLatest.current=next;setPlacesData(next);
       setPlacesStatus('ready');
-      if(page.facets) {summaryRequest.current++;setPlaceSummary({owner:accountId,page});}
-      else if(!append) void refreshPlaceSummary();
+      if(!query && page.facets) {summaryRequest.current++;setPlaceSummary({owner:accountId,page});}
+      else if(!append && !query) void refreshPlaceSummary();
     } catch (error) {
       if (!current()) return;
       setPlacesError(error);
@@ -167,7 +186,7 @@ export default function StashScreen() {
     } finally {
       if (current()) {placesBusy.current=false;setPlacesRefreshing(false);}
     }
-  }, [placesScope, user,placeFilter,refreshPlaceSummary]);
+  }, [placesScope, user,placeFilter,query,refreshPlaceSummary]);
 
   const onBecameReady = useCallback(() => {
     setSourceRevision(n => n + 1);
@@ -181,7 +200,7 @@ export default function StashScreen() {
 
   const [filter,setFilter]=useState<{owner:string;key:string|null}|null>(null);
   const activeFilter=filter?.owner===user?.id?filter?.key??null:null;
-  const pages=useStashProductPages(stashTab===STASH_SEGMENT.products?user?.id:undefined,activeFilter,revision+sourceRevision);
+  const pages=useStashProductPages(stashTab===STASH_SEGMENT.products?user?.id:undefined,activeFilter,revision+sourceRevision,query);
   const stashProducts=useMemo(() => pages.state?.rows ?? [], [pages.state?.rows]);
   const publicationMap=useMemo(()=>new Map([...(pages.state?.publications??[]),...(publicationSettings?.products??[])].map(p=>[p.membershipId,p])),[pages.state?.publications,publicationSettings]);
   const bagItems=useMemo(()=>stashProducts.filter((row):row is BagItemView=>!('finding' in row)),[stashProducts]);
@@ -413,13 +432,15 @@ export default function StashScreen() {
       return <StashSignedOutState onSignIn={() => router.push({pathname: FIND_ROUTES.signIn, params: {from: 'stash'}})} />;
     }
 
+    if (typing) return <StashStaticContent><ActivityIndicator accessibilityLabel="Searching your Stash" /></StashStaticContent>;
     if (contentTab === STASH_SEGMENT.places) {
       return (
         <StashPlacesContent findMore={findMore}
           error={placesError}
           key={user.id}
+          searching={Boolean(query)}
           items={withPlaceSourceVideos(placeItems, shares)}
-          status={placesStatus}
+          status={query && !visiblePlaces && placesStatus!=='error'?'loading':placesStatus}
           page={{filter:placeFilter,setFilter:category=>setPlaceChoice({owner:user.id,category}),
             categories:placeSummary?.owner===user.id?placeSummary.page.facets??[]:[],total:(placeSummary?.owner===user.id?placeSummary.page.displayItemCount:undefined)??placeItems.length,
             more:()=>{if(placesStatus!=='error') void loadPlaces('more');}}}
@@ -454,6 +475,7 @@ export default function StashScreen() {
       return <StashStaticContent><FailureState error={pages.state?.error??errorMessage} title={BAG_COPY.loadError} onRetry={()=>{void pages.refresh();void refresh();}} fill /></StashStaticContent>;
     }
 
+    if (query && stashProducts.length===0) return <StashStaticContent><EmptyState icon="search-outline" title="No matching products" body="Try another name, brand, or category." /></StashStaticContent>;
     if (stashProducts.length === 0 && !looking && !activeFilter && !pages.state?.cursor && !pages.facetError) {
       return (
         <StashStaticContent><View style={{ paddingHorizontal: GUTTER }}>{findMore}<EmptyState icon="bag-outline" title={BAG_COPY.empty}
@@ -461,7 +483,7 @@ export default function StashScreen() {
       );
     }
 
-    return <StashRecentProducts findMore={findMore} key={user?.id} items={stashProducts} categories={categories}
+    return <StashRecentProducts searching={Boolean(query)} findMore={findMore} key={user?.id} items={stashProducts} categories={categories}
       selected={activeFilter} onSelect={key=>{if(user)setFilter({owner:user.id,key});}}
       renderGrid={renderRelatedGrid} banner={looking && itemCount === 0 ? (
           <View style={[styles.banners, { paddingHorizontal: GUTTER }]}>
@@ -495,11 +517,16 @@ export default function StashScreen() {
             onOpen={id => router.push(`/stash/source/${id}` as Href)} />
         </View>
       </>} controls={<View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.sm,gap:tokens.space.md}}>
-          <View accessible accessibilityRole="text" accessibilityLabel="Search your Stash, unavailable"
-            accessibilityState={{disabled:true}} style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs,
-              minHeight:44,paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>
+          <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs,minHeight:44,
+              paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>
             <Ionicons accessible={false} name="search-outline" size={18} color={tokens.color.textMuted}/>
-            <Text style={typeStyle(tokens,'bodyMuted')}>Search your Stash</Text>
+            {searchEnabled ? <TextInput accessibilityLabel="Search your Stash" value={input} placeholder="Search your Stash"
+              returnKeyType="search" maxLength={160} autoCorrect={false} placeholderTextColor={tokens.color.textMuted}
+              style={[typeStyle(tokens,'body'),{flex:1,minHeight:44}]} onChangeText={text=>setDraft({owner:user.id,text})}/>
+              : <Text accessibilityState={{disabled:true}} style={typeStyle(tokens,'bodyMuted')}>Search your Stash</Text>}
+            {!!input && <Pressable accessibilityRole="button" accessibilityLabel="Clear Stash search" onPress={()=>setDraft({owner:user.id,text:''})}
+              style={{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}}>
+              <Ionicons name="close-circle" size={18} color={tokens.color.textMuted}/></Pressable>}
           </View>
           <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm}}>
             <View style={{flex:1}}><ProfileContentTabs tabs={STASH_SEGMENT_TABS} active={stashTab} onChange={onStashTabChange} /></View>

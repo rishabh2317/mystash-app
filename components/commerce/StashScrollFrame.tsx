@@ -69,7 +69,7 @@ export function StashScrollList<T>(props: FlatListProps<T>) {
   const {headerHeight, viewport} = geometry;
   const padding = StyleSheet.flatten(props.contentContainerStyle)?.paddingTop ?? 0;
   const refreshControl = props.refreshControl && React.cloneElement(props.refreshControl, {progressViewOffset: headerHeight});
-  return <AnimatedList<T> {...props} ref={list} contentOffset={start} refreshControl={refreshControl} onScroll={onScroll} scrollEventThrottle={16} contentInsetAdjustmentBehavior="never"
+  return <AnimatedList<T> keyboardShouldPersistTaps="handled" {...props} ref={list} contentOffset={start} refreshControl={refreshControl} onScroll={onScroll} scrollEventThrottle={16} contentInsetAdjustmentBehavior="never"
     contentContainerStyle={[props.contentContainerStyle,{paddingTop:headerHeight + Number(padding), minHeight:viewport + headerHeight}]}/>;
 }
 

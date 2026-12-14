@@ -12,7 +12,7 @@ import {
   pickPlaceListImage,
   type PlaceListImage,
 } from './placeListImage';
-import type { PlaceRepository, PlaceStashSnapshot } from './PlaceRepository';
+import type { FacetCard, PlaceRepository, PlaceStashSnapshot } from './PlaceRepository';
 
 export type PlaceUncertainty = 'insufficient_detail' | 'ambiguous' | 'unconfirmed';
 
@@ -251,6 +251,13 @@ export class PlaceService {
       index: items.length <= 24_000 ? { view, groups, categories } : undefined });
     if (this.categorySummaries.size > 256) this.categorySummaries.delete(this.categorySummaries.keys().next().value!);
     return {categories,groups,view};
+  }
+
+  async hydrateSearchCards(owner: string, revision: string, cards: FacetCard[]) {
+    const groups = new Map(cards.flatMap(card => Object.entries(card.groups ?? {})));
+    const itemCount = cards.reduce((sum, card) => sum + card.members.length, 0);
+    return this.readCardPage(owner, {limit: cards.length, facets: true}, revision, cards, groups,
+      {items: [], itemCount, displayItemCount: cards.length});
   }
 
   private async readCardPage(userId: string, page: PlacePageOptions, revision: string | undefined,

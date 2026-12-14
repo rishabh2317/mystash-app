@@ -8,7 +8,7 @@ import { FindQueryService } from '../user-import/find/queryService';
 import { resolveShoppingRequestCountry } from '../shopping/requestCountry';
 import { sendCartRouteError } from './routes';
 
-type Key = {id:string;stamp:string;kind:'cart'|'finding'};
+import { registerPrivateStashSearch, type ProductKey as Key } from './stashSearch';
 type Facet = {origin:'catalog'|'discovered'|'finding';raw:string;total:number};
 const uuid = /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i;
 const pageSize = 24;
@@ -39,6 +39,29 @@ export function registerStashPageRoutes(app:Express, db:SupabaseClient, cart:Car
     if(error) throw error;
     return data;
   }
+  async function categories(user:string,filter:string) {
+    const raw:Record<string,string[]> = {catalog:[],discovered:[],finding:[]};
+    for (const f of await facetsFor(user)) if(category(f)===filter) raw[f.origin].push(f.raw);
+    return raw;
+  }
+  async function products(req:Request,user:string,keys:Key[]) {
+    const ids = keys.filter(k=>k.kind==='cart').map(k=>k.id);
+    let publications: import('../public-stash/contracts').Publication[]=[];
+    const readCart = async () => {
+      if (!ids.length) return [];
+      const rows = await db.from('cart_items').select('*').eq('user_id',user).is('removed_at',null).in('id',ids);
+      if (rows.error) throw rows.error;
+      publications=rows.data.map(r=>({membershipId:r.id,itemId:r.catalog_product_id??r.discovered_product_id,
+        namespace:r.catalog_product_id?'catalog':'discovered',published:!!r.published_at,version:r.publication_version}));
+      const {items} = await cart.projectRows(user,rows.data.map(mapRow));
+      await markSimilar(user,items);
+      return items;
+    };
+    const [items,findings] = await Promise.all([readCart(),finds.privateFindingPage(user,
+      keys.filter(k=>k.kind==='finding').map(k=>k.id),()=>resolveShoppingRequestCountry(db,req))]);
+    return {items,findings,keys,publications};
+  }
+  registerPrivateStashSearch(app,db,{owner,categories,products});
   app.get('/cart/categories',async(req,res)=>{
     try {
       const user=await owner(req,res);
@@ -55,30 +78,12 @@ export function registerStashPageRoutes(app:Express, db:SupabaseClient, cart:Car
       const before = cursor(req.query.cursor);
       const filter = req.query.category;
       if (filter !== undefined && (typeof filter !== 'string' || !filter)) throw new CartServiceError('Invalid category',400);
-      let raw: Record<string,string[]> | null = null;
-      if (filter) {
-        raw = {catalog:[],discovered:[],finding:[]};
-        for(const f of await facetsFor(user)) if(category(f)===filter) raw[f.origin]!.push(f.raw);
-      }
+      const raw = filter ? await categories(user,filter) : null;
       const {data,error} = await db.rpc('stash_product_window',{p_user:user,p_before:before?.stamp??null,
         p_id:before?.id??null,p_kind:before?.kind??null,p_limit:pageSize+1,p_categories:raw});
       if (error) throw error;
       const keys = (data as Key[]).slice(0,pageSize);
-      const ids = keys.filter(k=>k.kind==='cart').map(k=>k.id);
-      let publications: import('../public-stash/contracts').Publication[]=[];
-      const readCart = async () => {
-        if (!ids.length) return [];
-        const rows = await db.from('cart_items').select('*').eq('user_id',user).is('removed_at',null).in('id',ids);
-        if (rows.error) throw rows.error;
-        publications=rows.data.map(r=>({membershipId:r.id,itemId:r.catalog_product_id??r.discovered_product_id,
-          namespace:r.catalog_product_id?'catalog':'discovered',published:!!r.published_at,version:r.publication_version}));
-        const {items} = await cart.projectRows(user,rows.data.map(mapRow));
-        await markSimilar(user,items);
-        return items;
-      };
-      const [items,findings] = await Promise.all([readCart(),finds.privateFindingPage(user,
-        keys.filter(k=>k.kind==='finding').map(k=>k.id),()=>resolveShoppingRequestCountry(db,req))]);
-      res.json({items,findings,keys,publications,cursor:data.length>pageSize?JSON.stringify(keys[keys.length-1]):null});
+      res.json({...await products(req,user,keys),cursor:data.length>pageSize?JSON.stringify(keys[keys.length-1]):null});
     } catch(e) { sendCartRouteError(res,e,'page'); }
   });
   app.get('/cart/count',async(req,res)=>{

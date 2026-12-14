@@ -137,6 +137,13 @@ try:
  print(sql((ROOT/'backend/scripts/sql/private_stash_page_benchmark.sql').read_text()).strip())
  sql((ROOT/'supabase/migrations/20261210110000_place_page_partitions.sql').read_text())
  print(sql((ROOT/'backend/scripts/sql/stash_place_window_checks.sql').read_text()).strip())
+ if '--stash-search' in sys.argv:
+  sql("ALTER TABLE catalog_products ADD COLUMN model text, ADD COLUMN metadata jsonb DEFAULT '{}'")
+  sql((ROOT/'supabase/migrations/20261210200000_stash_place_category_index.sql').read_text())
+  sql((ROOT/'supabase/migrations/20261215120000_private_stash_search.sql').read_text())
+  sql((ROOT/'backend/scripts/sql/stash_search_checks.sql').read_text())
+  from stashSearchBenchmark import benchmark
+  benchmark(sql,ROOT,work,port)
  if '--place-scale' in sys.argv:
   from placeWindowScale import check
   check(sql,ROOT)

@@ -78,7 +78,7 @@ import {
 import { searchConstraintChipLabel } from '@/src/ui/searchSections';
 import { resolveListLoadState } from '@/src/ui/contentLoadState';
 
-const DEBOUNCE_MS = 300;
+import { SEARCH_DEBOUNCE_MS as DEBOUNCE_MS } from '@/src/state/searchResultSession';
 const PAGE_LIMIT = 20;
 const GUTTER = 16;
 const GRID_GAP = 12;

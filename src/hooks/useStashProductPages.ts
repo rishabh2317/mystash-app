@@ -1,6 +1,6 @@
 import {useCallback,useRef,useState} from 'react';
 import {useFocusEffect} from 'expo-router';
-import {fetchCartCategories,fetchStashProductPage,type StashProductPage} from '@/src/services/cartApi';
+import {CartApiError,fetchCartCategories,fetchStashProductPage,type StashProductPage} from '@/src/services/cartApi';
 import {bagItemFromLine,type BagItemView} from '@/src/ui/bag';
 import type {PrivateFinding} from '@/backend/src/user-import/find/contract';
 
@@ -18,9 +18,9 @@ export function pageProducts(page:StashProductPage):StashProduct[] {
   return items;
 }
 
-export function useStashProductPages(owner:string|undefined,category:string|null,revision:number) {
+export function useStashProductPages(owner:string|undefined,category:string|null,revision:number,query = '') {
   type State={scope:string;rows:StashProduct[];publications:StashProductPage['publications'];cursor:string|null;error:unknown;loaded:boolean};
-  const scope=JSON.stringify([owner,category]);
+  const scope=JSON.stringify([owner,category,query]);
   const current=useRef(scope);current.current=scope;
   const [facets,setFacets]=useState<{owner:string;keys:string[];error:unknown}|null>(null);
   const [facetAttempt,setFacetAttempt]=useState(0);
@@ -42,7 +42,13 @@ export function useStashProductPages(owner:string|undefined,category:string|null
     const ticket=++generation.current;
     busy.current=true;
     try {
-      const page=await fetchStashProductPage(owner,category,cursor);
+      let page:StashProductPage;
+      try { page=await fetchStashProductPage(owner,category,cursor,query); }
+      catch (error) {
+        if(!query || !(error instanceof CartApiError) || error.statusCode!==409 || ticket!==generation.current) throw error;
+        append=false;
+        page=await fetchStashProductPage(owner,category,null,query);
+      }
       if(ticket!==generation.current || scope!==current.current) return;
       if(cursor && cursor===page.cursor) throw new Error('Product page did not advance');
       const rows=new Map((append?previous?.rows:[])?.map(row=>[row.cartItemId,row]));
@@ -54,7 +60,7 @@ export function useStashProductPages(owner:string|undefined,category:string|null
     } catch(error) {
       if(ticket===generation.current && current.current===scope) setState(old=>old?.scope===scope?{...old,error}:{scope,rows:[],publications:[],cursor:null,loaded:true,error});
     } finally {if(ticket===generation.current) busy.current=false;}
-  },[scope,owner,category]);
+  },[scope,owner,category,query]);
   useFocusEffect(useCallback(()=>{
     void load(false);
     return ()=>{generation.current++;busy.current=false;};

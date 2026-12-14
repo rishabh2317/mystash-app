@@ -21,6 +21,7 @@ import { PlaceCardSkeleton } from './PlaceCardSkeleton';
 import { PlaceSourceVideoModal } from './PlaceSourceVideoModal';
 
 type Props = {
+  searching?:boolean;
   findMore?: React.ReactNode;
   page?:{filter:string|null;setFilter:(value:string|null)=>void;categories:{key:string;title:string;count:number}[];total:number;more:()=>void};
   sourceImageFor?: (item: PlaceStashItem) => string | undefined;
@@ -42,12 +43,12 @@ type ShelfRow = { kind: 'categories'; key: string; items: PlaceCategoryShelf[] }
   | { kind: 'filters'; key: string };
 
 /** One virtualized shelf surface for resolved and unverified entries on Android/iOS. */
-export function StashPlacesContent({ page,findMore,sourceImageFor, onOpenImage, renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
+export function StashPlacesContent({ searching=false,page,findMore,sourceImageFor, onOpenImage, renderPublication, items, status, error, refreshing, bottomInset, onRefresh, onRetry, onSearch, onRemove }: Props) {
   const { tokens } = useThemeMode();
   const dimensions = useWindowDimensions();
   const [contentWidth, setContentWidth] = useState(dimensions.width);
   const columns = placesColumnCount(Math.min(contentWidth, dimensions.width), dimensions.fontScale);
-  const home = useMemo(() => buildPlacesHome(items), [items]);
+  const home = useMemo(() => buildPlacesHome(items,searching), [items,searching]);
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const category = home.categories.find(shelf => shelf.key === selectedCategory);
   useEffect(() => {
@@ -78,8 +79,8 @@ export function StashPlacesContent({ page,findMore,sourceImageFor, onOpenImage, 
         result.push({ kind: 'places', key: `category:${items.map(placeStashItemKey).join('|')}`, items });
       }
     } else {
-      if (home.count || page?.total) {
-        result.push({ kind: 'heading', key: 'recent', title: STASH_FILTER_COPY.recentlyStashed });
+      if (home.count || (!searching && page?.total)) {
+        result.push({ kind: 'heading', key: 'recent', title: searching?'Search results':STASH_FILTER_COPY.recentlyStashed });
         if (!page) result.push({ kind: 'filters', key: 'recent-filters' });
       }
       for (let i = 0; i < recentItems.length; i += columns) {
@@ -88,7 +89,7 @@ export function StashPlacesContent({ page,findMore,sourceImageFor, onOpenImage, 
       }
     }
     return result;
-  }, [category, columns, home, recentItems,page]);
+  }, [category, columns, home, recentItems,page,searching]);
 
   const notice = (cached: boolean) => <FailureState error={error} variant={cached?'inline':'page'} title={cached?STASH_PLACES_COPY.refreshError:STASH_PLACES_COPY.loadError} message={cached?STASH_PLACES_COPY.refreshErrorHint:STASH_PLACES_COPY.loadErrorHint} onRetry={onRetry} pending={refreshing} />;
 
@@ -100,14 +101,14 @@ export function StashPlacesContent({ page,findMore,sourceImageFor, onOpenImage, 
     </Pressable>
     <View style={styles.titleRow}>
       <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>{category.title}</Text>
-      <Text style={typeStyle(tokens, 'tileMeta')}>{countLabel}</Text>
+      {!searching && <Text style={typeStyle(tokens, 'tileMeta')}>{countLabel}</Text>}
     </View>
     {failed && home.count > 0 ? notice(true) : null}
   </View> : failed && home.count > 0 ? notice(true) : null;
   const empty = initialLoading ? <View accessible accessibilityLabel="Loading places" accessibilityRole="progressbar"
     accessibilityState={{ busy: true }} style={{ flexDirection: 'row', gap: tokens.space.sm }}>
     {Array.from({ length: columns }, (_, index) => <View key={index} style={styles.cell}><PlaceCardSkeleton /></View>)}
-  </View> : failed ? notice(false) : <EmptyState icon="location-outline" title={STASH_PLACES_COPY.empty} body={STASH_PLACES_COPY.emptyHint} />;
+  </View> : failed ? notice(false) : <EmptyState icon="location-outline" title={searching?'No matching places':STASH_PLACES_COPY.empty} body={searching?'Try another name or locality.':STASH_PLACES_COPY.emptyHint} />;
 
   return <>
     <StashScrollList
@@ -119,7 +120,7 @@ export function StashPlacesContent({ page,findMore,sourceImageFor, onOpenImage, 
       renderItem={({ item: row }) => row.kind === 'heading'
         ? <View style={[styles.titleRow, { marginTop: tokens.space.xs, gap: tokens.space.sm }]}>
           <Text accessibilityRole="header" style={[typeStyle(tokens, 'sectionTitle'), { flexShrink: 1 }]}>{row.title}</Text>
-          <Text style={[typeStyle(tokens, 'tileMeta'), { flexShrink: 0 }]}>{countLabel}</Text>
+          {!searching && <Text style={[typeStyle(tokens, 'tileMeta'), { flexShrink: 0 }]}>{countLabel}</Text>}
           {findMore}
         </View>
         : row.kind === 'filters'

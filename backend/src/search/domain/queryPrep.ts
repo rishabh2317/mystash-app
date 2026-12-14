@@ -31,16 +31,19 @@ export function normalizeQuery(raw: string): string {
 export function applySpellCorrection(normalized: string): string {
   return normalized
     .split(/\s+/)
-    .map((t) => SPELL[t] ?? t)
+    .map((t) => Object.prototype.hasOwnProperty.call(SPELL, t) ? SPELL[t] : t)
     .join(' ');
+}
+
+export function querySynonyms(term: string): readonly string[] {
+  return Object.prototype.hasOwnProperty.call(SYNONYMS, term) ? SYNONYMS[term] : [];
 }
 
 export function expandSynonyms(normalized: string): string {
   const tokens = normalized.split(/\s+/).filter(Boolean);
   const extra: string[] = [];
   for (const t of tokens) {
-    const syns = SYNONYMS[t];
-    if (syns) extra.push(...syns);
+    extra.push(...querySynonyms(t));
   }
   if (extra.length === 0) return normalized;
   return `${normalized} ${extra.join(' ')}`;

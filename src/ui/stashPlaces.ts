@@ -352,11 +352,11 @@ export function placeCardView(item: PlaceStashItem): PlaceCardView {
 export type PlaceCategoryShelf = {
   key: PlaceCategoryKey; title: string; count: number; previewUrls: string[]; items: PlaceStashItem[];
 };
-export function buildPlacesHome(raw: readonly PlaceStashItem[]) {
+export function buildPlacesHome(raw: readonly PlaceStashItem[], preserveOrder = false) {
   const items = unifiedPlaceStashItems(raw);
   // Legacy responses retain API order. Only sort when both timestamps are known.
   const indexed = items.map((item, index) => ({ item, index }));
-  if (indexed.every(row => row.item.addedAt)) indexed.sort((a, b) =>
+  if (!preserveOrder && indexed.every(row => row.item.addedAt)) indexed.sort((a, b) =>
     Date.parse(b.item.addedAt!) - Date.parse(a.item.addedAt!) || a.index - b.index);
   const sorted = indexed.map(row => row.item);
   const categories = new Map<PlaceCategoryKey, PlaceCategoryShelf>();

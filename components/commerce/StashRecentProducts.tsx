@@ -8,6 +8,7 @@ import { bagCategoryKey, type StashCategoryCardModel } from '@/src/ui/bag';
 import { activeStashFilter, filterRecentStash, stashFilterOptions, STASH_FILTER_COPY } from '@/src/ui/stashFilters';
 
 type Props<T> = {
+  searching?: boolean;
   items: T[];
   categories: Pick<StashCategoryCardModel,'key'|'title'>[];
   selected?:string|null;
@@ -18,7 +19,7 @@ type Props<T> = {
 };
 
 /** Account-keyed by Stash; existing Product cards/grid and collage navigation remain unchanged. */
-export function StashRecentProducts<T extends { addedAt?: string; category?: string | null }>({ items, categories, renderGrid, banner,findMore,selected:external,onSelect }: Props<T>) {
+export function StashRecentProducts<T extends { addedAt?: string; category?: string | null }>({ searching, items, categories, renderGrid, banner,findMore,selected:external,onSelect }: Props<T>) {
   const tokens = useThemeTokens();
   const [selected, setSelected] = useState<string | null>(null);
   const options = useMemo(() => stashFilterOptions(categories), [categories]);
@@ -27,7 +28,7 @@ export function StashRecentProducts<T extends { addedAt?: string; category?: str
   const header = <View style={{ gap: tokens.space.xs }}>
     {banner}
     <View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:tokens.space.xs}}>
-      <Text style={[typeStyle(tokens, 'sectionTitle'),{flexShrink:1}]}>{STASH_FILTER_COPY.recentlyStashed}</Text>
+      <Text style={[typeStyle(tokens, 'sectionTitle'),{flexShrink:1}]}>{searching?'Search results':STASH_FILTER_COPY.recentlyStashed}</Text>
       {findMore}
     </View>
     {!onSelect && <StashFilterBar options={options} selected={active} onSelect={onSelect??setSelected} accessibilityLabel={STASH_FILTER_COPY.products} />}
