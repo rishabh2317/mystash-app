@@ -1048,6 +1048,17 @@ it('invalid thumbnail metadata is not persisted and does not cause a retry/provi
   }
 });
 
+it('settles exhausted video evidence on the first attempt while retaining the title finding', async () => {
+  const harness = createHarness({video: async () => ({
+    ...videoResult({products:[TWO_PRODUCTS[0]!]}), productsIncomplete:true, youtubeEvidenceExhausted:true,
+  })});
+  const source = await insertQueued(harness.sources,'VIDEO');
+  await harness.processor.process({contentSourceId:source.id,userImportId:IMPORT_A,traceId:TRACE},
+    {attemptsMade:0,maxAttempts:3});
+  assert.notEqual((await harness.sources.findById(source.id))?.processingStatus,'PROCESSING');
+  assert.equal((await harness.sources.listProducts(source.id))[0]?.name,TWO_PRODUCTS[0]!.name);
+});
+
 it('keeps the same title finding and row ID while a throttled video waits and recovers', async () => {
   const { YoutubeRateLimited } = await import('../../providers/video/youtubeCooldown');
   let calls = 0;

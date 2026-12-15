@@ -1,3 +1,4 @@
+import { YoutubeEvidenceExhausted } from '../../providers/video/VideoProvider';
 import {captureFindBudget,withFindBudget} from '../../product-intelligence/budget';
 import { progressiveRows } from './progressiveRows';
 import { requestedBranches,needsCoverage } from '../../user-import/share/branchScope';
@@ -199,7 +200,7 @@ export class ContentSourceProcessor {
       let productsTask: Promise<PromiseSettledResult<number | void>> | undefined;
       let placesTail = Promise.resolve();
       let merchantBudget: (<T>(work:()=>Promise<T>)=>Promise<T>) | undefined;
-      const startProducts = (rows: InsertContentSourceProductRow[], incomplete = false, youtubeRetryAt?: number) => {
+      const startProducts = (rows: InsertContentSourceProductRow[], incomplete = false, youtubeRetryAt?: number, youtubeEvidenceExhausted = false) => {
         if (productsTask) return;
         productsTask = settle(runBranch('products', async branchImportId => {
           if(reuseProducts) return (await this.deps.sources.listProducts(claimed.id)).filter(p=>p.catalogProductId||p.discoveredProductId).length;
@@ -214,6 +215,7 @@ export class ContentSourceProcessor {
               return this.resolveProducts(claimed.id,branchImportId);
             });
           if (youtubeRetryAt) throw new YoutubeRateLimited(youtubeRetryAt);
+          if (incomplete && youtubeEvidenceExhausted) throw new YoutubeEvidenceExhausted('No further video evidence available');
           if (incomplete) throw new Error('Product evidence enrichment could not finish');
           return count;
         }));
@@ -271,10 +273,12 @@ export class ContentSourceProcessor {
           }));
         }
       }
-      if (reporting && !extracted.productsIncomplete) await this.deps.progress?.completeEvidence?.(claimed.id, reporting.attemptId);
-      startProducts(extracted.rows, extracted.productsIncomplete, extracted.youtubeRetryAt);
+      if (reporting && !extracted.productsIncomplete && !extracted.youtubeEvidenceExhausted) await this.deps.progress?.completeEvidence?.(claimed.id, reporting.attemptId);
+      startProducts(extracted.rows, extracted.productsIncomplete, extracted.youtubeRetryAt, extracted.youtubeEvidenceExhausted);
       const placesTask = settle(runBranch('places', async () => {
         await placesTail;
+        if (extracted.youtubeEvidenceExhausted && !scope.products && !reusePlaces && !extracted.places.length)
+          throw new YoutubeEvidenceExhausted('No further video evidence available');
         try {
           if (!reusePlaces && resume?.places !== 'complete') await this.resolvePlaces({ mediaKind: claimed.mediaKind, contentSourceId: claimed.id,
             imports: await this.deps.userImports.listByContentSourceId(claimed.id), mentions: extracted.places });
@@ -311,6 +315,7 @@ export class ContentSourceProcessor {
       if (scoped && reporting) await this.deps.progress?.setScope?.(claimed.id, reporting.attemptId, completedScope);
       if (extracted.youtubeRetryAt && !scope.products && completedScope.places) throw new YoutubeRateLimited(extracted.youtubeRetryAt);
       if (placeOutcome.status === 'rejected') {
+        if (placeOutcome.reason instanceof YoutubeEvidenceExhausted) throw placeOutcome.reason;
         logger.warn({ err: placeOutcome.reason, contentSourceId: claimed.id }, 'place.lead.persist_failed');
       }
 
@@ -367,7 +372,7 @@ export class ContentSourceProcessor {
         if (err instanceof YoutubeRateLimited && !data.youtubeRecovery) throw err;
         if (reporting) {
           const latest = await this.deps.progress?.get(claimed.id);
-          const status = !optionalFailure && !(err instanceof YoutubeRateLimited) && !(err instanceof ContentSourceTerminalError) && ctx.attemptsMade + 1 < ctx.maxAttempts ? 'running' : 'failed';
+          const status = !optionalFailure && !(err instanceof YoutubeEvidenceExhausted) && !(err instanceof YoutubeRateLimited) && !(err instanceof ContentSourceTerminalError) && ctx.attemptsMade + 1 < ctx.maxAttempts ? 'running' : 'failed';
           await Promise.all((['products', 'places'] as const).map((branch) => latest?.[branch] === 'complete' || latest?.coverage?.[branch]===false
             ? Promise.resolve() : this.deps.progress?.finish(claimed.id, reporting!.attemptId, branch, status)));
         }
@@ -485,7 +490,7 @@ export class ContentSourceProcessor {
     onEvidence?: (snapshot: VideoExtractionPortResult) => void,
     branches?:import('../../user-import/share/branchScope').BranchScope,
     requestVisualRecovery?: () => Promise<boolean>,
-  ): Promise<{ rows: InsertContentSourceProductRow[]; places: ExtractedPlaceMention[]; productsIncomplete?: boolean; youtubeRetryAt?: number }> {
+  ): Promise<{ rows: InsertContentSourceProductRow[]; places: ExtractedPlaceMention[]; productsIncomplete?: boolean; youtubeRetryAt?: number; youtubeEvidenceExhausted?: boolean }> {
     const processorVersion =
       this.deps.processorVersion ??
       `${CONTENT_SOURCE_PROCESSOR_VERSION}/${getPipelineConfig().pipelineVersion}`;
@@ -547,7 +552,7 @@ export class ContentSourceProcessor {
         }),
       );
       return {
-        rows: this.videoRows(source, extracted), productsIncomplete: extracted.productsIncomplete, youtubeRetryAt: extracted.youtubeRetryAt,
+        rows: this.videoRows(source, extracted), productsIncomplete: extracted.productsIncomplete, youtubeRetryAt: extracted.youtubeRetryAt, youtubeEvidenceExhausted: extracted.youtubeEvidenceExhausted,
         places: extracted.places ?? [],
       };
     }
@@ -635,7 +640,7 @@ export class ContentSourceProcessor {
         ...base,processingStatus:'READY',candidateCount,durationMs:Date.now()-started.getTime(),reason:'optional_branch_failed'}));
       return;
     }
-    const terminal = err instanceof ContentSourceTerminalError || err instanceof YoutubeRateLimited;
+    const terminal = err instanceof YoutubeEvidenceExhausted || err instanceof ContentSourceTerminalError || err instanceof YoutubeRateLimited;
     const lastAttempt = ctx.attemptsMade + 1 >= ctx.maxAttempts;
     const durationMs = Date.now() - started.getTime();
 

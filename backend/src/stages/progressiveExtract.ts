@@ -1,5 +1,6 @@
 import { groundVisualPlaces } from '../media/visualPlaceEvidence';
 import { findVideoRecovery } from '../providers/video/geminiFindVideo';
+import { YoutubeEvidenceExhausted } from '../providers/video/VideoProvider';
 import { YoutubeRateLimited } from '../providers/video/youtubeCooldown';
 import type { ReasonerProvider } from '../providers/reasoner/ReasonerProvider';
 import type { VideoProvider } from '../providers/video/VideoProvider';
@@ -100,6 +101,7 @@ export type ProgressiveExtractResult =
   | {
       kind: 'ok';
       youtubeRetryAt?: number;
+      youtubeEvidenceExhausted?: boolean;
       productsIncomplete?: boolean;
       products: ProductCandidate[];
       places: ExtractedPlaceMention[];
@@ -355,6 +357,7 @@ export async function runProgressiveExtract(
   let decision = decideCoverage();
   let gate = decision.productGate;
   let enrichmentFailed = false;
+  let youtubeEvidenceExhausted = false;
   let youtubeRetryAt: number | undefined;
   const retainedPlaces = new Map<string, ExtractedPlaceMention>();
   const publish = (stage: string, finalEvidence = false) => {
@@ -449,6 +452,7 @@ export async function runProgressiveExtract(
         }
       } catch (e) {
         assertImportWorkActive();
+        youtubeEvidenceExhausted = e instanceof YoutubeEvidenceExhausted;
         if (e instanceof YoutubeRateLimited) youtubeRetryAt = e.retryAt;
         enrichmentFailed = true;
         emitPipelineEvent('stage.gate', {
@@ -546,7 +550,7 @@ export async function runProgressiveExtract(
 
     return {
       kind: 'ok',
-      productsIncomplete, youtubeRetryAt,
+      productsIncomplete, youtubeRetryAt, youtubeEvidenceExhausted,
       products,
       places: includePlaces ? places : [],
       status,

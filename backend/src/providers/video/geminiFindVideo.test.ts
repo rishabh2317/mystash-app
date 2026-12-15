@@ -6,11 +6,13 @@ import {geminiErrorReason} from './geminiAccess';
 import assert from 'node:assert/strict';
 import { it } from 'node:test';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { downloadOrRecover, findVideoRecovery, findings, visualRows } from './geminiFindVideo';
+import { logger } from '../../logger';
+import { analyzeFindVideo, downloadOrRecover, findVideoRecovery, findings, visualRows } from './geminiFindVideo';
 import { importWorkContext } from '../../user-import/workContext';
 import { withOperation, type MeterStore } from '../../finops/meter';
 import { runProgressiveExtract } from '../../stages/progressiveExtract';
-import { YoutubeDownloadFailed } from './VideoProvider';
+import { YoutubeRateLimited } from './youtubeCooldown';
+import { YoutubeEvidenceExhausted, YoutubeDownloadFailed } from './VideoProvider';
 import { decideFindOffers } from '../../product-observation/merchantActions';
 import type { ResolveDraftResult } from '../../product-intelligence/domain/types';
 
@@ -25,6 +27,21 @@ it('logs the provider reason without including submitted inputs or credentials',
     details:[{reason:'API_KEY_INVALID'}]}}),'INVALID_ARGUMENT API_KEY_INVALID');
   assert.equal(geminiErrorReason({error:{message:'User location is not supported for the API use.'}}),'UNSUPPORTED_LOCATION');
   assert.equal(geminiErrorReason({error:{message:'do not log this'}}),'UNKNOWN');
+});
+
+it('records only the Find ID, HTTP status and sanitized reason when the clip request is denied', async t => {
+  const warn = t.mock.method(logger, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async () => Response.json({
+    error: { status: 'PERMISSION_DENIED', message: 'private provider message and clip URL',
+      details: [{ reason: 'API_KEY_SERVICE_BLOCKED' }] },
+  }, {status:403}));
+  await withOperation({ id:'find-fixture', kind:'find', action:'extract' }, async () => {
+    await assert.rejects(analyzeFindVideo('abcdefghijk', both, 'fixture-key', 'private context'), /HTTP 403/);
+  }, 0, {admit:async()=>{}, start:async()=>{}, finish:async()=>{}});
+  assert.deepEqual(warn.mock.calls.map(call => call.arguments), [[
+    { findId:'find-fixture', httpStatus:403, reason:'PERMISSION_DENIED API_KEY_SERVICE_BLOCKED' },
+    'find.gemini_clip.http_error',
+  ]]);
 });
 
 it('requires a localized inscription, rejects a model suffix mismatch, and keeps separate observations', () => {
@@ -87,6 +104,26 @@ it('uses local video only for ineligible remote input, provider failure or unusa
   await importWorkContext.run({sourceId:'s',attemptId:'a',signal:controller.signal},async()=>{
     await assert.rejects(downloadOrRecover(async()=>assert.fail('cancelled'),step,async()=>{ controller.abort(); return rows; },both),/abort/i);
   });
+});
+
+it('finishes a Places-only inspection with no identifiable venue and preserves a provider failure', async () => {
+  const scope = { products:false, places:true };
+  const unnamed = visualRows([{kind:'place', item:'theme park', seconds:2, placeName:'',
+    visibleEvidence:'Backyard styled as a Greek alley', landmarkFeatures:['white walls','blue shutters']}], scope);
+  const step = async (action:string) => ({action:action === 'start' ? 'download' : 'ok'});
+  for (const rows of [[], unnamed]) {
+    const result = await downloadOrRecover(async()=>assert.fail('unnecessary download'), step, async()=>rows, scope);
+    assert.deepEqual(result, {visual:{products:[],places:[]}});
+  }
+  const replay = await downloadOrRecover(async()=>assert.fail('replay download'),
+    async()=>({action:'replay',observations:unnamed}),async()=>assert.fail('remote replay'),scope);
+  assert.deepEqual(replay, {visual:{products:[],places:[]}});
+  let downloads = 0;
+  await assert.rejects(downloadOrRecover(async()=>{ downloads++; throw new YoutubeRateLimited(Date.now()+300000); },
+    step,async()=>{throw Error('HTTP 403');},scope), YoutubeEvidenceExhausted);
+  assert.equal(downloads,1);
+  await assert.rejects(downloadOrRecover(async()=>assert.fail('duplicate download'),
+    async()=>({action:'replay',observations:[]}),async()=>assert.fail('remote replay'), scope), YoutubeEvidenceExhausted);
 });
 
 it('replays a metered JSON result across worker retries through the progressive extractor', async (t) => {

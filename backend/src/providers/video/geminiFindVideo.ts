@@ -1,3 +1,4 @@
+import { logger } from '../../logger';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ProductCandidate } from '../../domain/types';
 import { currentOperation, measured, meteringEnabled, localEvent } from '../../finops/meter';
@@ -6,7 +7,8 @@ import type { BranchScope } from '../../user-import/share/branchScope';
 import type { ExtractedPlaceMention } from '../../place/parseReasonerPayload';
 import { placeNameIsSpecific } from '../../place/placeNameIsSpecific';
 import { videoUsage } from './directVideoUsage';
-import { type DownloadedVideo } from './VideoProvider';
+import { YoutubeRateLimited } from './youtubeCooldown';
+import { YoutubeEvidenceExhausted, YoutubeDownloadFailed, type DownloadedVideo } from './VideoProvider';
 
 import {geminiErrorReason, regionalVideoRequest} from './geminiAccess';
 import {buildFindVideoRequest,findVideoModel as model,modelEndpoint} from './geminiRequest';
@@ -153,7 +155,12 @@ export async function analyzeFindVideo(video: string, scope: BranchScope, key: s
   }, r => videoUsage(r.body, r.status), 0, model);
   const candidate = result.body?.candidates?.[0];
   if (result.status !== 200) {
-    throw new Error(`Gemini clip HTTP ${result.status} ${geminiErrorReason(result.body)}`);
+    const reason = geminiErrorReason(result.body);
+    const operation = currentOperation();
+    if (operation?.kind === 'find') {
+      logger.warn({ findId: operation.id, httpStatus: result.status, reason }, 'find.gemini_clip.http_error');
+    }
+    throw new Error(`Gemini clip HTTP ${result.status} ${reason}`);
   }
   if (candidate?.finishReason !== 'STOP') throw new Error('Gemini clip unavailable or incomplete');
   const text = candidate.content?.parts?.filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text).join('');
@@ -168,9 +175,20 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
   analyzeOnce: () => Promise<VisualRow[]>, scope: BranchScope, allowRemote = true) {
   assertImportWorkActive();
   const start = await step('start');
+  const downloadOnce = async () => {
+    try { return await download(); }
+    catch (error) {
+      assertImportWorkActive();
+      // Re-entering this receipt cannot grant another local download.
+      if (error instanceof YoutubeRateLimited || error instanceof YoutubeDownloadFailed)
+        throw new YoutubeEvidenceExhausted(error.message);
+      throw error;
+    }
+  };
+  const placesOnly = scope.places && !scope.products;
   if (!allowRemote) {
-    if (start.action !== 'download') throw new Error('Prior restricted video attempt');
-    const downloaded = await download();
+    if (start.action !== 'download') throw new YoutubeEvidenceExhausted('Prior restricted video attempt');
+    const downloaded = await downloadOnce();
     await step('downloaded');
     return { downloaded };
   }
@@ -182,18 +200,24 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
       await step('finish', []);
       await localEvent('youtube_local_frame_fallback', { attempts: 1 });
       assertImportWorkActive();
-      return { downloaded: await download() };
+      return { downloaded: await downloadOnce() };
     }
-    const visual = findings(visualRows(start.observations, scope));
-    if (!visual.products.length && !visual.places.length) throw new Error('Prior video attempt has no usable receipt');
+    const rows = visualRows(start.observations, scope);
+    const visual = findings(rows);
+    // Older empty receipts can also represent provider failure. Only nonempty
+    // scoped observations prove that a prior inspection actually completed.
+    if (placesOnly && rows.length) return { visual };
+    if (!visual.products.length && !visual.places.length) throw new YoutubeEvidenceExhausted('Prior video attempt has no usable receipt');
     return { visual };
   }
   // The existing receipt RPC names its initial exclusive grant "download".
   if (start.action !== 'download') throw new Error('Unable to admit video analysis');
   await step('dispatch');
   let rows: VisualRow[] = [];
+  let inspected = false;
   try {
     rows = await analyzeOnce();
+    inspected = true;
   } catch (error) {
     assertImportWorkActive();
     if (error instanceof Error && error.message.startsWith('FinOps')) throw error;
@@ -201,10 +225,10 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
   assertImportWorkActive();
   await step('finish', rows);
   const visual = findings(rows);
-  if (visual.products.length || visual.places.length) return { visual };
+  if (visual.products.length || visual.places.length || (placesOnly && inspected)) return { visual };
   await localEvent('youtube_local_frame_fallback', { attempts: 1 });
   assertImportWorkActive();
-  return { downloaded: await download() };
+  return { downloaded: await downloadOnce() };
 }
 
 export function findVideoRecovery(db: SupabaseClient, source: string, video: string, scope: BranchScope, allowRemote = true, sourceContext = '') {

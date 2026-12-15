@@ -118,7 +118,7 @@ export type VideoExtractionPortResult = {
   metadata?: { title: string; thumbnailUrl: string | null };
   earlyPlaces?: ExtractedPlaceMention[];
   productsIncomplete?: boolean;
-  youtubeRetryAt?: number;
+  youtubeRetryAt?: number; youtubeEvidenceExhausted?: boolean;
   productsSettled?: boolean;
   placesSettled?: boolean;
   finalEvidence?: boolean;
