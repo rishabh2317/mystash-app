@@ -6,6 +6,16 @@ export function renderFreeTestEnabled(): boolean {
 let tail: Promise<void> = Promise.resolve();
 
 type FreeTestWorker = { name: string; waitUntilReady(): Promise<unknown>; close(): Promise<void> };
+const requiredWorkerNames = [
+  'ingest-pipeline', 'product-resolve', 'product-ai-review',
+  'content-source-processing', 'creator-library-sync', 'account-deletion',
+] as const;
+
+export function missingFreeTestWorkers(registered: readonly Pick<FreeTestWorker, 'name'>[]): string[] {
+  const names = new Set(registered.map(worker => worker.name));
+  return requiredWorkerNames.filter(name => !names.has(name));
+}
+
 const workers = new Set<FreeTestWorker>();
 export function trackFreeTestWorker(worker: FreeTestWorker): void {
   if (renderFreeTestEnabled()) workers.add(worker);

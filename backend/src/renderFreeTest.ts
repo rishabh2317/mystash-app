@@ -2,7 +2,7 @@
 import 'dotenv/config';
 import { existsSync, readFileSync } from 'node:fs';
 import { logger } from './logger';
-import { registeredFreeTestWorkers } from './workers/freeTestBudget';
+import { missingFreeTestWorkers, registeredFreeTestWorkers } from './workers/freeTestBudget';
 import { getBullmqCommandRedis } from './workers/redisConnection';
 import { createSupabaseAdmin } from './supabase';
 import { startAnalyticsMaintenance } from './analytics/worker';
@@ -62,7 +62,7 @@ async function main() {
     containerBytes: containerMemory(), peakContainerBytes, limitBytes: 512 * 1024 ** 2,
     registeredWorkers: registeredFreeTestWorkers().map(worker => worker.name) }, 'render.free_test.memory');
   const reporter = setInterval(report, 10_000); reporter.unref();
-  const shutdown = async (signal: string) => {
+  const shutdown = async (signal: string, exitCode = 0) => {
     if (closing) return; closing = true;
     clearInterval(sampler); clearInterval(reporter); report();
     httpServer.close();
@@ -72,15 +72,20 @@ async function main() {
     await Promise.allSettled([...registeredFreeTestWorkers().map(worker => worker.close()),
       notificationWorker.close()]);
     getBullmqCommandRedis().disconnect(); clearTimeout(deadline);
-    process.exit(0);
+    process.exit(exitCode);
   };
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
   process.once('SIGINT', () => void shutdown('SIGINT'));
-  for (let i = 0; i < 100 && registeredFreeTestWorkers().length < 5; i++) {
+  for (let i = 0; i < 100 && missingFreeTestWorkers(registeredFreeTestWorkers()).length > 0; i++) {
     await new Promise(resolve => setTimeout(resolve, 100));
   }
   const workers = registeredFreeTestWorkers();
-  if (workers.length !== 5) { await shutdown('incomplete_worker_startup'); return; }
+  const missingWorkers = missingFreeTestWorkers(workers);
+  if (missingWorkers.length) {
+    logger.error({ missingWorkers }, 'render.free_test.missing_workers');
+    await shutdown('incomplete_worker_startup', 1);
+    return;
+  }
   await Promise.all(workers.map(worker => worker.waitUntilReady()));
   report(); logger.info('render.free_test.ready');
 }
