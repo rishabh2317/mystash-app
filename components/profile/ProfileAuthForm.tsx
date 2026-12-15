@@ -1,4 +1,4 @@
-import { FittedArtwork } from '@/components/status/FittedArtwork';
+import { SignedOutLanding } from '@/components/status/SignedOutLanding';
 import { artLayout } from '@/src/ui/artwork';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
@@ -126,35 +126,11 @@ export function ProfileAuthForm({
 }
 
 function WelcomeState({ onOpenMode }: { onOpenMode: (mode: ProfileAuthMode) => void }) {
-  const tokens = useThemeTokens();
-  return (
-    <View style={{ flex: 1, width: '100%', maxWidth: 440, alignSelf: 'center',
-      justifyContent: 'center', gap: tokens.space.xs, paddingHorizontal: tokens.space.lg, paddingVertical: tokens.space.xs }}>
-      <View style={{gap: tokens.space.xxs}}>
-        <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>{AUTH_COPY.landingHeadline}</Text>
-        <Text style={typeStyle(tokens, 'caption')}>{AUTH_COPY.landingBody}</Text>
-      </View>
-      <FittedArtwork source={WELCOME_HERO} bounds={WELCOME_ART} maxHeight={240} />
-      <View style={{ gap: tokens.space.sm, marginTop: tokens.space.sm }}>
-        <ChoiceRow
-          icon="mail-outline"
-          title={AUTH_COPY.signIn}
-          subtitle={AUTH_COPY.landingSignInHint}
-          onPress={() => onOpenMode('signin')}
-        />
-        <ChoiceRow
-          icon="person-outline"
-          title={AUTH_COPY.landingSignUpTitle}
-          subtitle={AUTH_COPY.landingSignUpHint}
-          onPress={() => onOpenMode('signup')}
-        />
-      </View>
-
-      <View style={{ marginTop: tokens.space.md }}>
-        <TermsLine />
-      </View>
-    </View>
-  );
+  return <SignedOutLanding source={WELCOME_HERO} bounds={WELCOME_ART}
+    title={AUTH_COPY.landingHeadline} body={AUTH_COPY.landingBody}
+    onSignIn={() => onOpenMode('signin')}
+    secondary={{ label: AUTH_COPY.landingSignUpTitle, onPress: () => onOpenMode('signup') }}
+    footer={<TermsLine />} />;
 }
 
 function FormState({
@@ -409,68 +385,6 @@ function FormState({
   );
 }
 
-function ChoiceRow({
-  icon,
-  title,
-  subtitle,
-  onPress,
-}: {
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  title: string;
-  subtitle: string;
-  onPress: () => void;
-}) {
-  const tokens = useThemeTokens();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${title}. ${subtitle}`}
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: tokens.space.md,
-        minHeight: 44,
-        paddingVertical: tokens.space.xs,
-        paddingHorizontal: tokens.space.md,
-        backgroundColor: tokens.color.surface,
-        borderColor: tokens.color.border,
-        borderWidth: StyleSheet.hairlineWidth,
-        borderRadius: tokens.radius.xl,
-      }}
-    >
-      <View
-        style={{
-          width: 40,
-          height: 40,
-          borderRadius: 20,
-          alignItems: 'center',
-          justifyContent: 'center',
-          backgroundColor: tokens.color.surfaceSubtle,
-        }}
-      >
-        <Ionicons name={icon} size={18} color={tokens.color.primary} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-        <Text
-          style={{
-            color: tokens.color.text,
-            fontFamily: tokens.fontFamily.semibold,
-            fontSize: tokens.fontSize.bodyStrong,
-            lineHeight: tokens.lineHeight.bodyStrong,
-          }}
-        >
-          {title}
-        </Text>
-        <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
-          {subtitle}
-        </Text>
-      </View>
-      <Ionicons name="chevron-forward" size={18} color={tokens.color.textMuted} />
-    </Pressable>
-  );
-}
-
 function TermsLine() {
   const tokens = useThemeTokens();
   return (
@@ -509,7 +423,7 @@ function ModeSegment({
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: tokens.radius.md,
-        backgroundColor: selected ? tokens.color.primary : 'transparent',
+        backgroundColor: selected ? tokens.color.primaryFill : 'transparent',
         paddingVertical: tokens.space.xs,
         paddingHorizontal: tokens.space.sm,
       }}

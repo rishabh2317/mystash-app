@@ -28,7 +28,7 @@ export function AppAlertHost() {
           return <Pressable key={index} accessibilityRole="button" onPress={()=>appAlerts.finish(dialog,button.onPress)}
             style={({pressed})=>({minHeight:44,justifyContent:'center',alignItems:'center',padding:tokens.space.xs,
               borderRadius:tokens.radius.md, opacity:pressed?tokens.motion.pressOpacity:1,
-              backgroundColor:primary&&!destructive?tokens.color.primary:tokens.color.surfaceSubtle})}>
+              backgroundColor:primary&&!destructive?tokens.color.primaryFill:tokens.color.surfaceSubtle})}>
             <Text style={[typeStyle(tokens,'cta'),{textAlign:'center',color:destructive?tokens.color.danger:primary?tokens.color.onPrimary:tokens.color.text}]}>{button.text}</Text>
           </Pressable>;
         })}

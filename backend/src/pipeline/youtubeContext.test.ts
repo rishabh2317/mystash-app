@@ -39,6 +39,7 @@ describe('parseInnertubePlayerContext', () => {
       videoDetails: {
         title: 'iPhone 17 Pro Review',
         author: 'Tech Channel',
+        channelId: 'UC1234567890123456789012',
         shortDescription: '  Full iPhone 17 Pro description.  ',
         thumbnail: {
           thumbnails: [
@@ -61,6 +62,7 @@ describe('parseInnertubePlayerContext', () => {
 
     assert.equal(parsed.title, 'iPhone 17 Pro Review');
     assert.equal(parsed.authorName, 'Tech Channel');
+    assert.equal(parsed.providerCreatorId, 'UC1234567890123456789012');
     assert.equal(parsed.description, 'Full iPhone 17 Pro description.');
     assert.equal(parsed.descriptionSource, 'innertube_video_details');
     assert.equal(parsed.thumbnailUrl, 'https://img.example/large.jpg');

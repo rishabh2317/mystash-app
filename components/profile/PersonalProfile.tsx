@@ -105,7 +105,7 @@ export function PersonalProfile({
         onToggleDiscover={toggleDiscover}
         onPressStat={onPressStat}
       />
-      <ActionChoiceRow title="Creator Studio" body="Create, edit and publish your collections." icon="sparkles-outline" onPress={onCreateCollection} />
+      <ActionChoiceRow appearance="tinted" title="Creator Studio" body="Create, edit and publish your collections." icon="sparkles-outline" onPress={onCreateCollection} />
       {discoverExpanded ? <DiscoverCreatorsSection items={discover.items} loading={discover.loading} /> : null}
       <ProfileContentTabs tabs={PERSONAL_PROFILE_TABS} active={activeTab} onChange={setActiveTab} />
     </View>

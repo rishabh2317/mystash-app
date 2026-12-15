@@ -14,6 +14,7 @@ import type { ThemeTokens } from '@/src/theme/tokens';
  * - tilePrice → related product price
  */
 export type TypeRole =
+  | 'displayTitle'
   | 'emptyTitle'
   | 'caption'
   | 'chromeTitle'
@@ -35,6 +36,9 @@ export type TypeRole =
 
 export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
   switch (role) {
+    case 'displayTitle':
+      return { fontSize: 38, lineHeight: 41, fontFamily: tokens.fontFamily.bold,
+        color: tokens.color.text, letterSpacing: -1.1 };
     case 'emptyTitle':
       return { fontSize: 28, lineHeight: 34, fontFamily: tokens.fontFamily.bold,
         color: tokens.color.text, letterSpacing: -0.6 };

@@ -1,3 +1,4 @@
+import { instagramAccountId } from './sourceCreator';
 import { importProviderFetch, importWorkContext } from '../user-import/workContext';
 /**
  * Instagram source adapter — metadata only.
@@ -14,6 +15,7 @@ export type InstagramContextPack = {
   canonicalUrl: string;
   title: string;
   authorName: string;
+  providerCreatorId?: string;
   description: string;
   thumbnailUrl: string | null;
   availability: InstagramAvailability;
@@ -70,7 +72,7 @@ export function classifyInstagramProbeError(stderr: string): {
 async function fetchOEmbed(
   url: string,
   fetchImpl: typeof fetch,
-): Promise<{ title?: string; author_name?: string; thumbnail_url?: string } | null> {
+): Promise<{ title?: string; author_name?: string; author_id?: unknown; thumbnail_url?: string } | null> {
   const endpoints = [
     `https://www.instagram.com/api/v1/oembed/?url=${encodeURIComponent(url)}`,
     `https://api.instagram.com/oembed/?url=${encodeURIComponent(url)}`,
@@ -79,7 +81,7 @@ async function fetchOEmbed(
     try {
       const res = await fetchImpl(endpoint, { headers: { 'User-Agent': UA }, signal: importWorkContext.getStore() ? AbortSignal.timeout(8_000) : undefined });
       if (!res.ok) continue;
-      return (await res.json()) as { title?: string; author_name?: string; thumbnail_url?: string };
+      return (await res.json()) as { title?: string; author_name?: string; author_id?: unknown; thumbnail_url?: string };
     } catch {
       /* try next */
     }
@@ -134,12 +136,14 @@ export async function gatherInstagramContext(
 
   let title = '';
   let authorName = '';
+  let providerCreatorId: string | undefined;
   let description = '';
   let thumbnailUrl: string | null = null;
 
   const oembed = await fetchOEmbed(canonicalUrl, fetchImpl);
   if (oembed) {
     title = (oembed.title ?? '').trim();
+    providerCreatorId = instagramAccountId(oembed.author_id);
     authorName = (oembed.author_name ?? '').trim();
     thumbnailUrl = oembed.thumbnail_url ?? null;
     if (title || authorName || thumbnailUrl) sources.push('oembed');
@@ -149,6 +153,8 @@ export async function gatherInstagramContext(
     const probed = await opts.probe(canonicalUrl);
     if (probed.ok) {
       const json = probed.json;
+      // yt-dlp exposes the Instagram account pk separately from the media id and username.
+      providerCreatorId = instagramAccountId(json.uploader_id) ?? providerCreatorId;
       title = title || stringField(json, 'title') || stringField(json, 'fulltitle');
       authorName =
         authorName ||
@@ -196,6 +202,7 @@ export async function gatherInstagramContext(
     canonicalUrl,
     title: title || 'Instagram Reel',
     authorName,
+    providerCreatorId,
     description,
     thumbnailUrl,
     availability: 'available',

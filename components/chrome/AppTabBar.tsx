@@ -24,6 +24,7 @@ import {
 const WATCH_TAB_BAR_BG = '#000000';
 /** Content row above safe-area — slightly taller for premium spacing. */
 const TAB_BAR_CONTENT_HEIGHT = 56;
+const FIND_TAB_CONTENT_HEIGHT = 84;
 const SELECTED_ICON_SURFACE = { titanium: '#EEE8F7', nebula: '#332A41' } as const;
 
 function StashTabIcon({ color }: { color: string }) {
@@ -98,7 +99,10 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
       },
       headerShown: false,
       tabBarHideOnKeyboard: true,
-      tabBarButton: (props: React.ComponentProps<typeof HapticTab>) => <HapticTab {...props} />,
+      tabBarItemStyle: { justifyContent: 'flex-end' as const },
+      tabBarButton: (props: React.ComponentProps<typeof HapticTab>) => (
+        <HapticTab {...props} style={[props.style, { maxHeight: TAB_BAR_CONTENT_HEIGHT - tokens.space.xs }]} />
+      ),
     }),
     [
       bottomInset,
@@ -159,6 +163,8 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
         })}
         options={{
           title: APP_TAB_ITEMS[2].title,
+          // Reserve the raised sphere's full touch area inside the native tab bar.
+          tabBarStyle: [screenOptions.tabBarStyle, { height: FIND_TAB_CONTENT_HEIGHT + bottomInset, paddingTop: 0 }],
           tabBarButton: (props) => props['aria-selected'] ? (
             <PlatformPressable {...props} android_ripple={{color:'transparent'}} style={[props.style, styles.findTabButton]}>
               <FindOrb />
@@ -199,7 +205,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  findTabButton: { height: '100%', alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
+  findTabButton: { flex: 1, alignItems: 'center', justifyContent: 'center', overflow: 'visible' },
   stashIconWrap: {
     width: APP_TAB_ICON_SIZE + 8,
     height: APP_TAB_ICON_SIZE + 4,

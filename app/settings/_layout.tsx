@@ -22,9 +22,10 @@ export default function SettingsStackLayout() {
       <Stack.Screen name="token-admin" options={{title:"Token administration"}} />
       <Stack.Screen name="index" options={{ title: SETTINGS_COPY.title }} />
       <Stack.Screen name="edit-profile" options={{ title: SETTINGS_COPY.editProfile }} />
-      <Stack.Screen name="creator-onboarding" options={{ title: SETTINGS_COPY.becomeCreator }} />
+      <Stack.Screen name="creator-onboarding" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="notifications" options={{ title: NOTIFICATIONS_COPY.prefsTitle }} />
       <Stack.Screen name="blocked-accounts" options={{ title: 'Blocked accounts' }} />
+      <Stack.Screen name="account-deletion" options={{ title: 'Account deletion' }} />
       <Stack.Screen name="data-preferences" options={{ title: 'Privacy & data' }} />
       <Stack.Screen name="privacy" options={{ title: SETTINGS_COPY.privacy }} />
       <Stack.Screen name="terms" options={{ title: 'Terms of service' }} />

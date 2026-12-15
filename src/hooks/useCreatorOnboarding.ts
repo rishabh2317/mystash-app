@@ -1,265 +1,221 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { useAuth } from '@/contexts/AuthContext';
 import {
-  ConnectedAccountsApiError,
-  connectProviderWithBrowser,
-  disconnectConnectedAccount,
-  listConnectedAccounts,
-  type ConnectedAccountProvider,
-  type ConnectedAccountsSnapshot,
-} from '@/src/services/connectedAccountsApi';
-import {
-  abandonCreatorOnboarding,
   completeCreatorOnboarding,
   ensureMe,
   startCreatorOnboarding,
   updateMyProfile,
-  UserApiError,
   type UserSettingsViewModel,
 } from '@/src/services/userApi';
-import { createOnboardingDisplayName } from '@/src/ui/createCopy';
 import {
-  CREATOR_ONBOARDING_BIO_MAX,
-  creatorOnboardingInitialStep,
-  creatorOnboardingNeedsStart,
-  type CreatorOnboardingStep,
-} from '@/src/ui/creatorOnboarding';
+  connectProviderWithBrowser,
+  disconnectConnectedAccount,
+  listConnectedAccounts,
+  reauthProviderWithBrowser,
+  type ConnectedAccountsSnapshot,
+} from '@/src/services/connectedAccountsApi';
+import { pickAndNormalizeAvatar, uploadNormalizedAvatar } from '@/src/services/profilePhotoUpload';
 import { pickProviderAccount } from '@/src/ui/connectedAccounts';
-import { SETTINGS_COPY } from '@/src/ui/settingsHub';
+import { createOnboardingDisplayName } from '@/src/ui/createCopy';
+import { creatorProfilePatch, readCreatorDraft, type CreatorDraft } from '@/src/ui/creatorOnboarding';
 
-type Options = {
-  onActivated: (me: UserSettingsViewModel) => void;
-  onAlreadyActive?: (me: UserSettingsViewModel) => void;
-  onSuspended?: (me: UserSettingsViewModel) => void;
-  onCancel?: () => void;
-};
-
-function messageOf(error: unknown, fallback: string): string {
-  if (error instanceof UserApiError) return error.message;
-  if (error instanceof Error) return error.message;
-  return fallback;
+type Step = 'welcome' | 'profile' | 'ready';
+// Serialize edits, explicit saves and cleanup, including across a quick close/reopen.
+let writes: Promise<void> = Promise.resolve();
+function queue(write: () => Promise<void>) {
+  const result = writes.then(write);
+  writes = result.catch(() => {});
+  return result;
 }
 
-/**
- * Canonical creator onboarding: profile → optional social → complete.
- * Starts `ONBOARDING` only on Continue, never on mount. Completes only
- * after step 2 so social connections are not skipped.
- */
-export function useCreatorOnboarding({
-  onActivated,
-  onAlreadyActive,
-  onSuspended,
-  onCancel,
-}: Options) {
+export function useCreatorOnboarding(onAlreadyActive: () => void) {
   const { user } = useAuth();
-  const userRef = useRef(user);
-  userRef.current = user;
-  const onActivatedRef = useRef(onActivated);
-  const onAlreadyActiveRef = useRef(onAlreadyActive);
-  const onSuspendedRef = useRef(onSuspended);
-  const onCancelRef = useRef(onCancel);
-  onActivatedRef.current = onActivated;
-  onAlreadyActiveRef.current = onAlreadyActive;
-  onSuspendedRef.current = onSuspended;
-  onCancelRef.current = onCancel;
-
-  const [me, setMe] = useState<UserSettingsViewModel | null>(null);
-  const [step, setStep] = useState<CreatorOnboardingStep>('profile');
-  const [displayName, setDisplayName] = useState('');
-  const [bio, setBio] = useState('');
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [connected, setConnected] = useState<ConnectedAccountsSnapshot | null>(null);
-  const [connectedBusy, setConnectedBusy] = useState(false);
-
-  const applyProfileFields = useCallback((next: UserSettingsViewModel) => {
-    const meta = userRef.current?.user_metadata;
-    const fullName =
-      (typeof meta?.full_name === 'string' && meta.full_name) ||
-      (typeof meta?.name === 'string' && meta.name) ||
-      null;
-    setDisplayName(
-      createOnboardingDisplayName({
-        displayName: next.displayName,
-        username: next.username,
-        fullName,
-      }) ?? '',
-    );
-    setBio(next.bio ?? '');
+  const owner = user?.id;
+  const key = 'mystash.creator-setup.v1.' + owner;
+  const activeOwner = useRef(owner);
+  activeOwner.current = owner;
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
   }, []);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const next = await ensureMe();
-      setMe(next);
-      applyProfileFields(next);
-      setStep(creatorOnboardingInitialStep(next.creatorStatus));
-      if (next.creatorStatus === 'ACTIVE') {
-        onAlreadyActiveRef.current?.(next);
-        return;
-      }
-      if (next.creatorStatus === 'SUSPENDED') {
-        onSuspendedRef.current?.(next);
-        return;
-      }
-      try {
-        setConnected(await listConnectedAccounts());
-      } catch {
-        setConnected(null);
-      }
-    } catch (e) {
-      setMe(null);
-      setError(messageOf(e, 'Could not load account'));
-    } finally {
-      setLoading(false);
-    }
-  }, [applyProfileFields]);
+  const current = useCallback(
+    () => mounted.current && !!owner && activeOwner.current === owner,
+    [owner],
+  );
+  const redirect = useRef(onAlreadyActive);
+  redirect.current = onAlreadyActive;
+  const [me, setMe] = useState<UserSettingsViewModel | null>(null);
+  const [draft, setDraft] = useState<CreatorDraft>({ name: '', bio: '', photo: '' });
+  const latest = useRef(draft);
+  const [step, setStep] = useState<Step>('welcome');
+  const [started, setStarted] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [operation, setOperation] = useState<'photo' | 'other' | null>(null);
+  const busy = operation !== null;
+  const lock = useRef(false);
+  const [error, setError] = useState('');
+  const [connected, setConnected] = useState<ConnectedAccountsSnapshot | null>(null);
+  const [attempt, retry] = useState(0);
 
   useEffect(() => {
-    void load();
-  }, [load]);
-
-  const saveProfile = async (): Promise<UserSettingsViewModel> => {
-    const trimmedBio = bio.trim();
-    if (trimmedBio.length > CREATOR_ONBOARDING_BIO_MAX) {
-      throw new Error(`Bio must be at most ${CREATOR_ONBOARDING_BIO_MAX} characters`);
-    }
-    return updateMyProfile({
-      displayName: displayName.trim() || null,
-      bio: trimmedBio || null,
-    });
-  };
-
-  const onContinueProfile = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      let next = await saveProfile();
-      if (creatorOnboardingNeedsStart(next.creatorStatus)) {
-        next = await startCreatorOnboarding();
-      }
-      setMe(next);
-      setStep('social');
-    } catch (e) {
-      setError(messageOf(e, 'Could not save profile'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const onBecomeCreator = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      let next = await saveProfile();
-      if (creatorOnboardingNeedsStart(next.creatorStatus)) {
-        next = await startCreatorOnboarding();
-      }
-      next = await completeCreatorOnboarding();
-      setMe(next);
-      if (next.creatorStatus !== 'ACTIVE') {
-        setError(`Could not activate creator (status=${next.creatorStatus})`);
+    let live = true;
+    setLoading(true);
+    setError('');
+    async function hydrate() {
+      const profile = await ensureMe();
+      if (!live || !current()) return;
+      if (profile.userId !== owner) throw new Error('Your account changed. Reopen creator setup.');
+      setMe(profile);
+      if (profile.creatorStatus === 'ACTIVE') {
+        redirect.current();
         return;
       }
-      onActivatedRef.current(next);
-    } catch (e) {
-      setError(messageOf(e, 'Could not activate creator'));
-    } finally {
-      setBusy(false);
+      await writes;
+      const saved = readCreatorDraft(await AsyncStorage.getItem(key));
+      if (!live || !current()) return;
+      const initial = saved ?? {
+        name:
+          createOnboardingDisplayName({
+            displayName: profile.displayName,
+            username: profile.username,
+            fullName: user?.user_metadata?.full_name,
+          }) || profile.username,
+        bio: profile.bio ?? '',
+        photo: profile.avatarUrl ?? '',
+      };
+      latest.current = initial;
+      setDraft(initial);
+      const resume = !!saved || profile.creatorStatus === 'ONBOARDING';
+      setStarted(resume);
+      setStep(resume ? 'profile' : 'welcome');
+      void listConnectedAccounts()
+        .then((value) => {
+          if (live && current()) setConnected(value);
+        })
+        .catch(() => {});
     }
-  };
-
-  const onNotNow = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError(null);
-    try {
-      if (me?.creatorStatus === 'ONBOARDING') {
-        const next = await abandonCreatorOnboarding();
-        setMe(next);
-        setStep('profile');
-      }
-      onCancelRef.current?.();
-    } catch (e) {
-      Alert.alert('Could not leave setup', messageOf(e, 'Try again.'));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const refreshConnected = async () => {
-    try {
-      setConnected(await listConnectedAccounts());
-    } catch {
-      setConnected(null);
-    }
-  };
-
-  const onConnectedPress = (provider: ConnectedAccountProvider) => {
-    const linkingEnabled = connected?.providers[provider]?.linkingEnabled ?? false;
-    const account = pickProviderAccount(connected, provider);
-    const title =
-      provider === 'youtube' ? SETTINGS_COPY.connectedYouTube : SETTINGS_COPY.connectedInstagram;
-    if (!linkingEnabled && !account) return;
-
-    const run = async (action: 'connect' | 'disconnect') => {
-      setConnectedBusy(true);
-      try {
-        if (action === 'connect') await connectProviderWithBrowser(provider);
-        else if (account) await disconnectConnectedAccount(account.id);
-        await refreshConnected();
-      } catch (e) {
-        const msg =
-          e instanceof ConnectedAccountsApiError
-            ? e.message
-            : e instanceof Error
-              ? e.message
-              : 'Try again.';
-        Alert.alert(`Could not update ${title}`, msg);
-      } finally {
-        setConnectedBusy(false);
-      }
-    };
-
-    const options: { text: string; style?: 'cancel' | 'destructive'; onPress?: () => void }[] = [
-      { text: 'Cancel', style: 'cancel' },
-    ];
-    if (linkingEnabled && (!account || account.status === 'disconnected')) {
-      options.push({ text: SETTINGS_COPY.connectedConnect, onPress: () => void run('connect') });
-    } else if (account) {
-      options.push({
-        text: SETTINGS_COPY.connectedDisconnect,
-        style: 'destructive',
-        onPress: () => void run('disconnect'),
+    void hydrate()
+      .catch((e) => {
+        if (live) {
+          setMe(null);
+          setError(e.message || 'Could not load your profile.');
+        }
+      })
+      .finally(() => {
+        if (live) setLoading(false);
       });
-    }
-    Alert.alert(title, SETTINGS_COPY.onboardingSocialWhy, options);
-  };
+    return () => {
+      live = false;
+    };
+  }, [key, owner, current, attempt, user?.user_metadata?.full_name]);
 
+  function persist(value = latest.current) {
+    return queue(() => AsyncStorage.setItem(key, JSON.stringify(value)));
+  }
+  function edit(patch: Partial<CreatorDraft>) {
+    latest.current = { ...latest.current, ...patch };
+    setDraft(latest.current);
+    setError('');
+    void persist().catch(() => {
+      if (current()) setError('Could not save this draft on your device.');
+    });
+  }
+  async function run(action: () => Promise<void>, kind: 'photo' | 'other' = 'other') {
+    if (lock.current || !current()) return;
+    lock.current = true;
+    setOperation(kind);
+    setError('');
+    try {
+      await action();
+    } catch (e) {
+      if (current()) setError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
+    } finally {
+      lock.current = false;
+      if (current()) setOperation(null);
+    }
+  }
+  function start() {
+    setStarted(true);
+    setStep('profile');
+    edit({});
+  }
+  function activate() {
+    const value = latest.current;
+    if (!value.name.trim()) {
+      setError('Enter a display name.');
+      return;
+    }
+    return run(async () => {
+      if (!me) return;
+      const patch = creatorProfilePatch(value, me);
+      let next = Object.keys(patch).length ? await updateMyProfile(patch) : await ensureMe();
+      if (!current() || next.userId !== owner) return;
+      setMe(next);
+      if (next.creatorStatus === 'NONE') next = await startCreatorOnboarding();
+      if (!current() || next.userId !== owner) return;
+      if (next.creatorStatus === 'ONBOARDING') next = await completeCreatorOnboarding();
+      if (!current() || next.userId !== owner) return;
+      if (next.creatorStatus !== 'ACTIVE') throw Error('Could not open your Studio. Try again.');
+      setMe(next);
+      setStep('ready');
+      await queue(() => AsyncStorage.removeItem(key));
+    });
+  }
+  function photo() {
+    return run(async () => {
+      const uri = await pickAndNormalizeAvatar();
+      if (uri && current()) {
+        const url = await uploadNormalizedAvatar(owner!, uri);
+        if (current()) edit({ photo: url });
+      }
+    }, 'photo');
+  }
+  async function refreshConnections() {
+    try {
+      const snapshot = await listConnectedAccounts();
+      if (current()) setConnected(snapshot);
+    } catch {
+      // The optional YouTube row reports unavailability. Profile editing remains available.
+    }
+  }
+
+  function youtube() {
+    return run(async () => {
+      const account = pickProviderAccount(connected, 'youtube');
+      if (account?.status === 'active') await disconnectConnectedAccount(account.id);
+      else if (account?.status === 'needs_reauth') await reauthProviderWithBrowser(account.id);
+      else await connectProviderWithBrowser('youtube');
+      const snapshot = await listConnectedAccounts();
+      if (current()) setConnected(snapshot);
+    });
+  }
   return {
     me,
+    draft,
     step,
-    displayName,
-    bio,
+    setStep,
+    started,
+    start,
+    edit,
+    photo,
+    youtube,
+    refreshConnections,
+    connected,
     loading,
     busy,
+    uploadingPhoto: operation === 'photo',
     error,
-    connected,
-    connectedBusy,
-    setDisplayName,
-    setBio,
-    setStep,
-    load,
-    onContinueProfile,
-    onBecomeCreator,
-    onNotNow,
-    onConnectedPress,
+    activate,
+    retry: () => retry((n) => n + 1),
+    leave: (exit: () => void) =>
+      run(async () => {
+        if (started && step !== 'ready') await persist();
+        if (current()) exit();
+      }),
   };
 }

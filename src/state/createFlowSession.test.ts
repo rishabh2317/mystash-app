@@ -17,7 +17,6 @@ function mockRouter(calls: string[]): CreateStackRouter {
     canDismiss: () => true,
     dismissAll: () => calls.push('dismissAll'),
     replace: (href) => calls.push(`replace:${href}`),
-    push: (href) => calls.push(`push:${href}`),
   };
 }
 
@@ -50,10 +49,10 @@ describe('createFlowSession', () => {
     assert.deepEqual(calls, ['replace:/']);
   });
 
-  it('opens Collection over Home so Back is not a dead end', () => {
+  it('opens the registered collection detail with a single navigation action', () => {
     const calls: string[] = [];
     exitCreateFlowToCollection(mockRouter(calls), 'col-123');
-    assert.deepEqual(calls, ['dismissAll', 'replace:/', 'push:/collection/col-123']);
+    assert.deepEqual(calls, ['replace:/(tabs)/collection/col-123']);
   });
 
   it('falls back to feed when Collection id is missing', () => {

@@ -2,7 +2,7 @@ import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useCallback, useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { Ionicons } from '@expo/vector-icons';
@@ -58,6 +58,7 @@ export function CreateStudioLibraryPicker({ selectedUrl, onSelect, appearance = 
 
   return (
     <View style={{ gap: tokens.space.xs }}>
+      {!snapshot && !error && <ActivityIndicator accessibilityLabel="Loading synced videos" color={tokens.color.primary} />}
       {error ? <FailureState error={error} variant="inline" onRetry={()=>void load()} /> : null}
       {items.length === 0 ? (
         snapshot && !error ? <EmptyState compact icon="videocam-outline" title={CREATE_COPY.libraryEmpty} body={CREATE_COPY.libraryEmptyHint} /> : null

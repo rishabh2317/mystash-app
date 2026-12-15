@@ -4,7 +4,7 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { titaniumRaisedShadow } from '@/src/theme/tokens';
+import { PRIMARY_ACTION_COLORS, titaniumRaisedShadow } from '@/src/theme/tokens';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { typeStyle } from '@/src/theme/typography';
 
@@ -54,6 +54,7 @@ export function ActionButton({
   hitSlop,
 }: Props) {
   const { tokens } = useThemeMode();
+  const colors = PRIMARY_ACTION_COLORS[tokens.mode];
   const [pressed, setPressed] = useState(false);
   const phase = resolveControlPhase({ pressed, pending, disabled });
 
@@ -63,15 +64,7 @@ export function ActionButton({
   const isFilled = variant === 'filled';
   const isQuiet = variant === 'quiet';
   const iconSize = isCompact ? COMPACT_ICON_SIZE : ICON_SIZE;
-  const fg = isOutlinePrimary
-    ? tokens.color.primary
-    : isFilled
-      ? tokens.color.onPrimary
-      : isPrimary
-        ? tokens.color.onPrimarySurface
-        : isQuiet
-          ? tokens.color.primary
-          : tokens.color.text;
+  const fg = isFilled ? colors.onFill : variant === 'secondary' ? tokens.color.text : colors.ink;
 
   return (
     <Pressable
@@ -99,17 +92,17 @@ export function ActionButton({
           backgroundColor: isOutlinePrimary
             ? 'transparent'
             : isFilled
-              ? tokens.color.primary
+              ? colors.fill
               : isPrimary
-                ? tokens.color.primarySurface
+                ? colors.tint
                 : isQuiet
                   ? 'transparent'
                   : tokens.color.surfaceSubtle,
           borderWidth: isOutlinePrimary ? 1 : isQuiet || isFilled ? 0 : StyleSheet.hairlineWidth,
           borderColor: isOutlinePrimary
-            ? tokens.color.primary
+            ? colors.ink
             : isPrimary
-              ? tokens.color.primarySurface
+              ? colors.tint
               : tokens.color.border,
           opacity: controlOpacity(phase, tokens.motion.pressOpacity),
           ...(isFilled ? titaniumRaisedShadow(tokens) : null),

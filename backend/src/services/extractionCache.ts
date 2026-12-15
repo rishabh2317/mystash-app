@@ -14,6 +14,7 @@ export type CachedExtractionPayload = {
     description: string;
     descriptionSource: string;
     creator: string;
+    providerCreatorId?: string;
     thumbnailUrl: string | null;
   };
 };

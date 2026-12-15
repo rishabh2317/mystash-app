@@ -1,3 +1,4 @@
+import { channelIdFromAuthorUrl, instagramAccountId } from './pipeline/sourceCreator';
 import { currentOperation, localEvent, linkOperation } from './finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { extractYouTubeVideoId } from './pipeline/detect';
@@ -11,23 +12,21 @@ import { ingestDraftNeedsProductResolve } from './product-intelligence/ingestDra
 
 const PIPELINE_VERSION = 'manual_v1';
 
-async function fetchYouTubeTitle(sourceUrl: string): Promise<string | undefined> {
+async function fetchSourceMetadata(platform: string, sourceUrl: string) {
+  const encoded = encodeURIComponent(sourceUrl);
+  const endpoint = platform === 'youtube'
+    ? `https://www.youtube.com/oembed?url=${encoded}&format=json`
+    : `https://api.instagram.com/oembed/?url=${encoded}`;
   try {
-    const r = await fetch(`https://www.youtube.com/oembed?url=${encodeURIComponent(sourceUrl)}&format=json`);
-    if (!r.ok) return undefined;
-    const j = (await r.json()) as { title?: string };
-    return typeof j.title === 'string' ? j.title : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-async function fetchInstagramTitle(sourceUrl: string): Promise<string | undefined> {
-  try {
-    const r = await fetch(`https://api.instagram.com/oembed/?url=${encodeURIComponent(sourceUrl)}`);
-    if (!r.ok) return undefined;
-    const j = (await r.json()) as { title?: string };
-    return typeof j.title === 'string' ? j.title : undefined;
+    const response = await fetch(endpoint, { signal: AbortSignal.timeout(4000) });
+    if (!response.ok) return undefined;
+    const data = await response.json();
+    return {
+      title: typeof data.title === 'string' ? data.title.trim() : undefined,
+      providerCreatorName: typeof data.author_name === 'string' ? data.author_name.trim() : undefined,
+      providerCreatorId: platform === 'youtube'
+        ? channelIdFromAuthorUrl(data.author_url) : instagramAccountId(data.author_id),
+    };
   } catch {
     return undefined;
   }
@@ -243,16 +242,9 @@ export async function createManualIngest(
     platform === 'youtube' && ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : null;
 
   const customTitle = videoTitleFromClient?.trim();
-  let videoTitle = platform === 'youtube' ? 'YouTube Short' : 'Instagram Reel';
-  if (customTitle) {
-    videoTitle = customTitle.slice(0, 200);
-  } else if (platform === 'youtube') {
-    const t = await fetchYouTubeTitle(canonicalUrl);
-    if (t) videoTitle = t;
-  } else {
-    const t = await fetchInstagramTitle(canonicalUrl);
-    if (t) videoTitle = t;
-  }
+  const metadata = await fetchSourceMetadata(platform, canonicalUrl);
+  const videoTitle = customTitle?.slice(0, 200) || metadata?.title ||
+    (platform === 'youtube' ? 'YouTube Short' : 'Instagram Reel');
 
   const { data: ingestRow, error: insErr } = await admin
     .from('ingest_requests')
@@ -285,6 +277,8 @@ export async function createManualIngest(
     platform,
     title: videoTitle,
     thumbnailUrl: thumbnail,
+    providerCreatorId: metadata?.providerCreatorId,
+    providerCreatorName: metadata?.providerCreatorName,
     originType: 'manual_curation',
     qualityScore: 4.5,
     startProcessing: false,

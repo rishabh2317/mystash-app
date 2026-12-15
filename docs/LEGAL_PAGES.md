@@ -1,25 +1,20 @@
-# Mystash legal and support page shells
+# Mystash launch legal copy
 
-These are editable static HTML placeholders, not final legal documents.
+The website’s six existing legal routes now contain prepublication copy for Mystash Technologies Pvt Ltd. The pages retain their draft banner and `noindex` while company details and release behavior are being verified. Review the [launch audit](MYSTASH_LEGAL_LAUNCH_AUDIT.md) and [in-app and store copy](MYSTASH_LEGAL_APP_COPY.md) before publication.
 
-- `/privacy` → `privacy.html`
-- `/terms` → `terms.html`
-- `/cookies` → `cookies.html`
-- `/account-deletion` → `account-deletion.html`
-- `/contact` → `contact.html`
-- `/content-policy` → `content-policy.html`
+- [Privacy Policy](../public/home/legal/privacy.html) at `/privacy`
+- [Terms of Service](../public/home/legal/terms.html) at `/terms`
+- [Cookie Policy](../public/home/legal/cookies.html) at `/cookies`
+- [Account & Data Deletion](../public/home/legal/account-deletion.html) at `/account-deletion`
+- [Contact & Support](../public/home/legal/contact.html) at `/contact`
+- [Content, Copyright & Child Safety](../public/home/legal/content-policy.html) at `/content-policy`
 
-Replace each “Content to be added” paragraph with your approved content. The section headings are suggested outlines and can be changed, removed or extended. Keep the “On this page” anchor links synchronized with section IDs. Contact and deletion pages intentionally include no invented addresses, forms or request procedures.
+## Publication checklist
 
-Before publishing final content:
+1. Replace all `[[FIELD_NAME]]` entries using approved corporate details and verified production behavior. Use the company name from the certificate of incorporation for statutory disclosures if the registered spelling differs. Add the company disclosure from the app copy to the landing page. Test each mailbox and its escalation route.
+2. Match the policies against the exact iOS, Android and public web builds. Replace remaining privacy and Terms placeholders in app Settings and provide accessible links at onboarding and before first posting. Show the current Terms and Content Policy at acceptance and retain the accepted version and timestamp. Keep data permissions separate.
+3. Verify account deletion from the app and from the public web page, public item/profile reporting and account blocking, creator credit by source and curator, media playback restrictions, consent before third-party AI transfers, and public report routing.
+4. Remove the prepublication labels after approval. Consider removing the indexing directive and adding final routes to the sitemap. Verify all legal URLs over HTTPS without authentication, including the globally reachable Privacy Policy and deletion page.
+5. Set the final storefront territories and age settings. Enter the live privacy, support and deletion links in the appropriate console fields. Match store disclosures and reviewer notes to the submitted builds.
 
-1. Replace the pending notice and placeholder paragraphs; add the actual publication/effective date where applicable.
-2. Review the title, description and canonical URL. The current canonical domain is `https://mystash.in`.
-3. Remove the `noindex,follow` meta tag only once the page is ready to be indexed.
-4. Add approved, indexable pages to the sitemap in `backend/src/public-stash/web.ts` if desired. Draft pages are deliberately omitted.
-
-All pages share `legal.css` and the existing homepage stylesheet. They contain no JavaScript or forms. The footer links are present on the homepage and all six pages.
-
-Production clean routes are registered in `backend/src/public-stash/web.ts`; local preview equivalents are in `scripts/preview-homepage.cjs`. Standard Expo export copies these files via `public/`; the existing Docker web export includes them. Restart `npm run homepage:preview` after changing server routes; HTML and CSS edits need only a browser refresh.
-
-The homepage’s top-right “Get App” link currently targets `#discover`, as requested. Replace its destination with the verified release link when the app becomes available.
+Run `npm run homepage:preview` for local review. Routes are registered in `backend/src/public-stash/web.ts` and `scripts/preview-homepage.cjs`. The decisions and feature changes in the audit should be implemented and verified before these drafts are declared effective.

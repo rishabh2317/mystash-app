@@ -30,7 +30,7 @@ export function createFieldColors(
 export function createPrimaryButtonStyle(tokens: ThemeTokens, flags: ControlFlags = {}) {
   const phase = resolveControlPhase(flags);
   return {
-    backgroundColor: tokens.color.primary,
+    backgroundColor: tokens.color.primaryFill,
     opacity: controlOpacity(phase, tokens.motion.pressOpacity),
     borderRadius: tokens.radius.md,
   };

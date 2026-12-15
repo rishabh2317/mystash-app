@@ -23,7 +23,10 @@ type Props = {
 /** Controlled fields keep the Studio draft intact when this stage collapses. */
 export function CreateProductLinks({ fields, pending, disabled, onChange, onAdd, onRemove, onSubmit }: Props) {
   const tokens = useThemeTokens(), links = collectStudioProductLinks(fields), locked = pending || disabled;
-  return <View style={{ gap: tokens.space.xs }}>
+  return <View style={{ gap: tokens.space.sm, padding: tokens.space.sm, borderWidth: StyleSheet.hairlineWidth,
+    borderColor: tokens.color.border, borderRadius: tokens.radius.lg, backgroundColor: tokens.color.surface }}>
+    <Text style={typeStyle(tokens, 'tileTitle')}>Product or affiliate links</Text>
+    <Text style={typeStyle(tokens, 'caption')}>AI fills in product details. Your affiliate URLs are kept.</Text>
     {fields.map((field, index) => {
       const error = links.errors[field.id], colors = createFieldColors(tokens, { invalid: Boolean(error) });
       return <View key={field.id} style={{ gap: tokens.space.xxs }}>

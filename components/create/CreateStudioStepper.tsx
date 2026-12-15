@@ -4,12 +4,12 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
+import { PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { CREATE_COPY } from '@/src/ui/createCopy';
 import {
   STUDIO_STEPS,
   STUDIO_STEP_COPY,
-  studioConnectorComplete,
   studioStepUnlocked,
   studioStepVisual,
   type StudioProgressContext,
@@ -26,6 +26,7 @@ type Props = {
 export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
   const { tokens } = useThemeMode();
 
+  const brand = PRIMARY_ACTION_COLORS[tokens.mode];
   return (
     <View
       accessibilityRole="tablist"
@@ -35,7 +36,7 @@ export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
         {
           backgroundColor: tokens.color.canvas,
           borderBottomColor: tokens.color.divider,
-          marginBottom: tokens.space.sm,
+
           paddingHorizontal: tokens.space.md,
           paddingTop: tokens.space.sm,
           paddingBottom: tokens.space.sm,
@@ -49,70 +50,69 @@ export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
           const copy = STUDIO_STEP_COPY[id];
           const isCurrent = visual === 'current';
           const isComplete = visual === 'completed';
-          const color = isCurrent || isComplete ? tokens.color.text : tokens.color.textMuted;
+          const color = isCurrent ? brand.ink : tokens.color.textMuted;
 
           return (
-            <React.Fragment key={id}>
-              <Pressable
-                onPress={() => {
-                  if (unlocked) onPressStep(id);
-                }}
-                disabled={!unlocked}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: isCurrent, disabled: !unlocked }}
-                accessibilityLabel={`${copy.index} ${copy.label}`}
-                style={({ pressed }) => [
-                  styles.step,
-                  { gap: tokens.space.xs, opacity: pressed ? tokens.motion.pressOpacity : 1 },
+            <Pressable
+              key={id}
+              onPress={() => {
+                if (unlocked) onPressStep(id);
+              }}
+              disabled={!unlocked}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: isCurrent, disabled: !unlocked }}
+              accessibilityHint={
+                unlocked ? undefined : id === 'products' ? 'Select a video first' : 'Add a product first'
+              }
+              accessibilityLabel={`${copy.index} ${copy.label}`}
+              style={({ pressed }) => [
+                styles.step,
+                {
+                  gap: tokens.space.xs,
+                  borderRadius: tokens.radius.md,
+                  backgroundColor: isCurrent ? brand.tint : 'transparent',
+                  opacity: pressed ? tokens.motion.pressOpacity : 1,
+                },
+              ]}
+            >
+              <View
+                style={[
+                  styles.badge,
+                  {
+                    borderRadius: tokens.radius.sm,
+                    backgroundColor: isCurrent ? tokens.color.primaryFill : tokens.color.surfaceSubtle,
+                  },
                 ]}
               >
-                <View
-                  style={[
-                    styles.badge,
-                    {
-                      borderRadius: tokens.radius.pill,
-                      backgroundColor: isCurrent ? tokens.color.primary : isComplete ? tokens.color.primarySurface : tokens.color.surfaceSubtle,
-                    },
-                  ]}
-                >
-                  {isComplete ? (
-                    <Ionicons name="checkmark" size={16} color={tokens.color.onPrimarySurface} />
-                  ) : (
-                    <Text
-                      style={[
-                        typeStyle(tokens, 'tileTitle'),
-                        { color: isCurrent ? tokens.color.onPrimary : tokens.color.textMuted },
-                      ]}
-                    >
-                      {copy.index}
-                    </Text>
-                  )}
-                </View>
-                <Text
-                  style={[
-                    typeStyle(tokens, isCurrent ? 'tileTitle' : 'tileMeta'),
-                    { color, fontSize: tokens.fontSize.caption, lineHeight: tokens.lineHeight.caption, flexShrink: 1 },
-                  ]}
-                >
-                  {copy.label}
-                </Text>
-              </Pressable>
-              {index < STUDIO_STEPS.length - 1 ? (
-                <View
-                  style={[
-                    styles.connector,
-                    {
-                      marginHorizontal: tokens.space.xs,
-                      minWidth: tokens.space.xs,
-                      backgroundColor: studioConnectorComplete(id, progress)
-                        ? tokens.color.primary
-                        : tokens.color.divider,
-                    },
-                  ]}
-                  accessibilityElementsHidden
-                />
-              ) : null}
-            </React.Fragment>
+                {isComplete ? (
+                  <Ionicons name="checkmark" size={16} color={tokens.color.success} />
+                ) : !unlocked ? (
+                  <Ionicons name="lock-closed-outline" size={14} color={color} />
+                ) : (
+                  <Text
+                    style={[
+                      typeStyle(tokens, 'tileTitle'),
+                      { color: isCurrent ? tokens.color.onPrimary : tokens.color.textMuted },
+                    ]}
+                  >
+                    {index + 1}
+                  </Text>
+                )}
+              </View>
+              <Text
+                style={[
+                  typeStyle(tokens, isCurrent ? 'tileTitle' : 'tileMeta'),
+                  {
+                    color,
+                    fontSize: tokens.fontSize.caption,
+                    lineHeight: tokens.lineHeight.caption,
+                    flexShrink: 1,
+                  },
+                ]}
+              >
+                {copy.label}
+              </Text>
+            </Pressable>
           );
         })}
       </View>
@@ -132,11 +132,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: 44,
-    flexShrink: 1,
-  },
-  badge: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  connector: {
     flex: 1,
-    height: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
   },
+  badge: { width: 21, height: 21, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
 });

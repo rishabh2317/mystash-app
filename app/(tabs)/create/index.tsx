@@ -1,11 +1,10 @@
 import { EmptyState } from '@/components/status/EmptyState';
 import { useAuth } from '@/contexts/AuthContext';
-import { CreatorOnboardingPanel } from '@/components/creator/CreatorOnboardingPanel';
 import { CreateInlineNotice } from '@/components/create/CreateInlineNotice';
 import { CreateScreenShell } from '@/components/create/CreateScreenShell';
 import { CreateSignedOutState } from '@/components/create/CreateSignedOutState';
 import { CreateStudioLibraryPicker } from '@/components/create/CreateStudioLibraryPicker';
-import { CreateStudioStage, configureStudioStageAnimation } from '@/components/create/CreateStudioStage';
+import { configureStudioStageAnimation } from '@/components/create/CreateStudioStage';
 import { CreateStudioStepper } from '@/components/create/CreateStudioStepper';
 import { CreateProductLinks } from '@/components/create/CreateProductLinks';
 import { StagedProgressIndicator } from '@/components/create/StagedProgressIndicator';
@@ -39,7 +38,7 @@ import { segmentCreateDrafts, type CreateDraftSegment } from '@/src/ui/createDra
 import { createPartialProductLinksMessage, createUnsupportedUrlFieldError } from '@/src/ui/createFeedback';
 import { selectedProductsCanPublish } from '@/src/services/reviewResolution';
 import { ingestEditorShowsProcessing } from '@/src/ui/createHandoff';
-import { mapManualProductLinkStages, mapVideoExtractionStages } from '@/src/ui/ingestProgressStages';
+import { mapVideoExtractionStages } from '@/src/ui/ingestProgressStages';
 import {
   abandonCreateFlow,
   completeCreateFlow,
@@ -57,10 +56,8 @@ import {
   publishProductCountLabel,
   resolvePublishSuccessCollectionId,
 } from '@/src/ui/createPublishRitual';
-import { useAppToast } from '@/src/ui/useAppToast';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 import {
-  studioActiveStepFromScroll,
   studioDefaultIncludeExtracted,
   studioExtractedProducts,
   studioIncludedExtractedProducts,
@@ -69,7 +66,6 @@ import {
   studioProductsSummaryLabel,
   studioRelativeTime,
   studioShowsNoProductsFound,
-  studioStageExpanded,
   studioStepUnlocked,
   type StudioProductSource,
   type StudioStepId,
@@ -79,9 +75,12 @@ import { collectStudioProductLinks, MAX_STUDIO_PRODUCT_LINKS, type StudioProduct
 import { detectPlatform, isSupportedVideoUrl } from '@/src/utils/videoUtils';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Redirect, Stack, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { TopBar } from '@/components/chrome/TopBar';
+import { FormSheet } from '@/components/ui/FormSheet';
+import { useHeaderHeight } from '@react-navigation/elements';
 import { TextInput } from '@/components/ui/TextInput';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
@@ -98,7 +97,6 @@ export default function CreateSubmitScreen() {
   const { user, loading: authLoading } = useAuth();
   const tokens = useThemeTokens();
   const styles = useMemo(() => createStudioStyles(tokens), [tokens]);
-  const { showToast } = useAppToast();
   const reduceMotion = usePrefersReducedMotion();
 
   const [me, setMe] = useState<UserSettingsViewModel | null>(null);
@@ -138,11 +136,17 @@ export default function CreateSubmitScreen() {
     setBusy(false);
   }, [user?.id]);
 
-  const scrollRef = useRef<ScrollView>(null);
-  const spyLock = useRef(false);
-  const stickyHeight = useRef(56);
-  const sectionYs = useRef<Partial<Record<StudioStepId, number>>>({});
-  const pendingFocus = useRef<StudioStepId | null>(null);
+  const headerHeight = useHeaderHeight();
+  const [showDrafts, setShowDrafts] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  useFocusEffect(useCallback(() => {
+    if (!showDrafts) return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setShowDrafts(false);
+      return true;
+    });
+    return () => back.remove();
+  }, [showDrafts]));
 
   const isActiveCreator = me?.creatorStatus === 'ACTIVE';
   const pasteValid = isSupportedVideoUrl(pasteUrl.trim());
@@ -162,8 +166,6 @@ export default function CreateSubmitScreen() {
   const canPublish = Boolean(draft && selectedProductsCanPublish(draft.products, selectedProducts));
   const processing = Boolean(draft && ingestEditorShowsProcessing(draft));
   const urlFieldError = createUnsupportedUrlFieldError(pasteUrl, pasteValid);
-  const productsLocked = !hasVideo;
-  const publishLocked = !hasProducts;
   const segmentedDrafts = useMemo(() => segmentCreateDrafts(resumeDrafts), [resumeDrafts]);
 
   const refreshMe = useCallback(() => {
@@ -272,19 +274,12 @@ export default function CreateSubmitScreen() {
     };
   }, [draft?.ingestId, draft?.status, draft?.extractionPending, draft?.products.length]);
 
-  const scrollToStep = useCallback(
+  const selectStep = useCallback(
     (step: StudioStepId) => {
       if (!studioStepUnlocked(step, { hasVideo, hasProducts })) return;
       configureStudioStageAnimation(reduceMotion);
-      const y = sectionYs.current[step];
-      spyLock.current = true;
+      Keyboard.dismiss();
       setActiveStep(step);
-      if (typeof y === 'number') {
-        scrollRef.current?.scrollTo({ y: Math.max(0, y - stickyHeight.current), animated: !reduceMotion });
-      }
-      setTimeout(() => {
-        spyLock.current = false;
-      }, reduceMotion ? 50 : 420);
     },
     [hasProducts, hasVideo, reduceMotion],
   );
@@ -298,26 +293,15 @@ export default function CreateSubmitScreen() {
     setLinkComposerOpen(false);
     setStoryTitle(video.title ?? '');
     configureStudioStageAnimation(reduceMotion);
-    pendingFocus.current = 'products';
+    Keyboard.dismiss();
     setActiveStep('products');
   };
 
   useEffect(() => {
     if (!hasProducts || !canPublish) return;
     configureStudioStageAnimation(reduceMotion);
-    pendingFocus.current = 'publish';
     setActiveStep('publish');
   }, [canPublish, hasProducts, reduceMotion]);
-
-  useEffect(() => {
-    const step = pendingFocus.current;
-    if (!step) return;
-    const timer = setTimeout(() => {
-      pendingFocus.current = null;
-      scrollToStep(step);
-    }, 60);
-    return () => clearTimeout(timer);
-  }, [activeStep, hasProducts, hasVideo, scrollToStep]);
 
   const tagNewProducts = (products: DraftProduct[], source: StudioProductSource) => {
     setProductSources((prev) => {
@@ -539,486 +523,584 @@ export default function CreateSubmitScreen() {
   }
 
   if (!isActiveCreator) {
-    return (
-      <CreateScreenShell>
-        <CreatorOnboardingPanel
-          onActivated={(next) => {
-            setMe(next);
-            showToast({ tone: 'success', title: CREATE_COPY.creatorActivatedToast });
-          }}
-          onAlreadyActive={setMe}
-          onCancel={() => void refreshMe()}
-        />
-      </CreateScreenShell>
-    );
+    return <Redirect href={{ pathname: '/settings/creator-onboarding', params: { from: 'studio' } }} />;
   }
+
+  const draftGroups = [
+    { segment: 'continue', rows: segmentedDrafts.continueCreating },
+    { segment: 'processing', rows: segmentedDrafts.processing },
+    { segment: 'attention', rows: segmentedDrafts.needsAttention },
+  ] as const;
+  const resumeDraft = (row: UserDraftIngestSummary) =>
+    router.push(`/(tabs)/create/review?ingestId=${encodeURIComponent(row.id)}`);
+  const visibleDrafts = draftGroups.flatMap((group) => group.rows);
+  const resumableDraft = visibleDrafts.find((row) => row.id === draft?.ingestId) ?? (visibleDrafts.length === 1 ? visibleDrafts[0] : undefined);
+  const stageTitle = { video: 'Start with a video', products: 'Add products', publish: 'Review & publish' };
+  const stageBody = {
+    video: 'Choose a Reel or Short for your shoppable collection.',
+    products: 'Find items in your video or add links you already have.',
+    publish: 'Check what shoppers will see before you publish.',
+  };
+  const hint =
+    activeStep === 'video'
+      ? hasVideo
+        ? 'Video selected'
+        : 'A video unlocks Products'
+      : activeStep === 'products'
+        ? hasProducts
+          ? studioProductsSummaryLabel(includedProducts.length)
+          : (processing || extracting || addingLink) ? 'Continue when products are ready' : 'Add a product to unlock Publish'
+        : canPublish
+          ? 'Ready to publish'
+          : CREATE_COPY.editorPublishResolvingBody;
+  const draftsShortcut = () => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="My drafts"
+      onPress={() => {
+        Keyboard.dismiss();
+        refreshResumeList();
+        setShowDrafts(true);
+      }}
+      style={[styles.draftShortcut, { gap: tokens.space.xs }]}
+    >
+      <Ionicons name="document-text-outline" size={16} color={tokens.color.primary} />
+      <Text style={typeStyle(tokens, 'link')}>Drafts</Text>
+    </Pressable>
+  );
 
   return (
     <CreateScreenShell>
-      <ScrollView
-        ref={scrollRef}
-        style={styles.scroll}
-        stickyHeaderIndices={[0]}
-        keyboardShouldPersistTaps="handled"
-        scrollEventThrottle={16}
-        onScroll={(event) => {
-          if (spyLock.current) return;
-          const probe = event.nativeEvent.contentOffset.y + stickyHeight.current + 12;
-          const next = studioActiveStepFromScroll(probe, sectionYs.current);
-          if (!studioStepUnlocked(next, progress) || next === activeStep) return;
-          configureStudioStageAnimation(reduceMotion);
-          setActiveStep(next);
+      <Stack.Screen
+        options={{
+          header: ({ back, navigation }) => (
+            <TopBar
+              mode="page"
+              title={CREATE_COPY.studioHeadline}
+              showBack
+              showBag={false}
+              onBack={() =>
+                showDrafts
+                  ? setShowDrafts(false)
+                  : back
+                    ? navigation.goBack()
+                    : router.replace('/(tabs)/profile')
+              }
+              trailing={showDrafts ? undefined : draftsShortcut()}
+            />
+          ),
         }}
-        contentContainerStyle={{ paddingBottom: tokens.space.xxl }}
-      >
-        <View
-          onLayout={(event) => {
-            stickyHeight.current = event.nativeEvent.layout.height;
-          }}
-        >
-          <CreateStudioStepper active={activeStep} progress={progress} onPressStep={scrollToStep} />
-        </View>
-
-        <View
-          onLayout={(event) => {
-            sectionYs.current.video = event.nativeEvent.layout.y;
-          }}
-        >
-          <CreateStudioStage
-            step="video"
-            expanded={studioStageExpanded('video', activeStep)}
-            locked={false}
-            progress={progress}
-            active={activeStep}
-            summary={selectedVideo?.title || selectedVideo?.sourceUrl || CREATE_COPY.videoStageSub}
-            subhead={CREATE_COPY.videoStageSub}
-            onPressHeader={() => scrollToStep('video')}
-          >
-            <View style={{ gap: tokens.space.xs }}>
-              <Text style={[typeStyle(tokens, 'tileTitle')]}>
-                {CREATE_COPY.libraryStepTitle}
-              </Text>
-              <CreateStudioLibraryPicker appearance="studio" selectedUrl={selectedVideo?.sourceUrl} onSelect={applyVideo} />
-            </View>
-
-            <View style={[styles.dividerRow, { gap: tokens.space.sm, marginTop: tokens.space.xs }]}>
-              <View style={[styles.divider, { backgroundColor: tokens.color.divider }]} />
-              <Text style={typeStyle(tokens, 'identityBrand')}>{CREATE_COPY.pasteUrlAlt}</Text>
-              <View style={[styles.divider, { backgroundColor: tokens.color.divider }]} />
-            </View>
-            <View
-              style={[
-                styles.fieldRow,
-                {
-                  backgroundColor: pasteField.backgroundColor,
-                  borderColor: pasteField.borderColor,
-                  borderRadius: tokens.radius.lg,
-                },
-              ]}
-            >
-              <Ionicons name="link-outline" size={18} color={tokens.color.textMuted} />
-              <TextInput
-                value={pasteUrl}
-                onChangeText={(value) => {
-                  setPasteUrl(value);
-                  setFormError(null);
-                }}
-                accessibilityLabel={CREATE_COPY.pasteUrlTitle}
-                placeholder={CREATE_COPY.pasteUrlTitle}
-                placeholderTextColor={pasteField.placeholderTextColor}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                style={[
-                  styles.fieldInput,
-                  {
-                    color: pasteField.color,
-                    fontFamily: tokens.fontFamily.regular,
-                    fontSize: tokens.fontSize.body,
-                    lineHeight: tokens.lineHeight.body,
-                  },
-                ]}
-              />
-            </View>
-            {urlFieldError ? (
-              <CreateInlineNotice
-                tone="error"
-                title={CREATE_COPY.unsupportedUrlTitle}
-                body={`${urlFieldError} ${CREATE_COPY.urlExamplesHint}`}
-              />
-            ) : null}
-            {pasteValid ? (
-              <ActionButton
-                label={CREATE_COPY.usePastedUrl}
-                variant="outlinePrimary"
-                trailingIcon="chevron-forward-outline"
-                onPress={() =>
-                  applyVideo({
-                    sourceUrl: pasteUrl.trim(),
-                    platform: detectPlatform(pasteUrl.trim()) ?? undefined,
-                  })
-                }
-              />
-            ) : null}
-
-            {selectedVideo ? (
-              <View
-                style={[
-                  styles.previewRow,
-                  objectSurface(tokens),
-                  { gap: tokens.space.sm, padding: tokens.space.sm },
-                ]}
-              >
-                {selectedVideo.thumbnail ? (
-                  <Image source={{ uri: selectedVideo.thumbnail }} style={styles.previewThumb} contentFit="cover" />
-                ) : (
-                  <View style={[styles.previewThumb, styles.thumbPlaceholder, { backgroundColor: tokens.color.surfaceSubtle }]}>
-                    <Ionicons name="videocam-outline" size={24} color={tokens.color.textMuted} />
-                  </View>
-                )}
-                <View style={{ flex: 1, gap: tokens.space.xxs }}>
-                  <Text style={typeStyle(tokens, 'tilePrice')}>{CREATE_COPY.videoSelectedBadge}</Text>
-                  <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
-                    {selectedVideo.title || selectedVideo.sourceUrl}
-                  </Text>
-                  <Text style={[typeStyle(tokens, 'tileMeta'), { fontSize: tokens.fontSize.caption, lineHeight: tokens.lineHeight.caption }]}>
-                    {studioPlatformLabel(selectedVideo.platform)}
-                  </Text>
-                </View>
-                <Pressable
-                  onPress={() => {
-                    configureStudioStageAnimation(reduceMotion);
-                    setSelectedVideo(null);
-                    setDraft(undefined);
-                    setSelectedProducts({});
-                    setProductSources({});
-                    setLinkComposerOpen(false);
-                    setFormError(null);
-                    setActiveStep('video');
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={CREATE_COPY.changeVideo}
-                  style={[styles.rowAction, { borderLeftColor: tokens.color.divider }]}
-                >
-                  <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.primary }]}>
-                    {CREATE_COPY.changeVideo}
-                  </Text>
-                </Pressable>
-              </View>
-            ) : null}
-
-            <ActionButton
-              label={CREATE_COPY.continueToProducts}
-              variant="filled"
-              trailingIcon="chevron-forward-outline"
-              disabled={!hasVideo}
-              onPress={() => scrollToStep('products')}
-            />
-          </CreateStudioStage>
-        </View>
-
-        <View
-          onLayout={(event) => {
-            sectionYs.current.products = event.nativeEvent.layout.y;
-          }}
-        >
-          <CreateStudioStage
-            step="products"
-            expanded={studioStageExpanded('products', activeStep)}
-            locked={productsLocked}
-            progress={progress}
-            active={activeStep}
-            summary={`${CREATE_COPY.productsStageSub} · ${studioProductsSummaryLabel(includedProducts.length)}`}
-            subhead={CREATE_COPY.productsStageSub}
-            onPressHeader={() => scrollToStep('products')}
-          >
-            <ActionChoiceRow
-              appearance="studio"
-              icon="sparkles-outline"
-              title={CREATE_COPY.productSourceAiTitle}
-              body={CREATE_COPY.productSourceAiBody}
-              onPress={() => void onFindWithAi()}
-              pending={extracting}
-              selected={extracting}
-              disabled={extracting || addingLink}
-            />
-            {extracting || processing ? (
-              <StagedProgressIndicator
-                appearance="studio"
-                stages={draft ? mapVideoExtractionStages(draft) : mapManualProductLinkStages(0)}
-                hint={CREATE_COPY.editorProcessingHint}
-              />
-            ) : null}
-
-            <ActionChoiceRow
-              appearance="studio"
-              icon="link-outline"
-              title={CREATE_COPY.productSourceLinkTitle}
-              body={CREATE_COPY.productSourceLinkBody}
-              onPress={() => setLinkComposerOpen(true)}
-              selected={linkComposerOpen}
-              disabled={extracting || addingLink || processing}
-            />
-            {linkComposerOpen ? (
-              <CreateProductLinks
-                fields={linkFields}
-                pending={addingLink}
-                disabled={busy || extracting || processing}
-                onChange={(id, value) => setLinkFields(fields => fields.map(field => field.id === id ? { ...field, value } : field))}
-                onAdd={() => { const id = nextLinkId.current++; setLinkFields(fields => fields.length < MAX_STUDIO_PRODUCT_LINKS ? [...fields, { id, value: '' }] : fields); }}
-                onRemove={id => setLinkFields(fields => fields.length > 1 ? fields.filter(field => field.id !== id) : fields)}
-                onSubmit={() => void onAddProductLink()}
-              />
-            ) : null}
-
-            <ActionChoiceRow
-              appearance="studio"
-              icon="cube-outline"
-              title={CREATE_COPY.productSourceInventoryTitle}
-              body={CREATE_COPY.productSourceInventoryBody}
-              badge={CREATE_COPY.productSourceInventorySoon}
-              locked
-            />
-
-            {includedProducts.length > 0 ? (
-              <View style={{ gap: tokens.space.sm }}>
-                {includedProducts.map((product) => (
-                  <View
-                    key={product.id}
-                    style={[styles.previewRow, objectSurface(tokens), { padding: tokens.space.sm }]}
-                  >
-                    {product.image ? (
-                      <Image source={{ uri: product.image }} style={styles.productThumb} contentFit="cover" />
-                    ) : (
-                      <View style={[styles.productThumb, { backgroundColor: tokens.color.canvasEnd }]} />
-                    )}
-                    <View style={{ flex: 1, gap: tokens.space.xxs }}>
-                      <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
-                        {product.name}
-                      </Text>
-                      <Text style={typeStyle(tokens, 'tileMeta')}>
-                        {studioProductSourceLabel(productSources[product.id])}
-                      </Text>
-                    </View>
-                    <Pressable
-                      onPress={() => setSelectedProducts((prev) => ({ ...prev, [product.id]: false }))}
-                      accessibilityRole="button"
-                      accessibilityLabel={CREATE_COPY.libraryRemoveProduct}
-                      style={styles.productAction}
-                    >
-                      <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.textMuted }]}>
-                        {CREATE_COPY.libraryRemoveProduct}
-                      </Text>
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            ) : studioShowsNoProductsFound({
-                hasDraft: Boolean(draft),
-                processing,
-                extracting,
-                extractedCount: extractedProducts.length,
-              }) ? (
-              <EmptyState icon="cube-outline" title={CREATE_COPY.editorNoProductsTitle} body={CREATE_COPY.editorNoProductsBody} />
-            ) : null}
-
-            {formError && studioStageExpanded('products', activeStep) ? (
-              <CreateInlineNotice
-                tone="error"
-                body={formError}
-                actionLabel={CREATE_COPY.feedbackDismiss}
-                onAction={() => setFormError(null)}
-              />
-            ) : null}
-
-            <ActionButton
-              label={CREATE_COPY.continueToPublish}
-              variant="filled"
-              trailingIcon="chevron-forward-outline"
-              disabled={!hasProducts}
-              onPress={() => scrollToStep('publish')}
-            />
-          </CreateStudioStage>
-        </View>
-
-        <View
-          onLayout={(event) => {
-            sectionYs.current.publish = event.nativeEvent.layout.y;
-          }}
-        >
-          <CreateStudioStage
-            step="publish"
-            expanded={studioStageExpanded('publish', activeStep)}
-            locked={publishLocked}
-            progress={progress}
-            active={activeStep}
-            summary={CREATE_COPY.publishStageSub}
-            subhead={CREATE_COPY.publishStageSub}
-            onPressHeader={() => scrollToStep('publish')}
-          >
-            <Text style={[typeStyle(tokens, 'tileTitle')]}>
-              {CREATE_COPY.collectionPreviewLabel}
+      />
+      {showDrafts ? (
+        <>
+          <ScrollView contentContainerStyle={{ gap: tokens.space.sm, padding: tokens.space.md }}>
+            <Text accessibilityRole="header" style={typeStyle(tokens, 'emptyTitle')}>
+              {CREATE_COPY.studioDraftsTitle}
             </Text>
-            <View
-              style={[
-                styles.previewRow,
-                objectSurface(tokens),
-                { alignItems: 'flex-start', padding: tokens.space.sm },
-              ]}
-            >
-              {selectedVideo?.thumbnail ? (
-                <Image source={{ uri: selectedVideo.thumbnail }} style={styles.publishThumb} contentFit="cover" />
-              ) : (
-                <View style={[styles.publishThumb, styles.thumbPlaceholder, { backgroundColor: tokens.color.surfaceSubtle }]}>
-                  <Ionicons name="videocam-outline" size={24} color={tokens.color.textMuted} />
-                </View>
-              )}
-              <View style={{ flex: 1, gap: tokens.space.xs }}>
-                <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
-                  {storyTitle || selectedVideo?.title || selectedVideo?.sourceUrl}
-                </Text>
-                <Text style={typeStyle(tokens, 'caption')}>{studioProductsSummaryLabel(includedProducts.length)}</Text>
-                <View style={styles.previewThumbs}>
-                  {includedProducts.slice(0, 4).map((product) =>
-                    product.image ? (
-                      <Image
-                        key={product.id}
-                        source={{ uri: product.image }}
-                        style={styles.miniThumb}
-                        contentFit="cover"
-                      />
-                    ) : (
-                      <View key={product.id} style={[styles.miniThumb, { backgroundColor: tokens.color.canvasEnd }]} />
-                    ),
-                  )}
-                </View>
-              </View>
-            </View>
-
-            <Text style={typeStyle(tokens, 'body')}>{CREATE_COPY.editorStoryTitleLabel}</Text>
-            <View
-              style={[
-                styles.fieldRow,
-                {
-                  backgroundColor: titleField.backgroundColor,
-                  borderColor: titleField.borderColor,
-                  borderRadius: tokens.radius.lg,
-                },
-              ]}
-            >
-              <TextInput
-                value={storyTitle}
-                onChangeText={setStoryTitle}
-                accessibilityLabel={CREATE_COPY.editorStoryTitleLabel}
-                placeholder={CREATE_COPY.editorStoryTitlePlaceholder}
-                placeholderTextColor={titleField.placeholderTextColor}
-                autoCapitalize="sentences"
-                maxLength={200}
-                style={[
-                  styles.fieldInput,
-                  {
-                    color: titleField.color,
-                    fontFamily: tokens.fontFamily.regular,
-                    fontSize: tokens.fontSize.body,
-                    lineHeight: tokens.lineHeight.body,
-                  },
-                ]}
-              />
-            </View>
-            <Text style={typeStyle(tokens, 'body')}>{CREATE_COPY.studioDescriptionLabel}</Text>
-            <View
-              style={[
-                styles.fieldRow,
-                styles.fieldRowMultiline,
-                {
-                  backgroundColor: titleField.backgroundColor,
-                  borderColor: titleField.borderColor,
-                  borderRadius: tokens.radius.lg,
-                },
-              ]}
-            >
-              <TextInput
-                value={storyCaption}
-                onChangeText={setStoryCaption}
-                accessibilityLabel={CREATE_COPY.studioDescriptionLabel}
-                placeholder={CREATE_COPY.studioDescriptionPlaceholder}
-                placeholderTextColor={titleField.placeholderTextColor}
-                autoCapitalize="sentences"
-                multiline
-                style={[
-                  styles.fieldInput,
-                  {
-                    color: titleField.color,
-                    fontFamily: tokens.fontFamily.regular,
-                    fontSize: tokens.fontSize.body,
-                    lineHeight: tokens.lineHeight.body,
-                    minHeight: 96,
-                    textAlignVertical: 'top',
-                  },
-                ]}
-              />
-            </View>
-            {formError && studioStageExpanded('publish', activeStep) ? (
-              <CreateInlineNotice
-                tone="error"
-                body={formError}
-                actionLabel={CREATE_COPY.feedbackDismiss}
-                onAction={() => setFormError(null)}
-              />
-            ) : null}
-            <ActionButton
-              label={CREATE_COPY.editorPublish}
-              variant="filled"
-              pending={busy || publishPhase === 'publishing'}
-              disabled={!canPublish || busy || publishPhase !== 'idle'}
-              onPress={openPublishConfirm}
-            />
-            <ActionButton label={CREATE_COPY.discardCollection} variant="quiet" disabled={busy} onPress={onDiscard} />
-          </CreateStudioStage>
-        </View>
-
-        <View
-          style={{
-            paddingHorizontal: tokens.space.md,
-            gap: tokens.space.sm,
-            paddingTop: tokens.space.md,
-          }}
-        >
-          <View style={[styles.dividerRow, { gap: tokens.space.sm, marginBottom: tokens.space.xs }]}>
-            <Text style={typeStyle(tokens, 'identityBrand')}>{CREATE_COPY.studioDraftsTitle}</Text>
-            <View style={[styles.divider, { backgroundColor: tokens.color.divider }]} />
-          </View>
-          <View style={[objectSurface(tokens), { backgroundColor: tokens.color.surfaceSubtle, padding: tokens.space.md, gap: tokens.space.sm }]}>
-            <View style={[styles.draftsIntro, { gap: tokens.space.sm }]}>
-              <Ionicons name="document-text-outline" size={22} color={tokens.color.textMuted} />
-              <Text style={[typeStyle(tokens, 'caption'), { flex: 1 }]}>{CREATE_COPY.draftsHubSub}</Text>
-            </View>
+            <Text style={typeStyle(tokens, 'bodyMuted')}>{CREATE_COPY.draftsHubSub}</Text>
             {draftsLoading ? (
               <ActivityIndicator color={tokens.color.primary} />
             ) : segmentedDrafts.isEmpty ? (
               <EmptyState title={CREATE_COPY.continueEmpty} />
             ) : (
               <>
-                {segmentedDrafts.continueCreating.map((row) =>
-                  renderDraftRow(row, 'continue', tokens, () =>
-                    router.push(`/(tabs)/create/review?ingestId=${encodeURIComponent(row.id)}`),
-                  ),
-                )}
-                {segmentedDrafts.processing.map((row) =>
-                  renderDraftRow(row, 'processing', tokens, () =>
-                    router.push(`/(tabs)/create/review?ingestId=${encodeURIComponent(row.id)}`),
-                  ),
-                )}
-                {segmentedDrafts.needsAttention.map((row) =>
-                  renderDraftRow(row, 'attention', tokens, () =>
-                    router.push(`/(tabs)/create/review?ingestId=${encodeURIComponent(row.id)}`),
-                  ),
+                {draftGroups.map((group) =>
+                  group.rows.map((row) => renderDraftRow(row, group.segment, tokens, () => resumeDraft(row))),
                 )}
               </>
             )}
+          </ScrollView>
+          <View style={{ padding: tokens.space.md }}>
+            <ActionButton
+              variant="filled"
+              label={resumableDraft ? 'Resume draft' : 'Back to Studio'}
+              disabled={draftsLoading}
+              onPress={() => (resumableDraft ? resumeDraft(resumableDraft) : setShowDrafts(false))}
+            />
           </View>
-        </View>
-      </ScrollView>
+        </>
+      ) : (
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          keyboardVerticalOffset={headerHeight}
+          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        >
+          <CreateStudioStepper active={activeStep} progress={progress} onPressStep={selectStep} />
+          <ScrollView
+            key={activeStep}
+            keyboardShouldPersistTaps="handled"
+            style={styles.scroll}
+            contentContainerStyle={{ padding: tokens.space.md, gap: tokens.space.md }}
+          >
+            <View style={{ gap: tokens.space.xs }}>
+              <Text accessibilityRole="header" style={typeStyle(tokens, 'emptyTitle')}>
+                {stageTitle[activeStep]}
+              </Text>
+              <Text style={typeStyle(tokens, 'bodyMuted')}>{stageBody[activeStep]}</Text>
+            </View>
+            {activeStep === 'video' && (
+              <>
+                {!selectedVideo && (
+                  <>
+                    <Text style={typeStyle(tokens, 'tileTitle')}>Video link</Text>
+                    <View
+                      style={[
+                        styles.fieldRow,
+                        {
+                          backgroundColor: pasteField.backgroundColor,
+                          borderColor: pasteField.borderColor,
+                          borderRadius: tokens.radius.lg,
+                        },
+                      ]}
+                    >
+                      <Ionicons name="link-outline" size={18} color={tokens.color.textMuted} />
+                      <TextInput
+                        value={pasteUrl}
+                        onChangeText={(value) => {
+                          setPasteUrl(value);
+                          setFormError(null);
+                        }}
+                        accessibilityLabel={CREATE_COPY.pasteUrlTitle}
+                        placeholder={CREATE_COPY.pasteUrlTitle}
+                        placeholderTextColor={pasteField.placeholderTextColor}
+                        autoCapitalize="none"
+                        autoCorrect={false}
+                        keyboardType="url"
+                        style={[
+                          styles.fieldInput,
+                          {
+                            color: pasteField.color,
+                            fontFamily: tokens.fontFamily.regular,
+                            fontSize: tokens.fontSize.body,
+                            lineHeight: tokens.lineHeight.body,
+                          },
+                        ]}
+                      />
+                    </View>
+                    {urlFieldError ? (
+                      <CreateInlineNotice
+                        tone="error"
+                        title={CREATE_COPY.unsupportedUrlTitle}
+                        body={`${urlFieldError} ${CREATE_COPY.urlExamplesHint}`}
+                      />
+                    ) : null}
+                  </>
+                )}
+                {selectedVideo ? (
+                  <View
+                    style={[
+                      styles.previewRow,
+                      objectSurface(tokens),
+                      { gap: tokens.space.sm, padding: tokens.space.sm },
+                    ]}
+                  >
+                    {selectedVideo.thumbnail ? (
+                      <Image
+                        source={{ uri: selectedVideo.thumbnail }}
+                        style={styles.previewThumb}
+                        contentFit="cover"
+                      />
+                    ) : (
+                      <View
+                        style={[
+                          styles.previewThumb,
+                          styles.thumbPlaceholder,
+                          { backgroundColor: tokens.color.surfaceSubtle },
+                        ]}
+                      >
+                        <Ionicons name="videocam-outline" size={24} color={tokens.color.textMuted} />
+                      </View>
+                    )}
+                    <View style={{ flex: 1, gap: tokens.space.xxs }}>
+                      <Text style={typeStyle(tokens, 'tilePrice')}>{CREATE_COPY.videoSelectedBadge}</Text>
+                      <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
+                        {selectedVideo.title || selectedVideo.sourceUrl}
+                      </Text>
+                      <Text
+                        style={[
+                          typeStyle(tokens, 'tileMeta'),
+                          { fontSize: tokens.fontSize.caption, lineHeight: tokens.lineHeight.caption },
+                        ]}
+                      >
+                        {studioPlatformLabel(selectedVideo.platform)}
+                      </Text>
+                    </View>
+                    <Pressable
+                      onPress={() => {
+                        configureStudioStageAnimation(reduceMotion);
+                        setSelectedVideo(null);
+                        setDraft(undefined);
+                        setSelectedProducts({});
+                        setProductSources({});
+                        setLinkComposerOpen(false);
+                        setFormError(null);
+                        setActiveStep('video');
+                      }}
+                      accessibilityRole="button"
+                      accessibilityLabel={CREATE_COPY.changeVideo}
+                      style={[styles.rowAction, { borderLeftColor: tokens.color.divider }]}
+                    >
+                      <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.primary }]}>
+                        {CREATE_COPY.changeVideo}
+                      </Text>
+                    </Pressable>
+                  </View>
+                ) : null}
+
+                <Text style={typeStyle(tokens, 'sectionTitle')}>{CREATE_COPY.libraryStepTitle}</Text>
+                <CreateStudioLibraryPicker
+                  appearance="studio"
+                  selectedUrl={selectedVideo?.sourceUrl}
+                  onSelect={applyVideo}
+                />
+              </>
+            )}
+            {activeStep === 'products' && (
+              <>
+                {draft && processing && (
+                  <StagedProgressIndicator appearance="studio" stages={mapVideoExtractionStages(draft)}
+                    hint={CREATE_COPY.editorProcessingHint} />
+                )}
+                {(addingLink || (extracting && !processing)) && (
+                  <View
+                    accessibilityLiveRegion="polite"
+                    style={[styles.previewRow, { padding: tokens.space.sm }]}
+                  >
+                    <ActivityIndicator color={tokens.color.primary} />
+                    <Text style={typeStyle(tokens, 'body')}>{addingLink ? 'Adding products from your links…' : 'Starting product discovery…'}</Text>
+                  </View>
+                )}
+                {draft?.status === 'failed' && (
+                  <CreateInlineNotice
+                    tone="error"
+                    title="Couldn’t find products"
+                    body={draft.errorMessage || 'Try again or add product links below.'}
+                  />
+                )}
+                {hasProducts && (
+                  <Text style={typeStyle(tokens, 'sectionTitle')}>
+                    {studioProductsSummaryLabel(includedProducts.length)}
+                  </Text>
+                )}
+                {includedProducts.length > 0 ? (
+                  <View style={{ gap: tokens.space.sm }}>
+                    {includedProducts.map((product) => (
+                      <View
+                        key={product.id}
+                        style={[styles.previewRow, objectSurface(tokens), { padding: tokens.space.sm }]}
+                      >
+                        {product.image ? (
+                          <Image
+                            source={{ uri: product.image }}
+                            style={styles.productThumb}
+                            contentFit="cover"
+                          />
+                        ) : (
+                          <View style={[styles.productThumb, { backgroundColor: tokens.color.canvasEnd }]} />
+                        )}
+                        <View style={{ flex: 1, gap: tokens.space.xxs }}>
+                          <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
+                            {product.name}
+                          </Text>
+                          <Text style={typeStyle(tokens, 'tileMeta')}>
+                            {studioProductSourceLabel(productSources[product.id])}
+                          </Text>
+                        </View>
+                        <Pressable
+                          onPress={() => setSelectedProducts((prev) => ({ ...prev, [product.id]: false }))}
+                          accessibilityRole="button"
+                          accessibilityLabel={CREATE_COPY.libraryRemoveProduct}
+                          style={styles.productAction}
+                        >
+                          <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.textMuted }]}>
+                            {CREATE_COPY.libraryRemoveProduct}
+                          </Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                ) : draft?.status !== 'failed' &&
+                  studioShowsNoProductsFound({
+                    hasDraft: Boolean(draft),
+                    processing,
+                    extracting,
+                    extractedCount: extractedProducts.length,
+                  }) ? (
+                  <EmptyState
+                    icon="cube-outline"
+                    title={CREATE_COPY.editorNoProductsTitle}
+                    body={CREATE_COPY.editorNoProductsBody}
+                  />
+                ) : null}
+
+                <ActionChoiceRow
+                  appearance="tinted"
+                  icon="sparkles-outline"
+                  title={CREATE_COPY.productSourceAiTitle}
+                  body={CREATE_COPY.productSourceAiBody}
+                  onPress={() => void onFindWithAi()}
+                  pending={extracting}
+                  selected={extracting}
+                  disabled={extracting || addingLink || processing}
+                />
+                <ActionChoiceRow
+                  appearance="studio"
+                  icon="link-outline"
+                  title={CREATE_COPY.productSourceLinkTitle}
+                  body={CREATE_COPY.productSourceLinkBody}
+                  onPress={() => setLinkComposerOpen((open) => !open)}
+                  selected={linkComposerOpen}
+                  disabled={extracting || addingLink || processing}
+                />
+                {linkComposerOpen ? (
+                  <CreateProductLinks
+                    fields={linkFields}
+                    pending={addingLink}
+                    disabled={busy || extracting || processing}
+                    onChange={(id, value) =>
+                      setLinkFields((fields) =>
+                        fields.map((field) => (field.id === id ? { ...field, value } : field)),
+                      )
+                    }
+                    onAdd={() => {
+                      const id = nextLinkId.current++;
+                      setLinkFields((fields) =>
+                        fields.length < MAX_STUDIO_PRODUCT_LINKS ? [...fields, { id, value: '' }] : fields,
+                      );
+                    }}
+                    onRemove={(id) =>
+                      setLinkFields((fields) =>
+                        fields.length > 1 ? fields.filter((field) => field.id !== id) : fields,
+                      )
+                    }
+                    onSubmit={() => void onAddProductLink()}
+                  />
+                ) : null}
+
+                <ActionChoiceRow
+                  appearance="studio"
+                  icon="cube-outline"
+                  title={CREATE_COPY.productSourceInventoryTitle}
+                  body={CREATE_COPY.productSourceInventoryBody}
+                  badge={CREATE_COPY.productSourceInventorySoon}
+                  locked
+                />
+              </>
+            )}
+            {activeStep === 'publish' && (
+              <>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Preview collection"
+                  onPress={() => setPreviewOpen(true)}
+                  style={[
+                    styles.previewRow,
+                    objectSurface(tokens),
+                    { alignItems: 'flex-start', padding: tokens.space.sm },
+                  ]}
+                >
+                  {selectedVideo?.thumbnail ? (
+                    <Image
+                      source={{ uri: selectedVideo.thumbnail }}
+                      style={styles.publishThumb}
+                      contentFit="cover"
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.publishThumb,
+                        styles.thumbPlaceholder,
+                        { backgroundColor: tokens.color.surfaceSubtle },
+                      ]}
+                    >
+                      <Ionicons name="videocam-outline" size={24} color={tokens.color.textMuted} />
+                    </View>
+                  )}
+                  <View style={{ flex: 1, gap: tokens.space.xs }}>
+                    <Text style={typeStyle(tokens, 'caption')}>{CREATE_COPY.collectionPreviewLabel}</Text>
+                    <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
+                      {storyTitle || selectedVideo?.title || selectedVideo?.sourceUrl}
+                    </Text>
+                    <Text style={typeStyle(tokens, 'caption')}>
+                      {studioProductsSummaryLabel(includedProducts.length)} ·{' '}
+                      {studioPlatformLabel(selectedVideo?.platform)}
+                    </Text>
+                    <View style={styles.previewThumbs}>
+                      {includedProducts
+                        .slice(0, 4)
+                        .map((product) =>
+                          product.image ? (
+                            <Image
+                              key={product.id}
+                              source={{ uri: product.image }}
+                              style={styles.miniThumb}
+                              contentFit="cover"
+                            />
+                          ) : (
+                            <View
+                              key={product.id}
+                              style={[styles.miniThumb, { backgroundColor: tokens.color.canvasEnd }]}
+                            />
+                          ),
+                        )}
+                    </View>
+                  </View>
+                </Pressable>
+
+                <Text style={typeStyle(tokens, 'body')}>{CREATE_COPY.editorStoryTitleLabel}</Text>
+                <View
+                  style={[
+                    styles.fieldRow,
+                    {
+                      backgroundColor: titleField.backgroundColor,
+                      borderColor: titleField.borderColor,
+                      borderRadius: tokens.radius.lg,
+                    },
+                  ]}
+                >
+                  <TextInput
+                    value={storyTitle}
+                    onChangeText={setStoryTitle}
+                    accessibilityLabel={CREATE_COPY.editorStoryTitleLabel}
+                    placeholder={CREATE_COPY.editorStoryTitlePlaceholder}
+                    placeholderTextColor={titleField.placeholderTextColor}
+                    autoCapitalize="sentences"
+                    maxLength={200}
+                    style={[
+                      styles.fieldInput,
+                      {
+                        color: titleField.color,
+                        fontFamily: tokens.fontFamily.regular,
+                        fontSize: tokens.fontSize.body,
+                        lineHeight: tokens.lineHeight.body,
+                      },
+                    ]}
+                  />
+                </View>
+                <Text style={typeStyle(tokens, 'body')}>{CREATE_COPY.studioDescriptionLabel}</Text>
+                <Text style={typeStyle(tokens, 'caption')}>Shown in this preview only.</Text>
+                <View
+                  style={[
+                    styles.fieldRow,
+                    styles.fieldRowMultiline,
+                    {
+                      backgroundColor: titleField.backgroundColor,
+                      borderColor: titleField.borderColor,
+                      borderRadius: tokens.radius.lg,
+                    },
+                  ]}
+                >
+                  <TextInput
+                    value={storyCaption}
+                    onChangeText={setStoryCaption}
+                    accessibilityLabel={CREATE_COPY.studioDescriptionLabel}
+                    placeholder={CREATE_COPY.studioDescriptionPlaceholder}
+                    placeholderTextColor={titleField.placeholderTextColor}
+                    autoCapitalize="sentences"
+                    multiline
+                    style={[
+                      styles.fieldInput,
+                      {
+                        color: titleField.color,
+                        fontFamily: tokens.fontFamily.regular,
+                        fontSize: tokens.fontSize.body,
+                        lineHeight: tokens.lineHeight.body,
+                        minHeight: 96,
+                        textAlignVertical: 'top',
+                      },
+                    ]}
+                  />
+                </View>
+
+                <ActionButton
+                  label={CREATE_COPY.discardCollection}
+                  variant="quiet"
+                  disabled={busy}
+                  onPress={onDiscard}
+                />
+              </>
+            )}
+            {activeStep !== 'video' && formError && (
+              <CreateInlineNotice
+                tone="error"
+                body={formError}
+                actionLabel={CREATE_COPY.feedbackDismiss}
+                onAction={() => setFormError(null)}
+              />
+            )}
+          </ScrollView>
+          <View
+            style={{
+              paddingHorizontal: tokens.space.md,
+              paddingVertical: tokens.space.xs,
+              gap: tokens.space.xs,
+              borderTopWidth: StyleSheet.hairlineWidth,
+              borderColor: tokens.color.divider,
+              backgroundColor: tokens.color.canvas,
+            }}
+          >
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm }}>
+              <Text style={[typeStyle(tokens, 'caption'), { flex: 1 }]}>{hint}</Text>
+              {!!draft?.ingestId && (
+                <Text style={[typeStyle(tokens, 'caption'), { color: tokens.color.success }]}>
+                  Draft created
+                </Text>
+              )}
+            </View>
+            {activeStep === 'video' ? (
+              <ActionButton
+                variant="filled"
+                label={hasVideo ? CREATE_COPY.continueToProducts : CREATE_COPY.usePastedUrl}
+                disabled={!hasVideo && !pasteValid}
+                onPress={() =>
+                  hasVideo
+                    ? selectStep('products')
+                    : applyVideo({
+                        sourceUrl: pasteUrl.trim(),
+                        platform: detectPlatform(pasteUrl.trim()) ?? undefined,
+                      })
+                }
+              />
+            ) : activeStep === 'products' ? (
+              <ActionButton
+                label={CREATE_COPY.continueToPublish}
+                variant="filled"
+                disabled={!hasProducts}
+                onPress={() => selectStep('publish')}
+              />
+            ) : (
+              <ActionButton
+                label={CREATE_COPY.editorPublish}
+                variant="filled"
+                pending={busy || publishPhase === 'publishing'}
+                disabled={!canPublish || busy || publishPhase !== 'idle'}
+                onPress={openPublishConfirm}
+              />
+            )}
+          </View>
+        </KeyboardAvoidingView>
+      )}
+      {previewOpen && (
+        <FormSheet title="Collection preview" onClose={() => setPreviewOpen(false)}>
+          {selectedVideo?.thumbnail && (
+            <Image source={{ uri: selectedVideo.thumbnail }} style={styles.publishThumb} contentFit="cover" />
+          )}
+          <Text style={typeStyle(tokens, 'sectionTitle')}>
+            {storyTitle || selectedVideo?.title || selectedVideo?.sourceUrl}
+          </Text>
+          <Text style={typeStyle(tokens, 'caption')}>
+            {studioPlatformLabel(selectedVideo?.platform)} ·{' '}
+            {studioProductsSummaryLabel(includedProducts.length)}
+          </Text>
+          {!!storyCaption && <Text style={typeStyle(tokens, 'body')}>{storyCaption}</Text>}
+          {includedProducts.map((product) => (
+            <Text key={product.id} style={typeStyle(tokens, 'body')}>
+              {product.name}
+            </Text>
+          ))}
+          <ActionButton label="Done" variant="quiet" onPress={() => setPreviewOpen(false)} />
+        </FormSheet>
+      )}
 
       <PublishConfirmSheet
         visible={publishPhase === 'confirm' || publishPhase === 'publishing'}
@@ -1101,6 +1183,7 @@ function renderDraftRow(
 }
 
 function createStudioStyles(tokens: ReturnType<typeof useThemeTokens>) { return StyleSheet.create({
+  draftShortcut: { minHeight: 44, flexDirection: 'row', alignItems: 'center' },
   scroll: { flex: 1 },
   fieldRow: {
     flexDirection: 'row',
@@ -1131,9 +1214,6 @@ function createStudioStyles(tokens: ReturnType<typeof useThemeTokens>) { return 
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
   rowAction: { minHeight: 44, justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, paddingLeft: tokens.space.sm },
   productAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: tokens.space.xxs },
-  dividerRow: { flexDirection: 'row', alignItems: 'center' },
-  divider: { flex: 1, height: StyleSheet.hairlineWidth },
-  draftsIntro: { flexDirection: 'row', alignItems: 'center' },
   previewThumbs: { flexDirection: 'row', gap: tokens.space.xs },
   draftRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm },
   draftThumb: { width: 44, height: 52, borderRadius: tokens.radius.sm },

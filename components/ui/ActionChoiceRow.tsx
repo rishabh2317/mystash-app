@@ -4,13 +4,13 @@ import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { outlineCardChrome, PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 
 type Props = {
   /** Roomier card treatment for the single-scroll Creator Studio. */
-  appearance?: 'default' | 'studio';
+  appearance?: 'default' | 'studio' | 'tinted';
   title: string;
   body: string;
   icon: React.ComponentProps<typeof Ionicons>['name'];
@@ -41,6 +41,7 @@ export function ActionChoiceRow({
   accessibilityLabel,
 }: Props) {
   const { tokens } = useThemeMode();
+  const tint = appearance === 'tinted' ? PRIMARY_ACTION_COLORS[tokens.mode] : undefined;
   const studio = appearance === 'studio';
   const inert = disabled || locked || !onPress;
   const chrome = outlineCardChrome(tokens);
@@ -61,7 +62,7 @@ export function ActionChoiceRow({
           borderWidth: StyleSheet.hairlineWidth,
           borderRadius: tokens.radius.md,
           borderColor: selected ? tokens.color.primary : chrome.borderColor,
-          backgroundColor: selected ? tokens.color.primarySurface : chrome.backgroundColor,
+          backgroundColor: selected ? tokens.color.primarySurface : tint?.tint ?? chrome.backgroundColor,
           paddingHorizontal: tokens.space.md,
           paddingVertical: tokens.space.sm,
           minHeight: studio ? 72 : 56,
@@ -86,7 +87,7 @@ export function ActionChoiceRow({
         <Ionicons
           name={icon}
           size={studio ? 22 : 20}
-          color={locked ? tokens.color.textMuted : studio ? tokens.color.onPrimarySurface : tokens.color.primary}
+          color={locked ? tokens.color.textMuted : studio ? tokens.color.onPrimarySurface : tint?.ink ?? tokens.color.primary}
         />
       </View>
       <View style={[styles.copy, { gap: tokens.space.xxs }]}>
@@ -95,6 +96,7 @@ export function ActionChoiceRow({
             style={[
               typeStyle(tokens, 'tileTitle'),
               { flex: 1 },
+              tint && { color: tint.ink },
               studio && { minWidth: tokens.space.xxl * 2 },
               studio && { color: locked ? tokens.color.textMuted : tokens.color.text },
             ]}
@@ -134,7 +136,7 @@ export function ActionChoiceRow({
       ) : locked ? (
         <Ionicons name="lock-closed-outline" size={16} color={tokens.color.textMuted} />
       ) : (
-        <Ionicons name="chevron-forward-outline" size={16} color={tokens.color.textMuted} />
+        <Ionicons name="chevron-forward-outline" size={16} color={tint?.ink ?? tokens.color.textMuted} />
       )}
     </Pressable>
   );

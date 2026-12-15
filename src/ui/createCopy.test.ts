@@ -84,12 +84,6 @@ describe('UX-CREATE-B.1 create copy', () => {
       }),
       'Mega Star',
     );
-    const panel = readFileSync(join(process.cwd(), 'components/creator/CreatorOnboardingPanel.tsx'), 'utf8');
-    assert.match(panel, /creator_studio_video_hero\.png/);
-    assert.match(panel, /ActionButton/);
-    assert.match(panel, /CREATE_COPY\.onboardingRefresh/);
-    assert.match(panel, /SETTINGS_COPY\.onboardingContinue/);
-    assert.doesNotMatch(panel, /activateCreatorAccount/);
   });
 
   it('keeps Creator Studio signed-out copy and Profile destination', () => {

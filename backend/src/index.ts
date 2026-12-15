@@ -41,6 +41,7 @@ import { getEnv } from './env';
 import { createProductRedirectHandler } from './shopping/productRedirect';
 import { registerCollectionRoutes } from './collection/routes';
 import { registerUserRoutes } from './user/routes';
+import { registerAccountDeletionRoutes, startAccountDeletionWorker } from './user/accountDeletion';
 import { registerEngagementRoutes } from './engagement/routes';
 import { checkSearchReadiness, logSearchRuntime } from './search/factory';
 import { registerSearchRoutes } from './search/routes';
@@ -151,6 +152,7 @@ registerMerchantPricingRoutes(app);
 
 registerCollectionRoutes(app);
 registerUserRoutes(app);
+registerAccountDeletionRoutes(app);
 registerEngagementRoutes(app);
 registerSearchRoutes(app);
 registerCartRoutes(app);
@@ -717,6 +719,8 @@ if (process.env.MYSTASH_POOL_ROLE !== 'api' && getEnv('INGEST_WORKER_EMBEDDED') 
     }
   })();
 }
+
+trackFreeTestWorker(startAccountDeletionWorker());
 
 export const httpServer = app.listen(PORT, HOST, () => {
   logger.info({ PORT, HOST }, 'mystash-backend listening');

@@ -1,3 +1,4 @@
+import { channelIdFromAuthorUrl, youtubeChannelId } from './sourceCreator';
 import type { CaptionCue, CaptionSource } from '../domain/types';
 import { importProviderFetch } from '../user-import/workContext';
 /**
@@ -11,6 +12,7 @@ export type YoutubeContextPack = {
   videoId: string;
   title: string;
   authorName: string;
+  providerCreatorId?: string;
   description: string;
   descriptionSource: YoutubeDescriptionSource;
   transcript: string;
@@ -109,13 +111,13 @@ function appendSource(sources: string[], name: string) {
   if (!sources.includes(name)) sources.push(name);
 }
 
-async function fetchOEmbed(videoId: string): Promise<{ title: string; author_name: string; thumbnail_url: string } | null> {
+async function fetchOEmbed(videoId: string): Promise<{ title: string; author_name: string; author_url?: string; thumbnail_url: string } | null> {
   const watchUrl = `https://www.youtube.com/watch?v=${videoId}`;
   const url = `https://www.youtube.com/oembed?url=${encodeURIComponent(watchUrl)}&format=json`;
   try {
     const res = await youtubeRequest(url, { headers: { 'User-Agent': UA } });
     if (!res.ok) return null;
-    return (await res.json()) as { title: string; author_name: string; thumbnail_url: string };
+    return (await res.json()) as { title: string; author_name: string; author_url?: string; thumbnail_url: string };
   } catch {
     return null;
   }
@@ -172,6 +174,7 @@ type InnertubeText = {
 type InnertubePlayerContext = {
   title: string;
   authorName: string;
+  providerCreatorId?: string;
   thumbnailUrl: string | null;
   description: string;
   descriptionSource: YoutubeDescriptionSource;
@@ -200,6 +203,7 @@ export function parseInnertubePlayerContext(json: unknown): InnertubePlayerConte
     videoDetails?: {
       title?: string;
       author?: string;
+      channelId?: string;
       shortDescription?: string;
       thumbnail?: { thumbnails?: Array<{ url?: string; width?: number }> };
     };
@@ -222,6 +226,7 @@ export function parseInnertubePlayerContext(json: unknown): InnertubePlayerConte
 
   return {
     title: root.videoDetails?.title?.trim() ?? '',
+    providerCreatorId: youtubeChannelId(root.videoDetails?.channelId),
     authorName: root.videoDetails?.author?.trim() ?? '',
     thumbnailUrl,
     description: videoDetailsDescription || microformatDescription,
@@ -452,6 +457,7 @@ export async function gatherYoutubeContext(
   return {
     videoId,
     title,
+    providerCreatorId: player.providerCreatorId ?? channelIdFromAuthorUrl(o?.author_url),
     authorName,
     description,
     descriptionSource,

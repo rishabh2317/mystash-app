@@ -1,5 +1,6 @@
-import { findApi } from '@/src/services/findApi';
-import type { TokenBalance } from '@/src/services/findClient';
+import { TokenBalanceCard } from '@/components/find/TokenBalanceCard';
+import { useFindTokenBalance } from '@/src/hooks/useFindTokenBalance';
+import { ActionButton } from '@/components/ui/ActionButton';
 import { NotificationBell } from '@/components/chrome/NotificationBell';
 import { SignedOutSettings } from '@/components/settings/SignedOutSettings';
 import { useFailureNotice } from '@/src/ui/useFailureNotice';
@@ -21,6 +22,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useCommerceCountry } from '@/contexts/CommerceCountryContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { ensureMe, type UserSettingsViewModel } from '@/src/services/userApi';
+import { hasAccountDeletionReceipt } from '@/src/services/accountDeletion';
 import {
   connectProviderWithBrowser,
   disconnectConnectedAccount,
@@ -45,6 +47,14 @@ import { NOTIFICATIONS_HREF } from '@/src/notifications/linking';
 import { PushPermissionRow } from '@/components/settings/PushPermissionRow';
 import { NOTIFICATIONS_COPY, unreadBadgeLabel } from '@/src/ui/notificationsInbox';
 
+function SettingsTokenCard({ owner, onPress }: { owner: string; onPress: () => void }) {
+  const { balance, failed, refresh } = useFindTokenBalance(owner);
+  const { tokens } = useThemeMode();
+  if (failed) return <ActionButton label="Balance unavailable. Retry" variant="quiet" onPress={refresh} />;
+  if (!balance) return <ActivityIndicator accessibilityLabel="Loading balance" color={tokens.color.primary} />;
+  return balance.enabled ? <TokenBalanceCard balance={balance} onPress={onPress} /> : null;
+}
+
 export default function SettingsScreen() {
   const router = useRouter();
   const { tokens, isLight, toggleTheme } = useThemeMode();
@@ -53,27 +63,24 @@ export default function SettingsScreen() {
   const { snapshot, setManualCountry, enableAutomaticLocation, refresh } = useCommerceCountry();
   const notifications = useUnreadNotifications();
   const [me, setMe] = useState<UserSettingsViewModel | null>(null);
-  const [wallet, setWallet] = useState<{ owner: string; balance: TokenBalance | null } | null>(null);
-  const walletOwner = user?.id;
+  const [hasDeletionReceipt, setHasDeletionReceipt] = useState(false);
   useFocusEffect(useCallback(() => {
-    if (!walletOwner) return;
     let active = true;
-    findApi.tokenBalance(walletOwner).then(balance => {
-      if (active) setWallet({ owner: walletOwner, balance });
-    }).catch(() => {
-      if (active) setWallet({ owner: walletOwner, balance: null });
-    });
+    if (!user) void hasAccountDeletionReceipt().then((present) => {
+      if (active) setHasDeletionReceipt(present);
+    }).catch(() => undefined);
     return () => { active = false; };
-  }, [walletOwner]));
-  const balance = wallet?.owner === walletOwner ? wallet?.balance : undefined;
+  }, [user]));
   const [countryBusy, setCountryBusy] = useState(false);
   const [connected, setConnected] = useState<ConnectedAccountsSnapshot | null>(null);
   const [connectedBusy, setConnectedBusy] = useState(false);
 
-  type SettingsGroup = 'preferences' | 'creator' | 'account';
-  const [expandedGroup, setExpandedGroup] = useState<SettingsGroup | null>(null);
+  type SettingsGroup = 'preferences' | 'creator' | 'account' | 'administration';
+  const [expanded, setExpanded] = useState<Record<SettingsGroup, boolean>>({
+    preferences: true, creator: true, account: true, administration: true,
+  });
   const toggleGroup = (group: SettingsGroup) => {
-    setExpandedGroup(current => current === group ? null : group);
+    setExpanded(current => ({ ...current, [group]: !current[group] }));
   };
 
   const refreshConnected = async () => {
@@ -302,6 +309,10 @@ export default function SettingsScreen() {
         <SignedOutSettings onSignIn={()=>router.replace('/(tabs)/profile')}
           onPrivacy={()=>router.push('/settings/privacy' as Href)} onTerms={()=>router.push('/settings/terms' as Href)}>
           <AnalyticsPrivacyControls />
+          {hasDeletionReceipt ? (
+            <SettingsRow variant="navigation" icon="trash-outline" title="Account deletion status"
+              onPress={() => router.push('/settings/account-deletion' as Href)} />
+          ) : null}
         </SignedOutSettings>
       </View>
     );
@@ -331,17 +342,14 @@ export default function SettingsScreen() {
         />
 
         <View style={{ gap: tokens.space.sm }}>
-          {balance?.enabled ? <SettingsSection title="Mystash Tokens">
-            <SettingsRow icon="wallet-outline" title="Available Tokens" value={(balance.daily + balance.topup).toLocaleString()}
-              subtitle={`Daily balance ${balance.daily.toLocaleString()} · Top-ups ${balance.topup.toLocaleString()}
-Next refill ${new Date(balance.nextRefill).toLocaleString()}`}/>
-          </SettingsSection> : balance === null ? <SettingsRow title="Mystash Tokens" value="Balance unavailable"/> : null}
-          {user.app_metadata?.mystash_token_admin===true?<SettingsSection title="Administration">
+          <SettingsTokenCard key={user.id} owner={user.id} onPress={() => router.push('/token-activity')} />
+          {user.app_metadata?.mystash_token_admin===true?<SettingsSection title="Administration"
+            disclosure={{ icon: 'shield-outline', expanded: expanded.administration, onPress: () => toggleGroup('administration') }}>
             {process.env.EXPO_PUBLIC_ADMIN_ANALYTICS_ENABLED==='true'?<SettingsRow variant="navigation" title="Admin analytics" icon="stats-chart-outline" onPress={()=>router.push('/admin-analytics' as Href)}/>:null}
             <SettingsRow variant="navigation" title="Token administration" icon="wallet-outline" onPress={()=>router.push('/settings/token-admin' as Href)}/>
           </SettingsSection>:null}
           <SettingsSection title={SETTINGS_COPY.preferences}
-            disclosure={{ icon: 'options-outline', expanded: expandedGroup === 'preferences', onPress: () => toggleGroup('preferences') }}>
+            disclosure={{ icon: 'options-outline', expanded: expanded.preferences, onPress: () => toggleGroup('preferences') }}>
             <SettingsSection title="General">
               {notifications.enabled ? (
                   <SettingsRow
@@ -381,7 +389,7 @@ Next refill ${new Date(balance.nextRefill).toLocaleString()}`}/>
           </SettingsSection>
 
           <SettingsSection title={SETTINGS_COPY.creator}
-            disclosure={{ icon: 'sparkles-outline', expanded: expandedGroup === 'creator', onPress: () => toggleGroup('creator') }}>
+            disclosure={{ icon: 'sparkles-outline', expanded: expanded.creator, onPress: () => toggleGroup('creator') }}>
             <SettingsRow
               variant={me?.creatorStatus === 'ACTIVE' ? 'navigation' : 'highlighted'}
               icon="sparkles-outline"
@@ -438,7 +446,7 @@ Next refill ${new Date(balance.nextRefill).toLocaleString()}`}/>
           </SettingsSection>
 
           <SettingsSection title={SETTINGS_COPY.account}
-            disclosure={{ icon: 'person-circle-outline', expanded: expandedGroup === 'account', onPress: () => toggleGroup('account') }}>
+            disclosure={{ icon: 'person-circle-outline', expanded: expanded.account, onPress: () => toggleGroup('account') }}>
             <SettingsRow variant="value" icon="at-outline" title={SETTINGS_COPY.username} value={`@${profileHandle}`} />
             <SettingsRow variant="value" icon="mail-outline" title={SETTINGS_COPY.email} value={user.email ?? me?.emailMirrored} />
             <SettingsRow variant="navigation" icon="create-outline" title={SETTINGS_COPY.editProfile}
@@ -455,6 +463,8 @@ Next refill ${new Date(balance.nextRefill).toLocaleString()}`}/>
             />
             <SettingsRow variant="navigation" icon="options-outline" title="Privacy & data"
               onPress={() => router.push('/settings/data-preferences' as Href)} />
+            <SettingsRow variant="destructive" icon="trash-outline" title="Delete account"
+              onPress={() => router.push('/settings/account-deletion' as Href)} />
             <SettingsRow
               variant="destructive"
               icon="log-out-outline"

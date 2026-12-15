@@ -1,11 +1,11 @@
 import { EmptyState } from '@/components/status/EmptyState';
-import { FittedArtwork } from '@/components/status/FittedArtwork';
+import { SignedOutLanding } from '@/components/status/SignedOutLanding';
 import { EMPTY_STATES } from '@/src/ui/emptyStates';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, Defs, Path, RadialGradient, Stop } from 'react-native-svg';
-import { FlatList, Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { SkeletonBlock } from '@/components/status/SkeletonBlock';
@@ -15,6 +15,7 @@ import type { FindViewFilter } from '@/src/ui/find';
 import type { FindItem, FindSourceFilter } from '@/src/services/findClient';
 import type { FindHistoryState } from '@/src/state/findHistoryController';
 import { Ionicons } from '@expo/vector-icons';
+import { FindBannerOrbit } from './FindBannerOrbit';
 import { FindActivity } from './FindActivity';
 import { FindFilterBar, type HistoryFilter } from './FindFilterBar';
 export type FindDashboardProps = {
@@ -68,8 +69,8 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
           </Text>}
         </View>
         <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={[banner.art, compactGuest && {height: 36}]}>
-          <Image accessible={false} source={require('./find-source-marks.png')} resizeMode="contain" style={banner.marks} />
-          <Svg width={24} height={24} viewBox="0 0 24 24">
+          <FindBannerOrbit compact={compactGuest} />
+          <Svg width={compactGuest ? 15 : 24} height={compactGuest ? 15 : 24} viewBox="0 0 24 24">
             <Path d="M10 4.5 Q11.4 11 17 12.5 Q11.4 14 10 20.5 Q8.6 14 3 12.5 Q8.6 11 10 4.5Z"
               fill="none" stroke="#FAEEFF" strokeWidth={1.6} strokeLinejoin="round" />
             <Path d="M18.5 1.5 Q19 5 22.5 5.8 Q19 6.5 18.5 10 Q17.8 6.5 14.5 5.8 Q17.8 5 18.5 1.5Z" fill="#EFDDFF" />
@@ -86,12 +87,6 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
       </Pressable>
     </View>}
     {historyPage && <View style={{gap:tokens.space.xs}}>
-      <View
-        style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm,minHeight:48,paddingHorizontal:tokens.space.sm,
-          borderRadius:tokens.radius.lg,borderWidth:tokens.stroke.thin,borderColor:tokens.color.border,backgroundColor:tokens.color.canvas}}>
-        <Ionicons name="search-outline" size={18} color={tokens.color.textMuted}/>
-        <Text accessibilityState={{disabled:true}} style={[typeStyle(tokens,'bodyMuted'),{flex:1}]}>Search Find history</Text>
-      </View>
       <FindFilterBar accessibilityLabel="Filter Finds" filters={filters} selected={state.filter} onSelect={onFilter}
         sourcesOpen={sourcesOpen} sourceActive={source!=='all'} onToggleSources={()=>setSourcesOpen(open=>!open)}/>
       {sourcesOpen && <ScrollView horizontal showsHorizontalScrollIndicator={false} accessibilityLabel="Filter finds by source" contentContainerStyle={{gap:tokens.space.xs}}>{sources.map(option=><Pressable key={option.id} accessibilityRole="button" accessibilityState={{selected:source===option.id}} accessibilityLabel={option.label} onPress={()=>onSource(option.id)} style={{minHeight:44,justifyContent:'center'}}><View style={{paddingHorizontal:tokens.space.sm,paddingVertical:tokens.space.xxs,borderRadius:tokens.radius.pill,borderWidth:tokens.stroke.thin,borderColor:tokens.color.border,backgroundColor:source===option.id?tokens.color.primarySurface:tokens.color.surface}}><Text style={[typeStyle(tokens,'tileMeta'),{color:source===option.id?tokens.color.onPrimarySurface:tokens.color.text}]}>{option.label}</Text></View></Pressable>)}</ScrollView>}
@@ -110,11 +105,10 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
   if (!signedIn && !loading) {
     const guest = EMPTY_STATES.find;
     return <View onLayout={({nativeEvent: {layout}}) => setGuestHeight(layout.height)}
-      style={{flex: 1, paddingHorizontal: tokens.space.md, paddingTop: tokens.space.xs}}>
-      {header}
-      <EmptyState fill compact title={guest.title} body={guest.body} action={guest.action} onAction={onSignIn}
-        secondaryAction={guest.secondaryAction} onSecondaryAction={onExplore}
-        artwork={<FittedArtwork source={guest.artwork} bounds={guest.artworkBounds} />} />
+      style={{flex: 1}}>
+      <SignedOutLanding title={guest.title} body={guest.body} source={guest.artwork} bounds={guest.artworkBounds}
+        onSignIn={onSignIn} secondary={onExplore && {label: guest.secondaryAction, onPress: onExplore}}
+        header={<View style={{paddingHorizontal: tokens.space.md, paddingTop: tokens.space.xs}}>{header}</View>} />
     </View>;
   }
   return <FlatList key={scope} ref={listRef} onViewableItemsChanged={onVisible}
@@ -125,7 +119,7 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
     }}
     onScroll={event => { if (restored.current === scope) trackViewport?.(event.nativeEvent.contentOffset.y); }}
     scrollEventThrottle={32} style={{flex:1}} data={signedIn?items:[]} keyExtractor={item=>item.id} ListHeaderComponent={header} contentContainerStyle={{flexGrow:1,justifyContent:!signedIn&&!loading?'center':undefined,paddingHorizontal:tokens.space.md,paddingTop:tokens.space.xs,paddingBottom:tokens.space.xl,gap:tokens.space.sm}} refreshing={state.refreshing} onRefresh={onRefresh} onEndReached={()=>{if(historyPage&&state.cursor&&!state.moreError&&!state.loadingMore)onLoadMore();}} onEndReachedThreshold={0.35}
-    ListFooterComponent={!historyPage?(signedIn && <Pressable accessibilityRole="link" onPress={onStash}
+    ListFooterComponent={!historyPage?(signedIn && items.length > 0 && <Pressable accessibilityRole="link" onPress={onStash}
       accessibilityLabel="See saved finds in My Stash" style={{minHeight:44,alignSelf:'flex-start',flexDirection:'row',
         alignItems:'center',gap:tokens.space.xs,paddingHorizontal:tokens.space.xs}}>
       <Ionicons name="checkmark-outline" size={16} color={tokens.color.success}/>
@@ -147,5 +141,4 @@ const banner = StyleSheet.create({
   title: { color: '#FFFFFF', fontSize: 27, lineHeight: 33, letterSpacing: -0.8 },
   body: { color: '#E6DAEF', fontSize: 13, lineHeight: 18 },
   art: { width: 66, height: 60, alignItems: 'center', justifyContent: 'center' },
-  marks: { position: 'absolute', width: 66, height: 60 },
 });

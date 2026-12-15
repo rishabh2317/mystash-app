@@ -2,11 +2,13 @@ import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
+import { PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 
 export function ProfileShareButton({ onPress, filled = false }: { onPress: () => void; filled?: boolean }) {
   const { tokens } = useThemeMode();
+  const colors = PRIMARY_ACTION_COLORS[tokens.mode];
   return (
     <Pressable
       onPress={onPress}
@@ -19,7 +21,7 @@ export function ProfileShareButton({ onPress, filled = false }: { onPress: () =>
           borderRadius: tokens.radius.md,
           borderWidth: tokens.stroke.hairline,
           borderColor: filled ? 'transparent' : tokens.color.border,
-          backgroundColor: filled ? tokens.color.primary : tokens.color.surface,
+          backgroundColor: filled ? colors.fill : tokens.color.surface,
           opacity: controlOpacity(resolveControlPhase({ pressed }), tokens.motion.pressOpacity),
         },
       ]}
@@ -28,7 +30,7 @@ export function ProfileShareButton({ onPress, filled = false }: { onPress: () =>
         style={[
           typeStyle(tokens, 'tileMeta'),
           {
-            color: filled ? tokens.color.onPrimary : tokens.color.text,
+            color: filled ? colors.onFill : tokens.color.text,
             fontFamily: tokens.fontFamily.semibold,
             fontSize: tokens.fontSize.caption,
           },

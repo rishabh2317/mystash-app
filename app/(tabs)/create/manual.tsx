@@ -1,5 +1,4 @@
 import { useAuth } from '@/contexts/AuthContext';
-import { CreatorOnboardingPanel } from '@/components/creator/CreatorOnboardingPanel';
 import { CreateInlineNotice } from '@/components/create/CreateInlineNotice';
 import { CreateScreenShell } from '@/components/create/CreateScreenShell';
 import { StagedProgressIndicator } from '@/components/create/StagedProgressIndicator';
@@ -16,12 +15,11 @@ import {
 import { createModeStudioCopy } from '@/src/ui/createMode';
 import { createPartialProductLinksMessage, createUnsupportedUrlFieldError } from '@/src/ui/createFeedback';
 import { mapManualProductLinkStages } from '@/src/ui/ingestProgressStages';
-import { useAppToast } from '@/src/ui/useAppToast';
 import { isSupportedVideoUrl } from '@/src/utils/videoUtils';
 import { useCreateFlowReset } from '@/src/state/createFlowSession';
 import { useFocusEffect } from '@react-navigation/native';
 import { Image } from 'expo-image';
-import { useRouter } from 'expo-router';
+import { Redirect, useRouter } from 'expo-router';
 import React, { useCallback, useMemo, useState } from 'react';
 import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -47,7 +45,6 @@ export default function ManualProductsScreen() {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const tokens = useThemeTokens();
-  const { showToast } = useAppToast();
 
   const [videoUrl, setVideoUrl] = useState('');
   const [videoTitle, setVideoTitle] = useState('');
@@ -212,18 +209,7 @@ export default function ManualProductsScreen() {
   }
 
   if (!isActiveCreator) {
-    return (
-      <CreateScreenShell>
-        <CreatorOnboardingPanel
-          onActivated={(next) => {
-            setMe(next);
-            showToast({ tone: 'success', title: CREATE_COPY.creatorActivatedManualToast });
-          }}
-          onAlreadyActive={setMe}
-          onCancel={() => void refreshMe()}
-        />
-      </CreateScreenShell>
-    );
+    return <Redirect href={{ pathname: '/settings/creator-onboarding', params: { from: 'studio' } }} />;
   }
 
   return (

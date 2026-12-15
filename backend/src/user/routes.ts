@@ -230,17 +230,4 @@ export function registerUserRoutes(app: Express): void {
       handleServiceError(res, e);
     }
   });
-
-  app.post('/users/me/delete', async (req, res) => {
-    try {
-      const user = await requireUser(req, res);
-      if (!user) return;
-      const svc = createUserService(createSupabaseAdmin());
-      await svc.ensureFromAuth(user);
-      await svc.deleteAccount(user.id);
-      res.json({ ok: true });
-    } catch (e) {
-      handleServiceError(res, e);
-    }
-  });
 }

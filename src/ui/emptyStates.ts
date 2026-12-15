@@ -7,7 +7,6 @@ export const EMPTY_STATES = {
     artworkBounds: {width:1448,height:1086,visLeft:221,visTop:125,visWidth:1000,visHeight:809},
     title: 'Save what inspires you',
     body: 'Find products and places from videos, links and photos.',
-    action: 'Sign in to Find',
     secondaryAction: 'Explore Mystash',
   },
   collections: {

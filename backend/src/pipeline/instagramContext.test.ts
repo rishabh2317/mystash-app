@@ -30,6 +30,7 @@ describe('gatherInstagramContext', () => {
     assert.equal(pack.availability, 'available');
     assert.equal(pack.title, 'Summer linen');
     assert.equal(pack.authorName, 'alice');
+    assert.equal(pack.providerCreatorId, undefined);
     assert.ok(pack.sources.includes('oembed'));
   });
 
@@ -56,6 +57,8 @@ describe('gatherInstagramContext', () => {
         ok: true,
         json: {
           title: 'From dump',
+          id: '123456789',
+          uploader_id: '98765432123456789',
           uploader: 'bob',
           description: 'caption with product',
           thumbnail: 'https://img/b.jpg',
@@ -64,6 +67,7 @@ describe('gatherInstagramContext', () => {
     });
     assert.equal(pack.availability, 'available');
     assert.equal(pack.title, 'From dump');
+    assert.equal(pack.providerCreatorId, '98765432123456789');
     assert.equal(pack.description, 'caption with product');
     assert.ok(pack.sources.includes('yt-dlp-json'));
   });

@@ -1,7 +1,9 @@
 import { Image } from 'expo-image';
 import React from 'react';
-import { Modal, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { Text as AppText } from '@/components/ui/Text';
 import { outlineCardChrome } from '@/src/theme/tokens';
@@ -39,51 +41,59 @@ export function PublishSuccessScreen({
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onViewFeed}>
-      <View
+      <SafeAreaView
         style={[
           styles.screen,
-          {
-            backgroundColor: tokens.color.canvas,
-            paddingHorizontal: tokens.space.lg,
-            gap: tokens.space.md,
-          },
+          { backgroundColor: tokens.color.canvas, paddingHorizontal: tokens.space.md },
         ]}
       >
-        <AppText style={typeStyle(tokens, 'tileMeta')}>Published</AppText>
-        {coverUrl ? (
+        <ScrollView contentContainerStyle={{ gap: tokens.space.md, paddingVertical: tokens.space.md }}>
+          <AppText style={typeStyle(tokens, 'chromeTitle')}>Creator Studio</AppText>
           <View
+            style={{
+              padding: tokens.space.md,
+              gap: tokens.space.sm,
+              borderRadius: tokens.radius.lg,
+              backgroundColor: tokens.color.success + '12',
+              borderColor: tokens.color.success + '50',
+              borderWidth: StyleSheet.hairlineWidth,
+            }}
+          >
+            <Ionicons name="checkmark-circle-outline" size={28} color={tokens.color.success} />
+            <AppText accessibilityRole="header" style={typeStyle(tokens, 'emptyTitle')}>
+              Collection published
+            </AppText>
+            <AppText style={typeStyle(tokens, 'bodyMuted')}>{CREATE_COPY.publishSuccessBody}</AppText>
+          </View>
+          <Pressable
+            disabled={!canViewCollection}
+            accessibilityRole={canViewCollection ? 'button' : undefined}
+            onPress={onViewCollection}
             style={[
               chrome,
               {
-                borderWidth: StyleSheet.hairlineWidth,
+                flexDirection: 'row',
+                alignItems: 'center',
+                padding: tokens.space.sm,
+                gap: tokens.space.md,
                 borderRadius: tokens.radius.lg,
-                overflow: 'hidden',
               },
             ]}
           >
-            <Image source={{ uri: coverUrl }} style={styles.editorCover} contentFit="cover" />
-          </View>
-        ) : (
-          <View
-            style={[
-              chrome,
-              styles.editorCover,
-              {
-                borderWidth: StyleSheet.hairlineWidth,
-                borderRadius: tokens.radius.lg,
-                backgroundColor: tokens.color.canvasEnd,
-              },
-            ]}
-          />
-        )}
-        <AppText style={typeStyle(tokens, 'sectionTitle')} numberOfLines={2}>
-          {title}
-        </AppText>
-        <AppText style={typeStyle(tokens, 'bodyMuted')}>{CREATE_COPY.publishSuccessTitle}</AppText>
-        <AppText style={typeStyle(tokens, 'tileMeta')}>{productCountLabel}</AppText>
-        <AppText style={typeStyle(tokens, 'bodyMuted')}>{CREATE_COPY.publishSuccessBody}</AppText>
-
-        <View style={{ gap: tokens.space.sm, marginTop: tokens.space.sm }}>
+            {coverUrl ? (
+              <Image source={{ uri: coverUrl }} style={styles.editorCover} contentFit="cover" />
+            ) : (
+              <Ionicons name="videocam-outline" size={38} color={tokens.color.textMuted} />
+            )}
+            <View style={{ flex: 1, gap: tokens.space.xs }}>
+              <AppText style={typeStyle(tokens, 'caption')}>Collection preview</AppText>
+              <AppText style={typeStyle(tokens, 'sectionTitle')}>{title}</AppText>
+              <AppText style={typeStyle(tokens, 'tileMeta')}>{productCountLabel}</AppText>
+            </View>
+            {canViewCollection && <Ionicons name="chevron-forward" size={18} color={tokens.color.textMuted} />}
+          </Pressable>
+        </ScrollView>
+        <View style={{ gap: tokens.space.xs, paddingVertical: tokens.space.xs }}>
           {canViewCollection ? (
             <ActionButton
               label={CREATE_COPY.publishSuccessViewCollection}
@@ -102,7 +112,7 @@ export function PublishSuccessScreen({
             onPress={onCreateAnother}
           />
         </View>
-      </View>
+      </SafeAreaView>
     </Modal>
   );
 }
@@ -110,10 +120,9 @@ export function PublishSuccessScreen({
 const styles = StyleSheet.create({
   screen: {
     flex: 1,
-    justifyContent: 'center',
   },
   editorCover: {
-    width: '100%',
-    height: 220,
+    width: 72,
+    height: 88,
   },
 });

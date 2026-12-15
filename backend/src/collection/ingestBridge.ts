@@ -19,6 +19,8 @@ export async function ensureCollectionForIngest(
     platform: string;
     title?: string | null;
     thumbnailUrl?: string | null;
+    providerCreatorId?: string;
+    providerCreatorName?: string;
     originType?: CollectionOriginType;
     qualityScore?: number | null;
     startProcessing?: boolean;
@@ -49,6 +51,8 @@ export async function ensureCollectionForIngest(
     embedUrl,
     thumbnailUrl: params.thumbnailUrl ?? null,
     title: params.title ?? null,
+    providerCreatorId: params.providerCreatorId,
+    providerCreatorName: params.providerCreatorName,
     sourceProvider: platform === 'unknown' ? 'web' : platform,
   });
 

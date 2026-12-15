@@ -381,11 +381,23 @@ async function runIngest(admin: SupabaseClient, ingestRequestId: string, traceId
   const instagramId = platform === 'instagram' ? identity?.externalId ?? null : null;
   const externalKey = videoId ?? instagramId ?? sourceUrl;
 
+  async function saveSourceCredit(id?: string, name?: string) {
+    if (!collectionId || (!id && !name)) return;
+    // A retry may race replacement of the primary video. Credit only the original media.
+    const { error } = await admin.from('collection_media').update({
+      ...(id && { provider_creator_id: id }),
+      ...(name && { provider_creator_name: name }),
+    }).eq('collection_id', collectionId).eq('is_primary', true)
+      .eq('source_provider', platform).eq('source_url', sourceUrl);
+    if (error) ingestLog('warn', 'collection.credit_sync_failed', { ingestId: ingestRequestId, code: error.code });
+  }
+
   // ---- Cache ----
   if (platform === 'youtube' && videoId) {
     const hit = await getVideoExtractionCache(admin, { platform, externalVideoId: videoId });
     if (hit) {
       const cachedMetadata = hit.payload.youtubeMetadata;
+      await saveSourceCredit(cachedMetadata?.providerCreatorId, cachedMetadata?.creator);
       emitPipelineEvent('cache.hit', { ingestId: ingestRequestId, cacheKey: hit.cacheKey });
       await recordStageArtifact(admin, {
         ingestId: ingestRequestId,
@@ -472,6 +484,7 @@ async function runIngest(admin: SupabaseClient, ingestRequestId: string, traceId
 
   // ---- Stage 1: metadata + transcript ----
   let title = (ingest.video_title as string) || '';
+  let providerCreatorId: string | undefined;
   let creator = (ingest.video_creator as string) || '';
   let description = (ingest.video_description as string) || '';
   let descriptionSource =
@@ -498,6 +511,8 @@ async function runIngest(admin: SupabaseClient, ingestRequestId: string, traceId
         title: pack.title || null,
       });
     }
+    providerCreatorId = pack.providerCreatorId;
+    await saveSourceCredit(providerCreatorId, pack.authorName);
     title = pack.title || title;
     creator = pack.authorName;
     description = pack.description;
@@ -598,6 +613,8 @@ async function runIngest(admin: SupabaseClient, ingestRequestId: string, traceId
         title: pack.title || null,
       });
     }
+    providerCreatorId = pack.providerCreatorId;
+    await saveSourceCredit(providerCreatorId, pack.authorName);
     title = pack.title || title;
     creator = pack.authorName || creator;
     description = pack.description || description;
@@ -1099,7 +1116,6 @@ async function runIngest(admin: SupabaseClient, ingestRequestId: string, traceId
         ok: true,
         title: title || (ingestMeta?.video_title as string) || null,
         thumbnailUrl: thumbnailUrl || (ingestMeta?.thumbnail as string) || null,
-        providerCreatorName: creator || (ingestMeta?.video_creator as string) || null,
       });
     }
   } catch (e) {
@@ -1121,6 +1137,7 @@ async function runIngest(admin: SupabaseClient, ingestRequestId: string, traceId
         description,
         descriptionSource,
         creator,
+        providerCreatorId,
         thumbnailUrl,
       },
     });

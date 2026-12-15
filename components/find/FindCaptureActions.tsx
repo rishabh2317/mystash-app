@@ -8,6 +8,7 @@ import { TactileFilterChip } from '@/components/ui/TactileFilterChip';
 import { FIND_ACTION_INK, FIND_ACTION_TINT } from '@/src/theme/tokens';
 
 type Props = {
+  compact?: boolean;
   onPaste: () => void;
   onGallery: () => void;
   onCamera: () => void;
@@ -15,7 +16,7 @@ type Props = {
   busy: boolean;
 };
 
-export function FindCaptureActions({ onPaste, onGallery, onCamera, imagesAvailable, busy }: Props) {
+export function FindCaptureActions({ onPaste, onGallery, onCamera, imagesAvailable, busy, compact = false }: Props) {
   const { tokens } = useThemeMode();
   const { color, space } = tokens;
   const actions = [
@@ -32,9 +33,9 @@ export function FindCaptureActions({ onPaste, onGallery, onCamera, imagesAvailab
           <TactileFilterChip shape="tile" faceTint={FIND_ACTION_TINT[tokens.mode]} key={action.title} accessibilityRole="button" accessibilityLabel={action.label}
             disabled={disabled} onPress={action.onPress}
             accessibilityHint={!action.enabled ? 'Requires image capture support' : undefined}
-            containerStyle={{flex:1,minWidth:0}} contentStyle={{minHeight:84,alignItems:'center',justifyContent:'center',
-              gap:space.xxs,paddingHorizontal:space.xxs,paddingVertical:space.sm}}>
-            <Ionicons accessible={false} name={action.icon} size={26} color={action.enabled ? FIND_ACTION_INK[tokens.mode] : color.textMuted} />
+            containerStyle={{flex:1,minWidth:0}} contentStyle={{minHeight:compact ? 64 : 84,alignItems:'center',justifyContent:'center',
+              gap:space.xxs,paddingHorizontal:space.xxs,paddingVertical:compact ? space.xxs : space.sm}}>
+            <Ionicons accessible={false} name={action.icon} size={compact ? 20 : 26} color={action.enabled ? FIND_ACTION_INK[tokens.mode] : color.textMuted} />
             <Text style={[typeStyle(tokens, 'tileTitle'), { alignSelf: 'stretch', textAlign: 'center' }]}>
               {action.title}
             </Text>

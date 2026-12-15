@@ -80,7 +80,7 @@ type AuthContextValue = {
   dismissPendingConfirmation: () => Promise<void>;
   requestPasswordReset: (email: string) => Promise<{ error: string | null }>;
   updatePassword: (password: string) => Promise<{ error: string | null }>;
-  signOut: () => Promise<void>;
+  signOut: (scope?: 'local') => Promise<void>;
 };
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -279,15 +279,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setPasswordRecoveryPending(false);
         return { error: null };
       },
-      signOut: async () => {
+      signOut: async (scope) => {
         await syncNativeShareSession(null);
         stopAnalytics();
-        await unlinkPushBeforeSignOut().catch(() => undefined);
+        if (!scope) await unlinkPushBeforeSignOut().catch(() => undefined);
         await clearPendingConfirmationEmail(AsyncStorage);
         await writePasswordRecoveryPending(AsyncStorage, false);
         setPendingConfirmationEmail(null);
         setPasswordRecoveryPending(false);
-        await supabase.auth.signOut();
+        await supabase.auth.signOut(scope ? { scope } : undefined);
       },
     }),
     [session, loading, pendingConfirmationEmail, passwordRecoveryPending],

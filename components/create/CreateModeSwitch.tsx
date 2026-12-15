@@ -51,7 +51,7 @@ export function CreateModeSwitch({ mode, onChange }: Props) {
                 borderRadius: tokens.radius.sm,
                 paddingHorizontal: tokens.space.sm,
                 paddingVertical: tokens.space.xxs + 2,
-                backgroundColor: selected ? tokens.color.primary : 'transparent',
+                backgroundColor: selected ? tokens.color.primaryFill : 'transparent',
                 opacity: controlOpacity(
                   resolveControlPhase({ pressed }),
                   tokens.motion.pressOpacity,

@@ -78,12 +78,10 @@ export type ThemeColorTokens = {
   divider: string;
   overlay: string;
   overlayPressed: string;
-  /**
-   * Brand primary. Titanium raised uses TITANIUM_EXPERIMENT.primary;
-   * Nebula keeps the shared PRIMARY constant.
-   */
+  /** Brand ink for text and icons on the current canvas. */
   primary: string;
-  /** Content laid on top of a `primary` fill. */
+  /** Solid primary action background, paired with onPrimary. */
+  primaryFill: string;
   onPrimary: string;
   /** Tinted primary container for prominent-but-calm CTAs and selected states. */
   primarySurface: string;
@@ -305,8 +303,7 @@ const SHARED_TYPE = {
   },
 };
 
-/** Nebula + Titanium outline mode. Titanium raised uses TITANIUM_EXPERIMENT.primary. */
-const PRIMARY = '#000000';
+const PRIMARY = '#492B78';
 const ON_PRIMARY = '#FFFFFF';
 
 /**
@@ -340,7 +337,7 @@ export const TITANIUM_EXPERIMENT = {
 
   card: '#FFFFFF',
 
-  primary: '#000000',
+  primary: PRIMARY,
   onPrimary: '#FFFFFF',
   primarySurface: '#F3F4F6',
   onPrimarySurface: '#000000',
@@ -432,7 +429,8 @@ const TITANIUM_COLOR: ThemeColorTokens = {
   divider: 'rgba(0,0,0,0.06)',
   overlay: 'rgba(0,0,0,0.06)',
   overlayPressed: 'rgba(0,0,0,0.10)',
-  primary: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.primary : PRIMARY,
+  primary: PRIMARY,
+  primaryFill: PRIMARY,
   onPrimary: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.onPrimary : ON_PRIMARY,
   primarySurface: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.primarySurface : '#E8F5F4',
   onPrimarySurface: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.onPrimarySurface : '#18504F',
@@ -476,8 +474,9 @@ const NEBULA_COLOR: ThemeColorTokens = {
   divider: 'rgba(255,255,255,0.08)',
   overlay: 'rgba(255,255,255,0.1)',
   overlayPressed: 'rgba(255,255,255,0.16)',
-  primary: '#FFFFFF',
-  onPrimary: '#000000',
+  primary: '#D9C4EA',
+  primaryFill: PRIMARY,
+  onPrimary: ON_PRIMARY,
   primarySurface: 'rgba(255,255,255,0.15)',
   onPrimarySurface: '#FFFFFF',
   accent: '#FFFFFF',
@@ -575,10 +574,15 @@ export function softCanvasGradient(tokens: ThemeTokens): readonly [string, strin
 export const FIND_ACTION_TINT = { titanium: 'rgba(120,76,216,0.065)', nebula: 'rgba(171,133,255,0.10)' } as const;
 export const FIND_ACTION_INK = { titanium: '#614578', nebula: '#D9C4EA' } as const;
 
-// Wallet chrome shares the Find violet hue, with a stronger fill for primary actions.
+// Shared branded buttons and wallet chrome use the same foreground and surface pairs.
+export const PRIMARY_ACTION_COLORS = {
+  titanium: {ink: PRIMARY, tint: '#EFE8FA', fill: PRIMARY, onFill: ON_PRIMARY},
+  nebula: {ink: FIND_ACTION_INK.nebula, tint: '#342B44', fill: PRIMARY, onFill: ON_PRIMARY},
+} as const;
+
 export const FIND_TOKEN_COLORS = {
-  titanium: {ink: '#6540A3', tint: '#EFE8FA', fill: '#492D73', onFill: '#FFFFFF', credit: '#20684E', creditTint: '#E5F2EB'},
-  nebula: {ink: FIND_ACTION_INK.nebula, tint: '#342B44', fill: '#D6BDEF', onFill: '#291C37', credit: '#97D9BA', creditTint: '#253B33'},
+  titanium: { ...PRIMARY_ACTION_COLORS.titanium, credit: '#20684E', creditTint: '#E5F2EB' },
+  nebula: { ...PRIMARY_ACTION_COLORS.nebula, credit: '#97D9BA', creditTint: '#253B33' },
 } as const;
 
 /** Orb depth relative to the capture accent; 0 keeps the accent, 1 is black.
@@ -665,3 +669,13 @@ export function publicStashManagementColors(tokens: ThemeTokens) {
     border: '#E8E4E0', action: '#1D1D1B', onAction: '#FFFFFF', thumb: '#FFFFFF',
   };
 }
+
+// Creator identity surfaces from the onboarding prototype, with a dark-mode success surface.
+export const CREATOR_PAGE_COLORS = {
+  titanium: { pass: '#33204C', avatar: '#E8DCFA', avatarInk: '#43296C', name: '#FBF5FF', handle: '#E5D4F5', outline: '#9176B4',
+    passRing: '#BEA1ED', ready: '#ECE3FA', readyInk: '#201B26', readyBody: '#554366',
+    readyRing: '#A57AD3', mark: '#E5F3E9', check: '#245946' },
+  nebula: { pass: '#33204C', avatar: '#E8DCFA', avatarInk: '#43296C', name: '#FBF5FF', handle: '#E5D4F5', outline: '#9176B4',
+    passRing: '#BEA1ED', ready: '#342B44', readyInk: '#FBF5FF', readyBody: '#E5D4F5',
+    readyRing: '#BEA1ED', mark: '#253B33', check: '#97D9BA' },
+} as const;

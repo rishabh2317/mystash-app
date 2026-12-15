@@ -1,24 +1,35 @@
-import type { CreatorStatus } from '@/src/types/creator';
+export type CreatorDraft = {
+  name: string;
+  bio: string;
+  photo: string;
+};
 
-export type CreatorOnboardingStep = 'profile' | 'social';
+export const CREATOR_ONBOARDING_BIO_MAX = 160;
 
-/** Matches `UserService` BIO_MAX — keep in sync if the server cap changes. */
-export const CREATOR_ONBOARDING_BIO_MAX = 500;
-
-export function creatorOnboardingInitialStep(
-  status: CreatorStatus | null | undefined,
-): CreatorOnboardingStep {
-  return status === 'ONBOARDING' ? 'social' : 'profile';
+export function readCreatorDraft(raw: string | null): CreatorDraft | null {
+  if (!raw) return null;
+  try {
+    const draft = JSON.parse(raw);
+    if (draft && ['name', 'bio', 'photo'].every((key) => typeof draft[key] === 'string'))
+      return { name: draft.name, bio: draft.bio, photo: draft.photo };
+  } catch {
+    /* Older or interrupted draft. Use the account profile. */
+  }
+  return null;
 }
 
-export function creatorOnboardingStepLabel(step: CreatorOnboardingStep): string {
-  return step === 'profile' ? '1 of 2' : '2 of 2';
-}
+type ProfileForSetup = {
+  displayName: string | null;
+  bio: string | null;
+  avatarUrl: string | null;
+};
 
-export function creatorOnboardingNeedsStart(status: CreatorStatus | null | undefined): boolean {
-  return status === 'NONE';
-}
-
-export function creatorOnboardingIsActive(status: CreatorStatus | null | undefined): boolean {
-  return status === 'ACTIVE';
+export function creatorProfilePatch(draft: CreatorDraft, profile: ProfileForSetup) {
+  const displayName = draft.name.trim();
+  if (!displayName) throw new Error('Enter a display name.');
+  return {
+    ...(displayName !== profile.displayName && { displayName }),
+    ...(draft.bio !== (profile.bio ?? '') && { bio: draft.bio.trim() || null }),
+    ...(draft.photo !== (profile.avatarUrl ?? '') && { profilePhotoUrl: draft.photo || null }),
+  };
 }

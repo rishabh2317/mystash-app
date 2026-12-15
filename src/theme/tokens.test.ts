@@ -6,6 +6,7 @@ import { describe, it } from 'node:test';
 import {
   CARD_SURFACE_VARIANT,
   FIND_ACTION_INK,
+  PRIMARY_ACTION_COLORS,
   FILTER_CHIP_DEPTH,
   OUTLINE_BORDER_VARIANT,
   TITANIUM_EXPERIMENT,
@@ -81,19 +82,16 @@ describe('theme tokens', () => {
     }
   });
 
-  it('keeps Nebula primary independent of the Titanium light experiment', () => {
-    const t = getThemeTokens('titanium');
-    const n = getThemeTokens('nebula');
-    assert.equal(n.color.primary, '#FFFFFF');
-    assert.equal(n.color.onPrimary, '#000000');
-    if (CARD_SURFACE_VARIANT === 'raised') {
-      assert.equal(t.color.primary, TITANIUM_EXPERIMENT.primary);
-      assert.equal(t.color.onPrimary, TITANIUM_EXPERIMENT.onPrimary);
-      assert.notEqual(t.color.primary, n.color.primary);
-    } else {
-      assert.equal(t.color.primary, '#000000');
+  it('uses the brand fill for primary actions in both themes with readable ink', () => {
+    for (const mode of ['titanium', 'nebula'] as const) {
+      const color = getThemeTokens(mode).color;
+      assert.equal(color.primaryFill, '#492B78');
+      assert.equal(PRIMARY_ACTION_COLORS[mode].fill, color.primaryFill);
+      assert.equal(PRIMARY_ACTION_COLORS[mode].onFill, color.onPrimary);
+      assert.equal(color.onPrimary, '#FFFFFF');
     }
-    assert.notEqual(t.color.primary, t.color.onPrimary);
+    assert.equal(getThemeTokens('titanium').color.primary, '#492B78');
+    assert.notEqual(getThemeTokens('nebula').color.primary, '#492B78');
   });
 
   it('keeps immersive on-media tokens mode-invariant', () => {

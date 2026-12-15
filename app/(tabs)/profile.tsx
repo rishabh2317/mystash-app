@@ -348,7 +348,9 @@ export default function ProfileScreen() {
           onSharePress={() => void onSharePress()}
           onPressCollection={onPressCollection}
           onPressStat={(id) => router.push(`/profile/${id}` as Href)}
-          onCreateCollection={() => router.push('/(tabs)/create' as Href)}
+          onCreateCollection={() => router.push(
+            creator.creatorStatus === 'ACTIVE' ? '/(tabs)/create' : '/settings/creator-onboarding'
+          )}
           onExploreCreators={() => router.push('/(tabs)/search' as Href)}
         />
       ) : null}

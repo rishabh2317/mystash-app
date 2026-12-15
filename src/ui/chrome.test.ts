@@ -64,12 +64,15 @@ describe('UX-B.2 chrome contracts', () => {
   it('keeps My Stash signed-out illustration, copy, and direct sign-in destination', () => {
     const empty = readFileSync(join(ROOT, 'components/commerce/StashSignedOutState.tsx'), 'utf8');
     assert.match(empty, /my_stash_empty_state\.png/);
-    assert.match(empty, /FittedArtwork source=\{HERO\}/);
+    assert.match(empty, /source=\{HERO\}/);
     assert.match(empty, /BAG_COPY\.signInTitle/);
     assert.match(empty, /BAG_COPY\.signInBody/);
-    assert.match(empty, /action="Sign in" onAction=\{onSignIn\}/);
-    const shared = readFileSync(join(ROOT, 'components/status/EmptyState.tsx'), 'utf8');
-    assert.match(shared, /label=\{action\} onPress=\{onAction\} variant="filled"/);
+    assert.match(empty, /onSignIn=\{onSignIn\}/);
+    const shared = readFileSync(join(ROOT, 'components/status/SignedOutLanding.tsx'), 'utf8');
+    assert.match(shared, /label=\{AUTH_COPY.signIn\} onPress=\{onSignIn\} variant="filled"/);
+    for (const file of ['components/find/FindDashboard.tsx', 'components/profile/ProfileAuthForm.tsx']) {
+      assert.match(readFileSync(join(ROOT, file), 'utf8'), /<SignedOutLanding/);
+    }
     assert.equal(BAG_COPY.signInTitle, 'Your Stash, Your Shortlist');
     assert.equal(BAG_COPY.signInBody, 'Sign in to save products you discover and pick up where you left off.');
   });

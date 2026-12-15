@@ -1,27 +1,36 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-
 import { CreatorOnboardingPanel } from '@/components/creator/CreatorOnboardingPanel';
-import { useThemeMode } from '@/contexts/ThemeContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { StatusBlock } from '@/components/status/StatusBlock';
 
-/** Settings entry for the canonical two-step creator onboarding flow. */
 export default function CreatorOnboardingScreen() {
   const router = useRouter();
-  const { tokens } = useThemeMode();
-
-  return (
-    <View style={[styles.screen, { backgroundColor: tokens.color.canvas }]}>
-      <CreatorOnboardingPanel
-        onActivated={() => router.replace('/(tabs)/create')}
-        onAlreadyActive={() => router.replace('/(tabs)/create')}
-        onSuspended={() => router.replace('/settings')}
-        onCancel={() => router.replace('/settings')}
+  const { from } = useLocalSearchParams<{ from?: string }>();
+  const { user, loading } = useAuth();
+  if (loading) return <StatusBlock kind="loading" message="Loading creator setup…" fill />;
+  if (!user)
+    return (
+      <StatusBlock
+        kind="empty"
+        title="Sign in to set up your creator page"
+        message="Use your Mystash account to continue."
+        actionLabel="Go to Profile"
+        onAction={() => router.replace('/(tabs)/profile')}
+        fill
       />
-    </View>
+    );
+  return (
+    <CreatorOnboardingPanel
+      key={user.id}
+      onStudio={() => router.replace('/(tabs)/create')}
+      onExit={() =>
+        from === 'studio'
+          ? router.replace('/(tabs)/profile')
+          : router.canGoBack()
+            ? router.back()
+            : router.replace('/settings')
+      }
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-});

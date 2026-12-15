@@ -37,7 +37,7 @@ function FindCardAction({ label, icon, accessibilityLabel, onPress }: {
         justifyContent: 'center', opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs,
         paddingHorizontal: tokens.space.sm, paddingVertical: tokens.space.xs / 2,
-        backgroundColor: tokens.color.primary, borderRadius: tokens.radius.md }}>
+        backgroundColor: tokens.color.primaryFill, borderRadius: tokens.radius.md }}>
         <Ionicons accessible={false} name={icon} size={15} color={tokens.color.onPrimary} />
         <Text style={[typeStyle(tokens, 'tileTitle'), { flexShrink: 1, color: tokens.color.onPrimary }]}>{label}</Text>
       </View>

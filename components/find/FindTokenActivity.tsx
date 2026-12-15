@@ -95,6 +95,6 @@ export function TokenEntries({owner, filter, preview=false, onEmptyAction, heade
       <View style={{padding:t.space.sm,borderRadius:t.radius.md,backgroundColor:FIND_TOKEN_COLORS[t.mode].tint}}><Ionicons name="time-outline" size={22} color={FIND_TOKEN_COLORS[t.mode].ink}/></View>
       <Text style={typeStyle(t,'sectionTitle')}>{filter==='all'?'No token activity yet':'No '+filter+' yet'}</Text>
       <Text style={[typeStyle(t,'caption'),{textAlign:'center'}]}>Finds you start and recharges you receive will appear here.</Text>
-      {onEmptyAction&&<TokenAction label={filter==='all'?'Back to Find':'Show all activity'} icon="chevron-forward" onPress={onEmptyAction}/>}
+      {onEmptyAction&&<TokenAction label={filter==='all'?'Go back':'Show all activity'} icon="chevron-forward" onPress={onEmptyAction}/>}
     </View>:null}/>;
 }

@@ -134,6 +134,7 @@ export async function fetchMe(): Promise<UserSettingsViewModel> {
 }
 
 export async function updateMyProfile(patch: {
+  websiteUrl?: string | null;
   displayName?: string | null;
   bio?: string | null;
   profilePhotoUrl?: string | null;
@@ -142,6 +143,7 @@ export async function updateMyProfile(patch: {
     method: 'PATCH',
     body: JSON.stringify({
       display_name: patch.displayName,
+      website_url: patch.websiteUrl,
       bio: patch.bio,
       profile_photo_url: patch.profilePhotoUrl,
     }),

@@ -14,6 +14,29 @@ async function optionalUserId(req: Request): Promise<string | null> {
   return optionalVerifiedUserId(req);
 }
 
+// Search projections can lag the authoritative deletion transaction.
+async function publicSearchVisibility(hits: { id?: string; entityType?: string }[]) {
+  const db = createSupabaseAdmin();
+  const load = async (kind: 'creator' | 'collection') => {
+    const ids = [...new Set(hits.flatMap((hit) => hit.entityType === kind && hit.id ? [hit.id] : []))];
+    if (!ids.length) return new Set<string>();
+    const query = db.from(kind === 'creator' ? 'users' : 'collections').select('id')
+      .in('id', ids).is('deleted_at', null);
+    const { data, error } = await (kind === 'creator'
+      ? query.neq('account_status', 'DELETED')
+      : query.eq('status', 'published').eq('visibility', 'public').eq('moderation_state', 'clear'));
+    if (error) throw error;
+    return new Set(data.map(({ id }) => String(id)));
+  };
+  const [creators, collections] = await Promise.all([load('creator'), load('collection')]);
+  return (hit: { id?: string; entityType?: string }) => {
+    if (!hit.id) return true;
+    if (hit.entityType === 'creator') return creators.has(hit.id);
+    if (hit.entityType === 'collection') return collections.has(hit.id);
+    return true;
+  };
+}
+
 /**
  * Search HTTP surface — blended query, autocomplete, telemetry, optional Recs candidates.
  * Indexing is primarily event-driven via SearchEventConsumer; admin upserts for bootstrap/dev.
@@ -23,6 +46,7 @@ export function registerSearchRoutes(app: Express): void {
   const consumer = createSearchEventConsumer(search);
 
   app.get('/search', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
       const q = String(req.query.q ?? '');
       const userId = await optionalUserId(req);
@@ -78,6 +102,18 @@ export function registerSearchRoutes(app: Express): void {
         filters: Object.keys(filters).length ? filters : undefined,
         lexicalOnly: req.query.lexical_only === '1',
       });
+      const lanes = result.lanes;
+      const visible = await publicSearchVisibility(lanes
+        ? [...result.results, ...lanes.collections, ...lanes.creators]
+        : result.results);
+      result.results = result.results.filter(visible);
+      if (lanes) {
+        lanes.collections = lanes.collections.filter(visible);
+        lanes.creators = lanes.creators.filter(visible);
+      }
+      result.matchingResultCount = Math.min(result.matchingResultCount ?? 0, result.results.length);
+      result.fallbackResultCount = Math.min(result.fallbackResultCount ?? 0, result.results.length);
+      if (!result.nextCursor && !result.results.length) result.zeroResult = true;
       if(!cursor&&req.headers['x-mystash-search-id']){
         result.measurementRequestId=await recordSearchResponse(createSupabaseAdmin(),req,userId,{
           results:result.results,matchingCount:result.matchingResultCount??0,fallbackCount:result.fallbackResultCount??0,
@@ -91,12 +127,14 @@ export function registerSearchRoutes(app: Express): void {
   });
 
   app.get('/search/autocomplete', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
       const q = String(req.query.q ?? '');
       const userId = await optionalUserId(req);
       const limit = req.query.limit ? Number(req.query.limit) : undefined;
       const result = await search.autocomplete({ q, userId, limit, hiddenCreators: await hiddenCreators(userId) });
-      res.json(result);
+      const visible = await publicSearchVisibility(result.suggestions);
+      res.json({ ...result, suggestions: result.suggestions.filter(visible) });
     } catch (e) {
       sendError(res, e);
     }
@@ -136,11 +174,13 @@ export function registerSearchRoutes(app: Express): void {
    * Normal Search does not depend on Recs.
    */
   app.get('/search/candidates', async (req, res) => {
+    res.set('Cache-Control', 'private, no-store');
     try {
       const q = String(req.query.q ?? '');
       const limit = req.query.limit ? Number(req.query.limit) : 50;
       const candidates = await search.candidatesForRecommendations({ q, limit });
-      res.json({ query: q, candidates });
+      const visible = await publicSearchVisibility(candidates);
+      res.json({ query: q, candidates: candidates.filter(visible) });
     } catch (e) {
       sendError(res, e);
     }

@@ -58,14 +58,12 @@ export function useCreateFlowReset(onReset: () => void): void {
   }, [sessionIdNow, onReset]);
 }
 
-export type CreateExitHref = '/' | '/(tabs)/create' | `/collection/${string}`;
+export type CreateExitHref = '/' | '/(tabs)/create' | `/(tabs)/collection/${string}`;
 
 export type CreateStackRouter = {
   canDismiss: () => boolean;
   dismissAll: () => void;
   replace: (href: CreateExitHref) => void;
-  /** Used when opening Collection after publish so Back lands on Home. */
-  push: (href: `/collection/${string}`) => void;
 };
 
 /** Pop Review/Manual off the Create stack, then leave the tab so Back cannot restore them. */
@@ -76,7 +74,7 @@ export function exitCreateFlowAfterSuccess(router: CreateStackRouter): void {
   router.replace('/');
 }
 
-/** After publish: open the live Collection page with Home under it for Back. */
+/** After publish, leave the editor for the collection detail in the tab navigator. */
 export function exitCreateFlowToCollection(
   router: CreateStackRouter,
   collectionId: string,
@@ -86,12 +84,8 @@ export function exitCreateFlowToCollection(
     exitCreateFlowAfterSuccess(router);
     return;
   }
-  if (router.canDismiss()) {
-    router.dismissAll();
-  }
-  // Replace Create with Home first so Collection is not a dead-end stack root.
-  router.replace('/');
-  router.push(`/collection/${id}`);
+  // Dispatch once. Replacing Home first can remove the navigator targeted by the detail action.
+  router.replace(`/(tabs)/collection/${encodeURIComponent(id)}`);
 }
 
 /** After publish: fresh Creator Studio (Create stack cleared). */

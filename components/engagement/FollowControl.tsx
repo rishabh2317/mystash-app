@@ -3,6 +3,7 @@ import { Pressable, StyleSheet } from 'react-native';
 import { Text } from '@/components/ui/Text';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
+import { PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 
@@ -68,8 +69,9 @@ export function FollowControl({
   const onAccent = !isFollowing && !labelOverride && !inline;
   const brand = onAccent && emphasis === 'brand';
   const restingText = immersive ? tokens.immersive.text : tokens.color.text;
-  const accentFill = brand ? tokens.color.primary : tokens.color.text;
-  const accentLabel = brand ? tokens.color.onPrimary : tokens.color.textOnAccent;
+  const colors = PRIMARY_ACTION_COLORS[tokens.mode];
+  const accentFill = brand ? colors.fill : tokens.color.text;
+  const accentLabel = brand ? colors.onFill : tokens.color.textOnAccent;
   const labelColor = onAccent ? accentLabel : restingText;
   const labelSize = micro
     ? tokens.fontSize.micro
