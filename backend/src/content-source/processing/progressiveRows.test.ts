@@ -49,3 +49,18 @@ test('two plausible predecessors or successors never transfer a private finding'
   const replay=progressiveRows(saved,[row('Another exact backpack',.11,'Model 25'),exact]);
   assert.deepEqual(replay.map(p=>p.externalId),[ambiguous[1].externalId,ambiguous[0].externalId]);
 });
+
+test('a unique title-grounded replay keeps the finding ID across metadata descriptions',()=>{
+  const name='Thomas Shelby Aroma Diffuser', title='The Coolest Thomas Shelby Aroma Diffuser You’ll Ever See';
+  const metadata=(attribute?:string,value?:string)=>({...generic,name,brand:null,model:null,category:'home',
+    sources:['METADATA'],evidence:{observation:{version:1,productType:'aroma diffuser',attributes:attribute
+      ? [{attribute,value,scope:'identity',origin:'source_text'}] : []}}});
+  const before=stored(metadata(),'original'), next={...metadata('edition','Thomas Shelby'),externalId:'new'};
+  assert.equal(progressiveRows([before],[next],title)[0].externalId,'original');
+  const sizeA=stored(metadata('net_quantity','200 ml'),'small'),sizeB={...metadata('net_quantity','400 ml'),externalId:'large'};
+  assert.equal(progressiveRows([sizeA],[sizeB],title)[0].externalId,'large');
+  assert.equal(progressiveRows([before],[sizeB],title)[0].externalId,'large');
+  assert.equal(progressiveRows([before],[next],'A different video')[0].externalId,'new');
+  const pair=progressiveRows([before],[next,{...next,externalId:'other',position:2}],title);
+  assert.ok(pair.every(row=>row.externalId!=='original'));
+});

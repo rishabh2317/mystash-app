@@ -48,6 +48,7 @@
         "resourceClass": "medium"
       },
       "env": {
+        "EXPO_PUBLIC_STASH_SEARCH_ENABLED": "true",
         "EXPO_PUBLIC_MYSTASH_INGEST_URL": "https://mystash-free-test.onrender.com"
       }
     },

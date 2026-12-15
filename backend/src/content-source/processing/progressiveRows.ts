@@ -9,7 +9,27 @@ function observationKey(row:Row) {
   return createHash('sha256').update(JSON.stringify([row.name,row.brand,row.model,row.category,
     observationFromEvidence(row.evidence),row.evidence.objectRegions??[]])).digest('hex');
 }
-function matches(before:ContentSourceProductRecord, next:Row):boolean {
+// A title can anchor a metadata-only replay when both passes independently name
+// the same product. Require the variant facts to be in that name too: two packs
+// or colours can share a generic title without describing the same finding.
+function titleNamesFinding(row:Row, title:string):boolean {
+  const phrase=(s:string)=>' '+fold(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
+  const name=phrase(row.name);
+  const observation=observationFromEvidence(row.evidence);
+  if (!observation?.productType || row.sources.length!==1 || row.sources[0]!=='METADATA' ||
+      row.evidence.distinctInstance || row.merchantUrl || !phrase(title).includes(name) ||
+      name===phrase(observation.productType) || !name.includes(phrase(observation.productType))) return false;
+  for (const field of ['frames','objectRegions','objectIds']) {
+    const values=row.evidence[field];
+    if (Array.isArray(values) && values.length) return false;
+  }
+  return [row.brand,row.model,observation.productLine,observation.visibleName,
+    ...observation.identifiers.map(id=>id.value),
+    ...observation.attributes.filter(a=>a.scope==='identity').map(a=>a.value)]
+    .every(value=>!value || name.includes(phrase(value)));
+}
+
+function matches(before:ContentSourceProductRecord, next:Row,title:string):boolean {
   if(before.contentSourceId!==next.contentSourceId || before.attachmentSource)return false;
   const relation=continuity(before,next);
   if(relation==='conflict')return false;
@@ -19,6 +39,8 @@ function matches(before:ContentSourceProductRecord, next:Row):boolean {
   if((before.catalogProductId || before.discoveredProductId) &&
       (!sameName || fold(next.model)!==fold(before.model)))return false;
   if(relation==='instance' || relation==='identifier')return true;
+  if (title && sameName && !before.catalogProductId && !before.discoveredProductId &&
+      titleNamesFinding(before,title) && titleNamesFinding(next,title)) return true;
   // Same description can identify a replay, never establish a more specific model.
   return JSON.stringify(before.evidence.objectRegions??[])===JSON.stringify(next.evidence.objectRegions??[]) &&
     JSON.stringify(before.evidence.frames??[])===JSON.stringify(next.evidence.frames??[]) &&
@@ -29,12 +51,12 @@ function matches(before:ContentSourceProductRecord, next:Row):boolean {
 
 /** Preserve private snapshot references and tombstones when extraction order changes.
  * A source ordinal alone is insufficient to transfer identity or an offer. */
-export function progressiveRows(previous:ContentSourceProductRecord[], rows:Row[]):Row[] {
+export function progressiveRows(previous:ContentSourceProductRecord[], rows:Row[], sourceTitle = ''):Row[] {
   const used=new Set<string>();
   const occupied=new Set(previous.map(row=>row.externalId));
   return rows.map(row=>{
-    const possible=previous.filter(old=>matches(old,row));
-    const byIdentity=possible.length===1 && rows.filter(other=>matches(possible[0]!,other)).length===1
+    const possible=previous.filter(old=>matches(old,row,sourceTitle));
+    const byIdentity=possible.length===1 && rows.filter(other=>matches(possible[0]!,other,sourceTitle)).length===1
       ? possible[0] : undefined;
     const replays=possible.filter(prior=>!used.has(prior.externalId) &&
       observationKey(prior)===observationKey(row) &&

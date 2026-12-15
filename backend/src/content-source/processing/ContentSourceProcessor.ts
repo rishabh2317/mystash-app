@@ -206,7 +206,7 @@ export class ContentSourceProcessor {
           if(reuseProducts) return (await this.deps.sources.listProducts(claimed.id)).filter(p=>p.catalogProductId||p.discoveredProductId).length;
           if (!resume) {
             const previousRows=await this.deps.sources.listProducts(claimed.id);
-            await this.deps.sources.replaceProducts(claimed.id, progressiveRows(previousRows,rows), true);
+            await this.deps.sources.replaceProducts(claimed.id, progressiveRows(previousRows,rows,claimed.title ?? undefined), true);
           }
           const count = resume?.products === 'complete'
             ? (await this.deps.sources.listProducts(claimed.id)).filter((p) => p.catalogProductId || p.discoveredProductId).length
@@ -261,7 +261,7 @@ export class ContentSourceProcessor {
         const initial=await productsTask;
         if(initial.status==='fulfilled') {
           const previous=await this.deps.sources.listProducts(claimed.id);
-          const candidates=progressiveRows(previous,extracted.rows);
+          const candidates=progressiveRows(previous,extracted.rows,claimed.title ?? undefined);
           const changed=candidates.filter(row=>{
             const old=previous.find(item=>item.externalId===row.externalId);
             return !old || (row.evidence.refinedFinding===true &&
