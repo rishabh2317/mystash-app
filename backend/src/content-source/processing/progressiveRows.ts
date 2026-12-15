@@ -12,8 +12,8 @@ function observationKey(row:Row) {
 // A title can anchor a metadata-only replay when both passes independently name
 // the same product. Require the variant facts to be in that name too: two packs
 // or colours can share a generic title without describing the same finding.
+const phrase=(s:string)=>' '+fold(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
 function titleNamesFinding(row:Row, title:string):boolean {
-  const phrase=(s:string)=>' '+fold(s).replace(/[^\p{L}\p{N}]+/gu,' ').trim()+' ';
   const name=phrase(row.name);
   const observation=observationFromEvidence(row.evidence);
   if (!observation?.productType || row.sources.length!==1 || row.sources[0]!=='METADATA' ||
@@ -31,16 +31,27 @@ function titleNamesFinding(row:Row, title:string):boolean {
 
 function matches(before:ContentSourceProductRecord, next:Row,title:string):boolean {
   if(before.contentSourceId!==next.contentSourceId || before.attachmentSource)return false;
-  const relation=continuity(before,next);
+  const sameName=fold(before.name)===fold(next.name);
+  const titledReplay=!!title && sameName && !before.catalogProductId && !before.discoveredProductId &&
+    titleNamesFinding(before,title) && titleNamesFinding(next,title);
+  let relation=continuity(before,next);
+  if (relation==='conflict' && titledReplay) {
+    const left=observationFromEvidence(before.evidence)!;
+    const right=observationFromEvidence(next.evidence)!;
+    // A metadata pass can shorten a type to its head noun (e.g. aroma diffuser → diffuser).
+    // Recheck every other conflict with just that type difference normalized.
+    if (phrase(left.productType!).endsWith(phrase(right.productType!)) ||
+        phrase(right.productType!).endsWith(phrase(left.productType!))) {
+      relation=continuity(before,{...next,evidence:{...next.evidence,observation:{...right,productType:left.productType}}});
+    }
+  }
   if(relation==='conflict')return false;
   if(before.evidence.refinedFinding===true && before.evidence.originalObservation===observationKey(next) &&
       (relation==='instance' || relation==='identifier'))return true;
-  const sameName=fold(before.name)===fold(next.name);
   if((before.catalogProductId || before.discoveredProductId) &&
       (!sameName || fold(next.model)!==fold(before.model)))return false;
   if(relation==='instance' || relation==='identifier')return true;
-  if (title && sameName && !before.catalogProductId && !before.discoveredProductId &&
-      titleNamesFinding(before,title) && titleNamesFinding(next,title)) return true;
+  if (titledReplay) return true;
   // Same description can identify a replay, never establish a more specific model.
   return JSON.stringify(before.evidence.objectRegions??[])===JSON.stringify(next.evidence.objectRegions??[]) &&
     JSON.stringify(before.evidence.frames??[])===JSON.stringify(next.evidence.frames??[]) &&

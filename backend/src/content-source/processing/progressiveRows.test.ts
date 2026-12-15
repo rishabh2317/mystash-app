@@ -57,6 +57,9 @@ test('a unique title-grounded replay keeps the finding ID across metadata descri
       ? [{attribute,value,scope:'identity',origin:'source_text'}] : []}}});
   const before=stored(metadata(),'original'), next={...metadata('edition','Thomas Shelby'),externalId:'new'};
   assert.equal(progressiveRows([before],[next],title)[0].externalId,'original');
+  const shorter={...next,evidence:{observation:{...next.evidence.observation,productType:'diffuser'}}};
+  assert.equal(progressiveRows([before],[shorter],title)[0].externalId,'original');
+  assert.equal(progressiveRows([before],[{...shorter,category:'electronics'}],title)[0].externalId,'new');
   const sizeA=stored(metadata('net_quantity','200 ml'),'small'),sizeB={...metadata('net_quantity','400 ml'),externalId:'large'};
   assert.equal(progressiveRows([sizeA],[sizeB],title)[0].externalId,'large');
   assert.equal(progressiveRows([before],[sizeB],title)[0].externalId,'large');
