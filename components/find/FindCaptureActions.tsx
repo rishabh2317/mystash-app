@@ -33,8 +33,8 @@ export function FindCaptureActions({ onPaste, onGallery, onCamera, imagesAvailab
           <TactileFilterChip shape="tile" faceTint={FIND_ACTION_TINT[tokens.mode]} key={action.title} accessibilityRole="button" accessibilityLabel={action.label}
             disabled={disabled} onPress={action.onPress}
             accessibilityHint={!action.enabled ? 'Requires image capture support' : undefined}
-            containerStyle={{flex:1,minWidth:0}} contentStyle={{minHeight:compact ? 64 : 84,alignItems:'center',justifyContent:'center',
-              gap:space.xxs,paddingHorizontal:space.xxs,paddingVertical:compact ? space.xxs : space.sm}}>
+            containerStyle={{flex:1,minWidth:0}} contentStyle={{minHeight:compact ? 56 : 64,alignItems:'center',justifyContent:'center',
+              gap:space.xxs,paddingHorizontal:space.xxs,paddingVertical:compact ? space.xxs : space.xs}}>
             <Ionicons accessible={false} name={action.icon} size={compact ? 20 : 26} color={action.enabled ? FIND_ACTION_INK[tokens.mode] : color.textMuted} />
             <Text style={[typeStyle(tokens, 'tileTitle'), { alignSelf: 'stretch', textAlign: 'center' }]}>
               {action.title}

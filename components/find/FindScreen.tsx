@@ -78,8 +78,8 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
     }
     action();
   };
-  const compactGuestActions = !user && windowHeight < 680;
-  const actionRow = <FindCaptureActions compact={compactGuestActions} imagesAvailable={image.supported} busy={image.busy}
+  const compactActions = windowHeight < 820;
+  const actionRow = <FindCaptureActions compact={compactActions} imagesAvailable={image.supported} busy={image.busy}
     onPaste={() => chooseAction(openPaste)} onGallery={() => chooseAction(() => captureImage('gallery'))}
     onCamera={() => chooseAction(() => captureImage('camera'))} />;
   return <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft, paddingLeft: insets.left, paddingRight: insets.right }}>
@@ -94,7 +94,7 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
       onStash={()=>router.push('/(tabs)/stash')} onHistory={()=>router.push(FIND_ROUTES.history as Href)} onOpen={id => router.push(findDetailPath(id) as Href)}
       onShowActions={showCaptureActions} onExplore={()=>router.push('/(tabs)/search')}
       onSignIn={() => router.push(FIND_ROUTES.signIn)} onRefresh={() => { void refresh(); }} onLoadMore={() => { void history.loadMore(); }} />
-    <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.sm, paddingTop: tokens.space.xs, paddingBottom: compactGuestActions ? tokens.space.xs : tokens.space.xl }}>
+    <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.sm, paddingTop: tokens.space.xs, paddingBottom: tokens.space.xs }}>
       <ImageCaptureFeedback result={image.result?.queued ? null : image.result} openSettings={() => void image.openSettings()} />
       <View pointerEvents={actionsOpen ? 'none' : 'auto'} accessibilityElementsHidden={actionsOpen}
         importantForAccessibility={actionsOpen ? 'no-hide-descendants' : 'auto'} style={{ opacity: actionsOpen ? 0 : 1 }}>

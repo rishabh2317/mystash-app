@@ -63,6 +63,7 @@ import { railCardWidth } from '@/src/ui/rail';
 
 type Props = {
   page: ProductPageView;
+  openOffers?: boolean;
   /** Public read adapter suppresses automatic search/pricing/review generation. */
   publicActions?: { onSave: () => void; onShop: (offerId?: string) => Promise<void>; saved?: boolean; canSave?:boolean };
 };
@@ -114,7 +115,15 @@ function mergeLiveOffer(
   };
 }
 
-export function ProductPage({ page,publicActions,measurementSurface='product' }: Props&{measurementSurface?:'product'|'find'}) {
+export function ProductPage({ page,publicActions,openOffers=false,measurementSurface='product' }: Props&{measurementSurface?:'product'|'find'}) {
+  const scrollRef=React.useRef<ScrollView>(null);
+  const openedOffers=React.useRef(false);
+  const positionOffers: React.ComponentProps<typeof View>['onLayout'] = event => {
+    if (!openOffers || openedOffers.current) return;
+    openedOffers.current=true;
+    scrollRef.current?.scrollTo({y: Math.max(0,event.nativeEvent.layout.y-8), animated:false});
+  };
+
   useMeasuredOpen('product.opened','product',publicActions?undefined:page.productId,{namespace:'auto',surface:measurementSurface});
   const router = useRouter();
   const { tokens } = useThemeMode();
@@ -274,12 +283,12 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
   };
 
   return (
-    <ScrollView
+    <ScrollView ref={scrollRef}
       contentContainerStyle={{
         paddingHorizontal: GUTTER,
         paddingTop: tokens.space.md,
         paddingBottom: tokens.space.xxl,
-        gap: tokens.space.xl,
+        gap: tokens.space.sectionGap,
       }}
       showsVerticalScrollIndicator={false}
     >
@@ -324,7 +333,7 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
       </ContentRail> : null}
       {/* 2. Buying options */}
       {sections.offers ? (
-        <View style={{ gap: tokens.space.sm }}>
+        <View onLayout={positionOffers} style={{ gap: tokens.space.sm }}>
           <Text style={typeStyle(tokens, 'sectionTitle')}>{PRODUCT_PAGE_COPY.offers}</Text>
           <MerchantBadges sources={page.offers.filter(offer => offer.action !== 'none').map(offer => offer.merchantDomain ?? offer.merchant)} />
           {buyingSummary ? <Text style={typeStyle(tokens, 'bodyMuted')}>{buyingSummary}</Text> : null}
@@ -381,7 +390,8 @@ export function ProductPage({ page,publicActions,measurementSurface='product' }:
         </View>
       ) : null}
 
-      {page.discovery && (publicActions || !page.offers.length) ? <Pressable accessibilityRole="link" onPress={() => {void (publicActions ? publicActions.onShop() : openProductShopping({catalogProductId:page.productId})).catch(()=>Alert.alert('Shopping options unavailable','Please try again.'));}}><Text style={typeStyle(tokens,'link')}>{page.discovery.label} →</Text></Pressable> : null}
+      {openOffers && !sections.offers && !page.discovery ? <Text onLayout={positionOffers} style={typeStyle(tokens,'bodyMuted')}>No buying options available for this product.</Text> : null}
+      {page.discovery && (publicActions || !page.offers.length) ? <Pressable onLayout={sections.offers ? undefined : positionOffers} accessibilityRole="link" onPress={() => {void (publicActions ? publicActions.onShop() : openProductShopping({catalogProductId:page.productId})).catch(()=>Alert.alert('Shopping options unavailable','Please try again.'));}}><Text style={typeStyle(tokens,'link')}>{page.discovery.label} →</Text></Pressable> : null}
       {/* 3. AI review — catalogue or discovered (on-demand) */}
       {showAiBanner ? (
         <ProductAiReviewCard

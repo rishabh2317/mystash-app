@@ -24,7 +24,7 @@ import {merchantBrowserPath} from '@/src/ui/merchantBrowser';
 import {useStashMeasurement} from '@/src/public-stash/useStashMeasurement';
 import {PublicPlaceImage} from './PublicPlaceImage';
 export default function PublicItemScreen(){
- const params=useLocalSearchParams<{publicId:string;productId?:string;placeId?:string;namespace?:string;preview?:string}>();
+ const params=useLocalSearchParams<{publicId:string;productId?:string;placeId?:string;namespace?:string;preview?:string;section?:string}>();
  const stash=String(params.publicId),id=String(params.productId??params.placeId),kind=params.productId?'product':'place',namespace=kind==='place'?'place':params.namespace==='catalog'?'catalog':'discovered',preview=params.preview==='1';
  const {user}=useAuth(),router=useRouter(),{tokens}=useThemeMode();
  const [loadedPage,setPage]=useState<ProductPageView|null>(null),[loadedPlace,setPlace]=useState<StashPlace|null>(null),[error,setError]=useState<unknown>(null),[saved,setSaved]=useState(false),[saving,setSaving]=useState(false),[countryChoice,setCountryChoice]=useState<{owner:string;country:string}|null>(null),[inputCountry,setInputCountry]=useState('');
@@ -55,7 +55,7 @@ export default function PublicItemScreen(){
  return <View style={{flex:1,backgroundColor:tokens.color.canvas}}><TopBar mode="page" title={title} showBack showBag={false} trailing={preview && (page || place) ? <OwnerPreviewBadge/> : undefined}/>
   {error?<FailureState error={error} title="Item unavailable" onRetry={()=>void load()} fill/>:kind==='product'?page?<>
    <View style={{padding:16,flexDirection:'row',alignItems:'center',gap:12}}><Text style={typeStyle(tokens,'bodyMuted')}>Shopping country</Text><TextInput value={inputCountry} maxLength={2} autoCapitalize="characters" accessibilityLabel="Shopping country code" onChangeText={setInputCountry} style={{color:tokens.color.text,borderColor:tokens.color.divider,borderWidth:1,padding:8,width:56,minWidth:56}}/><Pressable accessibilityRole="button" onPress={()=>{if(/^[a-z]{2}$/i.test(inputCountry)){const next=inputCountry.toUpperCase();setCountryChoice({owner:visitor,country:next});void AsyncStorage.setItem(`mystash.publicStash.country.${visitor}`,next).catch(()=>{});}}}><Text style={typeStyle(tokens,'link')}>Apply</Text></Pressable></View>
-   <ProductPage page={page} publicActions={actions}/>
+   <ProductPage page={page} publicActions={actions} openOffers={params.section==='offers'}/>
   </>:<TextBlockSkeleton/>:place?<ScrollView contentContainerStyle={{padding:16,gap:16,maxWidth:900,width:'100%',alignSelf:'center'}}>
    <PublicPlaceImage allowGoogle key={stash+id+preview} stash={stash} id={id} name={place.name} preview={preview} style={{width:'100%',aspectRatio:1.6,borderRadius:tokens.radius.lg}}/>
    <Text style={typeStyle(tokens,'sectionTitle')}>{place.name}</Text><Text style={typeStyle(tokens,'body')}>{place.formattedAddress??[place.locality,place.city,place.country].filter(Boolean).join(', ')}</Text>

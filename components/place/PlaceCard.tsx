@@ -58,7 +58,7 @@ export function PlaceCard({ allowVenuePhoto=false,item, sourceImageId, onOpenIma
       </PlaceImage>}
       <View style={{ paddingTop: tokens.space.xs, paddingHorizontal: tokens.space.xxs / 2, gap: tokens.space.xxs / 2 }}>
         <Text accessibilityRole="header" style={typeStyle(tokens, 'cardTitle')} numberOfLines={2}>{view.name}</Text>
-        {view.location ? <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={2}>{view.location}</Text> : null}
+        {view.location ? <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1} ellipsizeMode="tail">{view.location}</Text> : null}
         {view.categoryText ? <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={2}>{view.categoryText}</Text> : null}
         <View style={{ marginTop: tokens.space.xxs }}>
           <CardActionButton label={searchLabel} sources={[view.searchUrl]} icon="search-outline"

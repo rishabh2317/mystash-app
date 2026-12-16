@@ -41,7 +41,7 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
   const filters:HistoryFilter<FindViewFilter>[]=[{id:'all',label:'All',icon:'layers-outline',count:state.counts?.all??null},{id:'processing',label:'Processing',icon:'hourglass-outline',count:state.counts?.processing??null},{id:'completed',label:'Completed',icon:'checkmark-circle-outline',count:state.counts?.completed??null},
     {id:'attention',label:'Review',icon:'alert-circle-outline',count:state.counts?.attention??null}];
   const sources: {id:FindSourceFilter;label:string}[]=[{id:'all',label:'All'},{id:'image',label:'Images'},{id:'youtube',label:'YouTube'},{id:'instagram',label:'Instagram'},{id:'web',label:'Web'}];
-  const header=<View style={{gap:compactGuest ? tokens.space.xxs : tokens.space.md}}>
+  const header=<View style={{gap:compactGuest ? tokens.space.xxs : tokens.space.sectionGap}}>
     {!historyPage && <Pressable accessibilityRole="button" accessibilityLabel="Find it. Stash it."
       accessibilityHint="Shows the paste link, gallery and camera options" onPress={onShowActions}>
       <LinearGradient colors={['#271B3E', '#35234F', '#432E65']}
@@ -118,7 +118,7 @@ export function FindDashboard({ state,historyPage,activity,activityOwner,retrySt
       if (state.scrollOffset) listRef.current?.scrollToOffset({offset: state.scrollOffset, animated: false});
     }}
     onScroll={event => { if (restored.current === scope) trackViewport?.(event.nativeEvent.contentOffset.y); }}
-    scrollEventThrottle={32} style={{flex:1}} data={signedIn?items:[]} keyExtractor={item=>item.id} ListHeaderComponent={header} contentContainerStyle={{flexGrow:1,justifyContent:!signedIn&&!loading?'center':undefined,paddingHorizontal:tokens.space.md,paddingTop:tokens.space.xs,paddingBottom:tokens.space.xl,gap:tokens.space.sm}} refreshing={state.refreshing} onRefresh={onRefresh} onEndReached={()=>{if(historyPage&&state.cursor&&!state.moreError&&!state.loadingMore)onLoadMore();}} onEndReachedThreshold={0.35}
+    scrollEventThrottle={32} style={{flex:1}} data={signedIn?items:[]} keyExtractor={item=>item.id} ListHeaderComponent={header} contentContainerStyle={{flexGrow:1,justifyContent:!signedIn&&!loading?'center':undefined,paddingHorizontal:tokens.space.md,paddingTop:tokens.space.xs,paddingBottom:tokens.space.sm,gap:tokens.space.sm}} refreshing={state.refreshing} onRefresh={onRefresh} onEndReached={()=>{if(historyPage&&state.cursor&&!state.moreError&&!state.loadingMore)onLoadMore();}} onEndReachedThreshold={0.35}
     ListFooterComponent={!historyPage?(signedIn && items.length > 0 && <Pressable accessibilityRole="link" onPress={onStash}
       accessibilityLabel="See saved finds in My Stash" style={{minHeight:44,alignSelf:'flex-start',flexDirection:'row',
         alignItems:'center',gap:tokens.space.xs,paddingHorizontal:tokens.space.xs}}>

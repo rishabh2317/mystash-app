@@ -36,13 +36,15 @@ mod.require = id => {
   if (id.endsWith('/collectionRelatedProducts')) return { pickRelatedProducts: () => [] };
   if (id.endsWith('/livePricesApi')) return { async fetchLivePrices() { priceCalls++; return { results: [] }; } };
   if (id.endsWith('/commerceCountry')) return { async getCommerceCountry() { return { country: 'IN' }; } };
+  if (id === './ProductIdentity') return { ProductIdentity: inert };
+  if (id.endsWith('/MerchantLinkButton')) return { MerchantLinkButton: ({ label }) => React.createElement(native.Text, null, label) };
   if (id.startsWith('@/components/')) return new Proxy({}, { get: (_target, name) => name === 'Text' ? native.Text : inert });
   if (id.startsWith('@/')) return new Proxy({}, { get: () => inert });
   return require(id);
 };
 mod._compile(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { jsx: ts.JsxEmit.React, module: ts.ModuleKind.CommonJS, esModuleInterop: true } }).outputText, file);
 const page = { productId: 'mug', shoppingProductId: 'mug', title: 'Stored mug', brand: null, category: null, description: null,
-  heroImage: null, galleryImages: [], specifications: {}, offers: [{ id: 'one', merchant: 'Stored store', price: '120', action: 'buy' }], reviews: null };
+  heroImage: null, galleryImages: [], specifications: {}, galleryImages: [], relatedMedia: [], offers: [{ id: 'one', merchant: 'Stored store', price: '120', action: 'buy' }], reviews: null };
 async function render(publicMode) {
   effects = [];
   const html = renderToStaticMarkup(React.createElement(mod.exports.ProductPage, { page,

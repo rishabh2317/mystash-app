@@ -373,7 +373,7 @@ function FormState({
           <ActionButton
             variant="outlinePrimary"
             label={AUTH_COPY.continueGoogle}
-            leadingIcon="logo-google"
+            leadingImage={require('@/assets/merchants/google.png')}
             onPress={onGoogle}
             disabled={submitting}
           />

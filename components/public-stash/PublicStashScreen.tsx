@@ -37,11 +37,17 @@ export default function PublicStashScreen(){
  useFocusEffect(useCallback(()=>{setPage(null);void load();return()=>{generation.current++;};},[load]));
  usePublicStashRefresh(load);
  useStashMeasurement(page?.publicId,'stash',undefined,undefined,preview);
- const open=(item:StashItem)=>router.push((tab==='products'?`/stash/${id}/products/${item.namespace}/${item.id}`:`/stash/${id}/places/${item.id}`)+(preview?'?preview=1':'') as Href);
+ const open=(item:StashItem,shopping=false)=>{
+   const path=tab==='products' ? `/stash/${id}/products/${item.namespace}/${item.id}` : `/stash/${id}/places/${item.id}`;
+   const params=new URLSearchParams();
+   if(preview)params.set('preview','1');
+   if(shopping)params.set('section','offers');
+   router.push((params.toString() ? path+'?'+params.toString() : path) as Href);
+ };
  return <View style={{flex:1,backgroundColor:tokens.color.canvas}}>
   <TopBar mode="page" title="Public Stash" showBack showBag={false} trailing={page && preview ? <OwnerPreviewBadge/> : page&&!preview?<Pressable accessibilityRole="button" accessibilityLabel="Share Public Stash" onPress={()=>void sharePublicStash(id)}><Text style={typeStyle(tokens,'link')}>Share</Text></Pressable>:undefined}/>
   {error?<FailureState error={error} title="Stash unavailable" message="This Stash may be private or no longer available." onRetry={()=>void load()} fill/>:!page?<TextBlockSkeleton/>:<>
-   <View style={{padding:16,gap:8,maxWidth:1100,width:'100%',alignSelf:'center'}}>
+   <View style={{paddingHorizontal:tokens.space.md,paddingTop:tokens.space.sectionGap,paddingBottom:tokens.space.xxs,gap:tokens.space.xs,maxWidth:1100,width:'100%',alignSelf:'center'}}>
     {page.curator.avatarUrl?<Image source={{uri:page.curator.avatarUrl}} style={{width:48,height:48,borderRadius:24}} accessibilityLabel={`@${page.curator.username}`}/>:null}
     <Text style={typeStyle(tokens,'sectionTitle')}>Curated by @{page.curator.username}</Text>
     <Text style={typeStyle(tokens,'bodyMuted')}>{page.counts.products} Products · {page.counts.places} Places</Text>
@@ -50,7 +56,7 @@ export default function PublicStashScreen(){
    <FlatList key={`${columns}:${tab}`} data={page.items} numColumns={columns} keyExtractor={item=>`${item.namespace??'place'}:${item.id}`} style={{flex:1}} contentContainerStyle={{padding:10,maxWidth:1100,width:'100%',alignSelf:'center'}}
     refreshing={busy} onRefresh={()=>void load()} onEndReached={()=>{if(page.nextCursor&&!busy)void load(page.nextCursor);}} onEndReachedThreshold={0.5}
     ListEmptyComponent={<EmptyState title={`No ${tab} published yet`} />}
-    renderItem={({item})=><View style={{flex:1/columns,padding:6}}>{tab==='products'?<ProductCard publicRead product={catalogViewFromProductPage({productId:item.id,shoppingProductId:item.namespace==='catalog'?item.id:null,title:item.title,brand:item.brand??null,category:null,heroImage:item.image??null,galleryImages:[],price:null,currency:null,merchant:null,description:null,specifications:{},offers:[],canShop:false,source:null,relatedMedia:[],reviews:null,compareAvailable:false,detailsUpdating:false})} variant="related" onPress={()=>open(item)}/>:<PlaceCard publicRead onPress={()=>open(item)} item={{kind:'resolved',id:item.id,name:item.title,category:item.category??null,localityLabel:[item.city,item.country].filter(Boolean).join(', '),formattedAddress:null,image:null,destination:{kind:'google_search',query:item.title,url:`https://www.google.com/search?q=${encodeURIComponent([item.title,item.city,item.country].filter(Boolean).join(' '))}`}}} onSearch={url=>void Linking.openURL(url)} media={<PublicPlaceImage stash={id} id={item.id} name={item.title} preview={preview} style={{width:'100%',aspectRatio:1,borderRadius:tokens.radius.md}}/>}/>}</View>}/>
+    renderItem={({item})=><View style={{flex:1/columns,padding:6}}>{tab==='products'?<ProductCard publicRead product={catalogViewFromProductPage({productId:item.id,shoppingProductId:item.namespace==='catalog'?item.id:null,title:item.title,brand:item.brand??null,category:null,heroImage:item.image??null,galleryImages:[],price:null,currency:null,merchant:null,description:null,specifications:{},offers:[],canShop:false,source:null,relatedMedia:[],reviews:null,compareAvailable:false,detailsUpdating:false})} variant="related" buyLabel="Buying options" onBuy={()=>open(item,true)} onPress={()=>open(item)}/>:<PlaceCard publicRead onPress={()=>open(item)} item={{kind:'resolved',id:item.id,name:item.title,category:item.category??null,localityLabel:[item.city,item.country].filter(Boolean).join(', '),formattedAddress:null,image:null,destination:{kind:'google_search',query:item.title,url:`https://www.google.com/search?q=${encodeURIComponent([item.title,item.city,item.country].filter(Boolean).join(' '))}`}}} onSearch={url=>void Linking.openURL(url)} media={<PublicPlaceImage stash={id} id={item.id} name={item.title} preview={preview} style={{width:'100%',aspectRatio:1,borderRadius:tokens.radius.md}}/>}/>}</View>}/>
   </>}
   <PublicAppActions path={`/stash/${id}`}/>
  </View>;

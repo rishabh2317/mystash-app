@@ -323,7 +323,7 @@ export function CollectionScreen({
             paddingHorizontal: gutter,
             paddingTop: tokens.space.md,
             paddingBottom: tabBarHeight + tokens.space.xl,
-            gap: tokens.space.xl,
+            gap: tokens.space.sectionGap,
           },
         ]}
         showsVerticalScrollIndicator={false}

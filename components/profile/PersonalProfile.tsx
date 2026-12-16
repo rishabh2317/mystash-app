@@ -65,6 +65,8 @@ export function PersonalProfile({
 }: Props) {
   const { tokens } = useThemeMode();
   const { width: screenWidth } = useWindowDimensions();
+  const [viewportHeight, setViewportHeight] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(0);
   const [activeTab, setActiveTab] = useState<PersonalProfileTab>(PERSONAL_PROFILE_TABS[0].id);
   const [discoverExpanded, setDiscoverExpanded] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
@@ -90,9 +92,9 @@ export function PersonalProfile({
   };
 
   const header = (
-    <View
+    <View onLayout={event => setHeaderHeight(event.nativeEvent.layout.height)}
       style={{
-        gap: tokens.space.md,
+        gap: tokens.space.sectionGap,
         paddingHorizontal: chromeGutter,
         paddingBottom: tokens.space.xs,
       }}
@@ -149,6 +151,7 @@ export function PersonalProfile({
 
   return (
     <FlatList
+      onLayout={event => setViewportHeight(event.nativeEvent.layout.height)}
       key={
         activeTab === 'collections'
           ? PERSONAL_PROFILE_FLATLIST_KEYS.collections
@@ -160,7 +163,7 @@ export function PersonalProfile({
       columnWrapperStyle={rowStyle}
       contentContainerStyle={contentStyle}
       ListHeaderComponent={header}
-      ListEmptyComponent={activeTab==='collections'?<View style={{paddingHorizontal:chromeGutter,paddingTop:tokens.space.sm}}><IllustratedEmptyState {...EMPTY_STATES.collections} variant="card" onAction={onCreateCollection} onSecondaryAction={onExploreCreators}/></View>:empty(PERSONAL_PROFILE_COPY.emptySaved)}
+      ListEmptyComponent={activeTab==='collections'?<View style={{paddingHorizontal:chromeGutter,paddingTop:tokens.space.sm}}><IllustratedEmptyState {...EMPTY_STATES.collections} variant="card" availableHeight={viewportHeight && headerHeight ? Math.max(0, viewportHeight - headerHeight - tokens.space.sm) : undefined} onAction={onCreateCollection} onSecondaryAction={onExploreCreators}/></View>:empty(PERSONAL_PROFILE_COPY.emptySaved)}
       ListFooterComponent={
         activeTab === 'collections' && items.length > 0 ? (
           <View style={{ marginTop: tokens.space.md, paddingHorizontal: chromeGutter }}>

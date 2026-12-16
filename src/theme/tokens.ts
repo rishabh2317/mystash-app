@@ -187,6 +187,7 @@ export type ThemeTokens = {
     extraBold: string;
   };
   space: {
+    sectionGap: number;
     xxs: number;
     xs: number;
     sm: number;
@@ -264,6 +265,7 @@ const SHARED_TYPE = {
     extraBold: APP_FONT.extraBold,
   },
   space: {
+    sectionGap: 12,
     xxs: 4,
     xs: 8,
     sm: 12,

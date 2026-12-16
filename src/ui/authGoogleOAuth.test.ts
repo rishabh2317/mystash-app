@@ -92,7 +92,7 @@ describe('Google OAuth client diagnostics', () => {
     assert.doesNotMatch(form, /AUTH_COPY\.username/);
     assert.match(form, /variant="filled"/);
     assert.match(form, /variant="outlinePrimary"/);
-    assert.match(form, /leadingIcon="logo-google"/);
+    assert.match(form, /leadingImage=\{require\('@\/assets\/merchants\/google\.png'\)\}/);
     assert.match(form, /typeStyle\(tokens, 'link'\)/);
     assert.match(form, /typeStyle\(tokens, 'bodyMuted'\)/);
     assert.match(form, /fontFamily\.extraBold/);

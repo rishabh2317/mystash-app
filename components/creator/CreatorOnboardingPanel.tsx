@@ -48,7 +48,9 @@ type Sheet = keyof typeof titles;
 
 export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void; onExit(): void }) {
   const t = useThemeTokens();
-  const { width } = useWindowDimensions();
+  const { width, fontScale } = useWindowDimensions();
+  const narrowCard = width / fontScale < 390;
+  const avatarSize = narrowCard ? 36 : 48;
   const c = PRIMARY_ACTION_COLORS[t.mode];
   const flow = useCreatorOnboarding(onStudio);
   const { me, draft, step, busy, error } = flow;
@@ -169,9 +171,9 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
     </Pressable>
   );
   const avatar = draft.photo ? (
-    <Image source={{ uri: draft.photo }} style={[styles.avatar, { borderRadius: t.radius.pill }]} />
+    <Image source={{ uri: draft.photo }} style={[styles.avatar, { width: avatarSize, height: avatarSize, borderRadius: t.radius.pill }]} />
   ) : (
-    <View style={[styles.avatar, { borderRadius: t.radius.pill, backgroundColor: colors.avatar }]}>
+    <View style={[styles.avatar, { width: avatarSize, height: avatarSize, borderRadius: t.radius.pill, backgroundColor: colors.avatar }]}>
       <Text style={[typeStyle(t, 'identityTitle'), { color: colors.avatarInk }]}>
         {Array.from(draft.name.trim() || me.username)[0]?.toUpperCase()}
       </Text>
@@ -182,13 +184,13 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
       style={[
         box,
         row,
-        { overflow: 'hidden', borderRadius: 15, padding: 11, gap: 10, backgroundColor: colors.pass },
+        { overflow: 'hidden', borderRadius: 15, padding: narrowCard ? t.space.xs : t.space.sm, gap: narrowCard ? t.space.xxs : t.space.xs, backgroundColor: colors.pass },
       ]}
     >
       <CreatorCardRings color={colors.passRing} />
       {avatar}
       <View style={{ flex: 1, minWidth: 0 }}>
-        <Text numberOfLines={2} style={[typeStyle(t, 'cta'), { color: colors.name }]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[typeStyle(t, 'cta'), { color: colors.name }]}>
           {draft.name.trim() || 'Your name'}
         </Text>
         <Text numberOfLines={1} style={[typeStyle(t, 'caption'), { color: colors.handle }]}>
@@ -208,16 +210,16 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
           maxWidth: '44%',
           flexDirection: 'row',
           alignItems: 'center',
-          gap: t.space.xs,
+          gap: t.space.xxs,
           justifyContent: 'center',
           borderRadius: t.radius.md,
           borderWidth: StyleSheet.hairlineWidth,
           borderColor: colors.outline,
-          paddingHorizontal: t.space.sm,
+          paddingHorizontal: narrowCard ? t.space.xs : t.space.sm,
         }}
       >
         <Ionicons name="cloud-upload-outline" size={16} color={colors.name} accessible={false} />
-        <Text style={[label, { flexShrink: 1, color: colors.name, textAlign: 'center' }]}>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[narrowCard ? typeStyle(t, 'caption') : label, { flexShrink: 1, color: colors.name, textAlign: 'center' }]}>
           {flow.uploadingPhoto ? 'Uploading…' : draft.photo ? 'Change Photo' : 'Profile photo'}
         </Text>
       </Pressable>

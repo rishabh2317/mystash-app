@@ -12,7 +12,7 @@ export default function DataPreferencesScreen() {
   const router = useRouter();
   return (
     <ScrollView style={{ backgroundColor: tokens.color.canvas }}
-      contentContainerStyle={{ padding: tokens.space.md, gap: tokens.space.lg, paddingBottom: tokens.space.xxl }}>
+      contentContainerStyle={{ padding: tokens.space.md, gap: tokens.space.sectionGap, paddingBottom: tokens.space.xxl }}>
       <AnalyticsPrivacyControls />
       <SettingsSection title="Privacy">
         <SettingsRow variant="navigation" icon="hand-left-outline" title="Blocked accounts"

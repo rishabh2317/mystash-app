@@ -1,6 +1,6 @@
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Image, type ImageSourcePropType, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -20,6 +20,7 @@ type Props = {
   size?: ActionButtonSize;
   /** Override corner radius. Compact defaults to pill; default size uses `md`. */
   radius?: 'md' | 'pill';
+  leadingImage?: ImageSourcePropType;
   leadingIcon?: React.ComponentProps<typeof Ionicons>['name'];
   /** Trailing affordance for actions that open a destination or sheet. */
   trailingIcon?: React.ComponentProps<typeof Ionicons>['name'];
@@ -44,6 +45,7 @@ export function ActionButton({
   variant = 'primary',
   size = 'default',
   radius,
+  leadingImage,
   leadingIcon,
   trailingIcon,
   minTouchHeight,
@@ -111,7 +113,9 @@ export function ActionButton({
     >
       <View style={[styles.inner, wrapLabel && { flexShrink: 1 }, { gap: isCompact ? tokens.space.xxs : tokens.space.xs }]}>
         {pending ? <ActivityIndicator size="small" color={fg} /> : null}
-        {!pending && leadingIcon ? (
+        {!pending && leadingImage ? (
+          <Image source={leadingImage} accessible={false} resizeMode="contain" style={{ width: 20, height: 20 }} />
+        ) : !pending && leadingIcon ? (
           <Ionicons name={leadingIcon} size={iconSize} color={fg} />
         ) : null}
         <Text

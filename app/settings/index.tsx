@@ -327,7 +327,7 @@ export default function SettingsScreen() {
             paddingHorizontal: tokens.space.md,
             paddingTop: tokens.space.sm,
             paddingBottom: tokens.space.xxl,
-            gap: tokens.space.lg,
+            gap: tokens.space.sectionGap,
           },
         ]}
         showsVerticalScrollIndicator={false}

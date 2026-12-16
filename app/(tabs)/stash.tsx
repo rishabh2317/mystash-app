@@ -512,11 +512,11 @@ export default function StashScreen() {
     <View style={[styles.screen, { backgroundColor: tokens.color.canvasSoft }]}>
       {user && !authLoading ? <StashScrollFrame key={user.id} header={<>
         {titleBar}
-        <View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.md}}>
+        <View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.sectionGap}}>
           <StashSourceRail key={user.id} owner={user.id} revision={`${revision}:${sourceRevision}`}
             onOpen={id => router.push(`/stash/source/${id}` as Href)} />
         </View>
-      </>} controls={<View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.sm,gap:tokens.space.md}}>
+      </>} controls={<View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.xxs,gap:tokens.space.xs}}>
           <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs,minHeight:44,
               paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>
             <Ionicons accessible={false} name="search-outline" size={18} color={tokens.color.textMuted}/>

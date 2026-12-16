@@ -90,7 +90,7 @@ export default function CreatorAnalyticsScreen() {
       <TopBar mode="page" title="Analytics" showBack />
       <ScrollView showsVerticalScrollIndicator={false}
         refreshControl={user ? <RefreshControl refreshing={pending} onRefresh={refreshReport} tintColor={tokens.color.primary} /> : undefined}
-        contentContainerStyle={{ padding: tokens.space.lg, paddingTop: tokens.space.sm, paddingBottom: tokens.space.xxl + insets.bottom, gap: tokens.space.lg }}>
+        contentContainerStyle={{ padding: tokens.space.lg, paddingTop: tokens.space.sm, paddingBottom: tokens.space.xxl + insets.bottom, gap: tokens.space.sectionGap }}>
         <View style={{ gap: tokens.space.sm }}>
           <Text style={typeStyle(tokens, 'identityTitle')}>Your creator insights</Text>
         </View>
@@ -98,13 +98,13 @@ export default function CreatorAnalyticsScreen() {
           {RANGES.map(preset => (
             <TactileFilterChip key={preset} selected={range === preset} accessibilityRole="tab" accessibilityLabel={`Last ${preset} days`}
               accessibilityState={{ selected: range === preset }} onPress={() => setRange(preset)}
-              containerStyle={{ width: '48%', flexGrow: 1 }} contentStyle={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', padding: tokens.space.xs }}>
+              containerStyle={{ flexGrow: 1 }} contentStyle={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: tokens.space.xs }}>
               <Text style={[typeStyle(tokens, 'tileTitle'), { color: tokens.color.text }]}>{preset} days</Text>
             </TactileFilterChip>
           ))}
           <TactileFilterChip selected={typeof range !== 'number'} accessibilityRole="tab" accessibilityLabel="Custom date range" accessibilityState={{ selected: typeof range !== 'number' }}
             onPress={() => setChoosingDates(true)}
-            containerStyle={{ width: '48%', flexGrow: 1 }} contentStyle={{ minHeight: 44, alignItems: 'center', justifyContent: 'center', padding: tokens.space.xs }}>
+            containerStyle={{ flexGrow: 1 }} contentStyle={{ minHeight: 48, alignItems: 'center', justifyContent: 'center', padding: tokens.space.xs }}>
             <Text style={[typeStyle(tokens, 'tileTitle'), { color: tokens.color.text }]}>Custom</Text>
           </TactileFilterChip>
         </View>

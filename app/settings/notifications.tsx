@@ -161,7 +161,7 @@ export default function NotificationSettingsScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: tokens.color.canvas }}
-      contentContainerStyle={{ padding: tokens.space.lg, gap: tokens.space.lg, paddingBottom: tokens.space.xxl }}
+      contentContainerStyle={{ padding: tokens.space.lg, gap: tokens.space.sectionGap, paddingBottom: tokens.space.xxl }}
     >
       {failureNotice}
       <SettingsSection title={NOTIFICATIONS_COPY.prefsSocial}>
