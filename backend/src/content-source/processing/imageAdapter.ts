@@ -36,7 +36,7 @@ export function createImageExtractionAdapter(admin:SupabaseClient, runtime:{imag
     const work=await mkdtemp(join(tmpdir(),'mystash-image-evidence-'));
     try {
       assertImportWorkActive();const localPath=join(work,'image.jpg');await writeFile(localPath,bytes,{mode:0o600});
-      const media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin,true),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
+      const media=runtime.media??new CompositeMediaUnderstanding(new OpenAiVisionProvider(admin,true,'high'),new GoogleVisionOcrProvider(),new GoogleVisionLogoProvider(),new OpenAiSceneProvider(admin));
       const facts=await abortImportOperation(media.analyze({frames:[{index:0,timestampMs:0,storagePath:'',localPath,base64Jpeg:bytes.toString('base64')}],ingestId:source.id,traceId}));
       if(facts.providerMeta.failed?.includes('vision')&&!facts.ocr.length)throw new ShareError('image_understanding_unavailable',503);
       const context=new ContextBuilder().build({platform:'image',externalVideoId:source.id,sourceUrl:'',metadata:{title:'Private still image'},transcriptText:'',media:{...facts,frames:[{index:0,timestampMs:0,storagePath:''}]}});

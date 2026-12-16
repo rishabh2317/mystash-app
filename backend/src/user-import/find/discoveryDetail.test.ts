@@ -46,3 +46,19 @@ test('unbound TV cards include the extracted model once', async () => {
     assert.equal(card.identityKey, null);
   }
 });
+
+test('model-only camera and observed controller descriptions survive into the card and discovery query', async () => {
+  const f=make();
+  for (const [title,model,colour,expected] of [
+    ['camera','X-T4','silver','X-T4 camera'],
+    ['Game Controller',null,'white and black','White and black Game Controller'],
+    ['Game Controller',null,'not a colour','Game Controller'],
+  ]) {
+    Object.assign(f.detail.products[0],{title,discoverySeed:{brand:null,model,attributes:[]},
+      observation:{productType:title,attributes:[{attribute:'colour',origin:'observed',value:colour}]}});
+    const {products:[card]}=await f.service.detail('owner',id,'IN');
+    assert.equal(card.title,expected);
+    assert.equal(card.discovery?.query,expected);
+    assert.equal(card.identityKey,null);
+  }
+});

@@ -37,14 +37,13 @@ type CountryReader = () => Promise<string>;
 
 // The source name can be just a product type even when extraction stored a brand.
 function findingDisplayTitle(title: string, rawBrand?: string, model?: string): string {
-  const brand = rawBrand?.trim();
-  if (!brand || brand.length > 80 || /[<>@]|https?:|www\./i.test(brand)) return title;
+  const brand = rawBrand && rawBrand.length <= 80 && !/[<>@]|https?:|www\./i.test(rawBrand) ? rawBrand.trim() : '';
   const words = (value: string) => value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? '';
   const label = words(brand);
   const line = model?.trim();
   const contains = (text: string, part: string) => (' ' + words(text) + ' ').includes(' ' + words(part) + ' ');
   const named = line && line.length <= 100 && !/[<>@]|https?:|www\./i.test(line) && !contains(title, line)
-    ? (contains(title, brand) ? title + ' ' + line : line + ' ' + title) : title;
+    ? (brand && contains(title, brand) ? title + ' ' + line : line + ' ' + title) : title;
   return !label || contains(named, brand) ? named : brand + ' ' + named;
 }
 
@@ -223,7 +222,21 @@ export class FindQueryService {
     const result = await this.rpc<Omit<FindDetail,'products'> & {products:Array<FindDetail['products'][number] & {offerMarkets?:Record<string,string>;discoverySeed?:{brand?:string;model?:string;attributes?:unknown[]}}>}>('find_detail', { p_user: userId, p_import: findId(id) });
     if (result.intent?.kind==='place') { result.products=[]; result.savedSuggestions=[]; }
     if (result.intent?.kind==='product') result.places=[];
-    const unresolved = result.products.filter(p => !p.identityKey);
+    const productsWithTitles = result.products.map(p => {
+      if (p.identityKey) return p;
+      const seed = p.discoverySeed;
+      let title = findingDisplayTitle(p.title, seed?.brand, seed?.model);
+      if (title === p.title && !seed?.brand && !seed?.model && p.observation?.productType?.toLowerCase() === title.toLowerCase()) {
+        // Enrich generic labels with observed colours only. Free-form OCR and
+        // scene descriptions must never become a public search query.
+        const colour = p.observation.attributes?.find(a => a.attribute === 'colour' && a.origin === 'observed')?.value;
+        if (colour && /^(?:(?:black|white|brown|silver|gold|red|orange|yellow|green|blue|purple|pink|grey|gray|beige)(?:(?: and |[-/ ])|$)){1,4}$/i.test(colour)) {
+          title = colour.charAt(0).toUpperCase()+colour.slice(1)+' '+title;
+        }
+      }
+      return {...p,title};
+    });
+    const unresolved = productsWithTitles.filter(p => !p.identityKey);
     const destinations = new Map<string, ReturnType<typeof discoveryDestination>>();
     let shoppingCountry:string|undefined;
     if (unresolved.length || result.products.some(p=>p.listingActions?.length || Object.keys(p.offerMarkets ?? {}).length)) {
@@ -237,10 +250,9 @@ export class FindQueryService {
       const {error}=await this.db.rpc('find_request_market',{p_user:userId,p_import:id,p_country:shoppingCountry});
       if(error) logger.warn({event:'find.market_request_unavailable'}, 'Market enrichment unavailable');
     }
-    const [places,products] = await Promise.all([this.visiblePlaces(result.places),this.representativePhotos(result.products)]);
+    const [places,products] = await Promise.all([this.visiblePlaces(result.places),this.representativePhotos(productsWithTitles)]);
     const target=selectFindTarget(result.products,places,result.intent?.note??null);
     return { ...result, ...item(result), noteTarget:target.closest, noteTies:target.tied,products:products.map(({discoverySeed,offerMarkets,...p})=>({...p,
-      title: p.identityKey ? p.title : findingDisplayTitle(p.title, discoverySeed?.brand, discoverySeed?.model),
       offersPending:needsMarket(offerMarkets) || offerMarkets?.[shoppingCountry ?? '']==='pending',
       listingActions:p.listingActions?.filter(a=>a.country===shoppingCountry),
       discovery:p.identityKey?null:destinations.get(p.id)??null})),places };

@@ -95,6 +95,13 @@ test('object vision preserves Find attributes, image detail, JSON output and tok
   assert.deepEqual((messages[1].content as unknown[])[1], { type: 'image_url', image_url: { url: 'data:image/jpeg;base64,fixture-image-bytes', detail: 'low' } });
 });
 
+test('private still images request high detail using the existing single vision call', async () => {
+  payload = { objects: [] };
+  await new OpenAiVisionProvider(db,true,'high').detectObjects({ ...ctx, frames });
+  const messages=assertLuna(2000).messages as {content:unknown}[];
+  assert.deepEqual((messages[1].content as unknown[])[1], {type:'image_url',image_url:{url:'data:image/jpeg;base64,fixture-image-bytes',detail:'high'}});
+});
+
 test('generic image/Create vision prompt remains generic', async () => {
   payload = { objects: [] }; await new OpenAiVisionProvider(db).detectObjects({ ...ctx, frames });
   const body = assertLuna(2000);

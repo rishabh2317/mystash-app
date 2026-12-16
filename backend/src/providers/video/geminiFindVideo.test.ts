@@ -96,7 +96,7 @@ it('uses local video only for ineligible remote input, provider failure or unusa
       async s => { calls.push(s); return {action:s==='start'?'download':'ok'}; },
       async () => { calls.push('gemini'); return analyze(); },both);
     assert.deepEqual(run,{downloaded:local});
-    assert.deepEqual(calls,['start','dispatch','gemini','finish','download']);
+    assert.deepEqual(calls,['start','dispatch','gemini','download','finish']);
   }
   const step = async (s:string) => ({action:s==='start'?'download':'ok'});
   assert.deepEqual(await downloadOrRecover(async()=>local,step,async()=>assert.fail('restricted'),both,false),{downloaded:local});
@@ -124,6 +124,28 @@ it('finishes a Places-only inspection with no identifiable venue and preserves a
   assert.equal(downloads,1);
   await assert.rejects(downloadOrRecover(async()=>assert.fail('duplicate download'),
     async()=>({action:'replay',observations:[]}),async()=>assert.fail('remote replay'), scope), YoutubeEvidenceExhausted);
+});
+
+it('recovers a local lookup blocked before dispatch without repeating the remote analysis', async () => {
+  for (const allowRemote of [true, false]) {
+    let phase = '', remoteCalls = 0, upstreamRequests = 0;
+    const step = async (action: string) => {
+      if (action === 'start') {
+        if (phase) return {action:'replay', observations:null};
+        phase='downloading';
+        return {action:'download'};
+      }
+      phase = action === 'downloaded' ? '' : action;
+      return {action:'ok'};
+    };
+    const analyze = async () => { remoteCalls++; throw Error('HTTP 403'); };
+    const limit = new YoutubeRateLimited(Date.now()+300000, true);
+    await assert.rejects(downloadOrRecover(async()=>{throw limit;}, step, analyze, both, allowRemote), e=>e===limit);
+    const local = {localPath:'fixture',durationMs:1000};
+    assert.deepEqual(await downloadOrRecover(async()=>{upstreamRequests++;return local;},step,analyze,both,allowRemote), {downloaded:local});
+    assert.equal(remoteCalls,allowRemote ? 1 : 0);
+    assert.equal(upstreamRequests,1);
+  }
 });
 
 it('replays a metered JSON result across worker retries through the progressive extractor', async (t) => {

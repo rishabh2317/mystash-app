@@ -188,9 +188,22 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
   const placesOnly = scope.places && !scope.products;
   if (!allowRemote) {
     if (start.action !== 'download') throw new YoutubeEvidenceExhausted('Prior restricted video attempt');
-    const downloaded = await downloadOnce();
-    await step('downloaded');
-    return { downloaded };
+    try {
+      const downloaded = await download();
+      await step('downloaded');
+      return { downloaded };
+    } catch (error) {
+      assertImportWorkActive();
+      if (error instanceof YoutubeRateLimited && error.deferred) {
+        // No request reached YouTube. Release the local-only admission so the
+        // scheduled recovery can make the first request after cooldown.
+        await step('downloaded');
+        throw error;
+      }
+      if (error instanceof YoutubeRateLimited || error instanceof YoutubeDownloadFailed)
+        throw new YoutubeEvidenceExhausted(error.message);
+      throw error;
+    }
   }
   if (start.action === 'replay') {
     await localEvent('youtube_fallback_reuse', { receipt_reuse: 1 });
@@ -223,12 +236,28 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
     if (error instanceof Error && error.message.startsWith('FinOps')) throw error;
   }
   assertImportWorkActive();
-  await step('finish', rows);
   const visual = findings(rows);
-  if (visual.products.length || visual.places.length || (placesOnly && inspected)) return { visual };
+  if (visual.products.length || visual.places.length || (placesOnly && inspected)) {
+    await step('finish', rows);
+    return { visual };
+  }
   await localEvent('youtube_local_frame_fallback', { attempts: 1 });
   assertImportWorkActive();
-  return { downloaded: await downloadOnce() };
+  let downloaded: DownloadedVideo;
+  try {
+    downloaded = await download();
+  } catch (error) {
+    assertImportWorkActive();
+    // A preflight cooldown made no upstream request. Keep the dispatched
+    // receipt so recovery can claim one local pass without calling Gemini again.
+    if (error instanceof YoutubeRateLimited && error.deferred) throw error;
+    await step('finish', rows);
+    if (error instanceof YoutubeRateLimited || error instanceof YoutubeDownloadFailed)
+      throw new YoutubeEvidenceExhausted(error.message);
+    throw error;
+  }
+  await step('finish', rows);
+  return { downloaded };
 }
 
 export function findVideoRecovery(db: SupabaseClient, source: string, video: string, scope: BranchScope, allowRemote = true, sourceContext = '') {

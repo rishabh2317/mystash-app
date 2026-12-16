@@ -40,7 +40,7 @@ export function parseVisualObjects(raw: string, frames: VisionDetectInput['frame
 export class OpenAiVisionProvider implements VisionProvider {
   readonly name = 'openai-vision-objects';
 
-  constructor(private readonly admin: SupabaseClient, private readonly structuredFindFacts = false) {}
+  constructor(private readonly admin: SupabaseClient, private readonly structuredFindFacts = false, private readonly imageDetail: 'low' | 'high' = 'low') {}
 
   async detectObjects(input: VisionDetectInput): Promise<VisionDetectOutput> {
     const t0 = performance.now();
@@ -62,7 +62,7 @@ export class OpenAiVisionProvider implements VisionProvider {
       if (!f.base64Jpeg) continue;
       parts.push({
         type: 'image_url',
-        image_url: { url: `data:image/jpeg;base64,${f.base64Jpeg}`, detail: 'low' },
+        image_url: { url: `data:image/jpeg;base64,${f.base64Jpeg}`, detail: this.imageDetail },
       });
     }
 
