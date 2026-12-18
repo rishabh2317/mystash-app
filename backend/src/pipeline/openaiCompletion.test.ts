@@ -9,7 +9,7 @@ import { getPipelineConfig, resetPipelineConfigCache, buildCacheKey } from '../c
 import { OpenAiVisionProvider, FIND_VISUAL_FACTS_SYSTEM } from '../providers/vision/OpenAiVisionProvider';
 import { OpenAiSceneProvider } from '../providers/scene/OpenAiSceneProvider';
 import { OpenAiReasonerProvider } from '../providers/reasoner/OpenAiReasonerProvider';
-import { PRODUCT_REASONER_SYSTEM, FIND_VIDEO_REASONER_SYSTEM } from '../prompts/productReasoner';
+import { PRODUCT_REASONER_SYSTEM, FIND_TEXT_REASONER_SYSTEM, FIND_VIDEO_REASONER_SYSTEM } from '../prompts/productReasoner';
 import { logger } from '../logger';
 import { privateImageContext, privateImageLogFields } from '../user-import/media/privacy';
 import { estimateTokenCostUsd } from '../services/stageArtifacts';
@@ -115,12 +115,13 @@ test('scene classification retains output parsing and now returns actual model a
   assert.deepEqual(result.meta.tokenUsage, expectedUsage); assertLuna(800);
 });
 
-for (const kind of ['creator','find','image'] as const) test(`${kind} reasoning keeps the original prompt and product/place contract`, async () => {
+for (const kind of ['creator','find','find-with-frames','image'] as const) test(`${kind} reasoning keeps the original prompt and product/place contract`, async () => {
   payload = { products: [{ name: 'Black mini dress', confidence: 0.8, sources: ['VISION'] }], places: [{ name: 'Cubbon Park', confidence: 0.9, entityKind: 'venue', sources: ['METADATA'] }] };
-  const result = await new OpenAiReasonerProvider(db).reason({ ...ctx, context, includePlaces: kind !== 'creator', ...(kind === 'image' ? { inputKind: 'image' as const } : {}) });
+  const result = await new OpenAiReasonerProvider(db).reason({ ...ctx, context: kind === 'find-with-frames' ? { ...context, media: {frames, ocr: [], objects: [], logos: [], activities: [], scene: {label:'Unknown',confidence:0}, providerMeta:{}} } : context, includePlaces: kind !== 'creator', ...(kind === 'image' ? { inputKind: 'image' as const } : {}) });
   const body = assertLuna(4096); const messages = body.messages as { content: string }[];
   if (kind === 'creator') { assert.equal(messages[0].content, PRODUCT_REASONER_SYSTEM); assert.equal(result.places, undefined); }
-  else if (kind === 'find') assert.equal(messages[0].content, FIND_VIDEO_REASONER_SYSTEM);
+  else if (kind === 'find') assert.equal(messages[0].content, FIND_TEXT_REASONER_SYSTEM);
+  else if (kind === 'find-with-frames') assert.equal(messages[0].content, FIND_VIDEO_REASONER_SYSTEM);
   else assert.match(messages[0].content, /ONE PRIVATE STILL IMAGE/);
   assert.equal(result.products[0].name, 'Black mini dress'); assert.deepEqual(result.meta.tokenUsage, expectedUsage);
 });

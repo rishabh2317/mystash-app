@@ -123,3 +123,30 @@ it('preserves distinct product names in Devanagari and re-evaluates later ground
   assert.ok(hypothesisMayResolve(merged as unknown as ContentSourceProductRecord));
   function contextEvidence(){return {summary:'',frames:[],frameCount:0,logoHits:[],transcriptMentions:false,ocrMentions:false};}
 });
+
+it('keeps an explicitly named Nike Short at stage one when merchant recovery is unnecessary', async () => {
+  const title = 'Found Nike Mind 001 Teal Green in Hong Kong and Copped it';
+  const name = 'Nike Mind 001 Teal Green';
+  let visualAttempts = 0;
+  let recoveryClaims = 0;
+  const result = await runProgressiveExtract({
+    admin: {} as SupabaseClient, platform: 'youtube', externalVideoId: 'BIKIM5EXSgc',
+    sourceUrl: 'https://www.youtube.com/watch?v=BIKIM5EXSgc', cacheScope: 'user-import',
+    correlationId: 'nike-fixture', traceId: 'nike-fixture', branches: {products:true, places:false},
+    requestVisualRecovery: async () => { recoveryClaims++; return false; },
+  }, {
+    context: async () => ({ title, creator: '', description: '', descriptionSource: 'none', transcript: '', thumbnailUrl: null }),
+    readCache: async () => null, writeCache: async () => 'fixture',
+    reasoner: { name: 'text-response', async reason() {
+      return { products: [{ name, brand: 'Nike', model: 'Mind 001', category: 'footwear', sources: ['METADATA'],
+        confidence: 0.99, evidence: 'Product named in the title' }], meta: { provider: 'fixture', durationMs: 0 } };
+    }},
+    workDir: async () => { visualAttempts++; throw new Error('Unexpected visual stage'); },
+  });
+  assert.equal(result.kind, 'ok');
+  if (result.kind !== 'ok') return;
+  assert.deepEqual(result.products.map(p => [p.name, p.model]), [[name, 'Mind 001']]);
+  assert.equal(result.finalStage, 'stage1');
+  assert.equal(visualAttempts, 0);
+  assert.equal(recoveryClaims, 1);
+});

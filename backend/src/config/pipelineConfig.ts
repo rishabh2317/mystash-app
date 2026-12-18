@@ -4,7 +4,7 @@ import { getEnv } from '../env';
 export const EXTRACTION_CONTEXT_VERSION = 'youtube-text-captions-v1';
 
 /** User-import rows only. Keeps creator cache keys on EXTRACTION_CONTEXT_VERSION. */
-export const USER_IMPORT_PLACE_CACHE_VERSION = 'places-v6-video-coverage';
+export const USER_IMPORT_PLACE_CACHE_VERSION = 'places-v6-video-coverage-find-text-v2';
 
 function num(key: string, fallback: number): number {
   const raw = getEnv(key);
@@ -124,7 +124,7 @@ export function buildCacheKey(params: {
   ];
   if (params.scope) {
     parts.push(params.scope);
-    if (params.scope === 'user-import') parts.push(USER_IMPORT_PLACE_CACHE_VERSION);
+    if (['user-import', 'user-import-products', 'user-import-places'].includes(params.scope)) parts.push(USER_IMPORT_PLACE_CACHE_VERSION);
   }
   return parts.join(':');
 }
