@@ -1,4 +1,6 @@
 import net from 'node:net';
+import StandaloneConnector from 'ioredis/built/connectors/StandaloneConnector';
+import { trackOutbound } from '../diagnostics/outbound';
 import Redis, { type RedisOptions } from 'ioredis';
 import { getPipelineConfig } from '../config/pipelineConfig';
 import { getEnv } from '../env';
@@ -86,6 +88,21 @@ export async function probeRedisTcp(
   });
 }
 
+// BullMQ duplicates this connector for its private blocking sockets too.
+export class MeteredConnector extends StandaloneConnector {
+  constructor(options: unknown) { super(options as RedisOptions); }
+  override async connect(...args: Parameters<StandaloneConnector['connect']>) {
+    const socket = await super.connect(...args);
+    trackOutbound(socket, 'redis');
+    return socket;
+  }
+}
+
+export function idleWorkerOptions() {
+  return process.env.MYSTASH_RENDER_FREE_TEST === 'true' && process.env.RENDER_REDIS_IDLE_BLOCK !== 'false'
+    ? { drainDelay: 30 } : {};
+}
+
 let commandRedis: Redis | null = null;
 let redisAvailability: boolean | null = null;
 let unavailableLogged = false;
@@ -162,6 +179,9 @@ function attachRedisStateLogs(redis: Redis, role: string): void {
 export function getBullmqCommandRedis(): Redis {
   if (commandRedis) return commandRedis;
   const opts = buildBullmqConnectionOptions(getPipelineConfig().redisUrl);
+  if (process.env.MYSTASH_RENDER_FREE_TEST === 'true' && process.env.RENDER_EGRESS_METRICS !== 'false') {
+    opts.Connector = MeteredConnector;
+  }
   commandRedis = new Redis(opts);
   attachRedisStateLogs(commandRedis, 'command');
   logger.info(

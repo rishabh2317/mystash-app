@@ -1,3 +1,4 @@
+import { wakeWorker } from '../workers/pollWakeups';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { NotificationRepository, RetentionArgs } from './NotificationRepository';
 import type {
@@ -116,6 +117,7 @@ export class SupabaseNotificationRepository implements NotificationRepository {
     });
     const row = firstRow<{ outbox_id: number | string | null; outcome: EnqueueOutcome }>(data);
     if (!row) throw new Error('notification_enqueue_event: empty result');
+    if (row.outcome === 'enqueued') wakeWorker('outbox');
     return { outboxId: row.outbox_id === null ? null : String(row.outbox_id), outcome: row.outcome };
   }
 
@@ -210,6 +212,7 @@ export class SupabaseNotificationRepository implements NotificationRepository {
       .select('*')
       .single();
     if (error || !data) throw new Error(`notification_campaigns.insert: ${error?.message ?? 'empty'}`);
+    wakeWorker('campaign');
     return mapCampaign(data as Record<string, unknown>);
   }
 

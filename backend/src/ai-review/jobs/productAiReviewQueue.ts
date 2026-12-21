@@ -9,7 +9,7 @@ import { createDiscoveredProductService } from '../../discovered/factory';
 import { logger } from '../../logger';
 import {
   getBullmqConnection,
-  duplicateBullmqWorkerRedis,
+  idleWorkerOptions, duplicateBullmqWorkerRedis,
   REDIS_UNAVAILABLE_ENQUEUE_ERROR,
   resolveRedisAvailability,
   shouldBypassBullmqEnqueue,
@@ -100,7 +100,7 @@ export function startProductAiReviewWorker(admin: SupabaseClient): Worker<Produc
       }), job.attemptsMade);
       logger.info({ productId: job.data.productId }, 'ai_review.job.done');
     },
-    { connection: duplicateBullmqWorkerRedis('product-ai-review-worker'), concurrency: 1 },
+    { ...idleWorkerOptions(), connection: duplicateBullmqWorkerRedis('product-ai-review-worker'), concurrency: 1 },
   );
 
   worker.on('failed', (job, err) => {

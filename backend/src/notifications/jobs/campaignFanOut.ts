@@ -1,3 +1,4 @@
+import { schedulePoll, wakeWorker } from '../../workers/pollWakeups';
 import { logger } from '../../logger';
 import { CAMPAIGN_FANOUT } from '../domain/policy';
 import type { NotificationService } from '../NotificationService';
@@ -18,7 +19,7 @@ export type CampaignFanOutHandle = { stop(): void; stats(): CampaignFanOutStats 
 export function startCampaignFanOut(service: NotificationService): CampaignFanOutHandle {
   const stats: CampaignFanOutStats = { lastRunAt: null, lastFannedAt: null, lastError: null };
   let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancel: (() => void) | undefined;
   let running: Promise<void> | null = null;
 
   const loop = async (): Promise<void> => {
@@ -26,6 +27,7 @@ export function startCampaignFanOut(service: NotificationService): CampaignFanOu
     let fanned = 0;
     try {
       fanned = await runCampaignFanOutOnce(service);
+      if (fanned) wakeWorker('outbox');
       stats.lastRunAt = new Date().toISOString();
       if (fanned > 0) stats.lastFannedAt = stats.lastRunAt;
       stats.lastError = null;
@@ -35,16 +37,14 @@ export function startCampaignFanOut(service: NotificationService): CampaignFanOu
     }
     if (stopped) return;
     const delay = fanned >= CAMPAIGN_FANOUT.batch ? 0 : CAMPAIGN_FANOUT.idlePollMs;
-    timer = setTimeout(() => {
-      running = loop();
-    }, delay);
+    cancel = schedulePoll('campaign', () => { running = loop(); }, delay, fanned === 0 && stats.lastError === null);
   };
 
   running = loop();
   return {
     stop() {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      cancel?.();
       void running;
     },
     stats: () => ({ ...stats }),

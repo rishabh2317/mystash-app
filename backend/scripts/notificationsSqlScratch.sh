@@ -68,6 +68,7 @@ done
 OUT="$DIR/checks.txt"
 psql -h "$DIR" -p "$PORT" -U postgres -X -q -v ON_ERROR_STOP=1 \
   -f "${CHECKS[0]}" -f "${CHECKS[1]}" -f "${CHECKS[2]}" \
+  -f "$ROOT/backend/scripts/sql/worker_due_checks.sql" \
   -c '\pset format unaligned' -c '\pset tuples_only on' \
   -c "SELECT CASE WHEN ok THEN 'PASS ' ELSE 'FAIL ' END || label || COALESCE(' -- ' || detail, '') FROM t.results ORDER BY n" \
   >"$OUT" 2>&1 || {
@@ -80,3 +81,11 @@ FAILS=$(grep -c '^FAIL' "$OUT" || true)
 PASSES=$(grep -c '^PASS' "$OUT" || true)
 echo "notifications-sql: $PASSES passed, $FAILS failed"
 [ "$FAILS" -eq 0 ]
+
+if [ "${WORKER_BENCHMARK:-0}" = 1 ] || [ "${WORKER_SESSION_TEST:-0}" = 1 ]; then
+  "${PSQL[@]}" -c 'CREATE ROLE wake_reader LOGIN; GRANT USAGE ON SCHEMA public TO wake_reader; GRANT EXECUTE ON FUNCTION public.worker_due_hints() TO wake_reader;'
+  cd "$ROOT/backend"
+  export PGHOST="$DIR" PGPORT="$PORT" NODE_ENV=production
+  node --import tsx scripts/checkWorkerSession.ts
+  if [ "${WORKER_BENCHMARK:-0}" = 1 ]; then node --import tsx scripts/benchmarkWorkerPolling.ts; fi
+fi

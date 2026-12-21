@@ -1,3 +1,4 @@
+import { schedulePoll, wakeWorker } from './pollWakeups';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { Queue } from 'bullmq';
@@ -13,6 +14,7 @@ export async function admitCreate(db: SupabaseClient, ingestId: string, traceId:
   });
   if (!error && !data) throw Object.assign(new Error('Create requires an available Token reservation'), { statusCode: 409 });
   if (error) throw Object.assign(new Error('Create dispatch is temporarily unavailable'), { statusCode: 503 });
+  wakeWorker('create');
 }
 
 type DispatchRow = { ingest_id: string; generation: string; trace_id: string; attempts: number; child_id: string | null };
@@ -20,8 +22,9 @@ type DispatchRow = { ingest_id: string; generation: string; trace_id: string; at
 export function startCreateRelay(db: SupabaseClient, queue: Pick<Queue<IngestPipelineJobData>,'add'>) {
   let stopped = false;
   let nextReview = 0;
-  let timer: ReturnType<typeof setTimeout>;
+  let cancel: (() => void) | undefined;
   async function tick() {
+    let idle = false;
     try {
       if (Date.now() >= nextReview) {
         nextReview = Date.now() + 60000;
@@ -31,6 +34,7 @@ export function startCreateRelay(db: SupabaseClient, queue: Pick<Queue<IngestPip
       }
       const { data, error } = await db.rpc('create_dispatch_due').abortSignal(AbortSignal.timeout(5000));
       if (error) throw error;
+      idle = data?.length === 0;
       for (const row of (data ?? []) as DispatchRow[]) {
         if (stopped) break;
         // Persisted attempt count also bounds retries across Redis data loss.
@@ -39,10 +43,10 @@ export function startCreateRelay(db: SupabaseClient, queue: Pick<Queue<IngestPip
         { jobId: 'create-' + row.generation + '-' + row.attempts, attempts: 1, removeOnFail: true }), 5000, 'create.dispatch.enqueue');
       }
     } catch { logger.warn('create.dispatch.relay_unavailable'); }
-    finally { if (!stopped) { timer = setTimeout(tick, 1000); timer.unref(); } }
+    finally { if (!stopped) cancel = schedulePoll('create', tick, 1000, idle); }
   }
   void tick();
-  return () => { stopped = true; clearTimeout(timer); };
+  return () => { stopped = true; cancel?.(); };
 }
 
 export async function executeCreateDispatch<T>(db: SupabaseClient, data: IngestPipelineJobData,

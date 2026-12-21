@@ -1,3 +1,4 @@
+import { schedulePoll } from '../../workers/pollWakeups';
 import { logger } from '../../logger';
 import { buildPushMessage, type BegunDelivery } from '../domain/pushContent';
 import { PUSH_DISPATCH_POLICY } from '../domain/pushPolicy';
@@ -88,7 +89,7 @@ export type DispatcherHandle = { stop(): Promise<void>; stats(): DispatcherStats
 export function startPushDispatcher(repo: PushRepository, provider: PushProvider): DispatcherHandle {
   const stats: DispatcherStats = { lastRunAt: null, lastSentAt: null, lastError: null };
   let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancel: (() => void) | undefined;
   let running: Promise<void> | null = null;
 
   const loop = async (): Promise<void> => {
@@ -105,16 +106,14 @@ export function startPushDispatcher(repo: PushRepository, provider: PushProvider
     }
     if (stopped) return;
     const delay = claimed >= PUSH_DISPATCH_POLICY.claimBatch ? 0 : PUSH_DISPATCH_POLICY.idlePollMs;
-    timer = setTimeout(() => {
-      running = loop();
-    }, delay);
+    cancel = schedulePoll('push', () => { running = loop(); }, delay, claimed === 0 && stats.lastError === null);
   };
 
   running = loop();
   return {
     async stop() {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      cancel?.();
       await running;
     },
     stats: () => ({ ...stats }),

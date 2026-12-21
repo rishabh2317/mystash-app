@@ -10,7 +10,7 @@ import { getIngestQueue, INGEST_QUEUE_NAME, type IngestPipelineJobData } from '.
 import { runClaimedIngest } from './ingestJobGate';
 import { withFreeTestExtractionSlot } from './freeTestBudget';
 import {
-  duplicateBullmqWorkerRedis,
+  idleWorkerOptions, duplicateBullmqWorkerRedis,
   resolveRedisAvailability,
   shouldBypassBullmqEnqueue,
 } from './redisConnection';
@@ -41,7 +41,7 @@ export function startIngestPipelineWorker(): Worker<IngestPipelineJobData> {
       }));
     },
     {
-      connection: duplicateBullmqWorkerRedis('ingest-pipeline-worker'),
+      ...idleWorkerOptions(), connection: duplicateBullmqWorkerRedis('ingest-pipeline-worker'),
       concurrency: 2,
     },
   );

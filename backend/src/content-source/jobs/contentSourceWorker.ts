@@ -18,7 +18,7 @@ import { createProductIntelligence } from '../../product-intelligence/factory';
 import { SupabaseUserImportRepository } from '../../user-import/SupabaseUserImportRepository';
 import { SupabaseUserRepository } from '../../user/SupabaseUserRepository';
 import { SupabaseContentSourceRepository } from '../SupabaseContentSourceRepository';
-import { duplicateBullmqWorkerRedis } from '../../workers/redisConnection';
+import { idleWorkerOptions, duplicateBullmqWorkerRedis } from '../../workers/redisConnection';
 import { withFreeTestExtractionSlot } from '../../workers/freeTestBudget';
 import {
   getContentSourceProcessingQueue,
@@ -141,7 +141,7 @@ export function startContentSourceProcessingWorker(
       }
       logger.info({ contentSourceId, jobId: job.id }, 'content_source.job.done');
     },
-    { connection, concurrency: 2 },
+    { ...idleWorkerOptions(), connection, concurrency: 2 },
   );
 
   if(enrichment) worker.on('closed',startOfferRecovery(admin,enrichment));

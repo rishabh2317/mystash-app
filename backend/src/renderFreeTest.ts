@@ -1,5 +1,8 @@
 /** Explicit $0 Render testing entrypoint. Never used by existing Mac services. */
 import 'dotenv/config';
+import { startOutboundMeter } from './diagnostics/outbound';
+import { sessionConfig } from './workers/workerSession';
+import { startPollWakeups } from './workers/pollWakeups';
 import { existsSync, readFileSync } from 'node:fs';
 import { logger } from './logger';
 import { missingFreeTestWorkers, registeredFreeTestWorkers } from './workers/freeTestBudget';
@@ -45,10 +48,17 @@ async function main() {
   if (process.env.NOTIFICATIONS_PUSH_ENABLED === 'true' && !process.env.EXPO_ACCESS_TOKEN && existsSync(pushSecret)) {
     process.env.EXPO_ACCESS_TOKEN = readFileSync(pushSecret, 'utf8').trim();
   }
+  const stopMeter = process.env.RENDER_EGRESS_METRICS === 'false' ? undefined : startOutboundMeter();
   const {checkGeminiModelAccess} = await import('./providers/video/geminiAccess');
   setTimeout(() => { void checkGeminiModelAccess(); }, 10000).unref();
   const { httpServer } = await import('./index');
   const admin = createSupabaseAdmin();
+  let session;
+  if (process.env.WORKER_SESSION_URL && process.env.RENDER_SHARED_POLLING !== 'false') {
+    try { session = sessionConfig(process.env.WORKER_SESSION_URL); }
+    catch { logger.warn('workers.session.invalid_config'); }
+  }
+  const stopPollWakeups = process.env.RENDER_SHARED_POLLING === 'false' ? undefined : startPollWakeups(admin, session);
   const analyticsMaintenance = startAnalyticsMaintenance(admin);
   const notificationWorker = startNotificationWorker(admin);
   let peakContainerBytes = 0, peakRssBytes = 0, closing = false;
@@ -68,10 +78,12 @@ async function main() {
     httpServer.close();
     logger.info({ signal }, 'render.free_test.draining');
     const deadline = setTimeout(() => process.exit(1), 25_000);
+    stopPollWakeups?.();
     analyticsMaintenance.close();
     await Promise.allSettled([...registeredFreeTestWorkers().map(worker => worker.close()),
       notificationWorker.close()]);
     getBullmqCommandRedis().disconnect(); clearTimeout(deadline);
+    stopMeter?.();
     process.exit(exitCode);
   };
   process.once('SIGTERM', () => void shutdown('SIGTERM'));

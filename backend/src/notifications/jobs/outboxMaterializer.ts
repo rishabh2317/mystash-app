@@ -1,3 +1,4 @@
+import { schedulePoll, wakeWorker } from '../../workers/pollWakeups';
 import { logger } from '../../logger';
 import type { NotificationRepository } from '../NotificationRepository';
 import { buildMaterializeRender, InvalidNotificationPayloadError } from '../domain/eventTypes';
@@ -142,7 +143,7 @@ export function startOutboxMaterializer(
 ): MaterializerHandle {
   const stats: MaterializerStats = { lastRunAt: null, lastMaterializedAt: null, lastError: null };
   let stopped = false;
-  let timer: ReturnType<typeof setTimeout> | null = null;
+  let cancel: (() => void) | undefined;
   let running: Promise<void> | null = null;
 
   const loop = async (): Promise<void> => {
@@ -158,6 +159,7 @@ export function startOutboxMaterializer(
       claimed = await runMaterializerOnce(repo, resolved.policy, { ...options, batchRpc: resolved.batchRpc });
       idlePollMs = resolved.policy.idlePollMs ?? OUTBOX_POLICY.idlePollMs;
       claimBatch = resolved.policy.claimBatch;
+      if (claimed && options.pushEnabled) wakeWorker('push');
       stats.lastRunAt = new Date().toISOString();
       if (claimed > 0) stats.lastMaterializedAt = stats.lastRunAt;
       stats.lastError = null;
@@ -167,16 +169,14 @@ export function startOutboxMaterializer(
     }
     if (stopped) return;
     const delay = claimed >= claimBatch ? 0 : idlePollMs;
-    timer = setTimeout(() => {
-      running = loop();
-    }, delay);
+    cancel = schedulePoll('outbox', () => { running = loop(); }, delay, claimed === 0 && stats.lastError === null);
   };
 
   running = loop();
   return {
     async stop() {
       stopped = true;
-      if (timer) clearTimeout(timer);
+      cancel?.();
       await running;
     },
     stats: () => ({ ...stats }),

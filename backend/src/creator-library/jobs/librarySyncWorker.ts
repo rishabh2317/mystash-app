@@ -3,7 +3,7 @@ import { Worker } from 'bullmq';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '../../logger';
 import { getNotificationEmitter, librarySyncFailedEvent } from '../../notifications/producers';
-import { duplicateBullmqWorkerRedis } from '../../workers/redisConnection';
+import { idleWorkerOptions, duplicateBullmqWorkerRedis } from '../../workers/redisConnection';
 import { createCreatorLibraryService } from '../CreatorLibraryService';
 import { SupabaseCreatorLibraryRepository } from '../SupabaseCreatorLibraryRepository';
 import {
@@ -40,7 +40,7 @@ export function startCreatorLibrarySyncWorker(admin: SupabaseClient): Worker<Cre
         throw e;
       }
     },
-    { connection: duplicateBullmqWorkerRedis('creator-library-worker'), concurrency: 2 },
+    { ...idleWorkerOptions(), connection: duplicateBullmqWorkerRedis('creator-library-worker'), concurrency: 2 },
   );
   worker.on('failed', (job, err) => {
     logger.warn(
