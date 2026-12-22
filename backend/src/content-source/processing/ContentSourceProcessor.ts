@@ -1,3 +1,4 @@
+import { warmVenuePhotos } from '../../place/photos/venueWarmup';
 import { YoutubeEvidenceExhausted } from '../../providers/video/VideoProvider';
 import {captureFindBudget,withFindBudget} from '../../product-intelligence/budget';
 import { progressiveRows } from './progressiveRows';
@@ -198,6 +199,7 @@ export class ContentSourceProcessor {
       const settle = <T>(promise: Promise<T>): Promise<PromiseSettledResult<T>> => promise.then(
         (value) => ({ status: 'fulfilled', value }), (reason) => ({ status: 'rejected', reason }));
       let productsTask: Promise<PromiseSettledResult<number | void>> | undefined;
+      let warmPhotos = false;
       let placesTail = Promise.resolve();
       let merchantBudget: (<T>(work:()=>Promise<T>)=>Promise<T>) | undefined;
       const startProducts = (rows: InsertContentSourceProductRow[], incomplete = false, youtubeRetryAt?: number, youtubeEvidenceExhausted = false) => {
@@ -295,21 +297,7 @@ export class ContentSourceProcessor {
             logger.warn({ userImportId: row.id }, 'place.stash_sync.deferred');
           }
         }
-        if (this.deps.places && this.deps.enrichPlacePhoto) {
-          const hypotheses = await this.deps.places.listHypotheses(claimed.id);
-          const ids = new Set(hypotheses.filter(h => h.resolutionState === 'resolved').map(h => h.placeId));
-          for (const id of ids) {
-            assertImportWorkActive();
-            if (scoped && !(await liveInterest()).places) break;
-            if (!id) continue;
-            try {
-              await this.deps.enrichPlacePhoto(id);
-            } catch {
-              assertImportWorkActive();
-              logger.warn({ placeId: id }, 'place.photo.enrichment_failed');
-            }
-          }
-        }
+        warmPhotos = true;
       }));
       const [placeOutcome, productOutcome] = await Promise.all([placesTask, productsTask!]);
       if (scoped && reporting) await this.deps.progress?.setScope?.(claimed.id, reporting.attemptId, completedScope);
@@ -336,6 +324,20 @@ export class ContentSourceProcessor {
         lastProcessedAt: this.now().toISOString(),
         candidateCount: attachedCount,
       });
+
+      const {places,enrichPlacePhoto} = this.deps;
+      if (ready && warmPhotos && places && enrichPlacePhoto) {
+        warmVenuePhotos(claimed.id,async()=>{
+          if (scoped && !(await liveInterest()).places) return;
+          const rows=await places.listHypotheses(claimed.id);
+          const ids=new Set(rows.filter(h=>!h.retiredAt && h.resolutionState==='resolved').map(h=>h.placeId));
+          for (const id of ids) {
+            if (!id) continue;
+            try { await enrichPlacePhoto(id); }
+            catch { logger.warn({placeId:id},'place.photo.enrichment_failed'); }
+          }
+        });
+      }
 
       emitContentSourceEvent(
         'ContentSourceProcessingCompleted',

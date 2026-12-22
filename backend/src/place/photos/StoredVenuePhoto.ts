@@ -53,7 +53,7 @@ export class StoredVenuePhoto {
     let result: Resource = null;
     if (resource && resource.source !== 'google_places') {
       const image = await measured(resource.source,'place_thumbnail_download',async () => {
-        const response = await fetch(resource.uri,{redirect:'error',signal:AbortSignal.timeout(5000)});
+        const response = await fetch(resource.uri,{headers:{'User-Agent':'MystashFind/1.0 (https://mystash.in; venue thumbnail)'},redirect:'error',signal:AbortSignal.timeout(5000)});
         if (!response.ok || !response.body || Number(response.headers.get('content-length'))>limit) throw Error('invalid_thumbnail');
         const chunks: Buffer[] = [];
         let length = 0;

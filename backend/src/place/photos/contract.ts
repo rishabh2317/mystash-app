@@ -63,6 +63,28 @@ export function googleContentUrl(raw: unknown, kind: 'image' | 'link'): string |
   } catch { return null; }
 }
 
+// Accept only explicit Commons file licenses. Preserve version and jurisdiction
+// in the credit, including the share-alike license for the resized preview.
+function commonsLicense(raw:unknown) {
+  if (typeof raw!=='string') return null;
+  const match=/^https?:\/\/creativecommons\.org\/(publicdomain\/zero\/1\.0|licenses\/(by|by-sa)\/(2\.0|2\.5|3\.0|4\.0)(?:\/(de))?)(?:\/deed\.[a-z-]+|\/)?$/.exec(raw);
+  if (!match || (match[4] && match[3] !== "3.0")) return null;
+  const license=match[2] ? 'CC '+match[2].toUpperCase()+' '+match[3]+(match[4]?' '+match[4].toUpperCase():'') : 'CC0 1.0';
+  return {license,licenseUrl:'https://creativecommons.org/'+match[1]+'/'};
+}
+
+function commonsFile(raw:unknown) {
+  const direct=httpsHost(raw,'upload.wikimedia.org');
+  if (direct) return direct;
+  const thumb=httpsHost(raw,'thumb.wikimedia.org');
+  if (!thumb) return null;
+  const url=new URL(thumb);
+  if (!url.pathname.startsWith('/wikipedia/commons/thumb/')) return null;
+  url.hostname='upload.wikimedia.org';
+  url.search='';
+  return url.href;
+}
+
 /** Fail closed on API/version errors rather than crashing an otherwise usable card. */
 export function readPlaceImageResource(value: unknown): PlaceImageResource | null {
   if (!value || typeof value!=='object') return null;
@@ -81,17 +103,17 @@ export function readPlaceImageResource(value: unknown): PlaceImageResource | nul
         authors:[{name:creator,url:null,avatar:null}],reportUrl:null,providers:[]}};
   }
   if (p.source === 'wikimedia') {
-    const uri = httpsHost(p.uri, 'upload.wikimedia.org');
+    const uri = commonsFile(p.uri);
     const sourceUrl = httpsHost(p.attribution?.sourceUrl, 'commons.wikimedia.org');
-    const licenseUrl = httpsHost(p.attribution?.licenseUrl, 'creativecommons.org');
+    const rights = commonsLicense(p.attribution?.licenseUrl);
     const author = p.attribution?.authors?.[0]?.name;
     if (!uri || !sourceUrl || !new URL(sourceUrl).pathname.startsWith('/wiki/File:') ||
-        !licenseUrl || !['/publicdomain/zero/1.0/', '/licenses/by/4.0/'].includes(new URL(licenseUrl).pathname) ||
+        !rights ||
         !Number.isSafeInteger(p.width) || !Number.isSafeInteger(p.height) || Math.min(p.width,p.height) <= 0 ||
         typeof author !== 'string' || !author.trim() || author.length > 240 || /[<>]/.test(author)) return null;
     return { ...thumbnail(p.thumbnailUrl),source:'wikimedia', cachePolicy:'none', uri, width:p.width, height:p.height,
       attribution:{provider:'Wikimedia Commons',sourceUrl,reportUrl:null,providers:[],
-        license:new URL(licenseUrl).pathname.includes('/zero/')?'CC0 1.0':'CC BY 4.0',licenseUrl,
+        ...rights,
         authors:[{name:author,url:null,avatar:null}]} };
   }
   const uri=googleContentUrl(p.uri,'image'),sourceUrl=googleContentUrl(p.attribution?.sourceUrl,'link');

@@ -6,7 +6,9 @@ import { SupabasePlaceRepository } from '../SupabasePlaceRepository';
 import { decidePlaceMention } from '../decidePlaceMention';
 import { placeMaySearch } from '../placeMaySearch';
 import { searchPlacesWithTimeout, DEFAULT_PLACE_SEARCH_TIMEOUT_MS, type PlaceSearchProvider } from '../PlaceSearchProvider';
-import type { PlaceSearchCandidate } from '../placeIdentityMatch';
+import { foldLocation } from '../placeClassification';
+import { venuePhotoIdentity, type StoredVenuePhoto } from './StoredVenuePhoto';
+import { matchPlaceIdentity, type PlaceSearchCandidate } from '../placeIdentityMatch';
 import type { CommonsVenuePhoto } from './CommonsVenuePhoto';
 import { PlacePhotoService, type OwnedPhotoPlace } from './PlacePhotoService';
 import type { PlacePhotoProvider } from './GooglePlacePhotoProvider';
@@ -41,7 +43,8 @@ export class PlaceLeadPhotoService {
   private readonly selections = new Map<string, { context: string; venue: MatchedVenue; until: number }>();
   private readonly pending = new Map<string, Promise<MatchedVenue | null>>();
 
-  constructor(private readonly owned: OwnedPhotoLead, search: PlaceSearchProvider, provider: PlacePhotoProvider, now = Date.now, commons?: CommonsVenuePhoto) {
+  constructor(private readonly owned: OwnedPhotoLead, search: PlaceSearchProvider, provider: PlacePhotoProvider, now = Date.now, commons?: CommonsVenuePhoto,
+    private readonly local?: { repository: Pick<SupabasePlaceRepository,'findPhotoCandidates'>; stored: Pick<StoredVenuePhoto,'read'> }) {
     this.photos = new PlacePhotoService(async (user, id, importId) => {
       const lead = await owned(user, id, importId);
       if (!lead || lead.retiredAt) return null;
@@ -80,8 +83,30 @@ export class PlaceLeadPhotoService {
     }, provider, now, commons);
   }
 
+  // Reuse public bytes only. Never send lead text to a provider or promote a lead.
+  private async cachedPhoto(lead: ContentSourcePlaceRecord) {
+    const mention = { ...lead, name: lead.extractedName.trim() };
+    if (!this.local || !placeMaySearch(mention) || (!lead.city && !lead.locality) ||
+        (lead.unresolvedReason && !['no_results','provider_failed','pending_resolution'].includes(lead.unresolvedReason))) return null;
+    const candidates = await this.local.repository.findPhotoCandidates(mention.name);
+    if (!candidates.length || candidates.length >= 6) return null;
+    const decision = matchPlaceIdentity(mention, candidates);
+    if (decision.outcome !== 'resolved') return null;
+    const place = candidates.find(p => p.providerPlaceId === decision.providerPlaceId);
+    if (!place || place.name !== mention.name || place.provider !== 'google') return null;
+    for (const field of ['locality','city','region','country'] as const) {
+      if (lead[field] && foldLocation(lead[field]) !== foldLocation(place[field])) return null;
+    }
+    if (lead.mentionedAddress && foldLocation(lead.mentionedAddress) !== foldLocation(place.formattedAddress)) return null;
+    return this.local.stored.read(place.id, venuePhotoIdentity(place));
+  }
+
   async read(user: string, id: string, width: number, importId?: string, googleOnly = false) {
-    if (!googleOnly) return await this.owned(user,id,importId) ? {image:null} : null;
+    if (!googleOnly) {
+      const lead = await this.owned(user,id,importId);
+      if (!lead || lead.retiredAt) return null;
+      return {image: await this.cachedPhoto(lead).catch(() => null)};
+    }
     return this.photos.read(user, id, width, importId, googleOnly);
   }
 }

@@ -819,8 +819,10 @@ describe('ContentSourceProcessor place leads', () => {
     });
     assert.ok(events.indexOf('product-start') < events.indexOf('place-end'));
     assert.ok(events.indexOf('place-start') < events.indexOf('product-end'));
+    assert.equal(events.includes('public-photo-settled'),false);
+    for (let i=0;i<50 && !events.includes('public-photo-settled');i++) await new Promise(resolve=>setTimeout(resolve,10));
     assert.equal(events.filter(event => event === 'public-photo-settled').length, 1);
-    assert.ok(events.indexOf('mark-ready') > events.indexOf('public-photo-settled'));
+    assert.ok(events.indexOf('mark-ready') < events.indexOf('public-photo-settled'));
     assert.ok(events.indexOf('mark-ready') > events.indexOf('place-end'));
     assert.ok(events.indexOf('mark-ready') > events.indexOf('product-end'));
     const stored = await harness.sources.findById(source.id);

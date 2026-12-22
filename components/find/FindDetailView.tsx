@@ -121,7 +121,8 @@ export function FindDetailView(props: FindDetailViewProps) {
         {productImage}</Pressable> : productImage;
       return <MeasuredFindResult row={row} style={{ ...outlineCardChrome(tokens), borderWidth: tokens.stroke.thin, borderRadius: tokens.radius.lg, padding: tokens.space.sm }}>
         <View style={{flexDirection:'row', gap:tokens.space.sm, alignItems:'center'}}>
-        {row.key.startsWith('place:') ? <PlaceImage allowVenuePhoto sourcePreview={data.places.length===1 && !data.products.length ? data.thumbnailUrl : null} placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>
+        {row.key.startsWith('place:') ? <PlaceImage allowVenuePhoto sourcePreview={data.sourceType==='image' ? null : image}
+          sourceCapture={data.sourceType==='image' ? <PrivateFindImage id={data.id} style={{width:'100%',height:'100%',position:'absolute'}}/> : null} placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>
           {({image,attribution})=>content(image,attribution)}
         </PlaceImage> : content(thumbnail)}
         </View>

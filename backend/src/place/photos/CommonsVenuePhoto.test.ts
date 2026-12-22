@@ -77,3 +77,36 @@ test('matched leads avoid automatic discovery until the user asks for a venue ph
   await service.read('owner','lead',256,undefined,true);
   assert.equal(google,1);assert.equal(searches,1);assert.equal(requests.length,0);
 });
+
+test('selects a nearby landmark behind unrelated results and preserves Commons credits',async()=>{
+  const pages=[{title:'Nearby event',pageimage:'Concert.jpg'},
+    {title:'Sagrada Família',coordinates:[{lat:41.4,lon:2.17}],pageimage:'Sagrada Familia exterior.jpg'}];
+  const media={...file.imageinfo[0],thumburl:'https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/exterior.jpg/640px-exterior.jpg?utm_source=test',
+    descriptionurl:'https://commons.wikimedia.org/wiki/File:Sagrada_Familia_exterior.jpg',
+    extmetadata:{...file.imageinfo[0].extmetadata,LicenseUrl:{value:'https://creativecommons.org/licenses/by-sa/3.0/de'}}};
+  const requests:URL[]=[];
+  const lookup=new CommonsVenuePhoto(async input=>{
+    const url=new URL(String(input)); requests.push(url);
+    return Response.json({query:{pages:url.hostname==='en.wikipedia.org'?pages:[{imageinfo:[media]}]}});
+  });
+  const venue={name:'Basilica of the Sagrada Familia',latitude:41.4,longitude:2.17};
+  const image=await lookup.lookup(venue,640);
+  assert.equal(image?.source,'wikimedia');
+  assert.ok(image?.source==='wikimedia' && image.attribution.license==='CC BY-SA 3.0 DE');
+  assert.equal(image.uri,'https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/exterior.jpg/640px-exterior.jpg');
+  assert.equal(requests.length,2);
+  assert.equal(requests[0].href.includes('Sagrada'),false);
+  media.extmetadata.LicenseUrl.value='https://creativecommons.org/licenses/by-nc/4.0/';
+  assert.equal(await lookup.lookup(venue,640),null);
+  pages.push({...pages[1],pageimage:'Sagrada Familia another.jpg'});
+  assert.equal(await lookup.lookup(venue,640),null);
+  assert.equal(requests.length,5);
+});
+
+test('temporary Wikimedia outage is not a cacheable negative result',async()=>{
+  let calls=0;
+  const lookup=new CommonsVenuePhoto(async()=>{calls++;return new Response('',{status:429});});
+  await assert.rejects(lookup.lookup(place,640),/metadata_unavailable/);
+  await assert.rejects(lookup.lookup(place,640),/lookup_busy/);
+  assert.equal(calls,1);
+});

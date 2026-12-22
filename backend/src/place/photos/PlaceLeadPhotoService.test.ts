@@ -86,3 +86,22 @@ it('photo route dispatches lead IDs explicitly and leaves the canonical route in
   }
   assert.equal(canonical, 1); assert.equal(leads, 1);
 });
+
+it('automatic lead reads use only unique cached public identities without provider calls or promotion',async()=>{
+  const before=structuredClone(lead);
+  const venue={...candidate,id:'local',provider:'google',latitude:1,longitude:2} as import('../domain/types').PlaceRecord;
+  const cached={source:'wikimedia',uri:'https://upload.wikimedia.org/image.jpg'} as import('./contract').PlaceImageResource;
+  let rows=[venue],reads=0,queries=0,external=0;
+  const never=async():Promise<never>=>{external++;throw Error('unexpected provider request');};
+  const service=new PlaceLeadPhotoService(async user=>user==='owner'?lead:null,{name:'google',search:never},{photo:never},Date.now,undefined,{
+    repository:{async findPhotoCandidates(name){queries++;assert.equal(name,lead.extractedName);return rows;}},
+    stored:{async read(id,identity){reads++;assert.equal(id,venue.id);assert.equal(identity,JSON.stringify([candidate.providerPlaceId,venue.name,1,2,null]));return cached;}}
+  });
+  assert.equal(await service.read('other',lead.id,128),null);
+  assert.equal(queries,0);
+  assert.deepEqual(await service.read('owner',lead.id,128),{image:cached});
+  for(const candidates of [[],[venue,{...venue,providerPlaceId:'other'}],[{...venue,locality:'Paris'}],[{...venue,locality:null}]]){
+    rows=candidates;assert.deepEqual(await service.read('owner',lead.id,128),{image:null});
+  }
+  assert.equal(reads,1);assert.equal(external,0);assert.deepEqual(lead,before);
+});

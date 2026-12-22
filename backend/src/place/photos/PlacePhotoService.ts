@@ -34,11 +34,8 @@ export async function resolvePublicVenuePhoto(
   id: string, place: NonNullable<Awaited<ReturnType<OwnedPhotoPlace>>>,
   commons?: CommonsVenuePhoto, stored?: StoredVenuePhoto,
 ) {
-  if (!commons || !place.name) return null;
+  if (!place.name) return null;
   const discover = async () => {
-    const image = await commons.lookup({name:place.name!,latitude:place.latitude??null,
-      longitude:place.longitude??null},640);
-    if (image) return image;
     const record = place.officialPhoto as {providerPlaceId?:string;resource?:unknown}|undefined;
     if (record?.providerPlaceId===place.providerPlaceId) {
       const official=readPlaceImageResource(record.resource);
@@ -46,8 +43,9 @@ export async function resolvePublicVenuePhoto(
       if (official?.source==='official' && hosts.includes(new URL(official.uri).hostname))
         return official;
     }
-    return null;
+    return commons?.lookup({name:place.name!,latitude:place.latitude??null,longitude:place.longitude??null},640) ?? null;
   };
+  if (!commons) return null;
   const identity = venuePhotoIdentity(place);
   return (stored ? stored.resolve(id,identity,discover) : discover()).catch(()=>null);
 }

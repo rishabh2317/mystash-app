@@ -83,9 +83,11 @@ export function registerPlaceRoutes(app: Express): void {
   const admin = createSupabaseAdmin();
   const photos = new GooglePlacePhotoProvider({apiKey:getEnv('GOOGLE_PLACES_API_KEY')});
   const commons = process.env.FIND_PUBLIC_PLACE_IMAGES !== 'false' && process.env.FINOPS_METERING_ENABLED === 'true' ? new CommonsVenuePhoto() : undefined;
-  const photoService = new PlacePhotoService(supabaseOwnedPhotoPlace(admin), photos, Date.now, commons, new StoredVenuePhoto(admin));
+  const stored = new StoredVenuePhoto(admin);
+  const photoService = new PlacePhotoService(supabaseOwnedPhotoPlace(admin), photos, Date.now, commons, stored);
   const leadPhotos = new PlaceLeadPhotoService(supabaseOwnedPhotoLead(admin),
-    new GooglePlacesTextSearchProvider({ apiKey: getEnv('GOOGLE_PLACES_API_KEY') }), photos, Date.now, commons);
+    new GooglePlacesTextSearchProvider({ apiKey: getEnv('GOOGLE_PLACES_API_KEY') }), photos, Date.now, commons,
+    commons ? {repository: new SupabasePlaceRepository(admin), stored} : undefined);
   const photoHandler = createPlacePhotoHandler({ authenticate: supabasePlaceAuthenticator(),
     leadService: leadPhotos,
     service: { async read(...args) { try { return await photoService.read(...args); }

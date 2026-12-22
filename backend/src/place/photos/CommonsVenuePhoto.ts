@@ -3,7 +3,34 @@ import type { PlaceRecord } from '../domain/types';
 import { readPlaceImageResource, type PlaceImageResource } from './contract';
 
 type Venue = Pick<PlaceRecord, 'name'|'latitude'|'longitude'>;
-const normalized = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+type Article = {title?:string;pageimage?:string;coordinates?:{lat:number;lon:number}[]};
+const normalized = (s:string) => s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase()
+  .replace(/[’']/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
+
+function selectedFile(venue:Venue, pages:Article[]) {
+  const name=normalized(venue.name);
+  if (name.length < 4) return null;
+  const files=new Set<string>();
+  for (const page of pages) {
+    if (typeof page?.title!=='string' || typeof page.pageimage!=='string' ||
+        !/\.(?:jpe?g|png|webp)$/i.test(page.pageimage) || /[|#]/.test(page.pageimage)) continue;
+    const title=normalized(page.title), file=' '+normalized(page.pageimage)+' ';
+    if (!title || /\b(?:map|logo|flag|diagram|pictogram|locator|seal|coat of arms)\b/.test(file)) continue;
+    const point=page.coordinates?.[0];
+    const metres=point ? 111320*Math.hypot(point.lat-venue.latitude!,
+      (point.lon-venue.longitude!)*Math.cos(venue.latitude!*Math.PI/180)) : Infinity;
+    const contains=(label:string)=>file.includes(' '+label+' ');
+    // Exact title plus corroborating filename or a distinctive token very close to the pin.
+    // A shortened title needs independent confirmation in the filename.
+    const shortened=name.replace(/^(?:basilica|church|cathedral|museum|temple|palace) of (?:the )?/,'');
+    const distinctive=title.split(' ').some(t=>t.length>=5 && !/^(stadium|hotel|tower|temple|museum|church|palace|ground|beach|building|resort|school|garden|station|central|royal|grand)$/.test(t) && contains(t));
+    const exact=title===name && (contains(name) || (metres<100 && distinctive));
+    const alias=metres<100 && ((title===shortened && title.split(' ').length>=2 && contains(title)) ||
+      (title.length>=4 && name.startsWith(title+' ') && contains(name)));
+    if (exact || alias) files.add(page.pageimage);
+  }
+  return files.size===1 ? [...files][0] : null;
+}
 
 // Public canonical identity only. Unresolved names, private source URLs and notes never enter requests.
 export class CommonsVenuePhoto {
@@ -21,7 +48,7 @@ export class CommonsVenuePhoto {
       await localEvent('place_image_shared_lookup',{cache_hit:1});
       return active;
     }
-    if (Date.now()<this.cooldownUntil || this.pending.size >= 3) return null;
+    if (Date.now()<this.cooldownUntil || this.pending.size >= 3) throw Error('venue_lookup_busy');
     const pending = this.resolve(venue,width).finally(()=>this.pending.delete(key));
     this.pending.set(key,pending);
     return pending;
@@ -31,30 +58,34 @@ export class CommonsVenuePhoto {
     const url = new URL('/w/api.php',host);
     url.search = new URLSearchParams({action:'query',format:'json',formatversion:'2',...query}).toString();
     const response = await measured('wikimedia',stage,()=>this.transport(url,{signal,redirect:'error',
-      headers:{'User-Agent':'MystashFind/1.0 (venue image discovery)'}}),
+      headers:{'User-Agent':'MystashFind/1.0 (https://mystash.in; venue image discovery)'}}),
       r=>({status:r.status,units:{},complete:true,counters:{requests:1}}));
     if (response.status===429 || response.status===503) {
       const retry=Number(response.headers.get('retry-after'));
       this.cooldownUntil=Date.now()+Math.min(3600,Math.max(60,Number.isFinite(retry)?retry:60))*1000;
     }
-    if (!response.ok) return null;
+    if (!response.ok) throw Error('venue_metadata_unavailable');
     const body = await response.json();
-    return Array.isArray(body.query?.pages) && body.query.pages.length===1 ? body.query.pages[0] : null;
+    if (body.error) throw Error('venue_metadata_failed');
+    return Array.isArray(body.query?.pages) ? body.query.pages : [];
   }
 
   private async resolve(venue:Venue,width:number) {
-    const signal = AbortSignal.timeout(2500);
-    // A 50 m geosearch plus an exact article name constrains selection to this branch.
-    const article = await this.page('https://en.wikipedia.org',{
-      generator:'geosearch',ggscoord:venue.latitude+'|'+venue.longitude,ggsradius:'50',ggslimit:'1',
-      prop:'pageimages',piprop:'name',pilicense:'free',
+    const signal = AbortSignal.timeout(5000);
+    // Wikimedia returns nearby events and historical entries as well as the venue.
+    // Only coordinates leave the service. Select locally before requesting file rights.
+    const articles = await this.page('https://en.wikipedia.org',{
+      generator:'geosearch',ggscoord:venue.latitude+'|'+venue.longitude,ggsradius:'300',ggslimit:'50',
+      ggsprimary:'primary',prop:'pageimages|coordinates',colimit:'50',piprop:'name',pilicense:'free',pilimit:'50',
     },'place_image_candidate',signal);
-    if (typeof article?.title!=='string' || normalized(article.title)!==normalized(venue.name) ||
-        typeof article.pageimage!=='string' || !(' '+normalized(article.pageimage)+' ').includes(' '+normalized(venue.name)+' ')) return null;
-    const file = await this.page('https://commons.wikimedia.org',{
-      titles:'File:'+article.pageimage,prop:'imageinfo',iiprop:'url|size|extmetadata',iiurlwidth:String(width),
+    const filename=selectedFile(venue,articles);
+    if (!filename) return null;
+    const files = await this.page('https://commons.wikimedia.org',{
+      titles:'File:'+filename,prop:'imageinfo',iiprop:'url|size|extmetadata',iiurlwidth:String(width),
       iiextmetadatafilter:'Artist|LicenseUrl|Restrictions',
     },'place_image_rights',signal);
+    const file = files.length===1 ? files[0] : null;
+    if (file?.title && normalized(file.title)!==normalized('File:'+filename)) return null;
     const info = file?.imageinfo?.[0], meta = info?.extmetadata;
     if (!info || meta?.Restrictions?.value || typeof meta?.Artist?.value!=='string') return null;
     const author = meta.Artist.value.replace(/<[^>]*>/g,'').trim();

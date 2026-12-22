@@ -15,12 +15,12 @@ import { placeImages } from '@/src/services/placeImages';
 import type { PlaceImageResource } from '@/backend/src/place/photos/contract';
 import { attributionLink } from '@/backend/src/place/photos/contract';
 
-type Props={showShareLabel?:boolean;allowVenuePhoto?:boolean;sourcePreview?:string|null;placeId:string|null;leadId?:string|null;name:string;importId?:string;style:StyleProp<ViewStyle>;width?:128|256|640;
+type Props={showShareLabel?:boolean;allowVenuePhoto?:boolean;sourcePreview?:string|null;sourceCapture?:React.ReactNode;placeId:string|null;leadId?:string|null;name:string;importId?:string;style:StyleProp<ViewStyle>;width?:128|256|640;
   /** Small thumbnails put attribution beside the image, in the same card. */
   children?:(slots:{image:React.ReactNode;attribution:React.ReactNode})=>React.ReactNode};
 
 /** Provider-neutral card boundary. Future licensed sources change its resource adapter. */
-export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:canonicalId,sourcePreview,leadId,name,importId,style,width=640,children}:Props) {
+export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:canonicalId,sourcePreview,sourceCapture,leadId,name,importId,style,width=640,children}:Props) {
   const placeId=canonicalId??leadId??null, kind=canonicalId?undefined:leadId?'lead' as const:undefined;
   const {tokens}=useThemeMode(),{user}=useAuth(),owner=user?.id??null,reduceMotion=usePrefersReducedMotion();
   const visibility=useVisibleResource(Boolean(owner&&placeId));
@@ -34,7 +34,7 @@ export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:ca
   const fallback=owner && failedPreview!==previewKey && sourcePreview?.startsWith('https://') ? sourcePreview : null;
   const attempts=retry.key===key?retry.count:0;
   useEffect(()=>{
-    if(!owner||!placeId||(!canonicalId&&fallback)){setState(null);setCredits(false);return;}
+    if(!owner||!placeId){setState(null);setCredits(false);return;}
     if(!visibility.visible){
       // Brief edge crossings keep their current image; offscreen views release local byte references.
       const timer=setTimeout(()=>{setState(null);setCredits(false);},600);
@@ -49,7 +49,7 @@ export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:ca
     return()=>{alive=false;cancel();release?.();};
     // Completed state deliberately survives visibility changes; the service owns session reuse.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  },[visibility.visible,owner,placeId,variant,importId,key,attempts,kind,fallback,canonicalId]);
+  },[visibility.visible,owner,placeId,variant,importId,key,attempts,kind]);
   const current=owner&&placeId&&state?.key===key?state:null,photo=current?.photo;
   const activePhoto=useRef<{key:string;uri:string|null}>({key,uri:null});activePhoto.current={key,uri:photo?.uri??null};
   const paidRequest=useRef<ReturnType<typeof placeImages.acquire>|null>(null);
@@ -68,7 +68,9 @@ export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:ca
   const credit=photo&&current?.loaded?<Pressable accessibilityRole="button" accessibilityLabel={`Photo credits and source, ${name}`} onPress={event=>{event.stopPropagation();setCredits(true);}}
     style={{minHeight:children?20:44,justifyContent:'center',alignSelf:'flex-start',maxWidth:'100%'}} hitSlop={children?6:0}>
     <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{fontFamily:tokens.fontFamily.regular,fontWeight:'400',fontStyle:'normal',fontSize:12,color:children?(tokens.mode==='nebula'?'#FFFFFF':'#1F1F1F'):'#FFFFFF'}}>{photo.source==='google_places'?photo.attribution.provider:'Photo: '+photo.attribution.authors[0].name+' ⓘ'}</Text>
-  </Pressable>:fallback && showShareLabel ? <Text style={typeStyle(tokens,'caption')}>From your share</Text> : allowVenuePhoto&&current&&!photo&&requestedKey!==key?<ActionButton label="View venue photo" variant="quiet" onPress={requestVenuePhoto}/>:null;
+  </Pressable>:(fallback && showShareLabel || allowVenuePhoto && current && !photo && requestedKey!==key) ? <>
+    {fallback && showShareLabel ? <Text style={typeStyle(tokens,'caption')}>From your share</Text> : null}
+    {allowVenuePhoto&&current&&!photo&&requestedKey!==key?<ActionButton label="View venue photo" variant="quiet" onPress={requestVenuePhoto}/>:null}</>:null;
   const image=<View ref={visibility.ref} collapsable={false} onLayout={event=>{
       // Native synthetic events may be released before React executes a queued updater.
       const nextWidth=event.nativeEvent.layout.width;
@@ -77,8 +79,9 @@ export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:ca
     }} accessibilityLabel={`Place photo, ${name}`}
     style={[{backgroundColor:tokens.color.surfaceSubtle,overflow:'hidden',alignItems:'center',justifyContent:'center'},style]}>
     <Ionicons accessible={false} name="location-outline" size={24} color={tokens.color.textMuted}/>
-    {fallback ? <Image source={{uri:fallback}} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityLabel="Original capture preview" recyclingKey={previewKey} cachePolicy="none" onError={()=>setFailedPreview(previewKey)}/> : null}
-    {photo?<Image source={{uri:photo.source==='google_places'?photo.uri:photo.thumbnailUrl??photo.uri,headers:{'Cache-Control':'no-store'}}} style={[StyleSheet.absoluteFill,{opacity:current?.loaded?1:0}]} contentFit="cover" cachePolicy="none"
+    {owner && !current?.loaded ? sourceCapture : null}
+    {fallback && !current?.loaded ? <Image source={{uri:fallback}} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityLabel="Original capture preview" recyclingKey={previewKey} cachePolicy="none" onError={()=>setFailedPreview(previewKey)}/> : null}
+    {photo?<Image source={{uri:photo.uri,headers:{'Cache-Control':'no-store'}}} style={[StyleSheet.absoluteFill,{opacity:current?.loaded?1:0}]} contentFit="cover" cachePolicy="none"
       accessibilityLabel={`Photo of ${name}`} recyclingKey={`${key}:${attempts}`}
       transition={reduceMotion?tokens.motion.thumbnailFadeReducedMs:tokens.motion.thumbnailFadeMs}
       onLoad={()=>{if(activePhoto.current.key!==key||activePhoto.current.uri!==photo.uri)return;
@@ -94,7 +97,7 @@ export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:ca
       <SafeAreaView style={{flex:1,backgroundColor:tokens.color.canvas}}>
         <ScrollView contentContainerStyle={{padding:tokens.space.md,gap:tokens.space.md}}>
           <Text accessibilityRole="header" style={typeStyle(tokens,'sectionTitle')}>Photo credits</Text>
-          <Image source={{uri:photo.source==='google_places'?photo.uri:photo.thumbnailUrl??photo.uri,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" contentFit="contain" style={{width:'100%',aspectRatio:photo.width/photo.height,maxHeight:340}} accessibilityLabel={`Photo of ${name}`}/>
+          <Image source={{uri:photo.uri,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" contentFit="contain" style={{width:'100%',aspectRatio:photo.width/photo.height,maxHeight:340}} accessibilityLabel={`Photo of ${name}`}/>
           {photo.source==='google_places'?<View style={{paddingHorizontal:10,paddingTop:10,paddingBottom:5,alignSelf:'flex-start'}}>
             <Image source={tokens.mode==='nebula'?require('../../assets/attribution/google-maps-white.png'):require('../../assets/attribution/google-maps-dark.png')}
               style={{height:18,width:98}} contentFit="contain" cachePolicy="none" accessibilityLabel="Google Maps"/>
