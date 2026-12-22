@@ -185,6 +185,7 @@ export function ProductCard({
                 productId={product.id}
                 allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
+                gallery={product.galleryImages}
                 alt={product.title}
                 style={[styles.collectionThumb, { borderRadius: tokens.radius.md }]}
               />
@@ -338,6 +339,7 @@ export function ProductCard({
           productId={product.id}
           allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
+                gallery={product.galleryImages}
           alt={product.title}
           contentFit="cover"
           style={StyleSheet.absoluteFill}
@@ -438,6 +440,7 @@ export function ProductCard({
               productId={product.id}
               allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
+                gallery={product.galleryImages}
               alt={product.title}
               contentFit="cover"
               style={styles.miniMedia}
@@ -508,6 +511,7 @@ export function ProductCard({
               productId={product.id}
               allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
+                gallery={product.galleryImages}
               alt={product.title}
               contentFit="cover"
               style={styles.relatedMedia}
@@ -593,6 +597,7 @@ export function ProductCard({
           productId={product.id}
           allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
+                gallery={product.galleryImages}
           alt={product.title}
           style={isCompact ? styles.thumbCompact : styles.thumb}
         />

@@ -1,3 +1,4 @@
+import { productPhotoUrl } from '../product-observation/productPhoto';
 import type { DiscoveredProductRecord } from '../discovered/domain/types';
 import type { CatalogProduct } from '../product-intelligence/domain/types';
 import { resolvePersistableCategory } from '../product-intelligence/domain/categoryTaxonomy';
@@ -28,6 +29,7 @@ function providerHosts(source: StoredShoppingSource): string[] {
 export function mapDiscoveredToCartProjection(
   product: DiscoveredProductRecord,
 ): CartProductProjection {
+  const heroImage = product.imageUrl ? productPhotoUrl(product.imageUrl) : null;
   return {
     id: product.id,
     catalogProductId: product.id,
@@ -35,8 +37,8 @@ export function mapDiscoveredToCartProjection(
     brand: product.brand,
     merchant: product.merchant,
     merchantProviders: providerHosts(discoveredShoppingSource(product)),
-    heroImage: product.imageUrl,
-    galleryImages: product.imageUrl ? [product.imageUrl] : [],
+    heroImage,
+    galleryImages: heroImage ? [heroImage] : [],
     description: null,
     shortDescription: null,
     specifications: {},
@@ -71,6 +73,7 @@ export function mapCatalogToCartProjection(product: CatalogProduct): CartProduct
         ? meta.completeness
         : null;
 
+  const heroImage = product.imageUrl ? productPhotoUrl(product.imageUrl) : null;
   return {
     id: product.id,
     catalogProductId: product.id,
@@ -78,8 +81,8 @@ export function mapCatalogToCartProjection(product: CatalogProduct): CartProduct
     brand: product.brand,
     merchant: product.merchant,
     merchantProviders: providerHosts(catalogShoppingSource(product)),
-    heroImage: product.imageUrl,
-    galleryImages: product.imageUrl ? [product.imageUrl] : [],
+    heroImage,
+    galleryImages: heroImage ? [heroImage] : [],
     description: product.description,
     shortDescription: null,
     specifications: specs,

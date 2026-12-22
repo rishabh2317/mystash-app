@@ -1,3 +1,4 @@
+import { productPhotoUrl } from '../../product-observation/productPhoto';
 import { withOperation } from '../../finops/meter';
 import { observationFromEvidence } from '../../product-observation/contract';
 import {withFindBudget} from '../../product-intelligence/budget';
@@ -42,7 +43,7 @@ const lineNormalizer = new ProductNormalizer();
 
 function httpImageUrl(value: string | null | undefined): string | null {
   const trimmed = value?.trim() ?? '';
-  return /^https?:\/\//i.test(trimmed) ? trimmed : null;
+  return /^https?:\/\//i.test(trimmed) ? productPhotoUrl(trimmed) : null;
 }
 
 function lineTokensForDraft(draft: AiDraftInput): string[] {

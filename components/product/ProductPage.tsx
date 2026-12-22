@@ -295,7 +295,7 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
       {/* 1. Compact product identity */}
       <ProductIdentity title={page.title} brand={page.brand} renderImage={style => (
         <ProductHeroImage allowPlaceholder={!publicActions} productId={page.productId}
-          uri={page.heroImage ?? page.galleryImages[0] ?? null} alt={page.title} style={style} />
+          uri={page.heroImage ?? page.galleryImages[0] ?? null} gallery={page.galleryImages} alt={page.title} style={style} />
       )}>
           {page.category?.trim() ? (
             <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>

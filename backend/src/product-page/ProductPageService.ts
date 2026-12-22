@@ -1,3 +1,4 @@
+import { productPhotoUrl } from '../product-observation/productPhoto';
 import { publicImageUrl } from '../public-stash/publicMedia';
 import { discoveryDestination, storedBrandEvidence } from '../shopping/discoveryDestination';
 import {countryOfferRefreshPending,type CountryOfferService} from '../shopping/CountryOfferService';
@@ -99,14 +100,16 @@ export class ProductPageService {
     });
     const reviews = await this.reviews.findReady(product.id).catch(() => null);
 
+    const image = query.publicRead ? publicImageUrl(product.imageUrl) : product.imageUrl;
+    const heroImage = image ? productPhotoUrl(image) : null;
     return {
       productId: product.id,
       shoppingProductId: product.id,
       title: product.name,
       brand: product.brand,
       category: resolvePersistableCategory(product.category) ?? product.category ?? null,
-      heroImage: query.publicRead ? publicImageUrl(product.imageUrl) : product.imageUrl,
-      galleryImages: query.publicRead ? extractGallery(product.metadata,product.imageUrl).map(publicImageUrl).filter((url):url is string=>!!url) : extractGallery(product.metadata, product.imageUrl),
+      heroImage,
+      galleryImages: (query.publicRead ? extractGallery(product.metadata,product.imageUrl).map(publicImageUrl).filter((url):url is string=>!!url) : extractGallery(product.metadata, product.imageUrl)).map(productPhotoUrl),
       price: listed.price,
       currency: listed.currency,
       merchant: product.merchant,
@@ -144,6 +147,8 @@ export class ProductPageService {
       ? await this.reviews.findReady(product.catalogProductId).catch(() => null)
       : null;
 
+    const image = query.publicRead ? publicImageUrl(product.imageUrl) : product.imageUrl;
+    const heroImage = image ? productPhotoUrl(image) : null;
     return {
       productId: product.id,
       // Catalogue id when linked — ShoppingResolver + AI review. Listing-only stays null.
@@ -151,8 +156,8 @@ export class ProductPageService {
       title: product.name,
       brand: product.brand,
       category: resolvePersistableCategory(product.category) ?? product.category,
-      heroImage: query.publicRead ? publicImageUrl(product.imageUrl) : product.imageUrl,
-      galleryImages: (query.publicRead ? publicImageUrl(product.imageUrl) : product.imageUrl) ? [(query.publicRead ? publicImageUrl(product.imageUrl) : product.imageUrl)!] : [],
+      heroImage,
+      galleryImages: heroImage ? [heroImage] : [],
       price: listed.price,
       currency: listed.currency,
       merchant: product.merchant,
