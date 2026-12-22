@@ -125,7 +125,7 @@ export function StashPlacesContent({ searching=false,page,findMore,sourceImageFo
         </View>
         : row.kind === 'filters'
           ? <StashFilterBar options={filters} selected={activeFilter} onSelect={page?.setFilter??setRecentFilter} accessibilityLabel={STASH_FILTER_COPY.places} />
-        : <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: tokens.space.sm }}>
+        : <View style={{ flexDirection: 'row', alignItems: row.kind === 'categories' ? 'flex-start' : 'stretch', gap: tokens.space.sm }}>
           {row.kind === 'categories' ? row.items.map(shelf => <StashCategoryCard key={shelf.key} category={shelf}
             placeholder="place" metaLabel={shelf.count === 1 ? '1 place' : `${shelf.count} places`}
             onPress={next => setSelectedCategory(next.key)} />)

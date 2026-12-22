@@ -22,7 +22,7 @@ import { ActivityIndicator,
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { FIND_ROUTES } from '@/src/ui/find';
-import { FIND_ACTION_INK } from '@/src/theme/tokens';
+import { STASH_HEADER, FIND_ACTION_INK } from '@/src/theme/tokens';
 import { TopBar } from '@/components/chrome/TopBar';
 import { collectionReelPath } from '@/src/ui/collectionLayout';
 import { PrivateFindImage, PrivateOriginalModal } from '@/components/find/PrivateFindImage';
@@ -30,14 +30,13 @@ import { stashCapturePreviewId } from '@/src/ui/stashSourceResults';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { CartPurchaseConfirmModal } from '@/components/commerce/CartPurchaseConfirmModal';
 import { StashRecentProducts } from '@/components/commerce/StashRecentProducts';
-import { StashSourceRail } from '@/components/commerce/StashSourceRail';
+import { SavedFindsCard } from '@/components/commerce/SavedFindsCard';
 import { StashSignedOutState } from '@/components/commerce/StashSignedOutState';
 import { StashHomeSkeleton } from '@/components/commerce/StashHomeSkeleton';
 import { StashPlacesContent } from '@/components/place/StashPlacesContent';
 import { PlaceSourceVideoModal } from '@/components/place/PlaceSourceVideoModal';
 import { FeedProductSheet } from '@/components/feed/FeedProductSheet';
 import { placeSourcePreview, withPlaceSourceVideos } from '@/src/ui/placeSourceVideo';
-import { ProfileContentTabs } from '@/components/profile/ProfileContentTabs';
 import { Text } from '@/components/ui/Text';
 import { useAuth } from '@/contexts/AuthContext';
 import { useCart } from '@/contexts/CartContext';
@@ -393,14 +392,13 @@ export default function StashScreen() {
             ? { url, thumbnailUrl: item.imageUrl } : null;
           return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
             <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item)}
-              relatedImage={previewId ? <PrivateFindImage id={previewId} style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
+              relatedImage={previewId ? <PrivateFindImage id={previewId} contentFit="cover" style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
               mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicationMap.get(item.cartItemId)} />}
               onRemove={() => onRemove(item)} sourceImage={ownedSource?.sourceType === 'image'}
               onOpenSource={ownedSource?.sourceType === 'image' && user ? () => setPhoto({owner:user.id,id:ownedSource.id})
                 : source ? () => setSelectedSources([source])
                 : collectionId ? () => router.push(collectionReelPath(collectionId) as Href) : undefined}
               onBuy={() => setShopping({ id: item.productId, name: item.title, image: item.imageUrl ?? '', price: item.product.price ?? '' })} />
-            {item.source?.matchKind === 'similar' ? <Text style={typeStyle(tokens, 'caption')}>Similar product</Text> : null}
           </View>;
       }} />;
   };
@@ -500,36 +498,48 @@ export default function StashScreen() {
         ) : null} />;
   })();
 
+  const palette = STASH_HEADER[tokens.mode];
+  const titleSize = Math.max(tokens.fontSize.headline, Math.min(28, Math.round(screenWidth / 15)));
   const titleBar = <TopBar
         mode="page" includeTopInset={!user || authLoading}
         title={topTitle}
-        trailing={publicOwner.enabled?<PublicStashControls owner={publicOwner} products={bagItems}/>:undefined}
         showBack={false}
         showBag={false}
         onBack={onBack}
       />;
   return (
     <View style={[styles.screen, { backgroundColor: tokens.color.canvasSoft }]}>
-      {user && !authLoading ? <StashScrollFrame key={user.id} header={<>
-        {titleBar}
-        <View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.sectionGap}}>
-          <StashSourceRail key={user.id} owner={user.id} revision={`${revision}:${sourceRevision}`}
-            onOpen={id => router.push(`/stash/source/${id}` as Href)} />
+      {user && !authLoading ? <StashScrollFrame key={user.id} header={
+        <View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.sm,paddingBottom:tokens.space.xs,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:tokens.space.xs}}>
+          <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}
+            style={[typeStyle(tokens,'chromeTitle'), {flexShrink:1, color:tokens.immersive.text,
+              fontFamily:tokens.fontFamily.semibold, fontSize:titleSize, lineHeight:titleSize + tokens.space.xs, letterSpacing:-0.5}]}>{topTitle}</Text>
+          <PublicStashControls owner={publicOwner} products={bagItems}/>
         </View>
-      </>} controls={<View style={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.xxs,gap:tokens.space.xs}}>
+      } saved={<View style={{paddingTop:tokens.space.xs,paddingBottom:tokens.space.md}}>
+        <SavedFindsCard key={user.id} owner={user.id} revision={`${revision}:${sourceRevision}`} onOpen={()=>router.push('/stash/saved-finds' as Href)}/>
+      </View>} search={<View style={{paddingHorizontal:GUTTER,paddingVertical:tokens.space.xs}}>
           <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs,minHeight:44,
-              paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>
-            <Ionicons accessible={false} name="search-outline" size={18} color={tokens.color.textMuted}/>
+              paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:palette.search}}>
+            <Ionicons accessible={false} name="search-outline" size={18} color={palette.hint}/>
             {searchEnabled ? <TextInput accessibilityLabel="Search your Stash" value={input} placeholder="Search your Stash"
-              returnKeyType="search" maxLength={160} autoCorrect={false} placeholderTextColor={tokens.color.textMuted}
-              style={[typeStyle(tokens,'body'),{flex:1,minHeight:44}]} onChangeText={text=>setDraft({owner:user.id,text})}/>
-              : <Text accessibilityState={{disabled:true}} style={typeStyle(tokens,'bodyMuted')}>Search your Stash</Text>}
+              returnKeyType="search" maxLength={160} autoCorrect={false} placeholderTextColor={palette.hint}
+              style={[typeStyle(tokens,'body'),{flex:1,minHeight:44,color:palette.searchInk}]} onChangeText={text=>setDraft({owner:user.id,text})}/>
+              : <Text accessibilityState={{disabled:true}} style={[typeStyle(tokens,'bodyMuted'),{color:palette.hint}]}>Search your Stash</Text>}
             {!!input && <Pressable accessibilityRole="button" accessibilityLabel="Clear Stash search" onPress={()=>setDraft({owner:user.id,text:''})}
               style={{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}}>
-              <Ionicons name="close-circle" size={18} color={tokens.color.textMuted}/></Pressable>}
+              <Ionicons name="close-circle" size={18} color={palette.hint}/></Pressable>}
           </View>
+        </View>} controls={<View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.sm,paddingBottom:tokens.space.xxs}}>
           <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm}}>
-            <View style={{flex:1}}><ProfileContentTabs tabs={STASH_SEGMENT_TABS} active={stashTab} onChange={onStashTabChange} /></View>
+            <View accessibilityRole="tablist" style={{flex:1,flexDirection:'row',padding:tokens.space.xxs,
+              borderRadius:tokens.radius.pill,backgroundColor:palette.pewter}}>
+              {STASH_SEGMENT_TABS.map(tab=><Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{selected:stashTab===tab.id}}
+                onPress={()=>onStashTabChange(tab.id)} style={{flex:1,minHeight:36,borderRadius:tokens.radius.pill,
+                  alignItems:'center',justifyContent:'center',backgroundColor:stashTab===tab.id?tokens.color.surfaceRaised:'transparent'}}>
+                <Text style={[typeStyle(tokens,'tileTitle'),{color:stashTab===tab.id?tokens.color.primary:tokens.color.textMuted}]}>{tab.label}</Text>
+              </Pressable>)}
+            </View>
             <StashFilters key={user.id+':'+stashTab} places={stashTab===STASH_SEGMENT.places}
               categories={stashTab===STASH_SEGMENT.places?(placeSummary?.owner===user.id?placeSummary.page.facets??[]:[]):categories}
               selected={stashTab===STASH_SEGMENT.places?placeFilter:activeFilter}

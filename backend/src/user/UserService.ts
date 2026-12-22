@@ -12,6 +12,7 @@ import type {
 } from './domain/types';
 import {
   USERNAME_RESERVATION_DAYS,
+  hasPublicProfile,
   isCreator,
   toPublicProfile,
   toSettings,
@@ -144,8 +145,7 @@ export class UserService implements UserCreatorPort {
 
   async getPublicProfile(username: string): Promise<PublicUserProfile | null> {
     const user = await this.repo.getByUsername(username);
-    if (!user || user.deletedAt || user.accountStatus === 'DELETED') return null;
-    if (user.accountStatus === 'SUSPENDED') return null;
+    if (!hasPublicProfile(user) || user.username.toLowerCase() !== username.trim().toLowerCase()) return null;
     const profile = toPublicProfile(user);
     const publicStats = await this.attachLivePublicStats(user.id, profile.publicStats);
     return { ...profile, publicStats };
@@ -153,7 +153,10 @@ export class UserService implements UserCreatorPort {
 
   async resolveUsernameRedirect(username: string): Promise<string | null> {
     const reservation = await this.repo.getActiveReservation(username);
-    return reservation?.redirectToUsername ?? null;
+    if (!reservation || reservation.username.toLowerCase() !== username.trim().toLowerCase()) return null;
+    // Resolve by owner so a later rename or a reassigned handle cannot redirect to another account.
+    const owner = await this.repo.getById(reservation.userId);
+    return hasPublicProfile(owner) && owner.username !== reservation.username ? owner.username : null;
   }
 
   async getSettings(userId: string): Promise<UserSettings | null> {
@@ -502,7 +505,7 @@ export class UserService implements UserCreatorPort {
   /** UserCreatorPort */
   async getCreatorSnapshot(userId: string): Promise<CreatorSnapshot | null> {
     const user = await this.repo.getById(userId);
-    if (!user || user.deletedAt) return null;
+    if (!hasPublicProfile(user)) return null;
     return {
       creatorName: user.displayName,
       creatorUsername: user.username,

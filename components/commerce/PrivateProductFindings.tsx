@@ -12,9 +12,9 @@ import { PrivateFindImage } from '@/components/find/PrivateFindImage';
 import { FindImage } from '@/components/find/FindImage';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
-import { PRODUCT_CARD_LAYOUT } from '@/src/ui/productCardLayout';
+import { CARD_NAME_PROPS, PRODUCT_CARD_LAYOUT, gridCardLayout } from '@/src/ui/productCardLayout';
 
 export function usePrivateProductFindings(owner?: string, revision = 0) {
   const [state, setState] = useState<{ owner: string; rows: PrivateFinding[] } | null>(null);
@@ -39,8 +39,8 @@ export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, 
 }) {
   const router = useRouter();
   const { tokens } = useThemeMode();
-  const inset = PRODUCT_CARD_LAYOUT.relatedInset;
-  const imageStyle = { width: '100%' as const, aspectRatio: PRODUCT_CARD_LAYOUT.relatedMediaAspect, borderRadius: tokens.radius.md, overflow: 'hidden' as const };
+  const layout = gridCardLayout(tokens);
+  const imageStyle = { width: '100%' as const, aspectRatio: PRODUCT_CARD_LAYOUT.relatedMediaAspect };
   const [opening, setOpening] = useState(false);
   const [choices, setChoices] = useState<SavedMerchantListing[] | null>(null);
   const request = useRef<symbol | null>(null);
@@ -85,25 +85,23 @@ export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, 
 
   const sources = finding.merchantProviders ?? [];
   return (
-    <View style={{ ...outlineCardChrome(tokens), borderWidth: StyleSheet.hairlineWidth, borderRadius: tokens.radius.lg, padding: inset }}>
+    <View style={raisedCardChrome(tokens)}>
       <Pressable accessibilityRole="button" accessibilityLabel={`Open ${finding.title}, saved privately`}
         onPress={() => router.push(`/stash/private-product/${finding.id}` as Href)}
         style={({ pressed }) => ({ opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
-        <View>
-        {<FindImage url={finding.imageUrl} cacheKey={finding.id} style={imageStyle}
-            fallback={<PrivateFindImage id={finding.id} similarImage={finding.similarImage} savedFinding style={imageStyle}/>}/>}
+        <View style={layout.media}>
+          <FindImage url={finding.imageUrl} cacheKey={finding.id} style={imageStyle}
+            fallback={<PrivateFindImage id={finding.id} contentFit="cover" similarImage={finding.similarImage} savedFinding style={imageStyle}/>}/>
           <CardMediaActions title={finding.title} sourceImage={sourceImage} onPlay={onOpenSource} onRemove={onRemove} />
         </View>
-        <View style={{ height: StyleSheet.hairlineWidth, marginTop: inset, backgroundColor: tokens.color.divider }} />
-        <View style={{ paddingTop: tokens.space.xs, paddingHorizontal: 2, gap: 2 }}>
-          <Text numberOfLines={1} style={typeStyle(tokens, 'cardTitle')}>{finding.title}</Text>
+        <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: tokens.color.divider }} />
+        <View style={layout.body}>
+          <Text {...CARD_NAME_PROPS} style={typeStyle(tokens, 'gridCardTitle')}>{finding.title}</Text>
           <Text numberOfLines={1} style={typeStyle(tokens, 'tileMeta')}>Saved privately</Text>
         </View>
       </Pressable>
-      <View style={{ marginTop: tokens.space.xs }}>
-        <CardActionButton label="Shop options" sources={sources} icon="search-outline"
+      <CardActionButton footer label="Shop options" sources={sources} icon="search-outline"
           accessibilityLabel={`Shopping options for ${finding.title}`} disabled={opening} onPress={() => openShopping()} />
-      </View>
       {choices && <ShoppingOptionsSheet title={finding.title} disabled={opening}
         offers={choices.map(row => ({
           id: row.id, merchant: row.merchant, action: 'listing', price: null, currency: null, availability: null,

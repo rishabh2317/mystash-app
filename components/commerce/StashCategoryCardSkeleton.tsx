@@ -3,47 +3,40 @@ import { StyleSheet, View } from 'react-native';
 
 import { SkeletonBlock } from '@/components/status/SkeletonBlock';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { raisedCardChrome } from '@/src/theme/tokens';
 
-const COLLAGE_GUTTER = 3;
-const INSET = 6;
+import { PRODUCT_CARD_LAYOUT, gridCardLayout } from '@/src/ui/productCardLayout';
 
 export function StashCategoryCardSkeleton() {
   const tokens = useThemeTokens();
-  const collageRadius = tokens.radius.md;
+  const layout = gridCardLayout(tokens);
+  const collageRadius = tokens.radius.lg;
   const innerRadius = Math.max(4, Math.round(collageRadius * 0.55));
 
   return (
     <View
       style={[
         styles.card,
-        {
-          ...outlineCardChrome(tokens),
-          borderRadius: tokens.radius.lg,
-          padding: INSET,
-        },
+        raisedCardChrome(tokens),
       ]}
     >
       <View
         style={[
           styles.collage,
-          {
-            backgroundColor: tokens.semantic.surface.outlineCard,
-            borderRadius: collageRadius,
-            gap: COLLAGE_GUTTER,
-          },
+          layout.media,
+          { gap: PRODUCT_CARD_LAYOUT.collageGutter },
         ]}
       >
-        <View style={[styles.row, { gap: COLLAGE_GUTTER }]}>
+        <View style={[styles.row, { gap: PRODUCT_CARD_LAYOUT.collageGutter }]}>
           <SkeletonBlock radius={collageRadius} style={[styles.cell, { borderTopLeftRadius: collageRadius, borderTopRightRadius: innerRadius, borderBottomLeftRadius: innerRadius, borderBottomRightRadius: innerRadius }]} />
           <SkeletonBlock radius={innerRadius} style={styles.cell} />
         </View>
-        <View style={[styles.row, { gap: COLLAGE_GUTTER }]}>
+        <View style={[styles.row, { gap: PRODUCT_CARD_LAYOUT.collageGutter }]}>
           <SkeletonBlock radius={innerRadius} style={styles.cell} />
           <SkeletonBlock radius={collageRadius} style={[styles.cell, { borderBottomRightRadius: collageRadius }]} />
         </View>
       </View>
-      <View style={{ paddingTop: tokens.space.xs, paddingHorizontal: 2, gap: 2 }}>
+      <View style={[layout.body, { paddingBottom: tokens.space.sm }]}>
         <SkeletonBlock height={16} width="70%" />
         <SkeletonBlock height={12} width="40%" />
       </View>
@@ -55,12 +48,10 @@ const styles = StyleSheet.create({
   card: {
     flex: 1,
     minWidth: 0,
-    borderWidth: StyleSheet.hairlineWidth,
   },
   collage: {
     width: '100%',
-    aspectRatio: 1,
-    overflow: 'hidden',
+    aspectRatio: PRODUCT_CARD_LAYOUT.relatedMediaAspect,
   },
   row: {
     flex: 1,

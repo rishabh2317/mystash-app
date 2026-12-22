@@ -3,10 +3,11 @@ import {describe,it} from 'node:test';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {Express,Request,Response,requireAuthUserId} from '../auth/requireAuth';
 import {registerCreatorReporting} from './creatorRoutes';
-function harness(actor:string|null='verified-self',error:{code:string}|null=null){
+function harness(actor:string|null='verified-self',error:{code:string}|null=null,active=true){
  let handle:(req:Request,res:Response)=>Promise<void>=async()=>{};const calls:unknown[]=[];
  const app={get(path:string,fn:typeof handle){assert.equal(path,'/analytics/creator');handle=fn;}} as unknown as Express;
- const admin={async rpc(name:string,args:unknown){calls.push([name,args]);return {error,data:{days:7,end_day:'2026-03-10',generated_at:'2026-03-10T12:00:00Z',refreshed_at:null,daily:[],coverage:[],top_collections:[],top_products:[]}};}} as unknown as SupabaseClient;
+ const admin={from(){return {eq(){return this;},is(){return this;},select(){return this;},
+   async maybeSingle(){return {data:active?{id:actor}:null,error:null};}};},async rpc(name:string,args:unknown){calls.push([name,args]);return {error,data:{days:7,end_day:'2026-03-10',generated_at:'2026-03-10T12:00:00Z',refreshed_at:null,daily:[],coverage:[],top_collections:[],top_products:[]}};}} as unknown as SupabaseClient;
  const auth=(async(_req:Request,res:Response)=>{if(!actor)res.status(401).json({error:'Unauthorized'});return actor;}) as typeof requireAuthUserId;
  registerCreatorReporting(app,admin,auth);
  return {calls,async request(query:Record<string,unknown>={}){let status=200,body:unknown;const headers:Record<string,string>={};
@@ -26,6 +27,9 @@ describe('creator reporting endpoint security',()=>{
  });
  it('maps creator denial and database errors without returning database detail',async t=>{
   const old=process.env.ANALYTICS_CREATOR_REPORTING_ENABLED;process.env.ANALYTICS_CREATOR_REPORTING_ENABLED='true';t.after(()=>{if(old===undefined)delete process.env.ANALYTICS_CREATOR_REPORTING_ENABLED;else process.env.ANALYTICS_CREATOR_REPORTING_ENABLED=old;});
+  const shopper=harness('self',null,false);
+  assert.equal((await shopper.request()).status,403);
+  assert.equal(shopper.calls.length,0);
   assert.equal((await harness('self',{code:'42501'}).request()).status,403);
   assert.deepEqual((await harness('self',{code:'private_database_detail'}).request()).body,{error:'Creator reporting unavailable'});
  });

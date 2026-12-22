@@ -66,7 +66,7 @@ export default function PublicStashEditorial(){
  const metadata=page??Object.values(states).find(value=>value?.scope===scope&&value.page)?.page;
  const username=metadata?.curator.username,publicProfile=profile?.scope===scope&&profile.username===username?profile:null,title=collectionHeading(username,publicProfile?.displayName);
  useEffect(()=>{if(!username)return;let alive=true;const controller=new AbortController();
-  void publicStashRequest<{user:{username:string;displayName:string|null;bio:string|null}}>(`/users/by-username/${encodeURIComponent(username)}`,{signal:controller.signal}).then(({user:value})=>{if(alive&&value?.username?.toLowerCase()===username.toLowerCase())setProfile({scope,username,displayName:typeof value.displayName==='string'?value.displayName:null,bio:typeof value.bio==='string'?value.bio:null});}).catch(()=>{});
+  void publicStashRequest<{user:{creatorStatus:string;username:string;displayName:string|null;bio:string|null}}>(`/users/by-username/${encodeURIComponent(username)}`,{signal:controller.signal}).then(({user:value})=>{if(alive&&value?.creatorStatus==='ACTIVE'&&value.username?.toLowerCase()===username.toLowerCase())setProfile({scope,username,displayName:typeof value.displayName==='string'?value.displayName:null,bio:typeof value.bio==='string'?value.bio:null});}).catch(()=>{});
   return()=>{alive=false;controller.abort();};
  },[scope,username]);
 

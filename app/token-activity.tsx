@@ -27,7 +27,7 @@ function WalletActivity({owner,onBack}: {owner:string;onBack:()=>void}) {
   if(failed)return <ActionButton label="Balance unavailable. Retry" variant="quiet" onPress={refresh}/>;
   if(!balance)return <ActivityIndicator accessibilityLabel="Loading balance" color={t.color.primary}/>;
   if(!balance.enabled)return <Text style={[typeStyle(t,'bodyMuted'),{margin:t.space.md}]}>Find tokens are unavailable for this account.</Text>;
-  const header=<View style={{gap:t.space.sm}}>
+  const header=<View style={{gap:t.space.xxs,paddingTop:t.space.xs}}>
     <TokenBalanceCard balance={balance}/>
     <FindFilterBar<TokenFilter> accessibilityLabel="Filter token activity" filters={activityFilters} selected={filter} onSelect={setFilter}/>
   </View>;

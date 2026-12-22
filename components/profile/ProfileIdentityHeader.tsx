@@ -1,3 +1,5 @@
+import { ACCOUNT_PORTRAIT } from './AccountHeader';
+import { FIND_HEADER } from '@/src/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useCallback, useState } from 'react';
@@ -16,6 +18,8 @@ type Props = {
   creator: CreatorViewModel;
   /** Edit profile, Follow+Share row, or other identity action. */
   action?: React.ReactNode;
+  account?: boolean;
+  fullWidthAction?: boolean;
   /** When false, hide @handle (e.g. public profile — handle lives in TopBar). */
   showHandle?: boolean;
   /**
@@ -31,6 +35,8 @@ type Props = {
 export function ProfileIdentityHeader({
   creator,
   action,
+  account = false,
+  fullWidthAction = false,
   showHandle = true,
   statsSlot,
 }: Props) {
@@ -41,8 +47,12 @@ export function ProfileIdentityHeader({
   useFocusEffect(useCallback(() => { setFailedAvatar(null); }, []));
   const avatarKey = `${creator.userId}:${creator.avatarUrl ?? ''}`;
 
+  const portrait = account ? {
+    width: ACCOUNT_PORTRAIT, height: ACCOUNT_PORTRAIT, borderRadius: tokens.radius.xxl,
+    borderColor: FIND_HEADER.muted, borderWidth: tokens.stroke.strong,
+  } : undefined;
   const avatar = creator.avatarUrl && failedAvatar !== avatarKey ? (
-    <Image source={{ uri: creator.avatarUrl }} style={styles.avatar} contentFit="cover"
+    <Image source={{ uri: creator.avatarUrl }} style={[styles.avatar, portrait]} contentFit="cover"
       recyclingKey={avatarKey} accessibilityLabel={`${name}'s profile photo`}
       onError={() => setFailedAvatar(avatarKey)} />
   ) : (
@@ -55,6 +65,7 @@ export function ProfileIdentityHeader({
           borderColor: tokens.color.border,
           borderWidth: StyleSheet.hairlineWidth,
         },
+        portrait,
       ]}
       accessibilityLabel="Default profile picture"
     >
@@ -62,17 +73,19 @@ export function ProfileIdentityHeader({
     </View>
   );
 
-  if (statsSlot) {
+  if (statsSlot || fullWidthAction) {
     return (
       <View style={{ gap: tokens.space.md }}>
-        <View style={[styles.heroRow, { gap: tokens.space.md }]}>
+        <View style={[styles.heroRow, { gap: account ? tokens.space.sm : tokens.space.md }]}>
           {avatar}
-          <View style={[styles.statsFlex, { gap: 6 }]}>
-            <Text style={[typeStyle(tokens, 'tileTitle'), styles.nameAlign]} numberOfLines={2}>
+          <View style={[styles.statsFlex, { gap: account ? tokens.space.xxs : 6 }]}>
+            <Text style={[typeStyle(tokens, account ? 'emptyTitle' : 'tileTitle'), styles.nameAlign,
+              account && { color: FIND_HEADER.text }]} numberOfLines={2}>
               {name}
             </Text>
             {showHandle ? (
-              <Text style={[typeStyle(tokens, 'tileMeta'), styles.nameAlign]} numberOfLines={1}>
+              <Text style={[typeStyle(tokens, account ? 'tileTitle' : 'tileMeta'), styles.nameAlign,
+                account && { color: FIND_HEADER.muted, fontFamily: tokens.fontFamily.regular }]} numberOfLines={1}>
                 @{creator.username}
               </Text>
             ) : null}
@@ -83,7 +96,7 @@ export function ProfileIdentityHeader({
           <ExpandableText
             text={bio}
             collapsedLines={3}
-            style={typeStyle(tokens, 'bodyMuted')}
+            style={[typeStyle(tokens, 'bodyMuted'), account && { color: FIND_HEADER.muted }]}
           />
         ) : null}
         {action ? <View style={styles.actionRow}>{action}</View> : null}

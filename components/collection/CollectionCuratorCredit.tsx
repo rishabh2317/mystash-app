@@ -29,7 +29,7 @@ const COPY_STACK_GAP = 1;
 export function CollectionCuratorCredit({
   collection,
   onCreatorPress,
-  isFollowing = false,
+  isFollowing,
   followPending = false,
   onFollowPress,
 }: Props) {

@@ -115,6 +115,8 @@ with tempfile.TemporaryDirectory(prefix="finops-", dir="/tmp") as directory:
         check_wallet(sql,MIGRATION.parent,USER)
         from fleetSqlChecks import check_fleet
         check_fleet(sql,MIGRATION.parent)
+        from defaultWalletChecks import check_default_wallets
+        check_default_wallets(sql,MIGRATION.parent,USER)
         if '--restore-drill' in sys.argv:
             from restoreDrill import verify_restore
             verify_restore(directory, sql('SHOW port'), ['token_wallets','token_entries','token_jobs','finops_events'], [

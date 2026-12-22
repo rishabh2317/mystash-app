@@ -33,7 +33,7 @@ const native = { ...web,
   },
 };
 async function page(kind, ...args) { calls.push([kind, ...args]); await new Promise(resolve => { finish = resolve; }); if (failure) throw Error('offline'); return response; }
-const engagement = { canSaveShare: true, showFollow: true };
+const engagement = { canSaveShare: true, showFollow: true, showLike:true, isLiked:true, likeCount:5, isSaved:true };
 function load(file) {
   const filename = ['.ts', '.tsx'].map(ext => file + ext).find(fs.existsSync) ?? file;
   if (modules.has(filename)) return modules.get(filename).exports;
@@ -52,7 +52,7 @@ function load(file) {
     if (id === '@/src/services/feedReelEngagement') return { useFeedReelEngagement: () => engagement };
     if (id === '@/src/services/searchReelHydration') return { clearSearchReelVideoCache() {}, peekSearchReelVideo: () => null, hydrateSearchReelVideo: async () => { throw Error('Hydration forbidden during SSR'); } };
     if (id === '@/src/services/collectionApi') return { listCreatorCollections: (...args) => page('creator', ...args) };
-    if (id === '@/src/services/engagementApi') return { listSavedCollectionIds: (...args) => page('saved', ...args) };
+    if (id === '@/src/services/engagementApi') return { savedPage: (...args) => page('saved', ...args) };
     if (id === '@/src/services/searchApi') return { searchBlended: (...args) => page('search', ...args) };
     if (id === 'expo-image') return { Image: Object.assign(() => null, { prefetch: async () => {} }) };
     if (id === 'expo-linear-gradient') return { LinearGradient: props => React.createElement(web.View, null, props.children) };
@@ -111,6 +111,14 @@ let checks = 0;
     let retry = actions.find(a => a.accessibilityLabel === 'Try loading more reels'); retry.onPress(); retry.onPress();
     assert.equal(calls.length, 1); assert.deepEqual(calls[0], ['creator', 'specific-creator', { limit: 20, cursor: 'creator-page2' }]);
     finish(); await flush(); render(session); assert.deepEqual(list.data.map(r => r.collectionId), ['a', 'b', 'c', 'd', 'a']); checks++;
+    session = reset('saved-page'); session.source = {kind:'saved'}; session.ownerId = 'owner';
+    values.set(6, true); response = {ids:['c','d'], next:'older-saves'}; render(session);
+    const active = players.find(player => player.isActive);
+    assert.equal(active.like.isLiked,true); assert.equal(active.like.count,5); assert.equal(active.save.isSaved,true);
+    actions.find(a => a.accessibilityLabel === 'Try loading more reels').onPress();
+    assert.deepEqual(calls[0],['saved','owner','saved-page']);
+    finish(); await flush(); render(session);
+    assert.deepEqual(list.data.map(row=>row.collectionId),['a','b','c','d']); checks++;
     session = reset('retry-cursor'); session.source = { kind: 'creator', creatorId: 'creator' }; values.set(6, true); render(session);
     actions.find(a => a.accessibilityLabel === 'Try loading more reels').onPress(); failure = true; finish(); await flush(); render(session);
     assert.equal(list.data.length, 3); assert.ok(actions.some(a => a.accessibilityLabel === 'Try loading more reels'));

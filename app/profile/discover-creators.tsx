@@ -15,6 +15,7 @@ import { SkeletonStack } from '@/components/status/SkeletonStack';
 import { Text } from '@/components/ui/Text';
 import { useAuth } from '@/contexts/AuthContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
+import { useFollowStore } from '@/src/services/creatorFollowOrchestration';
 import { loadDiscoverCreatorSuggestions } from '@/src/services/discoverCreatorsLoad';
 import { pageCanvasGradient } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
@@ -34,6 +35,7 @@ export default function DiscoverCreatorsScreen() {
   const router = useRouter();
   const { tokens } = useThemeMode();
   const { user } = useAuth();
+  const follows = useFollowStore();
   const [items, setItems] = useState<DiscoverCreatorSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -44,6 +46,7 @@ export default function DiscoverCreatorsScreen() {
       excludeUserId: user?.id ?? null,
       excludeUsername: null,
       limit: DISCOVER_CREATORS_PAGE_LIMIT,
+      followerDelta: id => follows?.snapshot(id).delta ?? 0,
     })
       .then((next) => {
         if (!cancelled) setItems(discoverCreatorsPageSlice(next));
@@ -57,7 +60,7 @@ export default function DiscoverCreatorsScreen() {
     return () => {
       cancelled = true;
     };
-  }, [user?.id]);
+  }, [user?.id, follows]);
 
   const onPressCreator = useCallback(
     (username: string) => {

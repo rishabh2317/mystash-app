@@ -38,6 +38,9 @@ describe('user HTTP routes authorization surface', () => {
       email: 'alice@example.com',
       user_metadata: { preferred_username: 'alice' },
     });
+    assert.equal(await svc.getPublicProfile('alice'), null);
+    await svc.startCreatorOnboarding('11111111-1111-1111-1111-111111111111');
+    await svc.completeCreatorOnboarding('11111111-1111-1111-1111-111111111111');
     const profile = await svc.getPublicProfile('alice');
     assert.ok(profile);
     for (const field of PRIVATE_USER_FIELDS) {

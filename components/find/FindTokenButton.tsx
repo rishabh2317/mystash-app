@@ -7,11 +7,10 @@ import { Text } from '@/components/ui/Text';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { typeStyle } from '@/src/theme/typography';
-import { FIND_TOKEN_COLORS } from '@/src/theme/tokens';
+import { FIND_HEADER, FIND_TOKEN_COLORS } from '@/src/theme/tokens';
 import { useFindTokenBalance } from '@/src/hooks/useFindTokenBalance';
-import { TokenAction, TokenEntries, TokenIcon, localTime, tokenCount } from './FindTokenActivity';
-
-const compactBalance = new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1});
+import { TokenArtwork } from './TokenArtwork';
+import { compactTokenCount, TokenAction, TokenEntries, TokenIcon, localTime, tokenCount } from './FindTokenActivity';
 
 function duration(minutes: number) {
   const hours = Math.floor(minutes / 60), rest = minutes % 60;
@@ -35,14 +34,16 @@ export function FindTokenButton({owner}: {owner: string}) {
   const remaining=refill?duration(Math.max(0,Math.ceil((Date.parse(refill)-now)/60000))):'';
   const interval=balance?.enabled?balance.refillSeconds:undefined;
   const cadence=interval && interval%3600===0 ? 'Your balance recharges every '+interval/3600+(interval===3600?' hour.':' hours.') : 'Your balance recharges automatically.';
-  const ink=FIND_TOKEN_COLORS[t.mode].ink, tint=FIND_TOKEN_COLORS[t.mode].tint;
+  const {tint} = FIND_TOKEN_COLORS[t.mode];
   const close=()=>setOpen(false);
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={hasBalance?tokenCount(count)+' available. View Find tokens':'View Find tokens'}
-      onPress={()=>{setNow(Date.now());refresh();setOpen(true);}} style={{minHeight:44,justifyContent:'center'}}>
+      onPress={()=>{setNow(Date.now());refresh();setOpen(true);}} style={{minHeight:44,maxWidth:'55%',justifyContent:'center'}}>
       <View style={{flexDirection:'row',alignItems:'center',gap:t.space.xs,borderRadius:t.radius.md,
-        backgroundColor:tint,paddingVertical:t.space.sm,paddingHorizontal:t.space.sm}}>
-        <TokenIcon size={17} color={ink}/><Text style={[typeStyle(t,'tileTitle'),{color:ink}]}>{hasBalance?compactBalance.format(count)+(count===1?' token':' tokens'):'Tokens'}</Text>
+        backgroundColor:FIND_HEADER.glass,borderColor:FIND_HEADER.outline,borderWidth:1,
+        paddingVertical:t.space.xs,paddingHorizontal:t.space.sm}}>
+        <TokenIcon size={17} color={FIND_HEADER.text}/><Text numberOfLines={1} adjustsFontSizeToFit
+          style={[typeStyle(t,'tileTitle'),{flexShrink:1,color:FIND_HEADER.text}]}>{hasBalance?compactTokenCount(count):'Tokens'}</Text>
       </View>
     </Pressable>
     <Modal visible={open} transparent animationType="slide" statusBarTranslucent navigationBarTranslucent onRequestClose={close}>
@@ -60,8 +61,9 @@ export function FindTokenButton({owner}: {owner: string}) {
           <ScrollView style={{flexGrow:0}} contentContainerStyle={{gap:t.space.sm}}>
             {!hasBalance?<ActionButton variant="quiet" label="Balance unavailable. Retry" onPress={refresh}/>:<>
               {zero&&<Text style={typeStyle(t,'bodyMuted')}>{cadence} Your next recharge is in {remaining}.</Text>}
-              <View style={{flexDirection:'row',alignItems:'center',gap:t.space.sm,backgroundColor:tint,padding:t.space.md,borderRadius:t.radius.md}}>
-                <TokenIcon color={ink}/><View style={{flex:1,gap:2}}><Text style={typeStyle(t,'tileTitle')}>{tokenCount(count)} available</Text>
+              <View style={{flexDirection:'row',alignItems:'center',gap:t.space.xs,backgroundColor:tint,padding:t.space.sm,borderRadius:t.radius.md}}>
+                <View style={{width:'21%',maxWidth:68,aspectRatio:132/86}}><TokenArtwork/></View>
+                <View style={{flex:1,gap:2}}><Text style={typeStyle(t,'tileTitle')}>{tokenCount(count)} available</Text>
                   <Text style={typeStyle(t,'caption')}>{zero?'Check back at ':'Next recharge in '+remaining+' · '}{localTime(refill!)}</Text></View>
               </View>
               {zero?<TokenAction primary label="Browse My Stash" icon="arrow-forward" onPress={()=>{close();router.navigate('/(tabs)/stash');}}/>:<>

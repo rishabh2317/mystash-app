@@ -6,28 +6,34 @@ import Animated, {
 } from 'react-native-reanimated';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 
+import { FIND_HEADER } from '@/src/theme/tokens';
+import { useThemeMode } from '@/contexts/ThemeContext';
+
 const marks = [
   require('./find-mark-shorts.png'), require('./find-mark-reels.png'),
   require('./find-mark-google.png'), require('./find-mark-tiktok.png'),
 ];
 
-function OrbitMark({ source, index, compact, phase }: {
-  source: ImageSourcePropType; index: number; compact: boolean; phase: SharedValue<number>;
+function OrbitMark({ source, index, compact, radius, phase }: {
+  source: ImageSourcePropType; index: number; compact: boolean; radius: number; phase: SharedValue<number>;
 }) {
-  const size = compact ? 10 : 20;
-  const radius = compact ? 14 : 25;
+  const {tokens} = useThemeMode();
+  const size = compact ? 10 : 16;
+  const tile = compact ? 14 : 26;
   const motion = useAnimatedStyle(() => {
     const angle = (phase.value + index / 4 - 3 / 8) * 2 * Math.PI;
     return { transform: [{ translateX: radius * Math.cos(angle) }, { translateY: radius * Math.sin(angle) }] };
   });
   return (
-    <Animated.View style={[{ position: 'absolute', width: size, height: size }, motion]}>
+    <Animated.View style={[{ position: 'absolute', width: tile, height: tile, alignItems:'center', justifyContent:'center',
+      borderRadius:compact ? tokens.radius.sm : tokens.radius.md, backgroundColor:FIND_HEADER.markFill,
+      borderWidth:tokens.stroke.thin, borderColor:FIND_HEADER.markEdge }, motion]}>
       <Image accessible={false} source={source} resizeMode="contain" style={{ width: size, height: size }} />
     </Animated.View>
   );
 }
 
-export function FindBannerOrbit({ compact }: { compact: boolean }) {
+export function FindBannerOrbit({ compact, radius }: { compact: boolean; radius: number }) {
   const focused = useIsFocused();
   const reducedMotion = usePrefersReducedMotion();
   const phase = useSharedValue(0);
@@ -39,6 +45,6 @@ export function FindBannerOrbit({ compact }: { compact: boolean }) {
   }, [focused, reducedMotion, phase]);
 
   return <>{marks.map((source, index) => (
-    <OrbitMark key={index} source={source} index={index} compact={compact} phase={phase} />
+    <OrbitMark key={index} source={source} index={index} compact={compact} radius={radius} phase={phase} />
   ))}</>;
 }

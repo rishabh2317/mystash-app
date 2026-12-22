@@ -8,7 +8,7 @@ const CATEGORY_ICONS = {
   electronics: 'phone-portrait-outline', fashion: 'shirt-outline', beauty: 'sparkles-outline',
   home: 'home-outline', sports: 'fitness-outline', books: 'book-outline', food: 'restaurant-outline',
 } as const;
-export type StashFilterIcon = typeof CATEGORY_ICONS[keyof typeof CATEGORY_ICONS] | 'grid-outline';
+export type StashFilterIcon = typeof CATEGORY_ICONS[keyof typeof CATEGORY_ICONS] | 'grid-outline' | 'logo-youtube' | 'logo-instagram' | 'image-outline' | 'link-outline';
 export type StashFilterOption = { key: string | null; label: string; icon: StashFilterIcon };
 
 export function stashFilterOptions(categories: readonly { key: string; title: string }[]): StashFilterOption[] {

@@ -158,7 +158,6 @@ export function CollectionTile({
                 accessibilityLabel={isSaved ? 'Unsave collection' : 'Save collection'}
                 accessibilityState={{ selected: isSaved, busy: savePending }}
                 hitSlop={8}
-                disabled={savePending}
                 style={[
                   styles.play,
                   {

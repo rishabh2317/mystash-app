@@ -83,11 +83,11 @@ export function ContentRail({
         onLayout={showDots ? onLayout : undefined}
         onContentSizeChange={showDots ? (width) => setContentWidth(width) : undefined}
         accessibilityLabel={accessibilityLabel}
-        style={{ marginHorizontal: -gutter }}
+        style={{ marginHorizontal: -gutter, marginTop: -tokens.space.xs }}
         contentContainerStyle={{
           paddingHorizontal: gutter,
           // The native scroll viewport clips elevation outside its content bounds.
-          paddingBottom: tokens.space.xs,
+          paddingVertical: tokens.space.xs,
           gap,
           alignItems: 'flex-start',
         }}

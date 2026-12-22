@@ -1,13 +1,12 @@
 import { AnalyticsHost } from '@/src/analytics/AnalyticsHost';
 import { DarkTheme, DefaultTheme, ThemeProvider } from '@react-navigation/native';
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  Inter_800ExtraBold,
-  useFonts,
-} from '@expo-google-fonts/inter';
+import { useFonts } from 'expo-font';
+import { Nunito_500Medium } from '@expo-google-fonts/nunito/500Medium';
+import { Nunito_600SemiBold } from '@expo-google-fonts/nunito/600SemiBold';
+import { Nunito_700Bold } from '@expo-google-fonts/nunito/700Bold';
+import { Nunito_800ExtraBold } from '@expo-google-fonts/nunito/800ExtraBold';
+import { Nunito_900Black } from '@expo-google-fonts/nunito/900Black';
+import { APP_FONT } from '@/src/theme/appFont';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -16,6 +15,8 @@ import 'react-native-reanimated';
 
 import { AppAlertHost } from '@/components/chrome/AppAlertHost';
 import { FeedbackHost } from '@/components/chrome/FeedbackAnchor';
+import { CollectionEngagementProvider } from '@/src/services/collectionEngagement';
+import { CreatorFollowProvider } from '@/src/services/creatorFollowOrchestration';
 import { AuthProvider } from '@/contexts/AuthContext';
 import { CaptureDeliveryLifecycle } from '@/components/find/CaptureDeliveryLifecycle';
 import { AuthRecoveryGate } from '@/src/auth/AuthRecoveryGate';
@@ -45,16 +46,18 @@ function AppNavigationTheme({ children }: PropsWithChildren) {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
-    Inter_800ExtraBold,
+    [APP_FONT.regular]: Nunito_500Medium,
+    [APP_FONT.medium]: Nunito_600SemiBold,
+    [APP_FONT.semibold]: Nunito_700Bold,
+    [APP_FONT.bold]: Nunito_800ExtraBold,
+    [APP_FONT.extraBold]: Nunito_900Black,
   });
 
   return (
     <ThemeModeProvider>
       <AuthProvider>
+        <CreatorFollowProvider>
+        <CollectionEngagementProvider>
         <FirstLaunchProvider>
           <StartupCover fontsReady={fontsLoaded || Boolean(fontError)}>
             <CaptureDeliveryLifecycle />
@@ -77,6 +80,7 @@ export default function RootLayout() {
                             ? { animation: 'slide_from_bottom' as const } : {}),
                         })} />
                         <Stack.Screen name="stash/[publicId]" options={{ headerShown: false }} />
+                        <Stack.Screen name="stash/saved-finds" options={{ headerShown: false }} />
                         <Stack.Screen name="stash/source/[sourceId]" options={{ headerShown: false }} />
                         <Stack.Screen name="stash/private-product/[productId]" options={{ headerShown: false }} />
                         <Stack.Screen name="merchant-browser" options={{ headerShown: false }} />
@@ -102,6 +106,8 @@ export default function RootLayout() {
             </NotificationsProvider>
           </StartupCover>
         </FirstLaunchProvider>
+        </CollectionEngagementProvider>
+        </CreatorFollowProvider>
       </AuthProvider>
     </ThemeModeProvider>
   );

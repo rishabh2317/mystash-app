@@ -20,6 +20,7 @@ export type TypeRole =
   | 'chromeTitle'
   | 'sectionTitle'
   | 'cardTitle'
+  | 'gridCardTitle'
   | 'cardTitleLarge'
   | 'tileTitle'
   | 'tileMeta'
@@ -60,6 +61,8 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
         color: tokens.color.text,
         letterSpacing: -0.2,
       };
+    case 'gridCardTitle':
+      return { fontSize: 12, lineHeight: 17, fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
     case 'cardTitle':
       return { fontSize: 12.5, lineHeight: 18, fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
     case 'cardTitleLarge':

@@ -28,6 +28,8 @@ export type DiscoverCreatorSeed = {
 
 export type DiscoverCreatorSuggestion = {
   creator: CreatorViewModel;
+  /** Local follow delta when the public follower count was fetched. */
+  followerBaseline?: number;
   /** Up to 3 real collection hero thumbs for the detail card. */
   previewUrls: string[];
   /**

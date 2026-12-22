@@ -125,7 +125,7 @@ describe('discover creators architecture', () => {
     assert.match(load, /fetchVideos/);
     assert.match(load, /fetchPublicCreatorByUsername/);
     assert.match(load, /listCreatorCollections/);
-    assert.match(load, /isFollowingCreator/);
+    assert.doesNotMatch(load, /isFollowingCreator/);
     assert.doesNotMatch(load, /\/search\/candidates/);
     assert.equal(DISCOVER_CREATORS_COPY.title, "Discover Creators You'll Love");
   });

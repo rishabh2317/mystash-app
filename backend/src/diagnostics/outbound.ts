@@ -83,6 +83,11 @@ export function trackOutbound(stream: Stream, label: Target) {
   active?.track(stream,label);
 }
 
+// Shared contract imports also type-check this module with React Native's numeric timers.
+function unrefInterval(timer: NodeJS.Timeout | number) {
+  if (typeof timer !== 'number') timer.unref();
+}
+
 export function startOutboundMeter() {
   const meter = active = createMeter(process.env.SUPABASE_URL);
   const headers = channel('undici:client:sendHeaders');
@@ -96,7 +101,7 @@ export function startOutboundMeter() {
     return destinations;
   }
   const timer = setInterval(report,300_000);
-  timer.unref();
+  unrefInterval(timer);
   return () => {
     clearInterval(timer);
     headers.unsubscribe(meter.sent);

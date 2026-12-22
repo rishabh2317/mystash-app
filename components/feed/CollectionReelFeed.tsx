@@ -1,7 +1,7 @@
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsFocused } from '@react-navigation/native';
 import { ActionButton } from '@/components/ui/ActionButton';
-import { listSavedCollectionIds } from '@/src/services/engagementApi';
+import { savedPage } from '@/src/services/engagementApi';
 import { createCollectionReelPageLoader } from '@/src/services/collectionReelPages';
 import { listCreatorCollections } from '@/src/services/collectionApi';
 import { collectionReelLoopRows, collectionReelLoopTarget, mergeCollectionReelRefs, type CollectionReelSession } from '@/src/state/collectionReelSession';
@@ -42,7 +42,7 @@ import {
 } from 'react-native';
 
 const WINDOW_HEIGHT = Dimensions.get('window').height;
-const loadPage = createCollectionReelPageLoader({creator:listCreatorCollections,saved:listSavedCollectionIds,search:searchBlended});
+
 
 type ReelRow = {
   collectionId: string;
@@ -68,6 +68,13 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
     ? params.collectionId[0]
     : params.collectionId;
 
+  const loadPage = useMemo(() => createCollectionReelPageLoader({
+    creator:listCreatorCollections, search:searchBlended,
+    saved: async cursor => {
+      if (!sourceSession?.ownerId) throw Error('Missing saved session owner');
+      return savedPage(sourceSession.ownerId, cursor);
+    },
+  }), [sourceSession]);
   const sessionRef = useRef(sourceSession ? {...sourceSession, query: '', entityType: undefined} : getSearchReelSession());
   const session = sessionRef.current;
 
@@ -244,7 +251,7 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
     } finally {
       if (gen === loadGen.current) { paging.current = false; setLoadingMore(false); }
     }
-  }, [session?.query, session?.entityType, sourceSession]);
+  }, [session?.query, session?.entityType, sourceSession, loadPage]);
 
   useEffect(() => {
     if (!focused || rows.length === 0) return;
@@ -290,7 +297,7 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
                   : null
               }
               like={
-                active
+                active && engagement.showLike
                   ? {
                       isLiked: engagement.isLiked,
                       pending: engagement.likePending,
@@ -407,7 +414,7 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
         windowSize={3}
         initialNumToRender={1}
         initialScrollIndex={activeIndex}
-        extraData={`${activeIndex}:${itemHeight}:${Object.keys(videos).length}:${engagement.isFollowing}:${engagement.isLiked}:${engagement.likeCount}:${engagement.isSaved}:${engagement.savesCount}:${engagement.sharesCount}:${engagement.moreFromCreator?.collectionId ?? ''}`}
+        extraData={`${activeIndex}:${itemHeight}:${Object.keys(videos).length}:${engagement.isFollowing}:${engagement.followPending}:${engagement.showLike}:${engagement.likePending}:${engagement.savePending}:${engagement.isLiked}:${engagement.likeCount}:${engagement.isSaved}:${engagement.savesCount}:${engagement.sharesCount}:${engagement.moreFromCreator?.collectionId ?? ''}`}
         getItemLayout={getItemLayout}
         onScrollToIndexFailed={({ index }) => {
           listRef.current?.scrollToOffset({

@@ -81,7 +81,7 @@ export function CollectionScreen({
   savePending = false,
   onSavePress,
   onSharePress,
-  isFollowing = false,
+  isFollowing,
   followPending = false,
   isSelf = false,
   onFollowPress,

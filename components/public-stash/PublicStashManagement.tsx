@@ -114,7 +114,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
     const visibility = live ? 'private' : 'public';
     Alert.alert(live ? 'Make Public Stash private?' : 'Enable Public Stash?',
       live ? 'Your link will stop working. Your published selections will be kept.'
-        : 'Anyone with your link can see the saved items you selected.', [
+        : 'Anyone with your link can see your username, profile photo and the items you select. Your other saves stay private.', [
         { text: 'Cancel', style: 'cancel' },
         { text: live ? 'Make it Private' : 'Go Live', onPress: () => {
           if (pending.current) return;
@@ -129,6 +129,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
   }
 
   const headline = { ...typeStyle(tokens, 'sectionTitle'), color: colors.ink };
+  const buttonWidth = Math.max(120, Math.min(144, width / 3));
   const strong = { ...typeStyle(tokens, 'tileTitle'), color: colors.ink };
   const muted = { ...typeStyle(tokens, 'caption'), color: colors.muted };
   const panel = { borderRadius: tokens.radius.xxl };
@@ -173,10 +174,14 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
   return <>
     <Pressable accessibilityRole="button" accessibilityLabel={`Public Stash settings, ${settings?.visibility ?? 'loading'}`}
       onPress={() => { setError(null); setScreen('status'); void refresh(); }}
-      hitSlop={{top:6,bottom:6,left:2,right:2}} style={[styles.pill, { borderRadius: tokens.radius.pill, borderColor: live ? colors.sageTint : colors.border, backgroundColor: live ? colors.sageTint : colors.canvas }]}>
-      <Ionicons accessible={false} name="globe-outline" size={15} color={live ? colors.sageText : colors.muted} />
-      <Text style={[strong, { color: live ? colors.sageText : colors.ink }]}>Public Stash</Text>
-      <Ionicons accessible={false} name="chevron-forward" size={15} color={live ? colors.sageText : colors.muted} />
+      hitSlop={{top:6,bottom:6,left:2,right:2}}
+      style={[styles.pill, { width: buttonWidth, minHeight: buttonWidth * 0.267, gap: tokens.space.xxs,
+        paddingHorizontal: tokens.space.xs, borderRadius: tokens.radius.md,
+        borderColor: tokens.immersive.borderStrong, backgroundColor: tokens.immersive.border }]}>
+      <Ionicons accessible={false} name="globe-outline" size={buttonWidth / 9} color={tokens.immersive.text} />
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[strong, {flexShrink:1,
+        fontSize: buttonWidth / 11, color: tokens.immersive.text }]}>Public Stash</Text>
+      <Ionicons accessible={false} name="chevron-forward" size={buttonWidth / 9} color={tokens.immersive.text} />
     </Pressable>
     {open ? <Modal visible={focused} onRequestClose={back} presentationStyle="fullScreen">
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -261,7 +266,7 @@ function HeroArtwork({ live }: { live: boolean }) {
 
 const styles = StyleSheet.create({
   page: { maxWidth: 600, width: '100%', alignSelf: 'center' },
-  pill: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 32, paddingHorizontal: 10, borderWidth: 1 },
+  pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   hero: { alignItems: 'center' },
   badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, paddingVertical: 8, gap: 8 },
   center: { textAlign: 'center', alignSelf: 'stretch' },

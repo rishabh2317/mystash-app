@@ -36,8 +36,7 @@ import {
   listCreatorCollections,
   listCreatorProducts,
 } from '@/src/services/collectionApi';
-import { useCreatorFollowHandler } from '@/src/services/creatorFollowOrchestration';
-import { isFollowingCreator } from '@/src/services/engagementApi';
+import { useCreatorFollowHandler, useFollowStore } from '@/src/services/creatorFollowOrchestration';
 import { useProductAddToCartHandler } from '@/src/services/productActionOrchestration';
 import { shareCreatorProfile } from '@/src/services/shareLinks';
 import { fetchPublicCreatorByUsername, UserApiError } from '@/src/services/userApi';
@@ -85,7 +84,8 @@ export default function CreatorProfileScreen() {
   const [reportOpen, setReportOpen] = useState(false);
   const changingBlock = useRef(false);
   const [blockPending, setBlockPending] = useState(false);
-  const [followPending, setFollowPending] = useState(false);
+  const follows = useFollowStore();
+  const [baseline, setBaseline] = useState(0);
 
   const onAddToCart = useProductAddToCartHandler();
   const loadGen = useRef(0);
@@ -113,18 +113,10 @@ export default function CreatorProfileScreen() {
       const profile = await fetchPublicCreatorByUsername(username);
       if (gen !== loadGen.current) return;
       loadedIdentityRef.current = resourceIdentity(`${user?.id ?? 'guest'}:${username}`);
+      setBaseline(follows?.snapshot(profile.userId).delta ?? 0);
       setCreator(profile);
       setProfileLoading(false);
 
-      if (user && user.id !== profile.userId) {
-        try {
-          const following = await isFollowingCreator(profile.userId);
-          if (gen !== loadGen.current) return;
-          setCreator((prev) => (prev ? { ...prev, isFollowing: following } : prev));
-        } catch {
-          /* ignore follow status errors */
-        }
-      }
     } catch (e) {
       if (gen !== loadGen.current) return;
       if (e instanceof BlockedProfileError) {
@@ -146,7 +138,7 @@ export default function CreatorProfileScreen() {
         setProfileError(apiFailureMessage(e));
       }
     }
-  }, [creatorRoute, router, tabParam, user]);
+  }, [creatorRoute, router, tabParam, user, follows]);
 
   const loadCollections = useCallback(
     async (creatorId: string, cursor?: string | null, append = false) => {
@@ -234,40 +226,11 @@ export default function CreatorProfileScreen() {
 
   const isSelf = Boolean(user && creator && user.id === creator.userId);
 
-  const followHandler = useCreatorFollowHandler({
+  const {isFollowing, followPending, followerDelta, onFollowPress} = useCreatorFollowHandler({
     creatorId: creator?.userId ?? '',
     username: creator?.username ?? usernameParam ?? '',
     isSelf,
-    isFollowing: Boolean(creator?.isFollowing),
-    onOptimisticFollow: (next) => {
-      setFollowPending(true);
-      setCreator((prev) =>
-        prev
-          ? {
-              ...prev,
-              isFollowing: next,
-              followersCount: Math.max(0, prev.followersCount + (next ? 1 : -1)),
-            }
-          : prev,
-      );
-    },
-    onRollback: (previous) => {
-      setCreator((prev) =>
-        prev
-          ? {
-              ...prev,
-              isFollowing: previous,
-              followersCount: Math.max(0, prev.followersCount + (previous ? 1 : -1)),
-            }
-          : prev,
-      );
-    },
   });
-
-  const onFollowPress = useCallback(async () => {
-    await followHandler();
-    setFollowPending(false);
-  }, [followHandler]);
 
   const onPressCollection = useCallback(
     (collection: CollectionViewModel) => {
@@ -337,6 +300,7 @@ export default function CreatorProfileScreen() {
     try {
       const { error } = await supabase.rpc('set_profile_block', { p_target: target, p_blocked: blocked });
       if (error) throw error;
+      if (blocked) follows?.blocked(target);
       requestFeedReload('visibility');
       if (generation !== loadGen.current) return;
       if (blocked) {
@@ -446,7 +410,7 @@ export default function CreatorProfileScreen() {
         <>
         {profileError ? <FailureState error={profileError} variant="inline" onRetry={()=>{if(usernameParam)void loadProfile(usernameParam);}} /> : null}
         <CreatorProfile
-          creator={creator}
+          creator={{...creator, isFollowing, followersCount: Math.max(0, creator.followersCount + followerDelta - baseline)}}
           collections={collections}
           products={products}
           isLight={isLight}

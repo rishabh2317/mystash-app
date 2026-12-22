@@ -8,7 +8,7 @@ import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 
 type Props = {
-  isFollowing: boolean;
+  isFollowing: boolean | undefined;
   pending?: boolean;
   disabled?: boolean;
   /**
@@ -64,7 +64,8 @@ export function FollowControl({
     : compact
       ? hitSlopToMinTarget(28)
       : hitSlopToMinTarget(40);
-  const label = labelOverride ?? (isFollowing ? 'Following' : 'Follow');
+  const unknown = isFollowing === undefined && !labelOverride;
+  const label = labelOverride ?? (unknown ? pending ? '…' : 'Retry' : isFollowing ? 'Following' : 'Follow');
   /** Compact / micro stay secondary; default Collection CTA fills. */
   const onAccent = !isFollowing && !labelOverride && !inline;
   const brand = onAccent && emphasis === 'brand';
@@ -86,7 +87,7 @@ export function FollowControl({
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={unknown ? pending ? 'Checking follow status' : 'Retry follow status' : label}
       accessibilityState={{ disabled, busy: pending, selected: isFollowing }}
       hitSlop={hit}
       onPressIn={() => setPressed(true)}

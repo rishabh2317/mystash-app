@@ -1,71 +1,48 @@
 import { Image } from 'expo-image';
-import React, { useCallback, useState } from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { FollowControl } from '@/components/engagement/FollowControl';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { useCreatorFollowHandler } from '@/src/services/creatorFollowOrchestration';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import type { FollowedCreator } from '@/src/ui/followingCreators';
+import { outlineCardChrome, raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import type { DiscoverCreatorSuggestion } from '@/src/ui/discoverCreators';
 import { formatEngagementCount } from '@/src/ui/formatEngagementCount';
 
-type Props = {
-  suggestion: DiscoverCreatorSuggestion;
-  /** Compact = Profile rail; detail = See more page. */
-  variant: 'compact' | 'detail';
+type Props = (
+  | { variant: 'compact' | 'detail'; suggestion: DiscoverCreatorSuggestion }
+  | { variant: 'following'; suggestion: { creator: FollowedCreator } }
+) & {
   isSelf?: boolean;
   onPressCreator: (username: string) => void;
-  onFollowChange?: (creatorId: string, isFollowing: boolean) => void;
 };
 
 /**
- * Shared Discover Creators card — compact rail tile or full See-more card.
+ * Shared creator identity, follow behavior and avatar across Discover and Following.
  * Follow uses existing `useCreatorFollowHandler`; media/social proof only when real.
  */
 export function DiscoverCreatorSuggestionCard({
   suggestion,
   variant,
-  isSelf = false,
+  isSelf: ownCard = false,
   onPressCreator,
-  onFollowChange,
 }: Props) {
   const { tokens, isLight } = useThemeMode();
-  const { creator, previewUrls, followedByLabel } = suggestion;
+  const { creator } = suggestion;
   const handle = creator.username.replace(/^@/, '');
   const name = creator.displayName?.trim() || `@${handle}`;
-  const [isFollowing, setIsFollowing] = useState(Boolean(creator.isFollowing));
-  const [followPending, setFollowPending] = useState(false);
-
-  const followHandler = useCreatorFollowHandler({
-    creatorId: creator.userId,
-    username: handle,
-    isSelf,
-    isFollowing,
-    onOptimisticFollow: (next) => {
-      setFollowPending(true);
-      setIsFollowing(next);
-      onFollowChange?.(creator.userId, next);
-    },
-    onRollback: (previous) => {
-      setIsFollowing(previous);
-      setFollowPending(false);
-      onFollowChange?.(creator.userId, previous);
-    },
+  const showHandle = name !== `@${handle}`;
+  const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
+  const { isFollowing, followPending, onFollowPress, followerDelta, self: isSelf } = useCreatorFollowHandler({
+    creatorId: creator.userId, username: handle, isSelf: ownCard,
   });
 
-  const onFollowPress = useCallback(async () => {
-    try {
-      await followHandler();
-    } finally {
-      setFollowPending(false);
-    }
-  }, [followHandler]);
-
-  const avatar = creator.avatarUrl ? (
-    <Image source={{ uri: creator.avatarUrl }} style={styles.avatar} contentFit="cover" />
+  const avatar = creator.avatarUrl && failedAvatar !== creator.avatarUrl ? (
+    <Image source={{ uri: creator.avatarUrl }} style={styles.avatar} contentFit="cover" onError={() => setFailedAvatar(creator.avatarUrl)} />
   ) : (
     <View
       style={[
@@ -75,11 +52,33 @@ export function DiscoverCreatorSuggestionCard({
       ]}
     >
       <Text style={[typeStyle(tokens, 'tileTitle'), { color: tokens.color.textMuted }]}>
-        {(name[0] ?? '?').toUpperCase()}
+        {(Array.from(name.replace(/^@/, ''))[0] ?? '?').toUpperCase()}
       </Text>
     </View>
   );
 
+  if (variant === 'following') {
+    return (
+      <View style={[styles.detailHeader, raisedCardChrome(tokens), { padding: tokens.space.sm, gap: tokens.space.sm }]}>
+        <Pressable accessibilityRole="button" accessibilityLabel={showHandle ? `${name}, @${handle}` : name}
+          onPress={() => onPressCreator(handle)}
+          style={({pressed}) => [styles.detailHeader, {flex: 1, minWidth: 0, gap: tokens.space.sm,
+            opacity: pressed ? tokens.motion.pressOpacity : 1}]}>
+          {avatar}
+          <View style={styles.detailIdentity}>
+            <Text numberOfLines={1} style={typeStyle(tokens, 'cardTitle')}>{name}</Text>
+            {showHandle && <Text numberOfLines={1} style={typeStyle(tokens, 'tileMeta')}>@{handle}</Text>}
+          </View>
+        </Pressable>
+        <FollowControl isFollowing={isFollowing} pending={followPending} slim radius="md" emphasis="brand"
+          onPress={() => void onFollowPress()} />
+      </View>
+    );
+  }
+
+  const {previewUrls, followedByLabel} = suggestion;
+  const count = Math.max(0, suggestion.creator.followersCount + followerDelta - (suggestion.followerBaseline ?? 0));
+  const followers = formatEngagementCount(count) + (count === 1 ? ' follower' : ' followers');
   if (variant === 'compact') {
     return (
       <Pressable
@@ -105,7 +104,7 @@ export function DiscoverCreatorSuggestionCard({
           </Text>
         ) : (
           <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
-            {formatEngagementCount(creator.followersCount)} followers
+            {followers}
           </Text>
         )}
         {!isSelf ? (
@@ -147,7 +146,7 @@ export function DiscoverCreatorSuggestionCard({
             {handle}
           </Text>
           <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
-            {formatEngagementCount(creator.followersCount)} followers
+            {followers}
           </Text>
         </View>
         {!isSelf ? (

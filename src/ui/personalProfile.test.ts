@@ -38,7 +38,13 @@ describe('personal profile architecture', () => {
     assert.doesNotMatch(landing, /Recently viewed/);
     assert.doesNotMatch(landing, /Saved products/i);
     assert.doesNotMatch(landing, /PERSONAL_PROFILE_COPY\.reels/);
-    assert.match(landing, /PERSONAL_PROFILE_COPY\.emptySaved/);
+    assert.match(landing, /SavedCollectionsEmpty/);
+    const saved = readFileSync(join(ROOT, 'app/profile/saved.tsx'), 'utf8');
+    const empty = readFileSync(join(ROOT, 'components/profile/SavedCollectionsEmpty.tsx'), 'utf8');
+    assert.match(saved, /SavedCollectionsEmpty/);
+    assert.match(empty, /IllustratedEmptyState/);
+    assert.match(empty, /PERSONAL_PROFILE_COPY\.emptySaved/);
+    assert.ok(empty.includes("router.navigate('/(tabs)/watch')"));
     assert.match(landing, /ProfileContentTabs/);
     assert.match(landing, /PublicCollectionTile/);
     assert.match(landing, /DiscoverCreatorsSection/);

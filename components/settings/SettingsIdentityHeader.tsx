@@ -1,90 +1,61 @@
+import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import React, { useState } from 'react';
+import { Pressable, View } from 'react-native';
 
+import { WalletSurface } from '@/components/find/WalletSurface';
 import { Text } from '@/components/ui/Text';
-import { useThemeMode } from '@/contexts/ThemeContext';
+import { useThemeTokens } from '@/src/theme/useThemeTokens';
+import { FIND_HEADER, PRIMARY_ACTION_COLORS, SETTINGS_IDENTITY_LAYOUT as layout } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { SETTINGS_COPY, settingsHandleLabel } from '@/src/ui/settingsHub';
 
-const AVATAR_SIZE = 64;
-
 type Props = {
-  displayName: string | null | undefined;
-  username: string | null | undefined;
-  email: string | null | undefined;
-  avatarUrl: string | null | undefined;
+  displayName: string;
+  username: string;
+  email?: string | null;
+  avatarUrl?: string | null;
   onEditProfile: () => void;
+  children?: React.ReactNode;
 };
 
-/** Account vs public identity: display name, immutable @username, immutable email. */
-export function SettingsIdentityHeader({
-  displayName,
-  username,
-  email,
-  avatarUrl,
-  onEditProfile,
-}: Props) {
-  const { tokens } = useThemeMode();
+export function SettingsIdentityHeader({displayName, username, email, avatarUrl, onEditProfile, children}: Props) {
+  const t = useThemeTokens();
+  const {ink} = PRIMARY_ACTION_COLORS[t.mode];
   const handle = settingsHandleLabel(username);
-  const name = displayName?.trim() || 'Your profile';
-
+  const [failedPhoto, setFailedPhoto] = useState<string>();
+  const avatar = {width:layout.leading, height:layout.leading, borderRadius:t.radius.lg};
   return (
-    <Pressable onPress={onEditProfile} accessibilityRole="button"
-      accessibilityLabel={`${SETTINGS_COPY.editProfile}, ${name}, ${handle}, ${email ?? ''}`}
-      style={({ pressed }) => [styles.row, { gap: tokens.space.md, paddingVertical: tokens.space.xs, opacity: pressed ? 0.75 : 1 }]}>
-      {avatarUrl ? (
-        <Image source={{ uri: avatarUrl }} style={styles.avatar} contentFit="cover" />
-      ) : (
-        <View
-          style={[
-            styles.avatar,
-            styles.fallback,
-            { backgroundColor: tokens.color.surfaceSubtle },
-          ]}
-        >
-          <Text style={typeStyle(tokens, 'sectionTitle')}>
-            {name.slice(0, 1).toUpperCase()}
-          </Text>
+    <WalletSurface>
+      <Pressable onPress={onEditProfile} accessibilityRole="button"
+        accessibilityLabel={[SETTINGS_COPY.editProfile,displayName,handle,email].filter(Boolean).join(', ')}
+        style={({pressed}) => ({
+          flexDirection:'row', alignItems:'center', gap:t.space.sm,
+          paddingHorizontal:t.space.xs, paddingTop:t.space.xs, paddingBottom:t.space.md, opacity:pressed ? t.motion.pressOpacity : 1,
+        })}>
+        {avatarUrl && failedPhoto !== avatarUrl ? (
+          <Image source={{uri:avatarUrl}} contentFit="cover" style={avatar}
+            recyclingKey={avatarUrl} onError={() => setFailedPhoto(avatarUrl)} />
+        ) : (
+          <LinearGradient colors={[FIND_HEADER.gradient[2], PRIMARY_ACTION_COLORS[t.mode].fill]} start={{x:0,y:0}} end={{x:1,y:1}}
+            style={[avatar,{alignItems:'center',justifyContent:'center'}]}>
+            <Text style={[typeStyle(t,'emptyTitle'),{color:FIND_HEADER.text}]}>
+              {Array.from(displayName)[0]?.toUpperCase()}
+            </Text>
+          </LinearGradient>
+        )}
+        <View style={{flex:1,minWidth:0,gap:t.space.xxs}}>
+          <Text style={typeStyle(t,'chromeTitle')} numberOfLines={1}>{displayName}</Text>
+          {handle ? <Text style={[typeStyle(t,'tileTitle'),{color:ink}]} numberOfLines={1}>{handle}</Text> : null}
+          {email ? <Text style={typeStyle(t,'caption')} numberOfLines={1} ellipsizeMode="middle">{email}</Text> : null}
         </View>
-      )}
-      <View style={[styles.copy, { gap: 2 }]}>
-        <Text style={typeStyle(tokens, 'identityTitle')} numberOfLines={1}>
-          {name}
-        </Text>
-        {handle ? (
-          <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
-            {handle}
-          </Text>
-        ) : null}
-        {email ? (
-          <Text style={typeStyle(tokens, 'caption')}>
-            {email}
-          </Text>
-        ) : null}
-      </View>
-      <Text style={typeStyle(tokens, 'link')}>{SETTINGS_COPY.editProfile}</Text>
-    </Pressable>
+        <View style={{width:layout.trailing,height:layout.trailing,borderRadius:t.radius.md,backgroundColor:t.color.surfaceRaised,
+          alignItems:'center',justifyContent:'center'}}>
+          <Ionicons name="pencil-outline" size={18} color={ink}/>
+        </View>
+      </Pressable>
+      {children}
+    </WalletSurface>
   );
 }
-
-const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  avatar: {
-    width: AVATAR_SIZE,
-    height: AVATAR_SIZE,
-    borderRadius: AVATAR_SIZE / 2,
-  },
-  fallback: {
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  copy: {
-    flex: 1,
-    minWidth: 0,
-    justifyContent: 'center',
-  },
-});

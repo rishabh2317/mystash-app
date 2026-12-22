@@ -1,7 +1,7 @@
 import { TokenBalanceCard } from '@/components/find/TokenBalanceCard';
 import { useFindTokenBalance } from '@/src/hooks/useFindTokenBalance';
-import { ActionButton } from '@/components/ui/ActionButton';
 import { NotificationBell } from '@/components/chrome/NotificationBell';
+import { profileAccess } from '@/src/ui/profileAccess';
 import { SignedOutSettings } from '@/components/settings/SignedOutSettings';
 import { useFailureNotice } from '@/src/ui/useFailureNotice';
 import { AnalyticsPrivacyControls } from '@/src/analytics/PrivacyControls';
@@ -49,10 +49,8 @@ import { NOTIFICATIONS_COPY, unreadBadgeLabel } from '@/src/ui/notificationsInbo
 
 function SettingsTokenCard({ owner, onPress }: { owner: string; onPress: () => void }) {
   const { balance, failed, refresh } = useFindTokenBalance(owner);
-  const { tokens } = useThemeMode();
-  if (failed) return <ActionButton label="Balance unavailable. Retry" variant="quiet" onPress={refresh} />;
-  if (!balance) return <ActivityIndicator accessibilityLabel="Loading balance" color={tokens.color.primary} />;
-  return balance.enabled ? <TokenBalanceCard balance={balance} onPress={onPress} /> : null;
+  if (balance?.enabled === false) return null;
+  return <TokenBalanceCard balance={balance} onPress={onPress} onRetry={failed ? refresh : undefined} />;
 }
 
 export default function SettingsScreen() {
@@ -62,7 +60,8 @@ export default function SettingsScreen() {
   const {showFailure,notice:failureNotice}=useFailureNotice(user?.id);
   const { snapshot, setManualCountry, enableAutomaticLocation, refresh } = useCommerceCountry();
   const notifications = useUnreadNotifications();
-  const [me, setMe] = useState<UserSettingsViewModel | null>(null);
+  const [settings, setMe] = useState<UserSettingsViewModel | null>(null);
+  const me = settings?.userId === user?.id ? settings : null;
   const [hasDeletionReceipt, setHasDeletionReceipt] = useState(false);
   useFocusEffect(useCallback(() => {
     let active = true;
@@ -103,15 +102,15 @@ export default function SettingsScreen() {
     }
     let cancelled = false;
     ensureMe()
-      .then((next) => {
-        if (!cancelled) setMe(next);
-      })
-      .catch((error) => {
-        if (!cancelled) showFailure(error);
-      });
-    listConnectedAccounts()
-      .then((snap) => {
-        if (!cancelled) setConnected(snap);
+      .then(async (next) => {
+        if (cancelled || next.userId !== user.id) return;
+        setMe(next);
+        if (profileAccess(next.creatorStatus).creator) {
+          const accounts = await listConnectedAccounts();
+          if (!cancelled) setConnected(accounts);
+        } else {
+          setConnected(null);
+        }
       })
       .catch((error) => {
         if (!cancelled) showFailure(error);
@@ -154,7 +153,7 @@ export default function SettingsScreen() {
   );
 
   const curateCopy = settingsCurateCopy(me?.creatorStatus);
-  const showAnalytics = Boolean(me && me.creatorStatus !== 'NONE');
+  const access = profileAccess(me?.creatorStatus);
   const shoppingCountryValue = settingsShoppingCountryValue({
     country: snapshot?.country ?? me?.country,
     countrySource: snapshot?.countrySource ?? me?.countrySource,
@@ -285,8 +284,8 @@ export default function SettingsScreen() {
   };
 
   const onCreatorPress = () => {
-    if (me?.creatorStatus === 'SUSPENDED') return;
-    if (me?.creatorStatus === 'ACTIVE') {
+    if (!access.creator && !access.canSetUp) return;
+    if (access.creator) {
       router.push('/(tabs)/create');
       return;
     }
@@ -339,10 +338,11 @@ export default function SettingsScreen() {
           email={user.email ?? me?.emailMirrored}
           avatarUrl={me?.avatarUrl}
           onEditProfile={() => router.push('/settings/edit-profile')}
-        />
+        >
+          <SettingsTokenCard key={user.id} owner={user.id} onPress={() => router.push('/token-activity')} />
+        </SettingsIdentityHeader>
 
         <View style={{ gap: tokens.space.sm }}>
-          <SettingsTokenCard key={user.id} owner={user.id} onPress={() => router.push('/token-activity')} />
           {user.app_metadata?.mystash_token_admin===true?<SettingsSection title="Administration"
             disclosure={{ icon: 'shield-outline', expanded: expanded.administration, onPress: () => toggleGroup('administration') }}>
             {process.env.EXPO_PUBLIC_ADMIN_ANALYTICS_ENABLED==='true'?<SettingsRow variant="navigation" title="Admin analytics" icon="stats-chart-outline" onPress={()=>router.push('/admin-analytics' as Href)}/>:null}
@@ -396,10 +396,10 @@ export default function SettingsScreen() {
               title={curateCopy.title}
               subtitle={curateCopy.subtitle}
               value={settingsCreatorStatusLabel(me?.creatorStatus)}
-              disabled={me?.creatorStatus === 'SUSPENDED'}
+              disabled={!access.creator && !access.canSetUp}
               onPress={onCreatorPress}
             />
-            {showAnalytics ? (
+            {access.creator ? (
               <SettingsRow
                 variant="navigation"
                 icon="stats-chart-outline"
@@ -407,7 +407,7 @@ export default function SettingsScreen() {
                 onPress={() => router.push('/analytics')}
               />
             ) : null}
-            {showYouTube || showInstagram ? (
+            {access.creator && (showYouTube || showInstagram) ? (
               <>
                 {showYouTube ? (
                   <SettingsRow
@@ -455,12 +455,12 @@ export default function SettingsScreen() {
               onPress={() => router.push('/settings/blocked-accounts' as Href)} />
             <SettingsRow variant="navigation" icon="shield-checkmark-outline" title={SETTINGS_COPY.privacy}
               onPress={() => router.push('/settings/privacy' as Href)} />
-            <SettingsRow
+            {access.creator && <SettingsRow
               variant="navigation"
               icon="globe-outline"
               title={SETTINGS_COPY.publicProfile}
               onPress={() => router.push(`/creator/${encodeURIComponent(profileHandle)}`)}
-            />
+            />}
             <SettingsRow variant="navigation" icon="options-outline" title="Privacy & data"
               onPress={() => router.push('/settings/data-preferences' as Href)} />
             <SettingsRow variant="destructive" icon="trash-outline" title="Delete account"

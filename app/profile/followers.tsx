@@ -1,3 +1,5 @@
+import { useRouter } from 'expo-router';
+import { profileAccess } from '@/src/ui/profileAccess';
 import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
@@ -14,6 +16,7 @@ import { formatEngagementCount } from '@/src/ui/formatEngagementCount';
 import { PERSONAL_PROFILE_COPY } from '@/src/ui/personalProfile';
 
 export default function PersonalFollowersScreen() {
+  const router = useRouter();
   const { tokens } = useThemeMode();
   const { user } = useAuth();
   const [count, setCount] = useState<number | null>(null);
@@ -27,7 +30,12 @@ export default function PersonalFollowersScreen() {
     let cancelled = false;
     void ensureMe()
       .then((me) => {
-        if (!cancelled) setCount(me.followersCount);
+        if (cancelled) return;
+        if (!profileAccess(me.creatorStatus).creator || me.userId !== user.id) {
+          router.replace('/(tabs)/profile');
+          return;
+        }
+        setCount(me.followersCount);
       })
       .catch((e) => {
         if (!cancelled) setError(apiFailureMessage(e));
@@ -38,7 +46,7 @@ export default function PersonalFollowersScreen() {
     return () => {
       cancelled = true;
     };
-  }, [user,retryVersion]);
+  }, [user,retryVersion,router]);
 
   return (
     <View style={[styles.screen, { backgroundColor: tokens.color.canvas }]}>

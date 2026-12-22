@@ -14,11 +14,12 @@ type Props = {
   secondaryAction?: string;
   onSecondaryAction?: () => void;
   availableHeight?: number;
+  compact?: boolean;
   variant?: 'page' | 'card';
 };
 
 /** Shared welcoming state: decorative art, readable copy and one clear next step. */
-export function IllustratedEmptyState({artwork,artworkBounds,title,body,action,onAction,secondaryAction,onSecondaryAction,availableHeight,variant='page'}: Props) {
+export function IllustratedEmptyState({artwork,artworkBounds,title,body,action,onAction,secondaryAction,onSecondaryAction,availableHeight,compact = availableHeight !== undefined,variant='page'}: Props) {
   const {tokens}=useThemeMode();
   const card=variant==='card';
   const {width,height,fontScale}=useWindowDimensions();
@@ -29,7 +30,7 @@ export function IllustratedEmptyState({artwork,artworkBounds,title,body,action,o
   const availableArt=availableHeight === undefined ? Infinity : Math.max(0, availableHeight-copyHeight);
   const heroHeight=Math.min(availableArt,heroWidth*artworkBounds.visHeight/artworkBounds.visWidth,height*(fontScale>1.3?0.2:0.28),card?164:240);
   const imageLayout=artLayout(artworkBounds,{width:heroWidth,height:heroHeight});
-  return <EmptyState compact={availableHeight !== undefined} title={title} body={body} action={action} onAction={onAction}
+  return <EmptyState compact={compact} title={title} body={body} action={action} onAction={onAction}
     secondaryAction={secondaryAction} onSecondaryAction={onSecondaryAction}
     onLayout={event => {
       const layout=event.nativeEvent.layout;

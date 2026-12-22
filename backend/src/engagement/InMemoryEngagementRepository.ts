@@ -1,3 +1,4 @@
+import type { FollowingCursor } from './followingPage';
 import { randomUUID } from 'node:crypto';
 import type { EngagementRepository } from './EngagementRepository';
 import type {
@@ -139,10 +140,19 @@ export class InMemoryEngagementRepository implements EngagementRepository {
     userId: string;
     edgeType: EdgeType;
     limit?: number;
+    before?: FollowingCursor;
+    collectionIds?: string[];
   }): Promise<RelationshipEdge[]> {
     const out = [...this.edges.values()].filter(
-      (e) => e.userId === input.userId && e.edgeType === input.edgeType && e.state === 'ACTIVE',
+      (e) => e.userId === input.userId && e.edgeType === input.edgeType && e.state === 'ACTIVE' &&
+        (input.edgeType !== 'SAVE' || e.objectType === 'collection') &&
+        (!input.collectionIds || input.collectionIds.includes(e.objectId)),
     );
+    if (input.edgeType === 'FOLLOW' || input.edgeType === 'SAVE') {
+      const compare = (a: FollowingCursor, b: FollowingCursor) =>
+        b.updatedAt.localeCompare(a.updatedAt) || b.id.localeCompare(a.id);
+      return out.sort(compare).filter(edge => !input.before || compare(edge,input.before) > 0).slice(0,input.limit ?? 100);
+    }
     return out.slice(0, input.limit ?? 100);
   }
 

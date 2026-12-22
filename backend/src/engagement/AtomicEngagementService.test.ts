@@ -78,3 +78,10 @@ describe('atomic engagement adapter', () => {
     assert.doesNotMatch(JSON.stringify(metadata), /private|secret|token|fragment/);
   });
 });
+
+it('rejects a replayed unsave when a newer save is active', async () => {
+  const {service} = fixture({fact:{...fact,interaction_type:'unsave'},inserted:false,
+    edge:{id:'edge',object_id:'collection',object_type:'collection',state:'ACTIVE'}});
+  await assert.rejects(service.unsaveCollection({eventId:'event',userId:'actor',collectionId:'collection'}),
+    (error:unknown) => (error as {statusCode:number}).statusCode === 409);
+});

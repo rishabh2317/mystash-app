@@ -43,7 +43,7 @@ describe('Home feed product zone contracts', () => {
     assert.match(shelf, /variant="mini"/);
     assert.doesNotMatch(shelf, /HERO_WIDTH|CHIP_SIZE|selected\.price/);
     assert.match(card, /variant === 'mini'/);
-    assert.match(card, /outlineCardChrome/);
+    assert.match(card, /raisedCardChrome/);
     assert.match(sheet, /fetchProductPage/);
     assert.match(sheet, /fetchLivePrices/);
     assert.match(sheet, /openProductShopping/);

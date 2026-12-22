@@ -58,6 +58,14 @@ describe('settings hub', () => {
     assert.equal(settingsRowShowsChevron({ variant: 'toggle', hasAction: true }), false);
   });
 
+  it('keeps a usable name and initial when only the handle is available', () => {
+    for (const displayName of ['kapil', null, '  ']) {
+      const name = settingsIdentityDisplayName({displayName,username:'@kapil',fullName:null});
+      assert.equal(name,'Kapil');
+      assert.equal(name[0],'K');
+    }
+  });
+
   it('maps theme and creator status from real state', () => {
     assert.equal(settingsAppearanceValue(true), SETTINGS_COPY.appearanceLight);
     assert.equal(settingsAppearanceValue(false), SETTINGS_COPY.appearanceDark);

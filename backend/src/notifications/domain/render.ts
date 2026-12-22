@@ -1,4 +1,4 @@
-import { creatorLink, safeDeepLink } from './deepLinks';
+import { creatorLink, safeDeepLink, NOTIFICATIONS_FALLBACK_LINK } from './deepLinks';
 import { NOTIFICATION_TYPES, isNotificationEventType } from './eventTypes';
 import type { ActorProfile, NotificationRecord, NotificationView } from './types';
 
@@ -43,8 +43,8 @@ export function toNotificationView(
   if (phrase && def?.requiresActor) {
     title = phrase.title(record.actorCount);
     body = `${describeActors(actors, record.actorCount)} ${phrase.verb}.`;
-    if (record.type === 'creator.followed' && record.actorCount === 1 && actors[0]) {
-      deepLink = creatorLink(actors[0].username);
+    if (record.type === 'creator.followed') {
+      deepLink = record.actorCount === 1 && actors[0] ? creatorLink(actors[0].username) : NOTIFICATIONS_FALLBACK_LINK;
     }
   }
 

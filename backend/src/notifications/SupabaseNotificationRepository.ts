@@ -423,7 +423,8 @@ export class SupabaseNotificationRepository implements NotificationRepository {
       .from('users')
       .select('id, username, display_name, profile_photo_url')
       .in('id', ids)
-      .in('account_status', ['CREATED', 'ACTIVE'])
+      .eq('account_status', 'ACTIVE')
+      .eq('creator_status', 'ACTIVE')
       .is('deleted_at', null);
     if (error) throw new Error(`users.select: ${error.message}`);
     return (

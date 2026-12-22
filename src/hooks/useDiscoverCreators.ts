@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useFollowStore } from '@/src/services/creatorFollowOrchestration';
 import { loadDiscoverCreatorSuggestions } from '@/src/services/discoverCreatorsLoad';
 import {
   DISCOVER_CREATORS_PROFILE_LIMIT,
@@ -24,7 +25,8 @@ export function discoverCreatorsIdentityKey(
  * (or Collections/Products) tab selection. Survives tab-keyed list remounts.
  */
 export function useDiscoverCreators({ excludeUserId, excludeUsername }: Options) {
-  const identity = discoverCreatorsIdentityKey(excludeUserId, excludeUsername);
+  const follows = useFollowStore();
+  const identity = (follows?.owner ?? 'guest') + ':' + discoverCreatorsIdentityKey(excludeUserId, excludeUsername);
   const [items, setItems] = useState<DiscoverCreatorSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
   const requestIdRef = useRef(0);
@@ -40,6 +42,7 @@ export function useDiscoverCreators({ excludeUserId, excludeUsername }: Options)
           excludeUserId,
           excludeUsername,
           limit: DISCOVER_CREATORS_PROFILE_LIMIT,
+          followerDelta: id => follows?.snapshot(id).delta ?? 0,
         });
         if (requestId !== requestIdRef.current) return;
         setItems(discoverCreatorsProfileSlice(next));
@@ -52,7 +55,7 @@ export function useDiscoverCreators({ excludeUserId, excludeUsername }: Options)
         if (requestId === requestIdRef.current) setLoading(false);
       }
     },
-    [excludeUserId, excludeUsername, identity],
+    [excludeUserId, excludeUsername, identity, follows],
   );
 
   useEffect(() => {

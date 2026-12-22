@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { SkeletonBlock } from '@/components/status/SkeletonBlock';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { raisedCardChrome } from '@/src/theme/tokens';
 
 import { PRODUCT_CARD_LAYOUT, type ProductCardVariant } from './ProductCard';
 
@@ -18,10 +18,8 @@ export function ProductCardSkeleton({ variant = 'standard' }: Props) {
     return (
       <View
         style={[
-          styles.collectionCard,
+          raisedCardChrome(tokens),
           {
-            ...outlineCardChrome(tokens),
-            borderRadius: tokens.radius.lg,
             padding: tokens.space.sm,
             gap: tokens.space.sm,
           },
@@ -55,9 +53,8 @@ export function ProductCardSkeleton({ variant = 'standard' }: Props) {
       <View
         style={[
           styles.relatedCard,
+          raisedCardChrome(tokens),
           {
-            ...outlineCardChrome(tokens),
-            borderRadius: tokens.radius.lg,
             overflow: 'hidden',
           },
         ]}
@@ -80,7 +77,7 @@ export function ProductCardSkeleton({ variant = 'standard' }: Props) {
 
   if (variant === 'publicProfile') {
     return (
-      <SkeletonBlock radius={tokens.radius.md} style={styles.publicPortrait} />
+      <SkeletonBlock radius={tokens.radius.lg} style={[styles.publicPortrait, raisedCardChrome(tokens)]} />
     );
   }
 
@@ -93,7 +90,7 @@ export function ProductCardSkeleton({ variant = 'standard' }: Props) {
       style={[
         styles.card,
         {
-          ...outlineCardChrome(tokens),
+          ...raisedCardChrome(tokens),
           padding: variant === 'compact' ? 8 : 10,
           gap: variant === 'compact' ? 8 : 10,
         },
@@ -113,8 +110,6 @@ export function ProductCardSkeleton({ variant = 'standard' }: Props) {
 
 const styles = StyleSheet.create({
   card: {
-    borderWidth: 1,
-    borderRadius: 14,
     overflow: 'hidden',
   },
   row: {
@@ -126,11 +121,7 @@ const styles = StyleSheet.create({
     minWidth: 0,
     justifyContent: 'center',
   },
-  collectionCard: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   relatedCard: {
-    borderWidth: StyleSheet.hairlineWidth,
     alignSelf: 'stretch',
   },
   publicPortrait: {

@@ -107,6 +107,8 @@ function load(file) {
     // Native image/icon/animation adapters are not exercised by SSR. Geometry,
     // Text, ActionButton, card, list and presentation adapter are the real code.
     if (id === '@expo/vector-icons') return { Ionicons: () => null };
+    if (id === 'expo-status-bar') return { StatusBar: () => null };
+    if (id === 'react-native-svg') return { __esModule: true, default: 'svg', Path: 'path' };
     if (id === 'expo-linear-gradient') return { LinearGradient: ({ children, style }) =>
       React.createElement(nativeWeb.View, { style }, children) };
     if (id === 'expo-image') return { Image: props => {
@@ -175,7 +177,7 @@ try {
         assert.ok(html.includes('Couldn’t refresh places')); assert.ok(html.includes('Potato Head Beach Club')); assert.ok(html.includes('Try again'));
       }
       if (state === 'mixed' || state === 'refreshing') {
-        assert.ok(html.includes('2 places')); assert.ok(!html.includes('Unverified')); assert.ok(html.includes('Place photo, Potato Head Beach Club')); assert.ok(html.includes('fixture.invalid/video.jpg') && html.includes('From your share'));
+        assert.ok(html.includes('2 places')); assert.ok(!html.includes('Unverified')); assert.ok(html.includes('Place photo, Potato Head Beach Club')); assert.ok(html.includes('fixture.invalid/video.jpg') && !html.includes('From your share'));
         const publicCard = load(path.join(root, 'components/place/PlaceCard')).PlaceCard;
         const publicHtml = renderToStaticMarkup(React.createElement(publicCard, {item: fixtures[0], publicRead: true}));
         assert.ok(!publicHtml.includes('fixture.invalid/video.jpg') && !publicHtml.includes('From your share'));
@@ -208,7 +210,7 @@ try {
           React.createElement(PlaceCard, { item, onSearch: (url) => searched.push(url), onOpenSource: (source) => opened.push(source), onRemove: () => removed.push(item.id) })));
         const styles = captured.views.map((p) => nativeWeb.StyleSheet.flatten(p.style) ?? {});
         assert.ok(styles.some((s) => s.aspectRatio === PRODUCT_CARD_LAYOUT.relatedMediaAspect));
-        assert.ok(styles.some((s) => s.padding === PRODUCT_CARD_LAYOUT.relatedInset));
+        assert.ok(styles.some((s) => s.boxShadow && s.backgroundColor === tokens.color.surfaceRaised && s.borderRadius === tokens.radius.lg && !s.borderWidth));
         const search = captured.actions.find((p) => p.accessibilityLabel === 'Search Google, Potato Head Beach Club');
         const source = captured.actions.find((p) => p.accessibilityLabel === 'Source video, Potato Head Beach Club');
         const remove = captured.actions.find(p => p.accessibilityLabel === 'Remove Potato Head Beach Club from My Stash');
@@ -219,7 +221,7 @@ try {
         assert.ok(sourceStyle.height + 2 * source.hitSlop >= 44);
         for (const action of [search]) {
           const style = nativeWeb.StyleSheet.flatten(typeof action.style === 'function' ? action.style({ pressed: false }) : action.style);
-          assert.ok(style.minHeight >= 44); assert.equal(style.width, '100%');
+          assert.ok(style.minHeight >= 44); assert.equal(style.alignSelf, 'stretch');
         }
         assert.ok(html.includes('Seminyak') && html.includes('Place photo, Potato Head Beach Club'));
         assert.equal(observations.length, 0, 'render does not send an event');
@@ -248,8 +250,8 @@ try {
           onCreateAnother: () => navigations.push('create') }));
         assert.ok(html.includes('Published fixture') && html.includes('1 product'));
         assert.equal(html.includes('https://fixture.invalid/cover.jpg'), Boolean(coverUrl));
-        for (const action of captured.actions) action.onPress();
-        assert.deepEqual(navigations, canViewCollection ? ['collection', 'feed', 'create'] : ['feed', 'create']);
+        for (const action of captured.actions) if (!action.disabled) action.onPress();
+        assert.deepEqual(navigations, canViewCollection ? ['collection', 'collection', 'feed', 'create'] : ['feed', 'create']);
         captured = null; checks++;
       }
     }

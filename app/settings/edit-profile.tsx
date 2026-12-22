@@ -1,3 +1,4 @@
+import { profileAccess } from '@/src/ui/profileAccess';
 import { useFailureNotice } from '@/src/ui/useFailureNotice';
 import { Image } from 'expo-image';
 import { useRouter } from 'expo-router';
@@ -105,6 +106,7 @@ export default function EditProfileScreen() {
     );
   }
 
+  const { creator } = profileAccess(me?.creatorStatus);
   const handle = settingsHandleLabel(me?.username);
   const email = user?.email ?? me?.emailMirrored;
 
@@ -145,11 +147,11 @@ export default function EditProfileScreen() {
 
         <View style={{ gap: tokens.space.xs }}>
           <Text style={typeStyle(tokens, 'tileTitle')}>{SETTINGS_COPY.displayName}</Text>
-          <Text style={typeStyle(tokens, 'tileMeta')}>{SETTINGS_COPY.displayNameHint}</Text>
+          <Text style={typeStyle(tokens, 'tileMeta')}>{creator ? SETTINGS_COPY.displayNameHint : 'The name shown on your account.'}</Text>
           <TextInput
             value={displayName}
             onChangeText={setDisplayName}
-            placeholder={SETTINGS_COPY.displayNamePlaceholder}
+            placeholder={creator ? SETTINGS_COPY.displayNamePlaceholder : 'Your name'}
             placeholderTextColor={field.placeholderTextColor}
             style={[
               styles.input,
@@ -179,7 +181,7 @@ export default function EditProfileScreen() {
 
         <View style={{ gap: tokens.space.xs }}>
           <Text style={typeStyle(tokens, 'tileTitle')}>{SETTINGS_COPY.bio}</Text>
-          <Text style={typeStyle(tokens, 'tileMeta')}>{SETTINGS_COPY.bioHint}</Text>
+          <Text style={typeStyle(tokens, 'tileMeta')}>{creator ? SETTINGS_COPY.bioHint : 'Your bio becomes public when you activate your creator page.'}</Text>
           <TextInput
             value={bio}
             onChangeText={setBio}

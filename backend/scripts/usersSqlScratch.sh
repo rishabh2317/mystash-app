@@ -9,6 +9,7 @@ MIGRATIONS=(
   "$ROOT/supabase/migrations/20260806201000_fix_username_reservation_index.sql"
   "$ROOT/supabase/migrations/20260922180000_commerce_country.sql"
   "$ROOT/supabase/migrations/20261015200000_users_client_access.sql"
+  "$ROOT/supabase/migrations/20261218100000_creator_profile_privacy.sql"
 )
 CHECKS="$ROOT/backend/scripts/sql/users_client_access_checks.sql"
 PORT="${USERS_SCRATCH_PG_PORT:-55433}"
@@ -63,8 +64,8 @@ for m in "${MIGRATIONS[@]}"; do
   echo "applied $(basename "$m")"
 done
 # Re-applying the lockdown migration must be safe.
-"${PSQL[@]}" -f "${MIGRATIONS[3]}"
-echo "re-applied $(basename "${MIGRATIONS[3]}")"
+"${PSQL[@]}" -f "${MIGRATIONS[4]}"
+echo "re-applied $(basename "${MIGRATIONS[4]}")"
 
 OUT="$DIR/checks.txt"
 psql -h "$DIR" -p "$PORT" -U postgres -X -q -v ON_ERROR_STOP=1 \

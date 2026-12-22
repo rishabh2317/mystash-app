@@ -1,3 +1,4 @@
+import { profileAccess } from '@/src/ui/profileAccess';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useState } from 'react';
@@ -47,13 +48,22 @@ export default function PersonalReelsScreen() {
     let cancelled = false;
     void ensureMe().then((me) => {
       if (cancelled) return;
+      if (!profileAccess(me.creatorStatus).creator || me.userId !== user.id) {
+        router.replace('/(tabs)/profile');
+        return;
+      }
       setCreatorId(me.userId);
       void load(me.userId);
+    }).catch((error) => {
+      if (!cancelled) {
+        setLoading(false);
+        setError(apiFailureMessage(error));
+      }
     });
     return () => {
       cancelled = true;
     };
-  }, [load, user]);
+  }, [load, user, router]);
 
   return (
     <View style={{ flex: 1, backgroundColor: tokens.color.canvas }}>

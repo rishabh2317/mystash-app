@@ -19,6 +19,12 @@ BEGIN
   RETURN v;
 END $$;
 
+-- Stand-ins for the moderation trigger dependencies in this user-domain fixture.
+CREATE TABLE public.profile_blocks(blocker uuid, target uuid);
+CREATE TABLE t.follows(user_id uuid, object_id text, state text);
+CREATE TRIGGER check_follow BEFORE INSERT OR UPDATE ON t.follows
+FOR EACH ROW WHEN (NEW.state='ACTIVE') EXECUTE FUNCTION public.guard_blocked_follow();
+
 DO $$
 DECLARE
   alice uuid;
@@ -79,12 +85,34 @@ BEGIN
     ),
     'user_public_profiles: no private columns');
 
+  PERFORM t.check(NOT EXISTS (SELECT FROM public.user_public_profiles WHERE id=bob), 'shopper hidden');
+  UPDATE public.users SET creator_status='ONBOARDING' WHERE id=bob;
+  PERFORM t.check(NOT EXISTS (SELECT FROM public.user_public_profiles WHERE id=bob), 'draft creator hidden');
+  BEGIN
+    INSERT INTO t.follows VALUES (alice,bob::text,'ACTIVE');
+    RAISE EXCEPTION 'Private account accepted a follow';
+  EXCEPTION WHEN no_data_found THEN
+    PERFORM t.check(true, 'private follow rejected');
+  END;
+  UPDATE public.users SET creator_status='ACTIVE' WHERE id=bob;
+  INSERT INTO t.follows VALUES (alice,bob::text,'ACTIVE');
+  UPDATE public.users SET creator_status='SUSPENDED' WHERE id=bob;
+  PERFORM t.check(NOT EXISTS (SELECT FROM public.user_public_profiles WHERE id=bob), 'suspended creator hidden');
+  UPDATE t.follows SET state='REMOVED';
+  UPDATE public.users SET creator_status='ACTIVE' WHERE id=bob;
+  INSERT INTO public.profile_blocks VALUES (bob,alice);
+  BEGIN
+    UPDATE t.follows SET state='ACTIVE';
+    RAISE EXCEPTION 'Blocked follow accepted';
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM t.check(true, 'block still prevents follow');
+  END;
   SELECT * INTO view_row FROM public.user_public_profiles WHERE username = 'bob_sec';
   PERFORM t.check(
     view_row.id = bob
     AND view_row.username = 'bob_sec'
     AND view_row.bio = 'hello'
-    AND view_row.creator_status = 'NONE',
+    AND view_row.creator_status = 'ACTIVE',
     'user_public_profiles: public fields for bob');
 
   BEGIN

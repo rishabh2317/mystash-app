@@ -1,5 +1,11 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Animated, FlatList, Platform, StyleSheet, View, type FlatListProps } from 'react-native';
+import {LinearGradient} from 'expo-linear-gradient';
+import Svg, {Defs, Path, RadialGradient, Stop} from 'react-native-svg';
+import {StatusBar} from 'expo-status-bar';
+import {useIsFocused} from '@react-navigation/native';
+import {HeaderGlow} from '@/components/chrome/HeaderGlow';
+import {STASH_HEADER} from '@/src/theme/tokens';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useThemeMode } from '@/contexts/ThemeContext';
 
@@ -11,12 +17,18 @@ type Geometry = {
 };
 const ScrollGeometry = createContext<Geometry | null>(null);
 
-export function StashScrollFrame({header, controls, children}: {
-  header: React.ReactNode; controls: React.ReactNode; children: React.ReactNode;
+export function StashScrollFrame({header, search, saved, controls, children}: {
+  header: React.ReactNode; search: React.ReactNode; saved: React.ReactNode;
+  controls: React.ReactNode; children: React.ReactNode;
 }) {
   const {tokens} = useThemeMode();
   const {top} = useSafeAreaInsets();
-  const [headerHeight, setHeaderHeight] = useState(0);
+  const focused = useIsFocused();
+  const palette = STASH_HEADER[tokens.mode];
+  const [titleHeight,setTitleHeight] = useState(0);
+  const [searchHeight,setSearchHeight] = useState(0);
+  const [savedHeight,setSavedHeight] = useState(0);
+  const headerHeight = titleHeight + savedHeight;
   const [controlsHeight, setControlsHeight] = useState(0);
   const [viewport, setViewport] = useState(0);
   const offset = useRef(new Animated.Value(0)).current;
@@ -30,14 +42,62 @@ export function StashScrollFrame({header, controls, children}: {
     inputRange: [0, Math.max(1, headerHeight)], outputRange: [0, -headerHeight], extrapolate: 'clamp',
   });
 
-  return <View style={{flex:1, paddingTop:top}}>
-    <View style={{flex:1, overflow:'hidden'}}>
+  const pinSearch = offset.interpolate({
+    inputRange:[titleHeight, titleHeight + Math.max(1,savedHeight)],
+    outputRange:[0,savedHeight], extrapolate:'clamp',
+  });
+  const pinBackground = offset.interpolate({
+    inputRange:[titleHeight, titleHeight + Math.max(1,savedHeight/3)],
+    outputRange:[0,1], extrapolate:'clamp',
+  });
+  // Keep the scrollable controls clipped below the system icons. The status
+  // bar shows the matching slice of the gradient until search pins.
+  const lighting = <>
+    <LinearGradient colors={palette.gradient} start={{x:0,y:0}} end={{x:1,y:0}} style={StyleSheet.absoluteFill}/>
+    <HeaderGlow />
+  </>;
+  return <View style={{flex:1,backgroundColor:palette.gradient[0]}}>
+    {focused && <StatusBar style="light"/>}
+    {top > 0 && <View pointerEvents="none" style={{height:top,overflow:'hidden'}}>
+      <Animated.View style={{height:top + headerHeight + searchHeight,transform:[{translateY}]}}>
+        {lighting}
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:palette.gradient[0],opacity:pinBackground}]}/>
+    </View>}
+    <View style={{flex:1,overflow:'hidden',backgroundColor:tokens.color.canvasSoft}}>
       <Animated.View style={{position:'absolute', top:0, left:0, right:0, zIndex:1,
         backgroundColor:tokens.color.canvasSoft, transform:[{translateY}]}}>
-        <View onLayout={e=>setHeaderHeight(e.nativeEvent.layout.height)}>{header}</View>
+        <View>
+          <View pointerEvents="none" style={[StyleSheet.absoluteFill,{overflow:'hidden',
+            borderBottomLeftRadius:tokens.radius.xxl,borderBottomRightRadius:tokens.radius.xxl}]}>
+            <View style={[StyleSheet.absoluteFill,{top:-top}]}>{lighting}</View>
+            {/* Trace of the folded bookmark in public/home/media/mystash-orb.png.
+                Keep the mark proportional independently of the stretching glow. */}
+            <Svg width={102} height={108} viewBox="58 52 74 78"
+              style={{position:'absolute',left:tokens.space.xl,top:titleHeight - 98}}>
+              <Defs>
+                <RadialGradient id="bookmarkLight" cx="42%" cy="77%" rx="78%" ry="88%">
+                  <Stop offset="0" stopColor={palette.orbit} stopOpacity={0.18}/>
+                  <Stop offset="1" stopColor={palette.orbit} stopOpacity={0.04}/>
+                </RadialGradient>
+              </Defs>
+              <Path d="M 74 119 V 71 Q 74 62 83 62 H 108.5 L 116.5 70 V 119 L 98 108 Q 95.5 106 93 108 Z"
+                transform="rotate(-13 95 91)" stroke="url(#bookmarkLight)" strokeWidth={1.8}
+                strokeLinejoin="round" fill="url(#bookmarkLight)" fillOpacity={0.28}/>
+              <Path d="M 108.5 62 V 70 H 116.5 Z" fill={palette.orbit} fillOpacity={0.1}
+                transform="rotate(-13 95 91)"/>
+            </Svg>
+          </View>
+          <View onLayout={e=>setTitleHeight(e.nativeEvent.layout.height)}>{header}</View>
+          <Animated.View onLayout={e=>setSearchHeight(e.nativeEvent.layout.height)} style={{zIndex:2,transform:[{translateY:pinSearch}]}}>
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill,{backgroundColor:palette.gradient[0],opacity:pinBackground}]}/>
+            {search}
+          </Animated.View>
+          <View onLayout={e=>setSavedHeight(e.nativeEvent.layout.height)}>{saved}</View>
+        </View>
         <View onLayout={e=>setControlsHeight(e.nativeEvent.layout.height)}>{controls}</View>
       </Animated.View>
-      <View style={{flex:1, marginTop:controlsHeight}} onLayout={e=>setViewport(e.nativeEvent.layout.height)}>
+      <View style={{flex:1, marginTop:controlsHeight + searchHeight}} onLayout={e=>setViewport(e.nativeEvent.layout.height)}>
         <ScrollGeometry.Provider value={geometry}>{children}</ScrollGeometry.Provider>
       </View>
     </View>

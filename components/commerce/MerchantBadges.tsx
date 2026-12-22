@@ -11,11 +11,11 @@ const monograms = [
   ['#DCEAFF', '#305589'], ['#FADFE5', '#79364C'],
 ] as const;
 
-export function MerchantBadgeStack({ providers, compact = false }: { providers: MerchantProvider[]; compact?: boolean }) {
+export function MerchantBadgeStack({ providers, compact = false, badgeSize, countColor }: { providers: MerchantProvider[]; compact?: boolean; badgeSize?: number; countColor?: string }) {
   const { tokens } = useThemeMode();
   if (!providers.length) return null;
   const limit = compact ? 2 : 3;
-  const size = compact ? 18 : 21;
+  const size = badgeSize ?? (compact ? 18 : 21);
   const count = providers.length > limit ? '+' + (providers.length - limit) : '';
   return (
     <View accessible={!compact} accessibilityRole="text" accessibilityLabel={`Providers: ${providers.map(p => p.domain).join(', ')}`}
@@ -31,7 +31,7 @@ export function MerchantBadgeStack({ providers, compact = false }: { providers: 
             : <Text allowFontScaling={false} style={[typeStyle(tokens, 'tileTitle'), { color, fontSize: 11, lineHeight: 15 }]}>{domain[0].toUpperCase()}</Text>}
         </View>;
       })}
-      {!!count && <Text style={[typeStyle(tokens, 'tileMeta'), { marginLeft: 3 }]}>{count}</Text>}
+      {!!count && <Text style={[typeStyle(tokens, 'tileMeta'), { marginLeft: 3 }, countColor ? { color: countColor } : null]}>{count}</Text>}
     </View>
   );
 }

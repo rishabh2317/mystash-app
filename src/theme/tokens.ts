@@ -306,6 +306,7 @@ const SHARED_TYPE = {
 };
 
 const PRIMARY = '#492B78';
+const DEEP_VIOLET = '#1D152B';
 const ON_PRIMARY = '#FFFFFF';
 
 /**
@@ -573,13 +574,34 @@ export function softCanvasGradient(tokens: ThemeTokens): readonly [string, strin
   return [tokens.color.canvasSoft, tokens.color.canvasSoftEnd];
 }
 /** Find capture actions: edit this palette to experiment without changing screens. */
-export const FIND_ACTION_TINT = { titanium: 'rgba(120,76,216,0.065)', nebula: 'rgba(171,133,255,0.10)' } as const;
 export const FIND_ACTION_INK = { titanium: '#614578', nebula: '#D9C4EA' } as const;
+export const FIND_SURFACE_SHADOW = {
+  outer: {offsetX: 1.5, offsetY: 3, blurRadius: 17, color: `${DEEP_VIOLET}59`}, // 35% opacity
+  activity: {offsetX: 1, offsetY: 2, blurRadius: 12, color: `${DEEP_VIOLET}24`}, // 14% opacity
+} as const;
+
+/** Shared borderless surface for Find activity, products and places. */
+export function raisedCardChrome(tokens: ThemeTokens) {
+  return {
+    backgroundColor: tokens.color.surfaceRaised,
+    borderRadius: tokens.radius.lg,
+    boxShadow: [FIND_SURFACE_SHADOW.activity],
+  };
+}
+
+const PEWTER = { titanium: '#EDE9F0', nebula: '#342F3B' } as const;
+export const FIND_ACTION_TINT = { titanium: 'rgba(120,76,216,0.065)', nebula: 'rgba(171,133,255,0.10)' } as const;
 
 // Shared branded buttons and wallet chrome use the same foreground and surface pairs.
 export const PRIMARY_ACTION_COLORS = {
   titanium: {ink: PRIMARY, tint: '#EFE8FA', fill: PRIMARY, onFill: ON_PRIMARY},
   nebula: {ink: FIND_ACTION_INK.nebula, tint: '#342B44', fill: PRIMARY, onFill: ON_PRIMARY},
+} as const;
+
+export const SETTINGS_IDENTITY_LAYOUT = {leading: 56, trailing: 36} as const;
+export const WALLET_SURFACE_GRADIENT = {
+  titanium: [PRIMARY_ACTION_COLORS.titanium.tint, PEWTER.titanium],
+  nebula: [PRIMARY_ACTION_COLORS.nebula.tint, PEWTER.nebula],
 } as const;
 
 export const FIND_TOKEN_COLORS = {
@@ -680,4 +702,20 @@ export const CREATOR_PAGE_COLORS = {
   nebula: { pass: '#33204C', avatar: '#E8DCFA', avatarInk: '#43296C', name: '#FBF5FF', handle: '#E5D4F5', outline: '#9176B4',
     passRing: '#BEA1ED', ready: '#342B44', readyInk: '#FBF5FF', readyBody: '#E5D4F5',
     readyRing: '#BEA1ED', mark: '#253B33', check: '#97D9BA' },
+} as const;
+
+const HEADER_GRADIENT = [DEEP_VIOLET, '#2B1D42', '#3C2B60'] as const;
+
+/** Sphere-inspired Stash header and segmented controls. */
+export const STASH_HEADER = {
+  titanium: { glow: '#528EFF', orbit: '#AAC8FF', gradient: HEADER_GRADIENT, pewter: PEWTER.titanium, search: '#FCFAFF', searchInk: '#362C42', hint: '#685A73' },
+  nebula: { glow: '#467FEE', orbit: '#A9BCFF', gradient: HEADER_GRADIENT, pewter: PEWTER.nebula, search: '#EDE9F2', searchInk: '#302639', hint: '#64576D' },
+} as const;
+
+/** Continuous Find chrome across the fixed title and scrolling banner in both modes. */
+export const FIND_HEADER = {
+  text: '#FAF6FF', accent: '#D4B9FF', muted: '#E5DBEF', glass: 'rgba(255,255,255,0.08)',
+  outline: 'rgba(235,217,255,0.3)', unread: '#78DEBC',
+  gradient: HEADER_GRADIENT,
+  light: '#B899FF', markFill: 'rgba(255,255,255,0.10)', markEdge: 'rgba(255,255,255,0.16)',
 } as const;

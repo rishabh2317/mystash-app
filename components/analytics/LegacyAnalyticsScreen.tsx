@@ -46,7 +46,7 @@ export default function AnalyticsScreen() {
     ensureMe()
       .then((me) => {
         if (cancelled) return;
-        if (me.creatorStatus === 'NONE') {
+        if (me.creatorStatus !== 'ACTIVE') {
           setAllowed(false);
           setAnalytics(null);
           return;

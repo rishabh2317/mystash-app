@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { useAuth } from '@/contexts/AuthContext';
 import {
   mapAggregateToFeedCollectionContext,
-  type FeedCollectionCounters,
+  type FeedCollectionCounters, type FeedCollectionContext,
 } from '@/src/mappers/feedCollectionContext';
-import type { FeedCollectionContext } from '@/src/mappers/feedCollectionContext';
 import type { Video } from '@/src/mocks/videos';
 import { fetchCollectionById, listCreatorCollections } from '@/src/services/collectionApi';
+import { useCollectionEngagement } from '@/src/services/collectionEngagement';
 import { useCollectionSaveHandler } from '@/src/services/collectionSaveOrchestration';
 import { useCreatorFollowHandler } from '@/src/services/creatorFollowOrchestration';
-import { isCollectionSaved, isFollowingCreator } from '@/src/services/engagementApi';
 import { shareCollection } from '@/src/services/shareLinks';
 import { useReelLikeEngagement } from '@/src/services/reelLikeEngagement';
 import {
@@ -21,7 +20,7 @@ import {
 } from '@/src/ui/feedCreatorIdentity';
 import { creatorMoreReelTarget, type CreatorMoreReelTarget } from '@/src/ui/collectionCreatorMore';
 
-const contextCache = new Map<string, FeedCollectionContext>();
+type FeedContext = FeedCollectionContext & {baseline: number; account?: string};
 const creatorCollectionsCache = new Map<string, { at: number; page: Awaited<ReturnType<typeof listCreatorCollections>> }>();
 const CREATOR_COLLECTIONS_TTL_MS = 60_000;
 
@@ -45,11 +44,11 @@ export function useFeedReelEngagement(
   const { user } = useAuth();
   const reelLike = useReelLikeEngagement(video, engagementSurface);
   const collectionId = video?.collection_id?.trim() || '';
-  const [context, setContext] = useState<FeedCollectionContext | null>(null);
-  const [isSaved, setIsSaved] = useState(false);
-  const [savePending, setSavePending] = useState(false);
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [followPending, setFollowPending] = useState(false);
+  const [context, setContext] = useState<FeedContext | null>(null);
+  const {saves} = useCollectionEngagement();
+  const {contextCache, account} = useMemo(() => ({
+    contextCache: new Map<string, FeedContext>(), account:saves?.owner,
+  }), [saves]);
   const [moreFromCreator, setMoreFromCreator] = useState<CreatorMoreReelTarget | null>(null);
   const requestId = useRef(0);
 
@@ -68,7 +67,8 @@ export function useFeedReelEngagement(
     let cancelled = false;
     void fetchCollectionById(collectionId)
       .then((aggregate) => {
-        const next = mapAggregateToFeedCollectionContext(aggregate);
+        const next = {...mapAggregateToFeedCollectionContext(aggregate), account, baseline: saves?.confirmedDelta(collectionId) ?? 0};
+        if (contextCache.size >= 100) contextCache.delete(contextCache.keys().next().value!);
         contextCache.set(collectionId, next);
         if (!cancelled && requestId.current === id) setContext(next);
       })
@@ -78,27 +78,9 @@ export function useFeedReelEngagement(
     return () => {
       cancelled = true;
     };
-  }, [collectionId]);
+  }, [collectionId, contextCache, saves, account]);
 
-  const currentContext = context?.collectionId === collectionId ? context : null;
-
-  useEffect(() => {
-    if (!user || !collectionId) {
-      setIsSaved(false);
-      return;
-    }
-    let cancelled = false;
-    void isCollectionSaved(collectionId)
-      .then((next) => {
-        if (!cancelled) setIsSaved(next);
-      })
-      .catch(() => {
-        if (!cancelled) setIsSaved(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [collectionId, user]);
+  const currentContext = context?.collectionId === collectionId && context.account === account ? context : null;
 
   const creatorId = currentContext?.creator.id?.trim() || '';
 
@@ -131,24 +113,6 @@ export function useFeedReelEngagement(
     };
   }, [creatorId, collectionId]);
 
-  useEffect(() => {
-    if (!user || !creatorId) {
-      setIsFollowing(false);
-      return;
-    }
-    let cancelled = false;
-    void isFollowingCreator(creatorId)
-      .then((next) => {
-        if (!cancelled) setIsFollowing(next);
-      })
-      .catch(() => {
-        if (!cancelled) setIsFollowing(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [creatorId, user]);
-
   const username =
     currentContext?.creator.username ?? (video ? creatorUsernameFromFeed(video) : null);
   const displayName =
@@ -161,73 +125,25 @@ export function useFeedReelEngagement(
   const patchCounters = useCallback(
     (patch: (prev: FeedCollectionCounters) => FeedCollectionCounters) => {
       setContext((prev) => {
-        if (!prev) return prev;
+        if (!prev || prev.collectionId !== collectionId) return prev;
         const next = { ...prev, counters: patch(prev.counters) };
         contextCache.set(prev.collectionId, next);
         return next;
       });
     },
-    [],
+    [collectionId, contextCache],
   );
 
-  const saveHandler = useCollectionSaveHandler({
+  const {isSaved, savePending, onSavePress, saveDelta} = useCollectionSaveHandler({
     collectionId,
     creatorId: creatorId || null,
-    isSaved,
-    onOptimisticSave: (next) => {
-      setSavePending(true);
-      setIsSaved(next);
-      patchCounters((c) => bumpCounter(c, 'saves', next ? 1 : -1));
-    },
-    onRollback: (previous) => {
-      setIsSaved(previous);
-      setSavePending(false);
-      patchCounters((c) => bumpCounter(c, 'saves', previous ? 1 : -1));
-    },
   });
 
-  const followHandler = useCreatorFollowHandler({
+  const {isFollowing, followPending, onFollowPress} = useCreatorFollowHandler({
     creatorId,
     username: username ?? '',
     isSelf,
-    isFollowing,
-    onOptimisticFollow: (next) => {
-      setFollowPending(true);
-      setIsFollowing(next);
-    },
-    onRollback: (previous) => {
-      setIsFollowing(previous);
-      setFollowPending(false);
-    },
   });
-
-  const onSavePress = useCallback(async () => {
-    if (!collectionId) return;
-    setSavePending(true);
-    try {
-      await saveHandler();
-      const fresh = mapAggregateToFeedCollectionContext(await fetchCollectionById(collectionId));
-      contextCache.set(collectionId, fresh);
-      setContext((current) => current?.collectionId === collectionId ? fresh : current);
-    } catch {
-      // The save handler already reconciles membership; keep the existing card
-      // if refreshing the optional counter projection is temporarily unavailable.
-    } finally {
-      setSavePending(false);
-    }
-  }, [collectionId, saveHandler]);
-
-  const onFollowPress = useCallback(async () => {
-    if (!creatorId) {
-      Alert.alert('Follow', 'Open this creator profile to follow.');
-      return;
-    }
-    try {
-      await followHandler();
-    } finally {
-      setFollowPending(false);
-    }
-  }, [creatorId, followHandler]);
 
   const onSharePress = useCallback(async () => {
     if (!collectionId) return;
@@ -264,6 +180,7 @@ export function useFeedReelEngagement(
     isFollowing,
     followPending,
     onFollowPress,
+    showLike: Boolean(reelLike.reelId),
     isLiked: reelLike.liked,
     likeCount: reelLike.likeCount,
     likePending: reelLike.likePending,
@@ -273,7 +190,7 @@ export function useFeedReelEngagement(
     savePending,
     onSavePress,
     onSharePress,
-    savesCount: counters.saves,
+    savesCount: Math.max(0, counters.saves + saveDelta - (currentContext?.baseline ?? 0)),
     sharesCount: counters.shares,
     viewsCount: counters.views,
     moreFromCreator,

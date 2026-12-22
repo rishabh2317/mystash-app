@@ -15,12 +15,12 @@ import { placeImages } from '@/src/services/placeImages';
 import type { PlaceImageResource } from '@/backend/src/place/photos/contract';
 import { attributionLink } from '@/backend/src/place/photos/contract';
 
-type Props={showShareLabel?:boolean;allowVenuePhoto?:boolean;sourcePreview?:string|null;sourceCapture?:React.ReactNode;placeId:string|null;leadId?:string|null;name:string;importId?:string;style:StyleProp<ViewStyle>;width?:128|256|640;
+type Props={allowVenuePhoto?:boolean;sourcePreview?:string|null;sourceCapture?:React.ReactNode;placeId:string|null;leadId?:string|null;name:string;importId?:string;style:StyleProp<ViewStyle>;width?:128|256|640;
   /** Small thumbnails put attribution beside the image, in the same card. */
   children?:(slots:{image:React.ReactNode;attribution:React.ReactNode})=>React.ReactNode};
 
 /** Provider-neutral card boundary. Future licensed sources change its resource adapter. */
-export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:canonicalId,sourcePreview,sourceCapture,leadId,name,importId,style,width=640,children}:Props) {
+export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePreview,sourceCapture,leadId,name,importId,style,width=640,children}:Props) {
   const placeId=canonicalId??leadId??null, kind=canonicalId?undefined:leadId?'lead' as const:undefined;
   const {tokens}=useThemeMode(),{user}=useAuth(),owner=user?.id??null,reduceMotion=usePrefersReducedMotion();
   const visibility=useVisibleResource(Boolean(owner&&placeId));
@@ -68,9 +68,8 @@ export function PlaceImage({showShareLabel=true,allowVenuePhoto=false,placeId:ca
   const credit=photo&&current?.loaded?<Pressable accessibilityRole="button" accessibilityLabel={`Photo credits and source, ${name}`} onPress={event=>{event.stopPropagation();setCredits(true);}}
     style={{minHeight:children?20:44,justifyContent:'center',alignSelf:'flex-start',maxWidth:'100%'}} hitSlop={children?6:0}>
     <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{fontFamily:tokens.fontFamily.regular,fontWeight:'400',fontStyle:'normal',fontSize:12,color:children?(tokens.mode==='nebula'?'#FFFFFF':'#1F1F1F'):'#FFFFFF'}}>{photo.source==='google_places'?photo.attribution.provider:'Photo: '+photo.attribution.authors[0].name+' ⓘ'}</Text>
-  </Pressable>:(fallback && showShareLabel || allowVenuePhoto && current && !photo && requestedKey!==key) ? <>
-    {fallback && showShareLabel ? <Text style={typeStyle(tokens,'caption')}>From your share</Text> : null}
-    {allowVenuePhoto&&current&&!photo&&requestedKey!==key?<ActionButton label="View venue photo" variant="quiet" onPress={requestVenuePhoto}/>:null}</>:null;
+  </Pressable>:allowVenuePhoto && current && !photo && requestedKey!==key
+    ? <ActionButton label="View venue photo" variant="quiet" onPress={requestVenuePhoto}/> : null;
   const image=<View ref={visibility.ref} collapsable={false} onLayout={event=>{
       // Native synthetic events may be released before React executes a queued updater.
       const nextWidth=event.nativeEvent.layout.width;

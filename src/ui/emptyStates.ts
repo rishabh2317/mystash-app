@@ -1,10 +1,19 @@
 /** Copy and local artwork shared by the landing empty states.
  * Visible bounds exclude near-transparent PNG export noise (alpha < 8/255).
  * The original assets stay intact; sizing uses the same helper as signup. */
+const bookmarkArtwork = {
+  artwork: require('@/assets/images/find_empty_state.png'),
+  artworkBounds: {width:1448,height:1086,visLeft:221,visTop:125,visWidth:1000,visHeight:809},
+};
+
 export const EMPTY_STATES = {
+  saved: {
+    ...bookmarkArtwork,
+    body: 'Tap the bookmark on a video to save its collection.',
+    action: 'Watch and save collections',
+  },
   find: {
-    artwork: require('@/assets/images/find_empty_state.png'),
-    artworkBounds: {width:1448,height:1086,visLeft:221,visTop:125,visWidth:1000,visHeight:809},
+    ...bookmarkArtwork,
     title: 'Save what inspires you',
     body: 'Find products and places from videos, links and photos.',
     secondaryAction: 'Explore Mystash',

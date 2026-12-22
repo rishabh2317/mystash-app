@@ -2,7 +2,6 @@ import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
 import { FlatList, useWindowDimensions, View } from 'react-native';
-import { Text } from '@/components/ui/Text';
 
 import { CollectionTile, type CollectionTileVariant } from '@/components/collection/CollectionTile';
 import { CollectionTileSkeleton } from '@/components/collection/CollectionTileSkeleton';
@@ -21,7 +20,7 @@ type Props = {
   items: CollectionViewModel[];
   loading?: boolean;
   error?: string | null;
-  empty: string;
+  empty: string | React.ReactElement;
   variant: CollectionTileVariant;
   onPress: (collection: CollectionViewModel) => void;
   onEndReached?: () => void;
@@ -84,7 +83,7 @@ export function PersonalCollectionList({
       }}
       ListHeaderComponent={error ? <FailureState error={error} variant="inline" onRetry={onRetry} /> : null}
       ListEmptyComponent={
-        <EmptyState title={empty} />
+        typeof empty === 'string' ? <EmptyState title={empty} /> : empty
       }
       ListFooterComponent={
         loadState === 'contentPaginating' ? (

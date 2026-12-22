@@ -9,7 +9,7 @@ const web = require('react-native-web');
 const ts = require('typescript');
 const root = path.dirname(require.resolve('../package.json')), cache = new Map();
 let tokens, scale = 1, viewportWidth=390, viewportHeight=844, actions = [], surfaces = [], tab='collections';
-const react={...React,useState(initial){const real=React.useState(initial);return initial==='collections'?[tab,v=>{tab=v;}]:real;}};
+const react={...React,useState(initial){const real=React.useState(initial);return initial==='saved'?[tab,v=>{tab=v;}]:real;}};
 const native = {...web,
   FlatList: props=>React.createElement(web.View,null,props.ListHeaderComponent,props.data.length?props.data.map((item,index)=>React.createElement(React.Fragment,{key:index},props.renderItem({item,index}))):props.ListEmptyComponent,props.ListFooterComponent),
   useWindowDimensions:()=>({width:viewportWidth,height:viewportHeight,fontScale:scale}),
@@ -30,7 +30,11 @@ function load(file) {
     if(id==='@/src/hooks/useDiscoverCreators')return {useDiscoverCreators:()=>({items:[],loading:false})};
     if(id==='@/src/ui/usePrefersReducedMotion')return {usePrefersReducedMotion:()=>true};
     if(id==='@/components/profile/DiscoverCreatorsSection')return {DiscoverCreatorsSection:()=>null};
-    if(id==='./PersonalProfileHeader')return {PersonalProfileHeader:()=>null};
+    if(id==='react-native-safe-area-context')return {useSafeAreaInsets:()=>({top:0,bottom:0,left:0,right:0})};
+    if(id==='expo-router')return {useFocusEffect(){},useRouter:()=>({navigate(){}})};
+    if(id==='expo-linear-gradient')return {LinearGradient:web.View};
+    if(id==='react-native-svg')return {__esModule:true,default:'svg',Defs:'defs',Rect:'rect',Mask:'mask',Stop:'stop',Path:'path',Image:'image',LinearGradient:'linearGradient',RadialGradient:'radialGradient'};
+    if(id==='expo-image')return {Image:web.Image};
     if(id==='@/components/collection/PublicCollectionTile')return {PublicCollectionTile:({collection})=>React.createElement(web.Text,null,collection.collectionId)};
 
     if(id==='@/contexts/ThemeContext')return {useThemeMode:()=>({tokens})};
@@ -45,7 +49,7 @@ function load(file) {
 }
 const {IllustratedEmptyState}=load(path.join(root,'components/status/IllustratedEmptyState'));
 const {SignedOutSettings}=load(path.join(root,'components/settings/SignedOutSettings'));
-const {getThemeTokens}=load(path.join(root,'src/theme/tokens'));
+const {getThemeTokens,PRIMARY_ACTION_COLORS}=load(path.join(root,'src/theme/tokens'));
 const {EMPTY_STATES}=load(path.join(root,'src/ui/emptyStates'));
 let checks=0;
 for(const theme of ['titanium','nebula'])for(const width of [320,390,430])for(scale of [1,2])for(const height of [640,844]) {
@@ -53,13 +57,13 @@ for(const theme of ['titanium','nebula'])for(const width of [320,390,430])for(sc
   tokens=getThemeTokens(theme);
   for(const key of ['find','collections','settings']) {
     actions=[];surfaces=[];let primary=0,secondary=0;
-    const copy=EMPTY_STATES[key];
+    const copy=key==='find'?{...EMPTY_STATES.find,action:'Sign in'}:EMPTY_STATES[key];
     const html=renderToStaticMarkup(React.createElement(web.View,{style:{width}},React.createElement(IllustratedEmptyState,{...copy,variant:key==='collections'?'card':'page',onAction:()=>primary++,onSecondaryAction:()=>secondary++})));
     assert.ok(html.includes(copy.title)&&html.includes(copy.body));
     assert.equal(primary,0);assert.equal(secondary,0);
     const main=actions.find(a=>a.accessibilityLabel===copy.action);
     assert.ok(main);assert.ok(web.StyleSheet.flatten(main.style).minHeight>=48);
-    assert.equal(web.StyleSheet.flatten(main.style).backgroundColor,tokens.color.primary);
+    assert.equal(web.StyleSheet.flatten(main.style).backgroundColor,PRIMARY_ACTION_COLORS[tokens.mode].fill);
     main.onPress();assert.equal(primary,1);
     if(copy.secondaryAction){actions.find(a=>a.accessibilityLabel===copy.secondaryAction).onPress();assert.equal(secondary,1);}
     const image=surfaces.find(p=>p.source===copy.artwork);
@@ -87,14 +91,32 @@ for(const theme of ['titanium','nebula'])for(const width of [320,390,430])for(sc
 const {PersonalProfile}=load(path.join(root,'components/profile/PersonalProfile'));
 for(const theme of ['titanium','nebula']){
   tokens=getThemeTokens(theme);tab='collections';actions=[];let created=0,explored=0;
-  const props={creator:{userId:'fixture',username:'fixture'},collections:[],saved:[],onCreateCollection:()=>created++,onExploreCreators:()=>explored++,onEditPress(){},onSharePress(){},onPressCollection(){},onPressStat(){}};
+  const props={creator:{userId:'fixture',username:'fixture',creatorStatus:'ACTIVE',followersCount:1,followingCount:2,collectionCount:0},collections:[],saved:[],onCreateCollection:()=>created++,onExploreCreators:()=>explored++,onEditPress(){},onSharePress(){},onPressCollection(){},onPressStat(){}};
+  for (const status of ['NONE', 'ONBOARDING', 'SUSPENDED']) {
+    actions=[];
+    const account = renderToStaticMarkup(React.createElement(PersonalProfile, {
+      ...props, creator:{...props.creator,creatorStatus:status},
+      collections:[{collectionId:'hidden-collection'}], saved:[{collectionId:'saved-collection'}],
+    }));
+    assert.ok(actions.some(a=>a.accessibilityLabel==='Following'));
+    assert.ok(actions.some(a=>a.accessibilityLabel==='Edit profile'));
+    assert.ok(!actions.some(a=>a.accessibilityLabel==='Share profile'));
+    assert.ok(account.includes('Saved collections') && account.includes('saved-collection'));
+    assert.ok(!account.includes('hidden-collection') && !account.includes('Your story starts here'));
+    assert.equal(account.includes('Become a creator'),status==='NONE');
+    assert.equal(account.includes('Finish creator setup'),status==='ONBOARDING');
+    checks++;
+  }
+  actions=[];
   let html=renderToStaticMarkup(React.createElement(PersonalProfile,props));
+  assert.ok(actions.some(a=>a.accessibilityLabel==='Share profile'));
+  assert.ok(html.includes('Creator Studio'));
   assert.ok(html.includes('Your story starts here'));
   assert.equal(actions.filter(a=>a.accessibilityLabel==='Create a collection').length,1,'one collection CTA when empty');
   actions.find(a=>a.accessibilityLabel==='Create a collection').onPress();
   actions.find(a=>a.accessibilityLabel==='Explore creators').onPress();assert.deepEqual([created,explored],[1,1]);checks++;
   tab='saved';html=renderToStaticMarkup(React.createElement(PersonalProfile,props));
-  assert.ok(html.includes('Nothing saved yet')&&!html.includes('Your story starts here'));checks++;
+  assert.ok(html.includes('No saved collections yet')&&html.includes('Watch and save collections')&&!html.includes('Your story starts here'));checks++;
   tab='collections';html=renderToStaticMarkup(React.createElement(PersonalProfile,{...props,collections:[{collectionId:'loaded-collection'}]}));
   assert.ok(html.includes('loaded-collection')&&!html.includes('Your story starts here'));checks++;
 }

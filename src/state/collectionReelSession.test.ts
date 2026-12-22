@@ -35,7 +35,7 @@ test('creator, saved, and ranked search pagination use only their source transpo
   const calls: unknown[]=[];
   const loader=createCollectionReelPageLoader({
     creator:async(id,options)=>{calls.push(['creator',id,options]);return {collections:[{collectionId:'creator-next'} as CollectionViewModel],nextCursor:'third'};},
-    saved:async()=>{calls.push(['saved']);return ['saved1','saved2'];},
+    saved:async()=>{calls.push(['saved']);return {ids:['saved1','saved2'],next:null};},
     search:async(options)=>{calls.push(['search',options]);return {results:[],nextCursor:null};},
   });
   assert.equal((await loader({kind:'creator',creatorId:'specific-creator'},'second')).nextCursor,'third');
@@ -48,6 +48,6 @@ test('creator, saved, and ranked search pagination use only their source transpo
   await loader({kind:'snapshot'},'');assert.equal(calls.length,4);
 });
 test('pagination errors are surfaced to the host without pretending the source ended',async()=>{
-  const loader=createCollectionReelPageLoader({creator:async()=>{throw Error('offline');},saved:async()=>[],search:async()=>({results:[],nextCursor:null})});
+  const loader=createCollectionReelPageLoader({creator:async()=>{throw Error('offline');},saved:async()=>({ids:[],next:null}),search:async()=>({results:[],nextCursor:null})});
   await assert.rejects(loader({kind:'creator',creatorId:'creator'},'second'),/offline/);
 });

@@ -1,9 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React from 'react';
 
 import { CollectionTile } from '@/components/collection/CollectionTile';
-import { useAuth } from '@/contexts/AuthContext';
 import { useCollectionSaveHandler } from '@/src/services/collectionSaveOrchestration';
-import { isCollectionSaved } from '@/src/services/engagementApi';
 import type { CollectionViewModel } from '@/src/types/collection';
 
 type Props = {
@@ -18,48 +16,9 @@ type Props = {
  * (same auth-gated engagement path as reel / collection save).
  */
 export function PublicCollectionTile({ collection, onPress, aspectRatio, flush }: Props) {
-  const { user } = useAuth();
-  const [isSaved, setIsSaved] = useState(false);
-  const [savePending, setSavePending] = useState(false);
-
-  useEffect(() => {
-    let cancelled = false;
-    setIsSaved(false);
-    if (!user) return undefined;
-    void isCollectionSaved(collection.collectionId)
-      .then((saved) => {
-        if (!cancelled) setIsSaved(saved);
-      })
-      .catch(() => {
-        if (!cancelled) setIsSaved(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [collection.collectionId, user]);
-
-  const saveHandler = useCollectionSaveHandler({
-    collectionId: collection.collectionId,
-    creatorId: collection.creator.id || null,
-    isSaved,
-    onOptimisticSave: (next) => {
-      setSavePending(true);
-      setIsSaved(next);
-    },
-    onRollback: (previous) => {
-      setIsSaved(previous);
-      setSavePending(false);
-    },
+  const {isSaved, savePending, onSavePress} = useCollectionSaveHandler({
+    collectionId: collection.collectionId, creatorId: collection.creator.id,
   });
-
-  const onSavePress = useCallback(async () => {
-    setSavePending(true);
-    try {
-      await saveHandler();
-    } finally {
-      setSavePending(false);
-    }
-  }, [saveHandler]);
 
   return (
     <CollectionTile

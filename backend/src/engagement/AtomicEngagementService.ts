@@ -118,7 +118,8 @@ export class AtomicEngagementService extends EngagementService {
     return r.edge;
   }
   override async unfollowCreator(p: Params<'unfollowCreator'>) {
-    await this.relationship('unfollow', p.userId, p.creatorId, p.eventId);
+    const r = await this.relationship('unfollow', p.userId, p.creatorId, p.eventId);
+    if (r.edge?.state === 'ACTIVE') throw new EngagementServiceError('Relationship is still active', 409);
   }
   override async saveCollection(p: Params<'saveCollection'>) {
     const r = await this.relationship('save', p.userId, p.collectionId, p.eventId);
@@ -126,7 +127,8 @@ export class AtomicEngagementService extends EngagementService {
     return r.edge;
   }
   override async unsaveCollection(p: Params<'unsaveCollection'>) {
-    await this.relationship('unsave', p.userId, p.collectionId, p.eventId);
+    const r = await this.relationship('unsave', p.userId, p.collectionId, p.eventId);
+    if (r.edge?.state === 'ACTIVE') throw new EngagementServiceError('Relationship is still active', 409);
   }
   override async likeReel(p: Params<'likeReel'>): Promise<{ liked: true; likeCount: number }> {
     await this.relationship('like', p.userId, p.reelId, p.eventId, p.surface);

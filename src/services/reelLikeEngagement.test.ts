@@ -40,8 +40,8 @@ describe('Reel Like optimistic state', () => {
     assert.match(stack, /LikeControl/);
     assert.match(stack, /SaveControl/);
     assert.match(hook, /video\?\.id/);
-    assert.doesNotMatch(hook, /collection_id/);
-    assert.match(hook, /pendingRef\.current/);
-    assert.match(hook, /requestId\.current !== id/);
+    assert.match(hook, /from\('videos'\).select\('id'\)/);
+    assert.match(hook, /useEngagementSnapshot\(likes, reelId\)/);
+    assert.match(hook, /likes.set\(reelId,/);
   });
 });

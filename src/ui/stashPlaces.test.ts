@@ -32,7 +32,7 @@ function read(path: string): string {
 }
 
 describe('Stash Products / Places tabs', () => {
-  it('reuses ProfileContentTabs geometry for Products | Places', () => {
+  it('renders the segmented Products and Places switch with existing tab selection', () => {
     assert.equal(DEFAULT_STASH_SEGMENT, STASH_SEGMENT.products);
     assert.deepEqual(
       STASH_SEGMENT_TABS.map((tab) => [tab.id, tab.label]),
@@ -46,11 +46,10 @@ describe('Stash Products / Places tabs', () => {
     const stash = read('app/(tabs)/stash.tsx');
     const profile = read('components/profile/PersonalProfile.tsx');
     const tabs = read('components/profile/ProfileContentTabs.tsx');
-    assert.match(stash, /from '@\/components\/profile\/ProfileContentTabs'/);
-    assert.match(stash, /StashSourceRail/);
-    assert.match(stash, /<ProfileContentTabs tabs=\{STASH_SEGMENT_TABS\} active=\{stashTab\} onChange=\{onStashTabChange\} \/>/);
-    const tabsIdx = stash.indexOf('<ProfileContentTabs');
-    assert.ok(tabsIdx >= 0);
+    assert.match(stash, /SavedFindsCard/);
+    assert.match(stash, /STASH_SEGMENT_TABS.map/);
+    assert.match(stash, /onStashTabChange\(tab.id\)/);
+    assert.match(stash, /accessibilityRole="tablist"/);
     assert.match(profile, /from '@\/components\/profile\/ProfileContentTabs'/);
     assert.match(tabs, /borderBottomColor: selected \? tokens\.color\.primary : 'transparent'/);
     assert.match(tabs, /minHeight: 40/);
@@ -213,8 +212,9 @@ describe('PlaceCard states', () => {
     assert.match(image, /from 'expo-image'/);
     assert.match(card, /accessibilityLabel=\{`\$\{searchLabel\}, \$\{view\.name\}`\}/);
     assert.match(card, /onSearch\(view\.searchUrl\)/);
-    assert.match(card, /<CardActionButton label=\{searchLabel\}/);
-    assert.match(card, /\{image\}[\s\S]*?<\/View>\s*\{attribution\}/);
+    assert.match(card, /<CardActionButton[^>]*label=\{searchLabel\}/);
+    assert.match(card, /raisedCardChrome\(tokens\)/);
+    assert.match(card, /\{image\}[\s\S]*?<\/View>\s*\{attribution \? <View[^>]*>\{attribution\}<\/View> : attribution\}/);
     assert.doesNotMatch(card, /styles\.status|Unverified place|STASH_PLACES_COPY\.unverified/);
     assert.match(card, /view\.categoryText/);
     assert.match(card, /placeId=\{!publicRead&&item\.kind==='resolved'\?item\.id:null\}/);
@@ -299,7 +299,7 @@ describe('Places CTA', () => {
 describe('Products Stash regression', () => {
   it('keeps the existing Products grid path when the Places tab is not selected', () => {
     const stash = read('app/(tabs)/stash.tsx');
-    assert.match(stash, /StashSourceRail/);
+    assert.match(stash, /SavedFindsCard/);
     assert.doesNotMatch(stash, /StashCategoryCard/);
     assert.match(stash,/categories=\{categories\}/);
     assert.match(stash, /ProductCard/);

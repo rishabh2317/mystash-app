@@ -43,7 +43,7 @@ function ProfileActionRow({
 }: {
   isSelf: boolean;
   isLight: boolean;
-  isFollowing: boolean;
+  isFollowing: boolean | undefined;
   followPending?: boolean;
   onFollowPress: () => void;
   onSharePress: () => void;
@@ -121,7 +121,7 @@ export function CreatorProfileHeader({
           <ProfileActionRow
             isSelf={isSelf}
             isLight={isLight}
-            isFollowing={Boolean(creator.isFollowing)}
+            isFollowing={creator.isFollowing}
             followPending={followPending}
             onFollowPress={onFollowPress}
             onSharePress={onSharePress}

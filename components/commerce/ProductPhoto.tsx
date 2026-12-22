@@ -7,7 +7,6 @@ type Props = Pick<ImageProps, 'style' | 'contentFit' | 'transition' | 'cachePoli
   gallery?: readonly string[];
   identity: string;
   fallback?: React.ReactNode;
-  badge?: React.ReactNode;
 };
 
 // Remount on identity or URL changes so a recycled tile cannot inherit a late failure.
@@ -16,14 +15,11 @@ export function ProductPhoto({uri, gallery, identity, ...props}: Props) {
   return <PhotoAttempt key={JSON.stringify([identity,...sources])} sources={sources} {...props}/>;
 }
 
-function PhotoAttempt({sources, fallback, badge, ...props}: Omit<Props,'uri'|'gallery'|'identity'> & {sources:string[]}) {
+function PhotoAttempt({sources, fallback, ...props}: Omit<Props,'uri'|'gallery'|'identity'> & {sources:string[]}) {
   const [index, setIndex] = useState(0);
   const uri = sources[index];
   if (!uri) return <>{fallback}</>;
   const fail = () => setIndex(current => current === index ? current + 1 : current);
-  return <>
-    <Image key={uri} cachePolicy="memory-disk" {...props} source={{uri}} recyclingKey={uri}
-      onLoad={event => { if (!usablePhoto(event.source)) fail(); }} onError={fail}/>
-    {badge}
-  </>;
+  return <Image key={uri} cachePolicy="memory-disk" {...props} source={{uri}} recyclingKey={uri}
+      onLoad={event => { if (!usablePhoto(event.source)) fail(); }} onError={fail}/>;
 }

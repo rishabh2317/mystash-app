@@ -1,3 +1,4 @@
+import type { FollowingCursor } from './followingPage';
 import { randomUUID } from 'node:crypto';
 import { buildEngagementEventPayload } from './domain/events';
 import type {
@@ -580,12 +581,12 @@ export class EngagementService {
     return !!edge;
   }
 
-  async listFollowing(userId: string, limit = 100): Promise<RelationshipEdge[]> {
-    return this.repo.listActiveEdges({ userId, edgeType: 'FOLLOW', limit });
+  async listFollowing(userId: string, limit = 100, before?: FollowingCursor): Promise<RelationshipEdge[]> {
+    return this.repo.listActiveEdges({ userId, edgeType: 'FOLLOW', limit, before });
   }
 
-  async listSavedCollections(userId: string, limit = 100): Promise<RelationshipEdge[]> {
-    const edges = await this.repo.listActiveEdges({ userId, edgeType: 'SAVE', limit });
+  async listSavedCollections(userId: string, limit = 100, before?: FollowingCursor, collectionIds?: string[]): Promise<RelationshipEdge[]> {
+    const edges = await this.repo.listActiveEdges({ userId, edgeType: 'SAVE', limit, before, collectionIds });
     return edges.filter((edge) => edge.objectType === 'collection');
   }
 

@@ -1,3 +1,7 @@
+import { StatusBar } from 'expo-status-bar';
+import { useIsFocused } from '@react-navigation/native';
+import { AccountToolbar, accountGlassControl } from '@/components/profile/AccountHeader';
+import { FIND_HEADER } from '@/src/theme/tokens';
 import { NotificationBell } from '@/components/chrome/NotificationBell';
 import {useFailureNotice} from '@/src/ui/useFailureNotice';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
@@ -11,6 +15,7 @@ import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
 import { CollectionTileSkeleton } from '@/components/collection/CollectionTileSkeleton';
+import { profileAccess } from '@/src/ui/profileAccess';
 import { PersonalProfile } from '@/components/profile/PersonalProfile';
 import { AccountEntry } from '@/components/profile/AccountEntry';
 import { ProfileHeaderSkeleton } from '@/components/profile/ProfileHeaderSkeleton';
@@ -28,8 +33,8 @@ import { NOTIFICATIONS_HREF } from '@/src/notifications/linking';
 import { requestAddToCart } from '@/src/services/cartBoundary';
 import { NOTIFICATIONS_COPY } from '@/src/ui/notificationsInbox';
 import { listCreatorCollections } from '@/src/services/collectionApi';
-import { followCreator, saveCollection } from '@/src/services/engagementApi';
-import { loadSavedCollections } from '@/src/services/personalProfileContent';
+import { useCollectionEngagement } from '@/src/services/collectionEngagement';
+import { useSavedCollections } from '@/src/services/personalProfileContent';
 import { shareCreatorProfile } from '@/src/services/shareLinks';
 import { collectionTilePressPath } from '@/src/ui/collectionLayout';
 import {
@@ -40,11 +45,12 @@ import {
 import { reconcilePublicCollectionCount } from '@/src/ui/publicCreatorProfile';
 import { pageCanvasGradient } from '@/src/theme/tokens';
 import { ensureMe } from '@/src/services/userApi';
-import { maybePromptForPush } from '@/src/notifications/permissionPrompt';
+import { useFollowStore } from '@/src/services/creatorFollowOrchestration';
 import type { CollectionViewModel } from '@/src/types/collection';
 import type { CreatorViewModel } from '@/src/types/creator';
 
 export default function ProfileScreen() {
+  const focused = useIsFocused();
   const router = useRouter();
   const params = useLocalSearchParams<{
     intent?: string | string[];
@@ -63,7 +69,9 @@ export default function ProfileScreen() {
   const notifications = useUnreadNotifications();
   const consumedAuthIntentRef = useRef<string | null>(null);
 
-  const [creator, setCreator] = useState<CreatorViewModel | null>(null);
+  const [profile, setCreator] = useState<CreatorViewModel | null>(null);
+  const creator = profile?.userId === user?.id ? profile : null;
+  const access = profileAccess(creator?.creatorStatus);
   const [profileLoading, setProfileLoading] = useState(false);
   const {clearFailure,notice:failureNotice}=useFailureNotice(user?.id);
   const [profileError, setProfileError] = useState<string | null>(null);
@@ -72,9 +80,11 @@ export default function ProfileScreen() {
   const [collectionsCursor,setCollectionsCursor] = useState<string|null>(null);
   const [collectionsLoading, setCollectionsLoading] = useState(false);
 
-  const [saved, setSaved] = useState<CollectionViewModel[]>([]);
-  const [savedLoading, setSavedLoading] = useState(false);
+  const {saves} = useCollectionEngagement();
+  const {items:saved, loading:savedLoading, loadMore, error:savedError, retry} =
+    useSavedCollections(!loading && emailVerified && !passwordRecoveryPending);
 
+  const follows = useFollowStore();
   const loadGen = useRef(0);
   const profileOwner = useRef<string | null>(null);
 
@@ -102,6 +112,7 @@ export default function ProfileScreen() {
     if (!user || loading) return;
 
     const resume = parseAuthIntent(params);
+    if (!resume) consumedAuthIntentRef.current = null;
     if (resume?.intent === 'FIND_LINK' || resume?.intent === 'FIND_PHOTO' || resume?.intent === 'FIND_CAMERA') {
       if (!passwordRecoveryPending) {
         router.replace({ pathname: '/(tabs)/find/capture', params: { start: resume.intent === 'FIND_CAMERA' ? 'camera' : resume.intent === 'FIND_PHOTO' ? 'photo' : 'link' } });
@@ -122,13 +133,13 @@ export default function ProfileScreen() {
       return;
     }
 
+    if (!emailVerified || passwordRecoveryPending) return;
     const followIntent = parseFollowCreatorIntent(params);
-    if (followIntent) {
-      const consumeKey = `${followIntent.intent}:${followIntent.creatorId}`;
+    if (followIntent && follows) {
+      const consumeKey = `${user.id}:${followIntent.intent}:${followIntent.creatorId}`;
       if (consumedAuthIntentRef.current === consumeKey) return;
       consumedAuthIntentRef.current = consumeKey;
-      void followCreator(followIntent.creatorId)
-        .then(() => void maybePromptForPush('first_follow'))
+      void follows.set(followIntent.creatorId, true)
         .catch((e) => {
           if (__DEV__) {
             console.warn('[profile] follow intent failed', e);
@@ -145,11 +156,11 @@ export default function ProfileScreen() {
     }
 
     const saveIntent = parseSaveCollectionIntent(params);
-    if (saveIntent) {
-      const consumeKey = `${saveIntent.intent}:${saveIntent.collectionId}`;
+    if (saveIntent && saves) {
+      const consumeKey = `${user.id}:${saveIntent.intent}:${saveIntent.collectionId}`;
       if (consumedAuthIntentRef.current === consumeKey) return;
       consumedAuthIntentRef.current = consumeKey;
-      void saveCollection(saveIntent.collectionId)
+      void saves.set(saveIntent.collectionId, true)
         .catch((e) => {
           if (__DEV__) {
             console.warn('[profile] save intent failed', e);
@@ -162,6 +173,9 @@ export default function ProfileScreen() {
   }, [
     user,
     loading,
+    emailVerified,
+    follows,
+    saves,
     params.intent,
     passwordRecoveryPending,
     params.catalogProductId,
@@ -214,42 +228,34 @@ export default function ProfileScreen() {
     }
   }, []);
 
-  const loadSaved = useCallback(async () => {
+  const refreshProfile = useCallback(async () => {
+    const request = loadProfile();
     const gen = loadGen.current;
-    setSavedLoading(true);
-    try {
-      const page = await loadSavedCollections();
-      if (gen !== loadGen.current) return;
-      setSaved(page.items);
-    } catch {
-      // Keep the last loaded grid when a background refresh fails.
-    } finally {
-      if (gen === loadGen.current) setSavedLoading(false);
+    const me = await request;
+    if (!me || gen !== loadGen.current || me.userId !== user?.id) return;
+    if (profileAccess(me.creatorStatus).creator) {
+      void loadCollections(me.userId);
+    } else {
+      setCollections([]);
+      setCollectionsCursor(null);
+      setCollectionsLoading(false);
     }
-  }, []);
+  }, [user?.id, loadProfile, loadCollections]);
 
   useFocusEffect(useCallback(() => {
     if (profileOwner.current !== (user?.id ?? null)) {
       profileOwner.current = user?.id ?? null;
       setCreator(null);
       setCollections([]);
-      setSaved([]);
     }
     if (!user || loading || !emailVerified || passwordRecoveryPending) {
       setCreator(null);
       setCollections([]);
-      setSaved([]);
       return () => { ++loadGen.current; };
     }
-    const request = loadProfile();
-    const gen = loadGen.current;
-    void request.then(me => {
-      if (!me || gen !== loadGen.current) return;
-      void loadCollections(me.userId);
-      void loadSaved();
-    });
+    void refreshProfile();
     return () => { ++loadGen.current; };
-  }, [user, loading, emailVerified, passwordRecoveryPending, loadProfile, loadCollections, loadSaved]));
+  }, [user, loading, emailVerified, passwordRecoveryPending, refreshProfile]));
 
   const onPressCollection = useCallback(
     (collection: CollectionViewModel, source: 'collections' | 'saved') => {
@@ -259,7 +265,7 @@ export default function ProfileScreen() {
   );
 
   const onSharePress = useCallback(async () => {
-    if (!creator) return;
+    if (!creator || !access.creator) return;
     try {
       await shareCreatorProfile({
         username: creator.username,
@@ -270,7 +276,7 @@ export default function ProfileScreen() {
     } catch (e) {
       Alert.alert('Share', apiFailureMessage(e));
     }
-  }, [creator]);
+  }, [creator, access.creator]);
 
   const bg = [...pageCanvasGradient(tokens), tokens.color.canvas] as const;
   const text = tokens.color.text;
@@ -288,39 +294,41 @@ export default function ProfileScreen() {
 
   if (!user || !emailVerified) return <AccountEntry params={params} />;
 
+  const account = Boolean(creator && !access.creator);
+  const menuStyle = account ? [accountGlassControl, { borderRadius: tokens.radius.md }] : styles.menuBtn;
+  const controls = (
+    <View style={{ flexDirection: 'row', gap: account ? tokens.space.sm : 4 }}>
+      <Pressable
+        onPress={() => router.push(notifications.enabled ? NOTIFICATIONS_HREF : '/settings')}
+        hitSlop={account ? 4 : 8}
+        accessibilityRole="button"
+        accessibilityLabel={NOTIFICATIONS_COPY.bellLabel(notifications.unread)}
+        style={menuStyle}
+      >
+        <NotificationBell unread={notifications.unread.unread} color={account ? FIND_HEADER.text : undefined} dotColor={account ? FIND_HEADER.unread : undefined} />
+      </Pressable>
+      <Pressable
+        onPress={() => router.push('/settings')}
+        hitSlop={account ? 4 : 8}
+        accessibilityRole="button"
+        accessibilityLabel="Open Settings and Analytics"
+        style={menuStyle}
+      >
+        <Ionicons name="settings-outline" size={22} color={account ? FIND_HEADER.text : text} />
+      </Pressable>
+    </View>
+  );
+
   return (
     <View style={styles.screen}>
       <LinearGradient colors={[...bg]} style={StyleSheet.absoluteFill} />
-      <TopBar
-        mode="page"
-        title={creator ? `@${creator.username}` : 'Profile'}
-        showBag={false}
-        trailing={
-          <View style={{ flexDirection: 'row', gap: 4 }}>
-            <Pressable
-              onPress={() => router.push(notifications.enabled ? NOTIFICATIONS_HREF : '/settings')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={NOTIFICATIONS_COPY.bellLabel(notifications.unread)}
-              style={styles.menuBtn}
-            >
-              <NotificationBell unread={notifications.unread.unread} />
-            </Pressable>
-            <Pressable
-              onPress={() => router.push('/settings')}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel="Open Settings and Analytics"
-              style={styles.menuBtn}
-            >
-              <Ionicons name="settings-outline" size={22} color={text} />
-            </Pressable>
-          </View>
-        }
-      />
+      {account && focused && <StatusBar style="light" />}
+      {account ? <AccountToolbar>{controls}</AccountToolbar> : (
+        <TopBar mode="page" title={creator ? `@${creator.username}` : 'Profile'} showBag={false} trailing={controls} />
+      )}
 
       {failureNotice}
-      {profileError && creator ? <FailureState error={profileError} variant="inline" onRetry={()=>void loadProfile()} /> : null}
+      {profileError && creator ? <FailureState error={profileError} variant="inline" onRetry={()=>void refreshProfile()} /> : null}
       {profileLoading && !creator ? (
         <View style={{ paddingTop: tokens.space.md, gap: tokens.space.md }}>
           <View style={{ paddingHorizontal: tokens.space.md }}>
@@ -339,17 +347,21 @@ export default function ProfileScreen() {
         <FailureState error={profileError} title="Couldn’t load profile" onRetry={() => void loadProfile()} fill />
       ) : creator ? (
         <PersonalProfile
+          key={creator.userId}
           creator={creator}
           collections={collections}
           saved={saved}
           collectionsLoading={collectionsLoading}
           savedLoading={savedLoading}
+          onMoreSaved={loadMore}
+          savedError={savedError}
+          retrySaved={retry}
           onEditPress={() => {clearFailure();router.push('/settings/edit-profile');}}
           onSharePress={() => void onSharePress()}
           onPressCollection={onPressCollection}
           onPressStat={(id) => router.push(`/profile/${id}` as Href)}
           onCreateCollection={() => router.push(
-            creator.creatorStatus === 'ACTIVE' ? '/(tabs)/create' : '/settings/creator-onboarding'
+            access.creator ? '/(tabs)/create' : '/settings/creator-onboarding'
           )}
           onExploreCreators={() => router.push('/(tabs)/search' as Href)}
         />

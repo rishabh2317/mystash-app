@@ -1,4 +1,9 @@
-import { EmptyState } from '@/components/status/EmptyState';
+import { FailureState } from '@/components/status/FailureState';
+import { CreatorSetupRow } from './AccountHeader';
+import { profileAccess } from '@/src/ui/profileAccess';
+import { settingsCurateCopy } from '@/src/ui/settingsHub';
+import { typeStyle } from '@/src/theme/typography';
+import { SavedCollectionsEmpty } from './SavedCollectionsEmpty';
 import { IllustratedEmptyState } from '@/components/status/IllustratedEmptyState';
 import { EMPTY_STATES } from '@/src/ui/emptyStates';
 import { ActionChoiceRow } from '@/components/ui/ActionChoiceRow';
@@ -42,6 +47,9 @@ type Props = {
   saved: CollectionViewModel[];
   collectionsLoading?: boolean;
   savedLoading?: boolean;
+  onMoreSaved?: () => void;
+  savedError?: string;
+  retrySaved?: () => void;
   onEditPress: () => void;
   onSharePress: () => void;
   onPressCollection: (collection: CollectionViewModel, source: 'collections' | 'saved') => void;
@@ -55,7 +63,7 @@ export function PersonalProfile({
   collections,
   saved,
   collectionsLoading,
-  savedLoading,
+  savedLoading, onMoreSaved, savedError, retrySaved,
   onEditPress,
   onSharePress,
   onPressCollection,
@@ -67,7 +75,10 @@ export function PersonalProfile({
   const { width: screenWidth } = useWindowDimensions();
   const [viewportHeight, setViewportHeight] = useState(0);
   const [headerHeight, setHeaderHeight] = useState(0);
-  const [activeTab, setActiveTab] = useState<PersonalProfileTab>(PERSONAL_PROFILE_TABS[0].id);
+  const access = profileAccess(creator.creatorStatus);
+  const setup = settingsCurateCopy(creator.creatorStatus);
+  const [selectedTab, setActiveTab] = useState<PersonalProfileTab>(PERSONAL_PROFILE_TABS[0].id);
+  const activeTab = access.creator ? selectedTab : 'saved';
   const [discoverExpanded, setDiscoverExpanded] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const discover = useDiscoverCreators({
@@ -75,9 +86,10 @@ export function PersonalProfile({
     excludeUsername: creator.username,
   });
   const chromeGutter = tokens.space.md;
+  const gridGutter = PROFILE_VIDEO_GRID_GUTTER;
   const cellWidth = profileGridCellWidth(
     screenWidth,
-    PROFILE_VIDEO_GRID_GUTTER,
+    gridGutter,
     PROFILE_VIDEO_GRID_GAP,
     PROFILE_VIDEO_GRID_COLUMNS,
   );
@@ -96,7 +108,7 @@ export function PersonalProfile({
       style={{
         gap: tokens.space.sectionGap,
         paddingHorizontal: chromeGutter,
-        paddingBottom: tokens.space.xs,
+        paddingBottom: access.creator ? tokens.space.xs : 0,
       }}
     >
       <PersonalProfileHeader
@@ -107,24 +119,35 @@ export function PersonalProfile({
         onToggleDiscover={toggleDiscover}
         onPressStat={onPressStat}
       />
-      <ActionChoiceRow appearance="tinted" title="Creator Studio" body="Create, edit and publish your collections." icon="sparkles-outline" onPress={onCreateCollection} />
+      {access.creator ? (
+        <ActionChoiceRow appearance="tinted" icon="sparkles-outline" onPress={onCreateCollection}
+          title="Creator Studio" body="Create, edit and publish your collections." />
+      ) : access.canSetUp ? (
+        <CreatorSetupRow title={setup.title} onPress={onCreateCollection}
+          body={creator.creatorStatus === 'NONE' ? 'Publish collections and track how they perform.' : setup.subtitle} />
+      ) : <Text style={typeStyle(tokens, 'bodyMuted')}>{setup.subtitle}</Text>}
       {discoverExpanded ? <DiscoverCreatorsSection items={discover.items} loading={discover.loading} /> : null}
-      <ProfileContentTabs tabs={PERSONAL_PROFILE_TABS} active={activeTab} onChange={setActiveTab} />
+      {access.creator ? (
+        <ProfileContentTabs tabs={PERSONAL_PROFILE_TABS} active={activeTab} onChange={setActiveTab} />
+      ) : (
+        <View style={{ gap: tokens.space.xs }}>
+          <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>
+            {PERSONAL_PROFILE_COPY.saved}
+          </Text>
+          <View style={{ marginHorizontal: -chromeGutter, height: StyleSheet.hairlineWidth, backgroundColor: tokens.color.textMuted, opacity: 0.45 }} />
+        </View>
+      )}
     </View>
   );
 
   const contentStyle = [
     styles.content,
-    { paddingHorizontal: PROFILE_VIDEO_GRID_GUTTER, paddingBottom: tokens.space.xxl },
+    { paddingBottom: activeTab === 'saved' && !saved.length ? 0 : tokens.space.xxl },
   ];
   const rowStyle = [
     styles.row,
-    { gap: PROFILE_VIDEO_GRID_GAP, marginBottom: PROFILE_VIDEO_GRID_GAP },
+    { paddingHorizontal: gridGutter, gap: PROFILE_VIDEO_GRID_GAP, marginBottom: PROFILE_VIDEO_GRID_GAP },
   ];
-
-  const empty = (message: string) => (
-    <EmptyState title={message} />
-  );
 
   const items = activeTab === 'collections' ? collections : saved;
   const loading = activeTab === 'collections' ? collectionsLoading : savedLoading;
@@ -137,14 +160,16 @@ export function PersonalProfile({
     return (
       <View style={styles.centered}>
         {header}
-        <SkeletonGrid columns={PROFILE_VIDEO_GRID_COLUMNS} gap={PROFILE_VIDEO_GRID_GAP}>
-          <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
-          <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
-          <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
-          <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
-          <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
-          <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
-        </SkeletonGrid>
+        <View style={{ paddingHorizontal: gridGutter }}>
+          <SkeletonGrid columns={PROFILE_VIDEO_GRID_COLUMNS} gap={PROFILE_VIDEO_GRID_GAP}>
+            <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
+            <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
+            <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
+            <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
+            <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
+            <CollectionTileSkeleton variant="public" aspectRatio={PROFILE_VIDEO_GRID_ASPECT} radius={0} />
+          </SkeletonGrid>
+        </View>
       </View>
     );
   }
@@ -158,12 +183,24 @@ export function PersonalProfile({
           : PERSONAL_PROFILE_FLATLIST_KEYS.saved
       }
       data={items}
+      onEndReached={activeTab === 'saved' ? onMoreSaved : undefined}
+      onEndReachedThreshold={0.4}
       keyExtractor={(item) => item.collectionId}
       numColumns={PROFILE_VIDEO_GRID_COLUMNS}
       columnWrapperStyle={rowStyle}
       contentContainerStyle={contentStyle}
-      ListHeaderComponent={header}
-      ListEmptyComponent={activeTab==='collections'?<View style={{paddingHorizontal:chromeGutter,paddingTop:tokens.space.sm}}><IllustratedEmptyState {...EMPTY_STATES.collections} variant="card" availableHeight={viewportHeight && headerHeight ? Math.max(0, viewportHeight - headerHeight - tokens.space.sm) : undefined} onAction={onCreateCollection} onSecondaryAction={onExploreCreators}/></View>:empty(PERSONAL_PROFILE_COPY.emptySaved)}
+      ListHeaderComponent={activeTab === 'saved' && savedError
+        ? <>{header}<FailureState error={savedError} variant="inline" onRetry={retrySaved} /></> : header}
+      ListEmptyComponent={activeTab === 'collections' ? (
+        <View style={{paddingHorizontal:chromeGutter,paddingTop:tokens.space.sm}}>
+          <IllustratedEmptyState {...EMPTY_STATES.collections} variant="card"
+            availableHeight={viewportHeight && headerHeight ? Math.max(0, viewportHeight - headerHeight - tokens.space.sm) : undefined}
+            onAction={onCreateCollection} onSecondaryAction={onExploreCreators}/>
+        </View>
+      ) : savedError ? null : (
+        <SavedCollectionsEmpty availableHeight={viewportHeight && headerHeight
+          ? Math.max(0, viewportHeight - headerHeight) : undefined}/>
+      )}
       ListFooterComponent={
         activeTab === 'collections' && items.length > 0 ? (
           <View style={{ marginTop: tokens.space.md, paddingHorizontal: chromeGutter }}>

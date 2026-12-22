@@ -1,3 +1,4 @@
+import { FIND_HEADER } from '@/src/theme/tokens';
 import React from 'react';
 import { Pressable } from 'react-native';
 import { NotificationBell } from '@/components/chrome/NotificationBell';
@@ -10,6 +11,6 @@ export function FindNotificationButton() {
   return <Pressable accessibilityRole="button" accessibilityLabel={NOTIFICATIONS_COPY.bellLabel(notifications.unread)}
     onPress={() => router.push(notifications.enabled ? NOTIFICATIONS_HREF : '/settings')}
     style={{ width: 48, height: 48, alignItems: 'center', justifyContent: 'center' }}>
-    <NotificationBell unread={notifications.unread.unread} />
+    <NotificationBell color={FIND_HEADER.text} dotColor={FIND_HEADER.unread} unread={notifications.unread.unread} />
   </Pressable>;
 }

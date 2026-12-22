@@ -44,10 +44,10 @@ function apiBase(): string {
   return base;
 }
 
-async function bearerToken(): Promise<string> {
+async function bearerToken(owner?: string): Promise<string> {
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
-  if (!token) {
+  if (!token || (owner && data.session?.user.id !== owner)) {
     throw new EngagementApiError('Not authenticated', 401);
   }
   return token;
@@ -69,63 +69,60 @@ async function authHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-export async function followCreator(creatorId: string, eventId?: string): Promise<void> {
-  const token = await bearerToken();
-  const res = await fetch(`${apiBase()}/engagement/creators/${encodeURIComponent(creatorId)}/follow`, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...analyticsHeaders(),
-    'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ event_id: eventId ?? newEventId() }),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new EngagementApiError(body.error ?? `Follow failed (${res.status})`, res.status);
+async function engagementRequest(path: string, method: 'GET' | 'POST' | 'DELETE',
+  owner?: string | null, eventId?: string, fields?: Record<string,string>) {
+  const token = owner === null && method === 'GET' ? null : await bearerToken(owner ?? undefined);
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const res = await fetch(`${apiBase()}/engagement/${path}`, {
+      method, signal: controller.signal, cache: 'no-store',
+      headers: {
+        ...(method === 'GET' ? {} : {...analyticsHeaders(), 'Content-Type': 'application/json'}),
+        ...(token ? {Authorization: `Bearer ${token}`} : {}),
+        Accept: 'application/json',
+      },
+      body: method === 'GET' ? undefined : JSON.stringify({event_id: eventId ?? newEventId(), ...fields}),
+    });
+    const body = await res.json().catch(() => null);
+    if (!res.ok) throw new EngagementApiError(body?.error ?? 'Engagement request failed', res.status);
+    return body;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-export async function unfollowCreator(creatorId: string, eventId?: string): Promise<void> {
-  const token = await bearerToken();
-  const res = await fetch(`${apiBase()}/engagement/creators/${encodeURIComponent(creatorId)}/follow`, {
-    method: 'DELETE',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...analyticsHeaders(),
-    'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ event_id: eventId ?? newEventId() }),
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new EngagementApiError(body.error ?? `Unfollow failed (${res.status})`, res.status);
+async function followRequest(creatorId: string, method: 'GET' | 'POST' | 'DELETE', owner?: string, eventId?: string) {
+  const body = await engagementRequest(`creators/${encodeURIComponent(creatorId)}/follow`,method,owner,eventId);
+  if (method === 'GET' ? typeof body?.following !== 'boolean' :
+      body?.ok !== true || (method === 'POST' && body?.state !== 'ACTIVE')) {
+    throw new EngagementApiError('Invalid follow response', 502);
   }
+  return body;
 }
 
-export async function isFollowingCreator(creatorId: string): Promise<boolean> {
-  const token = await bearerToken();
-  const res = await fetch(`${apiBase()}/engagement/creators/${encodeURIComponent(creatorId)}/follow`, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-    },
-  });
-  if (res.status === 401) return false;
-  if (!res.ok) {
-    // Fallback: list following
-    return listFollowingIncludes(creatorId);
-  }
-  const body = (await res.json()) as { following?: boolean };
-  return Boolean(body.following);
+export async function followCreator(creatorId: string, eventId?: string, owner?: string): Promise<void> {
+  await followRequest(creatorId, 'POST', owner, eventId);
+}
+
+export async function unfollowCreator(creatorId: string, eventId?: string, owner?: string): Promise<void> {
+  await followRequest(creatorId, 'DELETE', owner, eventId);
+}
+
+export async function isFollowingCreator(creatorId: string, owner?: string): Promise<boolean> {
+  return (await followRequest(creatorId, 'GET', owner)).following;
 }
 
 export async function listFollowingIds(): Promise<string[]> {
-  const token = await bearerToken();
-  const res = await fetch(`${apiBase()}/engagement/me/following`, {
+  return (await followingPage()).ids;
+}
+
+export async function followingPage(owner?: string, cursor?: string, signal?: AbortSignal) {
+  const token = await bearerToken(owner);
+  const query = owner ? '?page=1' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '') : '';
+  const res = await fetch(`${apiBase()}/engagement/me/following${query}`, {
+    signal,
+    cache: 'no-store',
     method: 'GET',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -136,8 +133,9 @@ export async function listFollowingIds(): Promise<string[]> {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new EngagementApiError(body.error ?? `Following list failed (${res.status})`, res.status);
   }
-  const body = (await res.json()) as { following?: { creator_id: string }[] };
-  return (body.following ?? []).map((e) => e.creator_id.trim()).filter(Boolean);
+  const body = (await res.json()) as { following: { creator_id: string }[]; nextCursor?: string | null };
+  if (!Array.isArray(body.following)) throw new EngagementApiError('Invalid following response', 502);
+  return {ids: body.following.map(e => e.creator_id.trim()).filter(Boolean), next: body.nextCursor || null};
 }
 
 export async function listFollowingIncludes(creatorId: string): Promise<boolean> {
@@ -145,135 +143,32 @@ export async function listFollowingIncludes(creatorId: string): Promise<boolean>
   return ids.includes(creatorId);
 }
 
-export async function saveCollection(
-  collectionId: string,
-  opts?: { eventId?: string; creatorId?: string | null },
-): Promise<void> {
-  const token = await bearerToken();
-  const res = await fetch(
-    `${apiBase()}/engagement/collections/${encodeURIComponent(collectionId)}/save`,
-    {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...analyticsHeaders(),
-    'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        ...(opts?.eventId ? { event_id: opts.eventId } : {}),
-        ...(opts?.creatorId ? { creator_id: opts.creatorId } : {}),
-      }),
-    },
-  );
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new EngagementApiError(body.error ?? `Save failed (${res.status})`, res.status);
+export async function setCollectionSaved(id: string, saved: boolean, owner: string, creatorId?: string) {
+  const body = await engagementRequest(`collections/${encodeURIComponent(id)}/save`,
+    saved ? 'POST' : 'DELETE', owner, undefined, saved && creatorId ? {creator_id: creatorId} : undefined);
+  if (body?.ok !== true || (saved && body.state !== 'ACTIVE')) {
+    throw new EngagementApiError('Invalid save response', 502);
   }
 }
 
-export async function unsaveCollection(collectionId: string, eventId?: string): Promise<void> {
-  const token = await bearerToken();
-  const res = await fetch(
-    `${apiBase()}/engagement/collections/${encodeURIComponent(collectionId)}/save`,
-    {
-      method: 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...analyticsHeaders(),
-    'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({ event_id: eventId ?? newEventId() }),
-    },
-  );
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new EngagementApiError(body.error ?? `Unsave failed (${res.status})`, res.status);
+export async function savedPage(owner: string, cursor?: string, ids?: string[]) {
+  const body = await engagementRequest('me/saves?page=1' + (ids ? '&ids=' + encodeURIComponent(ids.join(',')) : '') + (cursor ? '&cursor=' + encodeURIComponent(cursor) : ''), 'GET', owner);
+  if (!Array.isArray(body?.saves) || body.saves.some((e: {collection_id?:unknown} | null) => !e?.collection_id || typeof e.collection_id !== 'string') ||
+      (body.nextCursor != null && typeof body.nextCursor !== 'string')) {
+    throw new EngagementApiError('Invalid saves response', 502);
   }
+  return {ids: body.saves.map((e: {collection_id:string}) => e.collection_id) as string[],
+    next: (body.nextCursor || null) as string | null, truncated: body.filtered !== true && body.nextCursor === undefined && body.saves.length >= 100};
 }
 
-export async function listSavedCollectionIds(): Promise<string[]> {
-  const token = await bearerToken();
-  const res = await fetch(`${apiBase()}/engagement/me/saves`, {
-    method: 'GET',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      Accept: 'application/json',
-    },
-  });
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new EngagementApiError(body.error ?? `Saves list failed (${res.status})`, res.status);
+export async function reelLikeStatus(id: string, owner: string | null, liked?: boolean, surface?: string) {
+  const body = await engagementRequest(`reels/${encodeURIComponent(id)}/like`,
+    liked === undefined ? 'GET' : liked ? 'POST' : 'DELETE', owner, undefined, surface ? {surface} : undefined);
+  if (typeof body?.liked !== 'boolean' || (liked !== undefined && liked !== body.liked) ||
+      !Number.isSafeInteger(body.like_count) || body.like_count < 0) {
+    throw new EngagementApiError('Invalid Like response', 502);
   }
-  const body = (await res.json()) as { saves?: { collection_id: string }[] };
-  return (body.saves ?? []).map((e) => e.collection_id);
-}
-
-export async function getReelLikeSummary(reelId: string): Promise<ReelLikeSummary> {
-  const res = await fetch(
-    `${apiBase()}/engagement/reels/${encodeURIComponent(reelId)}/like`,
-    {
-      method: 'GET',
-      headers: await authHeaders(),
-    },
-  );
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new EngagementApiError(body.error ?? `Reel likes failed (${res.status})`, res.status);
-  }
-  const body = (await res.json()) as { liked?: boolean; like_count?: number };
-  return {
-    liked: Boolean(body.liked),
-    likeCount: Math.max(0, Math.floor(Number(body.like_count) || 0)),
-  };
-}
-
-async function setReelLiked(
-  reelId: string,
-  liked: boolean,
-  surface?: string,
-): Promise<ReelLikeSummary> {
-  const token = await bearerToken();
-  const res = await fetch(
-    `${apiBase()}/engagement/reels/${encodeURIComponent(reelId)}/like`,
-    {
-      method: liked ? 'POST' : 'DELETE',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        ...analyticsHeaders(),
-    'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify({
-        event_id: newEventId(),
-        ...(surface ? { surface } : {}),
-      }),
-    },
-  );
-  if (!res.ok) {
-    const body = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new EngagementApiError(body.error ?? `Reel like failed (${res.status})`, res.status);
-  }
-  const body = (await res.json()) as { liked?: boolean; like_count?: number };
-  return {
-    liked: Boolean(body.liked),
-    likeCount: Math.max(0, Math.floor(Number(body.like_count) || 0)),
-  };
-}
-
-export function likeReel(reelId: string, surface?: string): Promise<ReelLikeSummary> {
-  return setReelLiked(reelId, true, surface);
-}
-
-export function unlikeReel(reelId: string, surface?: string): Promise<ReelLikeSummary> {
-  return setReelLiked(reelId, false, surface);
-}
-
-/** Hydrate Save state from Engagement SoT (`GET /engagement/me/saves`). */
-export async function isCollectionSaved(collectionId: string): Promise<boolean> {
-  const ids = await listSavedCollectionIds();
-  return ids.includes(collectionId);
+  return {active: body.liked as boolean, count: body.like_count as number};
 }
 
 export async function recordCollectionView(input: {

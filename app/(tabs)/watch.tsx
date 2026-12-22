@@ -314,7 +314,7 @@ function WatchFeed() {
                 : null
             }
             like={
-              active
+              active && engagement.showLike
                 ? {
                     isLiked: engagement.isLiked,
                     pending: engagement.likePending,
@@ -363,6 +363,7 @@ function WatchFeed() {
       engagement.isSaved,
       engagement.likeCount,
       engagement.likePending,
+      engagement.showLike,
       engagement.onLikePress,
       engagement.onFollowPress,
       engagement.onSavePress,
@@ -456,7 +457,7 @@ function WatchFeed() {
         initialNumToRender={2}
         onEndReached={loadMore}
         onEndReachedThreshold={0.8}
-        extraData={`${activeIndex}:${itemHeight}:${engagement.showFollow}:${engagement.isFollowing}:${engagement.isLiked}:${engagement.likeCount}:${engagement.isSaved}:${engagement.savesCount}:${engagement.sharesCount}:${engagement.moreFromCreator?.collectionId ?? ''}`}
+        extraData={`${activeIndex}:${itemHeight}:${engagement.showFollow}:${engagement.isFollowing}:${engagement.followPending}:${engagement.showLike}:${engagement.likePending}:${engagement.savePending}:${engagement.isLiked}:${engagement.likeCount}:${engagement.isSaved}:${engagement.savesCount}:${engagement.sharesCount}:${engagement.moreFromCreator?.collectionId ?? ''}`}
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

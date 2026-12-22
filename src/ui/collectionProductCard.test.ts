@@ -3,12 +3,22 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 
+import { CARD_NAME_PROPS } from './productCardLayout';
 import { COLLECTION_PRODUCT_COPY } from '@/src/ui/collectionProductActions';
 import { COLLECTION_SECTION_COPY } from '@/src/ui/collectionSections';
 
 const ROOT = process.cwd();
 
 describe('collection product card actions', () => {
+  it('uses one-line names on raised product, place and Find result cards', () => {
+    assert.deepEqual(CARD_NAME_PROPS, { numberOfLines: 1, ellipsizeMode: 'tail' });
+    for (const file of ['commerce/ProductCard', 'commerce/PrivateProductFindings', 'place/PlaceCard', 'find/FindDetailView', 'commerce/StashCategoryCard']) {
+      const src = readFileSync(join(ROOT, 'components', file + '.tsx'), 'utf8');
+      assert.ok(src.includes('{...CARD_NAME_PROPS}'), file);
+      assert.ok(src.includes('raisedCardChrome(tokens)'), file);
+    }
+  });
+
   it('ProductCard supports AI Review and merchant shortcut props', () => {
     const src = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
     assert.match(src, /onAiReview\?:/);
@@ -44,7 +54,7 @@ describe('collection product card actions', () => {
     const start = src.indexOf("variant === 'collection'");
     const end = src.indexOf("variant === 'publicProfile'", start);
     const collection = src.slice(start, end === -1 ? undefined : end);
-    assert.match(collection, /outlineCardChrome\(tokens\)/);
+    assert.match(collection, /raisedCardChrome\(tokens\)/);
     assert.match(collection, /typeStyle\(tokens, 'cardTitle'\)/);
     assert.match(collection, /COLLECTION_MERCHANT_PREVIEW_LIMIT/);
     assert.match(collection, /viewMoreMerchants/);
@@ -72,34 +82,36 @@ describe('collection product card actions', () => {
     assert.doesNotMatch(media, /chromeFooter/);
   });
 
-  it('related cards clamp the title to one line', () => {
+  it('related cards truncate names and use the shared action footer', () => {
     const src = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
     const start = src.indexOf("variant === 'related'");
     const end = src.indexOf('\n  return (', start);
     const related = src.slice(start, end === -1 ? undefined : end);
     assert.match(related, /numberOfLines=\{1\}/);
-    assert.doesNotMatch(related, /numberOfLines=\{2\}/);
+    assert.match(related, /'gridCardTitle'\)\} \{\.\.\.CARD_NAME_PROPS\}/);
+    assert.match(related, /<CardActionButton footer /);
+    assert.match(related, /gridCardLayout\(tokens\)/);
   });
 
-  it('collection ProductCard uses shared typeStyle and two-line titles', () => {
+  it('collection ProductCard uses shared typeStyle and single-line titles', () => {
     const src = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
     const start = src.indexOf("variant === 'collection'");
     const end = src.indexOf("variant === 'publicProfile'", start);
     const collection = src.slice(start, end === -1 ? undefined : end);
-    assert.match(collection, /outlineCardChrome\(tokens\)/);
+    assert.match(collection, /raisedCardChrome\(tokens\)/);
     assert.match(collection, /typeStyle\(tokens, 'cardTitle'\)/);
-    assert.match(collection, /numberOfLines=\{2\}/);
+    assert.match(collection, /CARD_NAME_PROPS/);
     assert.doesNotMatch(collection, /TrustStrip/);
     assert.doesNotMatch(collection, /VerificationBadge/);
     assert.doesNotMatch(collection, /extraBold/);
   });
 
-  it('related ProductCard uses shared outline card chrome', () => {
+  it('related ProductCard uses shared raised card chrome', () => {
     const src = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
     const start = src.indexOf("variant === 'related'");
     const end = src.indexOf('\n  return (', start);
     const related = src.slice(start, end === -1 ? undefined : end);
-    assert.match(related, /outlineCardChrome\(tokens\)/);
+    assert.match(related, /raisedCardChrome\(tokens\)/);
     assert.doesNotMatch(related, /backgroundColor:\s*tokens\.color\.surface(?!\w)/);
   });
 
@@ -127,12 +139,10 @@ describe('collection product card actions', () => {
     const start = src.indexOf("if (variant === 'mini')");
     const end = src.indexOf("if (variant === 'related')", start);
     const mini = src.slice(start, end === -1 ? undefined : end);
-    assert.match(mini, /outlineCardChrome\(tokens\)/);
-    assert.match(mini, /backgroundColor: 'transparent'/);
-    assert.match(mini, /shadowOpacity: 0/);
-    assert.match(mini, /elevation: 0/);
+    assert.match(mini, /raisedCardChrome\(tokens\)/);
+    assert.doesNotMatch(mini, /backgroundColor: 'transparent'|shadowOpacity: 0|borderWidth:/);
     assert.match(mini, /typeStyle\(tokens, 'cardTitle'\)/);
-    assert.match(mini, /numberOfLines=\{1\}/);
+    assert.match(mini, /CARD_NAME_PROPS/);
     assert.match(mini, /variant="icon"/);
     assert.doesNotMatch(mini, /tileMeta/);
     assert.doesNotMatch(mini, /priceLabel/);

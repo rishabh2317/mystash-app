@@ -10,6 +10,8 @@ import { findApi } from '@/src/services/findApi';
 import type { TokenEntry, TokenFilter, TokenPage } from '@/src/services/findClient';
 import { MaterialCommunityIcons } from '@expo/vector-icons';
 
+const compactBalance = new Intl.NumberFormat('en-US', {notation: 'compact', maximumFractionDigits: 1});
+export const compactTokenCount = (count: number) => compactBalance.format(count) + (count === 1 ? ' token' : ' tokens');
 export const tokenCount = (count: number) => count.toLocaleString() + (Math.abs(count) === 1 ? ' token' : ' tokens');
 export const localTime = (date: string) => new Date(date).toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
 export function localDay(value: string) {

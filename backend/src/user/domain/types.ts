@@ -61,6 +61,10 @@ export function isCreator(user: Pick<User, 'creatorStatus'>): boolean {
   return user.creatorStatus === 'ACTIVE';
 }
 
+export function hasPublicProfile(user: User | null): user is User {
+  return !!user && user.accountStatus === 'ACTIVE' && !user.deletedAt && isCreator(user);
+}
+
 /** Fields safe to return from GET /users/by-username and public.user_public_profiles. */
 export const PUBLIC_USER_PROFILE_FIELDS = [
   'id',

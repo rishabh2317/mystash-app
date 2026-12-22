@@ -1,13 +1,9 @@
 import type { User } from '../user/domain/types';
-import { isCreator } from '../user/domain/types';
+import { hasPublicProfile } from '../user/domain/types';
 import type { CreatorIndexInput } from './documents';
 
 export function userToCreatorIndexInput(user: User): CreatorIndexInput {
-  const eligible =
-    user.accountStatus === 'ACTIVE' &&
-    isCreator(user) &&
-    !user.deletedAt &&
-    Boolean(user.username);
+  const eligible = hasPublicProfile(user) && Boolean(user.username);
   return {
     userId: user.id,
     username: user.username,

@@ -12,11 +12,9 @@ export const PERSONAL_PROFILE_COPY = {
   createAction: 'Create',
   emptyCollections: 'No collections yet',
   emptyReels: 'No reels yet',
-  emptySaved: 'Nothing saved yet',
+  emptySaved: 'No saved collections yet',
   emptyFollowing: 'Not following anyone yet',
   emptyFollowers: 'No followers yet',
-  followingUnavailable:
-    'Following list details aren’t available yet. The count above is from your profile.',
   followersUnavailable:
     'Follower list details aren’t available yet. The count above is from your profile.',
   collectionsLabel: 'Collections',

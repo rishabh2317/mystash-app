@@ -1,3 +1,5 @@
+import { AccountPanel, AccountActions } from './AccountHeader';
+import { profileAccess } from '@/src/ui/profileAccess';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { ProfileShareButton } from './ProfileShareButton';
@@ -33,6 +35,21 @@ export function PersonalProfileHeader({
   onPressStat,
 }: Props) {
   const { tokens } = useThemeMode();
+  const { creator: active } = profileAccess(creator.creatorStatus);
+  if (!active) {
+    return (
+      <AccountPanel>
+        <ProfileIdentityHeader
+          account
+          creator={creator}
+          showHandle={Boolean(creator.displayName?.trim())}
+          fullWidthAction
+          action={<AccountActions edit={onEditPress} following={() => onPressStat?.('following')}
+            expanded={discoverExpanded} toggle={onToggleDiscover} />}
+        />
+      </AccountPanel>
+    );
+  }
   const metaInput = {
     collectionCount: creator.collectionCount,
     followersCount: creator.followersCount,
@@ -53,13 +70,14 @@ export function PersonalProfileHeader({
     <ProfileIdentityHeader
       creator={creator}
       showHandle={false}
-      statsSlot={
+      statsSlot={(
         <ProfileStatsStrip
           compact
           stats={stats}
           accessibilityLabel={publicCreatorMetaLine(metaInput)}
         />
-      }
+      )}
+      fullWidthAction
       action={
         <View style={[styles.actions, { gap: tokens.space.xs }]}>
           <View style={styles.btn}>

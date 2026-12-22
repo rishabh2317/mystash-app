@@ -18,7 +18,7 @@ type ShareProps = {
 };
 
 type FollowProps = {
-  isFollowing: boolean;
+  isFollowing: boolean | undefined;
   pending?: boolean;
   onPress: () => void;
 };

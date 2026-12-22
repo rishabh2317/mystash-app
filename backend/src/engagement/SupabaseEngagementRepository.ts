@@ -1,3 +1,4 @@
+import type { FollowingCursor } from './followingPage';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EngagementRepository } from './EngagementRepository';
 import type {
@@ -226,15 +227,26 @@ export class SupabaseEngagementRepository implements EngagementRepository {
     userId: string;
     edgeType: EdgeType;
     limit?: number;
+    before?: FollowingCursor;
+    collectionIds?: string[];
   }): Promise<RelationshipEdge[]> {
-    const { data, error } = await this.admin
+    const query = this.admin
       .from('engagement_relationship_edges')
       .select('*')
       .eq('user_id', input.userId)
       .eq('edge_type', input.edgeType)
       .eq('state', 'ACTIVE')
-      .order('updated_at', { ascending: false })
-      .limit(input.limit ?? 100);
+      .order('updated_at', { ascending: false });
+    if (input.edgeType === 'SAVE') query.eq('object_type', 'collection');
+    if (input.collectionIds) query.in('object_id', input.collectionIds);
+    if (input.edgeType === 'FOLLOW' || input.edgeType === 'SAVE') {
+      query.order('id', { ascending: false });
+      if (input.before) {
+        const {updatedAt, id} = input.before;
+        query.or(`updated_at.lt.${updatedAt},and(updated_at.eq.${updatedAt},id.lt.${id})`);
+      }
+    }
+    const {data,error} = await query.limit(input.limit ?? 100);
     if (error) throw new Error(error.message);
     return (data ?? []).map((r) => mapEdge(r as Row));
   }

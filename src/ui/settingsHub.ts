@@ -156,7 +156,7 @@ function bareIdentity(value: string | null | undefined): string {
   return value?.trim().replace(/^@/, '').toLowerCase() ?? '';
 }
 
-/** Display name for the settings header — never the @username, which has its own line. */
+/** Prefer a distinct profile name, then fall back to the account handle. */
 export function settingsIdentityDisplayName(input: {
   displayName: string | null | undefined;
   username: string | null | undefined;
@@ -169,5 +169,6 @@ export function settingsIdentityDisplayName(input: {
     if (handle && bareIdentity(name) === handle) continue;
     return name;
   }
-  return 'Your profile';
+  const fallback = input.displayName?.trim().replace(/^@/, '') || input.username?.trim().replace(/^@/, '');
+  return fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : 'Your profile';
 }

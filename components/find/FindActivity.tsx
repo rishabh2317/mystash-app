@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import type { FindItem } from '@/src/services/findClient';
 import { findResultLabel, findSourceLabel } from '@/src/ui/find';
@@ -24,7 +24,7 @@ export function FindActivityPreviewRows({rows,onOpen}:{rows:FindActivityPreview[
   return <>{rows.map(row=>{
     const content=(image:React.ReactNode,attribution?:React.ReactNode)=><>{image}<View style={{flex:1,minWidth:0}}><Text numberOfLines={1} style={typeStyle(tokens,'cardTitle')}>{row.title}</Text><Text numberOfLines={1} style={typeStyle(tokens,'tileMeta')}>{row.note}</Text>{attribution}</View></>;
     return <Pressable key={row.key} accessibilityRole="button" accessibilityLabel={`View ${row.title} in Find`} onPress={onOpen} style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm,minHeight:48}}>
-      {row.kind==='place'?<PlaceImage showShareLabel={false} sourcePreview={row.imageUrl} placeId={row.placeId??null} leadId={row.photoLeadId} importId={row.importId} name={row.title} width={128} style={{width:42,height:42,borderRadius:tokens.radius.sm}}>
+      {row.kind==='place'?<PlaceImage sourcePreview={row.imageUrl} placeId={row.placeId??null} leadId={row.photoLeadId} importId={row.importId} name={row.title} width={128} style={{width:42,height:42,borderRadius:tokens.radius.sm}}>
         {({image,attribution})=>content(image,attribution)}
       </PlaceImage>:content(<FindImage url={row.imageUrl} cacheKey={row.key} placeholder="cube-outline" style={{width:42,height:42,borderRadius:tokens.radius.sm}}/>)}
     </Pressable>;
@@ -55,12 +55,12 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error,historyRow=fa
   const visiblePreview=preview.owner===owner&&preview.id===item.id&&preview.revision===revision;
   const title = item.title || findSourceLabel(item.sourceType);
   const providers = visiblePreview && preview.providers?.length ? preview.providers : item.merchantProviders ?? [];
-  return <View style={{...outlineCardChrome(tokens),borderWidth:tokens.stroke.thin,borderRadius:tokens.radius.lg}}>
+  return <View style={[raisedCardChrome(tokens), { padding: tokens.stroke.thin }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}. ${status.label}. ${findResultLabel(item)}`}
       onPress={onOpen} style={{padding:tokens.space.sm,gap:tokens.space.xs}}>
       <View style={{flexDirection:'row',gap:tokens.space.sm,minHeight:64}}>
         <View style={{width:80,height:64,borderRadius:tokens.radius.md,overflow:'hidden',backgroundColor:tokens.color.surfaceSubtle}}>
-          {item.sourceType==='image'?<PrivateFindImage id={item.id} showShareLabel={false} style={{width:'100%',height:'100%'}}/>:<FindImage url={item.thumbnailUrl} cacheKey={item.id} style={{width:'100%',height:'100%'}}/>}
+          {item.sourceType==='image'?<PrivateFindImage id={item.id} style={{width:'100%',height:'100%'}}/>:<FindImage url={item.thumbnailUrl} cacheKey={item.id} style={{width:'100%',height:'100%'}}/>}
         </View>
         <View style={{flex:1,minWidth:0,gap:tokens.space.xxs}}>
           <Text numberOfLines={2} style={[typeStyle(tokens,'cardTitle'),{paddingRight:expandable ? 44 : 0}]}>{title}</Text>

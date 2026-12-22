@@ -282,5 +282,6 @@ export async function fetchPublicCreatorByUsername(
   if (!body?.user) {
     throw new UserApiError('Invalid profile response', 500);
   }
+  if (body.user.creatorStatus !== 'ACTIVE') throw new UserApiError('Creator not found', 404);
   return mapPublicUserToCreatorViewModel(body.user);
 }

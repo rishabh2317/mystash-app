@@ -138,6 +138,13 @@ describe('read-time rendering', () => {
     assert.equal(describeActors([], 4), '4 people');
   });
 
+  it('removes stale profile links when a follower is private', () => {
+    const view = toNotificationView({ ...base, actorCount: 1, sampleActorIds: ['a'], deepLink: '/creator/ana' }, new Map());
+    assert.equal(view.deepLink, '/notifications');
+    assert.equal(view.body, 'Someone followed you.');
+    assert.deepEqual(view.actors, []);
+  });
+
   it('links a single follower to their profile', () => {
     const actors = new Map([['a', { id: 'a', username: 'ana', displayName: null, profilePhotoUrl: null }]]);
     const view = toNotificationView({ ...base, actorCount: 1, sampleActorIds: ['a'] }, actors);

@@ -1,18 +1,16 @@
-/**
- * App typeface — Inter matches the clean geometric sans used in the LTK-style
- * editorial references (SF/Product Sans–adjacent). Loaded once in root layout.
- */
+// Nunito reads lighter than Inter at the same size. Keep the five roles one step heavier on mobile.
+const mobile = process.env.EXPO_OS === 'android' || process.env.EXPO_OS === 'ios';
 export const APP_FONT = {
-  regular: 'Inter_400Regular',
-  medium: 'Inter_500Medium',
-  semibold: 'Inter_600SemiBold',
-  bold: 'Inter_700Bold',
-  extraBold: 'Inter_800ExtraBold',
+  regular: mobile ? 'Nunito_500Medium' : 'Inter_400Regular',
+  medium: mobile ? 'Nunito_600SemiBold' : 'Inter_500Medium',
+  semibold: mobile ? 'Nunito_700Bold' : 'Inter_600SemiBold',
+  bold: mobile ? 'Nunito_800ExtraBold' : 'Inter_700Bold',
+  extraBold: mobile ? 'Nunito_900Black' : 'Inter_800ExtraBold',
 } as const;
 
 export type AppFontWeightKey = keyof typeof APP_FONT;
 
-/** Map RN fontWeight tokens to the matching Inter face (needed on Android). */
+/** Map RN fontWeight tokens to the matching registered face (needed on Android). */
 export function appFontFamily(
   weight?: string | number | null,
 ): (typeof APP_FONT)[AppFontWeightKey] {
@@ -25,7 +23,7 @@ export function appFontFamily(
 }
 
 /**
- * Style helper for Inter. Do NOT combine with fontWeight — expo-google-fonts
+ * Style helper for the app font. Do NOT combine with fontWeight — expo-google-fonts
  * faces already encode weight; adding fontWeight makes RN fall back to system UI.
  */
 export function appType(

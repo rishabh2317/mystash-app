@@ -1,8 +1,14 @@
 import { FindTokenButton } from './FindTokenButton';
 import React, { useEffect, useRef, useState } from 'react';
-import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Image, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import { Text } from '@/components/ui/Text';
+import { HeaderGlow } from '@/components/chrome/HeaderGlow';
+import { FIND_HEADER } from '@/src/theme/tokens';
+import { typeStyle } from '@/src/theme/typography';
+import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useFindTabAction } from './FindTabActions';
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { TopBar } from '@/components/chrome/TopBar';
@@ -26,6 +32,7 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
   const router = useRouter(), { tokens } = useThemeMode(), { user, loading } = useAuth();
   const { height: windowHeight } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const focused = useIsFocused();
   const params = useLocalSearchParams<{ filter?: string }>();
   const filter: FindViewFilter = params.filter === 'completed' || params.filter === 'processing' || params.filter === 'attention' ? params.filter : 'all';
   const [sourceSelection,setSourceSelection]=useState<{owner:string|null;source:FindSourceFilter}>({owner:null,source:'all'});
@@ -83,9 +90,20 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
     onPaste={() => chooseAction(openPaste)} onGallery={() => chooseAction(() => captureImage('gallery'))}
     onCamera={() => chooseAction(() => captureImage('camera'))} />;
   return <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft, paddingLeft: insets.left, paddingRight: insets.right }}>
-    <TopBar mode="page" title={historyPage ? 'Find history' : 'Find'} showBack={historyPage}
-      onBack={()=>router.canGoBack()?router.back():router.replace(FIND_ROUTES.home)}
-      trailing={historyPage ? undefined : <>{user && <FindTokenButton key={user.id} owner={user.id}/>}<FindNotificationButton /></>} />
+    {historyPage ? <TopBar mode="page" title="Find history" showBack
+      onBack={()=>router.canGoBack()?router.back():router.replace(FIND_ROUTES.home)} /> :
+      <LinearGradient colors={FIND_HEADER.gradient} start={{x:0,y:0}} end={{x:1,y:0}}
+        style={{paddingTop:insets.top + tokens.space.xxs, paddingLeft:tokens.space.md,
+          paddingRight:tokens.space.xs, flexDirection:'row', alignItems:'center', gap:tokens.space.xs}}>
+        <HeaderGlow slice="title" />
+        {focused && <StatusBar style="light" />}
+        <Image accessible={false} source={require('../../public/home/media/favicon-orb.png')}
+          resizeMode="contain" style={{width:tokens.space.xl, height:tokens.space.xl}} />
+        <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit
+          style={[typeStyle(tokens,'chromeTitle'), {flex:1, fontFamily:tokens.fontFamily.semibold, color:FIND_HEADER.text}]}>Find</Text>
+        {user && <FindTokenButton key={user.id} owner={user.id}/>}
+        <FindNotificationButton />
+      </LinearGradient>}
     <FindDashboard state={dashboardState} historyPage={historyPage} activity={activity} activityOwner={user?.id??null}
       retryState={retryState?.owner===user?.id?retryState:null} onRetryActivity={retryActivity}
       activityError={null} activityLoading={!historyPage && !activityReader.loaded}
@@ -94,13 +112,18 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
       onStash={()=>router.push('/(tabs)/stash')} onHistory={()=>router.push(FIND_ROUTES.history as Href)} onOpen={id => router.push(findDetailPath(id) as Href)}
       onShowActions={showCaptureActions} onExplore={()=>router.push('/(tabs)/search')}
       onSignIn={() => router.push(FIND_ROUTES.signIn)} onRefresh={() => { void refresh(); }} onLoadMore={() => { void history.loadMore(); }} />
-    <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.sm, paddingTop: tokens.space.xs, paddingBottom: tokens.space.xs }}>
+    <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.md, paddingTop: tokens.space.xs, paddingBottom: tokens.space.sm }}>
       <ImageCaptureFeedback result={image.result?.queued ? null : image.result} openSettings={() => void image.openSettings()} />
       <View pointerEvents={actionsOpen ? 'none' : 'auto'} accessibilityElementsHidden={actionsOpen}
         importantForAccessibility={actionsOpen ? 'no-hide-descendants' : 'auto'} style={{ opacity: actionsOpen ? 0 : 1 }}>
         {actionRow}
       </View>
     </View>
+    {/* Fade the shadow into the tab canvas within the existing bottom padding. */}
+    <LinearGradient pointerEvents="none"
+      colors={[`${tokens.color.canvasSoft}00`, `${tokens.color.canvasSoft}00`, tokens.color.canvasSoft]}
+      locations={[0, 0.3, 1]}
+      style={{position:'absolute', left:0, right:0, bottom:0, height:tokens.space.sm}} />
     <Modal visible={actionsOpen} transparent animationType="none" statusBarTranslucent navigationBarTranslucent
       onRequestClose={() => setActionsOpen(false)} onDismiss={() => {
         const action = afterDismiss.current;

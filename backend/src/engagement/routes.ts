@@ -1,3 +1,5 @@
+import { uuid } from '../user-import/share/contracts';
+import { edgePage, followingPage, followingPageSize, readFollowingCursor } from './followingPage';
 import type { Express, Request, Response } from 'express';
 import { optionalVerifiedUserId, requireAuthUserId } from '../auth/requireAuth';
 import { createSupabaseAdmin } from '../supabase';
@@ -189,6 +191,7 @@ export function registerEngagementRoutes(app: Express): void {
   app.get('/engagement/reels/:id/like', async (req, res) => {
     try {
       const userId = await optionalUserId(req);
+      res.set('Cache-Control', 'private, no-store');
       const summary = await engagement.getReelLikeSummary(req.params.id, userId);
       res.json({
         liked: summary.liked,
@@ -249,6 +252,7 @@ export function registerEngagementRoutes(app: Express): void {
     try {
       const userId = await requireUserId(req, res);
       if (!userId) return;
+      res.set('Cache-Control', 'private, no-store');
       const following = await engagement.isFollowing(userId, req.params.id);
       res.json({ following });
     } catch (e) {
@@ -300,6 +304,16 @@ export function registerEngagementRoutes(app: Express): void {
     try {
       const userId = await requireUserId(req, res);
       if (!userId) return;
+      res.set('Cache-Control', 'private, no-store');
+      if (req.query.page === '1') {
+        const cursor = readFollowingCursor(req.query.cursor);
+        if (req.query.cursor !== undefined && !cursor) {
+          res.status(400).json({error: 'Invalid following cursor'});
+          return;
+        }
+        res.json(followingPage(await engagement.listFollowing(userId, followingPageSize + 1, cursor)));
+        return;
+      }
       const edges = await engagement.listFollowing(userId);
       res.json({
         following: edges.map((e) => ({ creator_id: e.objectId, updated_at: e.updatedAt })),
@@ -313,9 +327,20 @@ export function registerEngagementRoutes(app: Express): void {
     try {
       const userId = await requireUserId(req, res);
       if (!userId) return;
-      const edges = await engagement.listSavedCollections(userId);
+      res.set('Cache-Control', 'private, no-store');
+      const ids = typeof req.query.ids === 'string' ? req.query.ids.split(',') : undefined;
+      const cursor = readFollowingCursor(req.query.cursor);
+      if ((req.query.ids !== undefined && (!ids || ids.length > 40 || ids.some(id => !uuid.test(id)))) ||
+          (req.query.cursor !== undefined && (!cursor || ids || req.query.page !== '1'))) {
+        res.status(400).json({error: 'Invalid saves query'});
+        return;
+      }
+      const paged = req.query.page === '1';
+      const {page, nextCursor} = edgePage(await engagement.listSavedCollections(userId, paged ? 101 : 100, cursor, ids), 100);
       res.json({
-        saves: edges.map((e) => ({ collection_id: e.objectId, updated_at: e.updatedAt })),
+        ...(paged ? {nextCursor} : {}),
+        ...(ids ? {filtered: true} : {}),
+        saves: page.map((e) => ({ collection_id: e.objectId, updated_at: e.updatedAt })),
       });
     } catch (e) {
       res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
@@ -334,7 +359,7 @@ export function registerEngagementRoutes(app: Express): void {
       const { data: userRow, error: userErr } = await admin.from('users')
         .select('creator_status, account_status, deleted_at').eq('id', userId).maybeSingle();
       if (userErr) throw new Error('Could not authorize analytics');
-      if (!userRow || userRow.creator_status === 'NONE' || userRow.account_status === 'DELETED' || userRow.deleted_at) {
+      if (!userRow || userRow.creator_status !== 'ACTIVE' || userRow.account_status !== 'ACTIVE' || userRow.deleted_at) {
         res.status(403).json({ error: 'Creator analytics unavailable for this account' });
         return;
       }

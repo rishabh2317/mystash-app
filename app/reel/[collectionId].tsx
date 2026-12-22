@@ -12,18 +12,18 @@ import {
   mapReelViewModelToVideo,
 } from '@/src/mappers/reelMapper';
 import { CollectionApiError } from '@/src/services/collectionApi';
+import { useCollectionEngagement } from '@/src/services/collectionEngagement';
 import { useCollectionSaveHandler } from '@/src/services/collectionSaveOrchestration';
 import { loadCollectionDetail } from '@/src/services/collectionHydration';
 import { useRecordCollectionView } from '@/src/services/collectionViewTracking';
 import { useCreatorFollowHandler } from '@/src/services/creatorFollowOrchestration';
-import { isCollectionSaved, isFollowingCreator } from '@/src/services/engagementApi';
 import { shareCollection } from '@/src/services/shareLinks';
 import { useReelLikeEngagement } from '@/src/services/reelLikeEngagement';
 import type { CollectionDetailViewModel } from '@/src/types/collectionDetail';
 import type { Product } from '@/src/mocks/videos';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
@@ -53,13 +53,13 @@ function FocusedReelHost() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [isSaved, setIsSaved] = useState(false);
-  const [savePending, setSavePending] = useState(false);
+  const {saves} = useCollectionEngagement();
   const [inspectProduct, setInspectProduct] = useState<Product | null>(null);
-  const [isFollowing, setIsFollowing] = useState(false);
-  const [followPending, setFollowPending] = useState(false);
 
+  const [baseline, setBaseline] = useState(0);
+  const sequence = useRef({value:0}).current;
   const load = useCallback(async () => {
+    const request = ++sequence.value;
     if (!collectionId?.trim()) {
       setNotFound(true);
       setLoading(false);
@@ -70,17 +70,11 @@ function FocusedReelHost() {
     setNotFound(false);
     try {
       const next = await loadCollectionDetail(collectionId.trim());
+      if (request !== sequence.value) return;
+      setBaseline(saves?.confirmedDelta(next.collectionId) ?? 0);
       setDetail(next);
-      if (user) {
-        try {
-          setIsSaved(await isCollectionSaved(next.collectionId));
-        } catch {
-          setIsSaved(false);
-        }
-      } else {
-        setIsSaved(false);
-      }
     } catch (e) {
+      if (request !== sequence.value) return;
       setDetail(null);
       if (e instanceof CollectionApiError && e.statusCode === 404) {
         setNotFound(true);
@@ -88,13 +82,14 @@ function FocusedReelHost() {
         setError(apiFailureMessage(e));
       }
     } finally {
-      setLoading(false);
+      if (request === sequence.value) setLoading(false);
     }
-  }, [collectionId, user]);
+  }, [collectionId, saves, sequence]);
 
   useEffect(() => {
     void load();
-  }, [load]);
+    return () => { ++sequence.value; };
+  }, [load, sequence]);
 
   useRecordCollectionView({
     collectionId: detail?.collectionId,
@@ -103,78 +98,24 @@ function FocusedReelHost() {
     enabled: Boolean(detail),
   });
 
-  useEffect(() => {
-    if (!user || !detail?.creator.id) {
-      setIsFollowing(false);
-      return;
-    }
-    let cancelled = false;
-    void isFollowingCreator(detail.creator.id)
-      .then((next) => {
-        if (!cancelled) setIsFollowing(next);
-      })
-      .catch(() => {
-        if (!cancelled) setIsFollowing(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [detail?.creator.id, user]);
-
   const reelVideo = useMemo(() => {
     if (!detail) return null;
     return mapReelViewModelToVideo(mapCollectionDetailToReelViewModel(detail));
   }, [detail]);
   const reelLike = useReelLikeEngagement(reelVideo ?? undefined, 'focused_reel');
 
-  const saveHandler = useCollectionSaveHandler({
+  const {isSaved, savePending, onSavePress, saveDelta} = useCollectionSaveHandler({
     collectionId: detail?.collectionId ?? '',
     creatorId: detail?.creator.id ?? null,
-    isSaved,
-    onOptimisticSave: (next) => {
-      setSavePending(true);
-      setIsSaved(next);
-    },
-    onRollback: (previous) => {
-      setIsSaved(previous);
-      setSavePending(false);
-    },
   });
 
   const isSelf = Boolean(user && detail && user.id === detail.creator.id);
 
-  const followHandler = useCreatorFollowHandler({
+  const {isFollowing, followPending, onFollowPress} = useCreatorFollowHandler({
     creatorId: detail?.creator.id ?? '',
     username: detail?.creator.username ?? '',
     isSelf,
-    isFollowing,
-    onOptimisticFollow: (next) => {
-      setFollowPending(true);
-      setIsFollowing(next);
-    },
-    onRollback: (previous) => {
-      setIsFollowing(previous);
-      setFollowPending(false);
-    },
   });
-
-  const onFollowPress = useCallback(async () => {
-    try {
-      await followHandler();
-    } finally {
-      setFollowPending(false);
-    }
-  }, [followHandler]);
-
-  const onSavePress = useCallback(async () => {
-    if (!detail) return;
-    setSavePending(true);
-    try {
-      await saveHandler();
-    } finally {
-      setSavePending(false);
-    }
-  }, [detail, saveHandler]);
 
   const onSharePress = useCallback(async () => {
     if (!detail) return;
@@ -260,16 +201,16 @@ function FocusedReelHost() {
               }
             : null
         }
-        like={{
+        like={reelLike.reelId ? {
           isLiked: reelLike.liked,
           pending: reelLike.likePending,
           count: reelLike.likeCount,
           onPress: () => void reelLike.onLikePress(),
-        }}
+        } : null}
         save={{
           isSaved,
           pending: savePending,
-          count: detail.counters.saves,
+          count: Math.max(0, detail.counters.saves + saveDelta - baseline),
           onPress: () => void onSavePress(),
         }}
         share={{

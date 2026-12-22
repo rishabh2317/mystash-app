@@ -1,10 +1,13 @@
 import type { FindItem, FindDetail } from '@/src/services/findClient';
-export type FindViewFilter = 'all' | 'processing' | 'completed' | 'attention';
+export type FindViewFilter = 'all' | 'processing' | 'completed' | 'attention' | 'saved';
 export const FIND_ROUTES = { home: '/(tabs)/find', history: '/(tabs)/find/history', capture: '/(tabs)/find/capture', studio: '/(tabs)/create', profile: '/(tabs)/profile', signIn: '/auth/sign-in' } as const;
 export const findDetailPath = (id: string) => `/find/${encodeURIComponent(id)}` as const;
 export const FIND_COPY = { title: 'Your Finds', subtitle: 'Capture anything. Find what caught your eye.', recent: 'Recently Found',
   automatic: 'Find saves matched products, places, and products with store links to My Stash.', capture: 'Paste URL', unavailable: 'Not available yet' } as const;
-export function findMatchesFilter(item: FindItem, filter: FindViewFilter) { return filter === 'all' || item.outcome.category === filter; }
+export function findMatchesFilter(item: FindItem, filter: FindViewFilter) {
+  if (filter === 'saved') return item.outcome.savedProducts + item.outcome.savedPlaces > 0;
+  return filter === 'all' || item.outcome.category === filter;
+}
 export function findSourceLabel(source: FindItem['sourceType']) { return source==='image'?'Your image':source === 'instagram' ? 'Instagram Reel' : source === 'youtube' ? 'YouTube Short' : 'Shared link'; }
 export function findResultLabel(item: FindItem) {
   const o = item.outcome, parts = [o.foundProducts ? `${o.foundProducts} product${o.foundProducts === 1 ? '' : 's'}` : '', o.foundPlaces ? `${o.foundPlaces} place${o.foundPlaces === 1 ? '' : 's'}` : '', o.discoveryProducts ? `${o.discoveryProducts} product suggestion${o.discoveryProducts===1?'':'s'}`:''].filter(Boolean);

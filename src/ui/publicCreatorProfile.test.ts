@@ -69,7 +69,7 @@ describe('public creator profile architecture', () => {
     assert.match(tile, /productLabel/);
     assert.match(tile, /bookmark/);
     assert.match(publicTile, /useCollectionSaveHandler/);
-    assert.match(publicTile, /isCollectionSaved/);
+    assert.doesNotMatch(publicTile, /isCollectionSaved/);
     assert.match(card, /'related'/);
 
     assert.match(header, /ProfileIdentityHeader/);

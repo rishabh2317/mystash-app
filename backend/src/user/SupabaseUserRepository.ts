@@ -21,6 +21,11 @@ function normalizeUsername(username: string): string {
   return username.trim().toLowerCase();
 }
 
+// Handles can contain underscores, which ILIKE otherwise treats as wildcards.
+function usernamePattern(key: string): string {
+  return key.replace(/[\\%_]/g, '\\$&');
+}
+
 function mapUser(row: UserRow): User {
   const social = row.social_links;
   return {
@@ -144,7 +149,7 @@ export class SupabaseUserRepository implements UserRepository {
     const { data, error } = await this.db
       .from('users')
       .select('*')
-      .ilike('username', key)
+      .ilike('username', usernamePattern(key))
       .is('deleted_at', null)
       .maybeSingle();
     if (error) throw new Error(error.message);
@@ -172,7 +177,7 @@ export class SupabaseUserRepository implements UserRepository {
   async isUsernameAvailable(username: string, excludeUserId?: string): Promise<boolean> {
     const key = normalizeUsername(username);
     await this.deactivateExpiredReservations(key);
-    let q = this.db.from('users').select('id').ilike('username', key).is('deleted_at', null);
+    let q = this.db.from('users').select('id').ilike('username', usernamePattern(key)).is('deleted_at', null);
     if (excludeUserId) q = q.neq('id', excludeUserId);
     const { data, error } = await q.maybeSingle();
     if (error) throw new Error(error.message);
@@ -210,7 +215,7 @@ export class SupabaseUserRepository implements UserRepository {
     const { data, error } = await this.db
       .from('username_reservations')
       .select('*')
-      .ilike('username', key)
+      .ilike('username', usernamePattern(key))
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(1)
@@ -225,7 +230,7 @@ export class SupabaseUserRepository implements UserRepository {
       .update({ is_active: false })
       .eq('is_active', true)
       .lte('reserved_until', now());
-    if (username) q = q.ilike('username', normalizeUsername(username));
+    if (username) q = q.ilike('username', usernamePattern(normalizeUsername(username)));
     const { error } = await q;
     if (error) throw new Error(error.message);
   }

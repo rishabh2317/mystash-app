@@ -403,19 +403,19 @@ describe('Stash presentation', () => {
 
   it('Stash category collage keeps gutters between curved thumbnails', () => {
     const src = readFileSync(join(ROOT, 'components/commerce/StashCategoryCard.tsx'), 'utf8');
-    assert.match(src, /COLLAGE_GUTTER/);
+    assert.match(src, /PRODUCT_CARD_LAYOUT\.collageGutter/);
     assert.match(src, /borderTopLeftRadius: collageRadius/);
     assert.match(src, /borderTopRightRadius: collageRadius/);
     assert.match(src, /borderBottomLeftRadius: collageRadius/);
     assert.match(src, /borderBottomRightRadius: collageRadius/);
-    assert.match(src, /outlineCardChrome\(tokens\)/);
-    assert.match(src, /semantic\.surface\.outlineCard/);
+    assert.match(src, /raisedCardChrome\(tokens\)/);
+    assert.match(src, /layout\.media/);
     assert.match(src, /styles\.row/);
   });
 
   it('Stash UI uses source cards, collection ProductCards and a category fallback', () => {
     const cart = readFileSync(join(ROOT, 'app/(tabs)/stash.tsx'), 'utf8');
-    assert.match(cart, /StashSourceRail/);
+    assert.match(cart, /SavedFindsCard/);
     assert.doesNotMatch(cart, /StashCategoryCard/);
     assert.match(cart,/categories=\{categories\}/);
     assert.match(cart, /ProductCard/);

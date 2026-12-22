@@ -1,3 +1,4 @@
+import type { FollowingCursor } from './followingPage';
 import type {
   CounterName,
   CounterProjection,
@@ -38,6 +39,8 @@ export type EngagementRepository = {
     userId: string;
     edgeType: EdgeType;
     limit?: number;
+    before?: FollowingCursor;
+    collectionIds?: string[];
   }): Promise<RelationshipEdge[]>;
 
   countActiveEdges(input: {

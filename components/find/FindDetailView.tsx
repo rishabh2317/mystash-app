@@ -18,7 +18,8 @@ import { ActionButton } from '@/components/ui/ActionButton';
 import { SkeletonBlock } from '@/components/status/SkeletonBlock';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { typeStyle } from '@/src/theme/typography';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { raisedCardChrome } from '@/src/theme/tokens';
+import { CARD_NAME_PROPS } from '@/src/ui/productCardLayout';
 import type { FindScreenDetail, FindItem } from '@/src/services/findClient';
 import type { ReviewProduct } from '@/src/services/shareReviewApi';
 import { findSourceLabel, safeFindUrl } from '@/src/ui/find';
@@ -92,8 +93,9 @@ export function FindDetailView(props: FindDetailViewProps) {
       const finding = row.membership?.kind === 'finding' ? row.membership : null;
       const saving = finding !== null && pending === `finding:${finding.id}`;
       const discovery = props.onDiscovery && row.discovery;
+      const name = <Text {...CARD_NAME_PROPS} style={typeStyle(tokens, 'cardTitle')}>{row.title}</Text>;
       const content=(thumbnail:React.ReactNode,attribution?:React.ReactNode)=><>{thumbnail}
-      <View style={{flex:1,minWidth:0,alignItems:'flex-start'}}>{row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title}`} onPress={()=>props.onProduct(row.openProductId!)} style={{alignSelf:'stretch'}}><Text numberOfLines={2} style={typeStyle(tokens,'cardTitle')}>{row.title}</Text></Pressable> : <Text numberOfLines={2} style={typeStyle(tokens,'cardTitle')}>{row.title}</Text>}{row.matchLabel ? <Text style={typeStyle(tokens,'caption')}>{row.matchLabel}</Text> : null}{row.subtitle ? <Text style={typeStyle(tokens,'caption')}>{row.subtitle}</Text> : null}{attribution}
+      <View style={{flex:1,minWidth:0,alignItems:'flex-start'}}>{row.openProductId ? <Pressable accessibilityRole="button" accessibilityLabel={`View product ${row.title}`} onPress={()=>props.onProduct(row.openProductId!)} style={{alignSelf:'stretch'}}>{name}</Pressable> : name}{row.matchLabel ? <Text style={typeStyle(tokens,'caption')}>{row.matchLabel}</Text> : null}{row.subtitle ? <Text style={typeStyle(tokens,'caption')}>{row.subtitle}</Text> : null}{attribution}
         {finding && row.saved && (
               <View accessible accessibilityLabel={`${row.title} saved privately to My Stash`}
                 accessibilityLiveRegion="polite" style={{ flexDirection: 'row',
@@ -119,7 +121,7 @@ export function FindDetailView(props: FindDetailViewProps) {
       const thumbnail=row.openProductId ? <Pressable accessibilityRole="button"
         accessibilityLabel={`View product ${row.title} image`} onPress={()=>props.onProduct(row.openProductId!)}>
         {productImage}</Pressable> : productImage;
-      return <MeasuredFindResult row={row} style={{ ...outlineCardChrome(tokens), borderWidth: tokens.stroke.thin, borderRadius: tokens.radius.lg, padding: tokens.space.sm }}>
+      return <MeasuredFindResult row={row} style={{ ...raisedCardChrome(tokens), padding: tokens.space.sm }}>
         <View style={{flexDirection:'row', gap:tokens.space.sm, alignItems:'center'}}>
         {row.key.startsWith('place:') ? <PlaceImage allowVenuePhoto sourcePreview={data.sourceType==='image' ? null : image}
           sourceCapture={data.sourceType==='image' ? <PrivateFindImage id={data.id} style={{width:'100%',height:'100%',position:'absolute'}}/> : null} placeId={row.placeId??null} leadId={row.photoLeadId} name={row.title} importId={data.id} width={128} style={{width:64,height:64,borderRadius:tokens.radius.md}}>

@@ -25,6 +25,12 @@ export function registerCreatorReporting(app:Express,admin:SupabaseClient,authen
     const days=custom?null:creatorRange(req.query.days);
     if(custom?!validCustom:days===null||keys.some(k=>k!=='days')){res.status(400).json({error:'Invalid range'});return;}
     try {
+      const actor = await admin.from('users').select('id').eq('id', userId)
+        .eq('account_status', 'ACTIVE').eq('creator_status', 'ACTIVE').is('deleted_at', null).maybeSingle();
+      if (actor.error || !actor.data) {
+        res.status(actor.error ? 503 : 403).json({error:'Creator reporting unavailable'});
+        return;
+      }
       // Verified actor only. No creator ID supplied by the caller, including admins.
       const {data,error}=custom
         ? await admin.rpc('analytics_creator_report_range',{p_creator_id:userId,p_start:start,p_end:end})

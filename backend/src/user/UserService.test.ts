@@ -252,10 +252,21 @@ describe('UserService', () => {
     const { svc } = setup();
     await svc.ensureFromAuth(authUser);
     await svc.changeUsername(authUser.id, 'alice2');
+    assert.equal(await svc.getPublicProfile('alice2'), null);
+    assert.equal(await svc.resolveUsernameRedirect('alice'), null);
+    await svc.startCreatorOnboarding(authUser.id);
+    assert.equal(await svc.getPublicProfile('alice2'), null);
+    assert.equal(await svc.resolveUsernameRedirect('alice'), null);
+    await svc.completeCreatorOnboarding(authUser.id);
     const profile = await svc.getPublicProfile('alice2');
     assert.equal(profile?.username, 'alice2');
     const redirect = await svc.resolveUsernameRedirect('alice');
     assert.equal(redirect, 'alice2');
+    await svc.suspendCreator(authUser.id);
+    assert.equal(await svc.getPublicProfile('alice2'), null);
+    assert.equal(await svc.resolveUsernameRedirect('alice'), null);
+    await svc.reinstateCreator(authUser.id);
+    assert.equal(await svc.resolveUsernameRedirect('alice'), 'alice2');
   });
 
   it('soft-deletes user and hides collection discovery', async () => {
