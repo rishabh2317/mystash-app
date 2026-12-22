@@ -181,8 +181,18 @@ function textHasAll(text: string | null | undefined, needed: string[]): boolean 
   return needed.every((token) => tokens.has(token));
 }
 
+/** Ignore only standalone navigation directories that describe a known product type.
+ * Keep the terminal slug and any explicit brand in the path. */
+export function productPathParts(url: string): string[] {
+  const parts = new URL(url).pathname.split('/').filter(Boolean);
+  return parts.filter((part, index) => {
+    const key = decodeURIComponent(part).toLowerCase();
+    return index === parts.length - 1 || !(PRODUCT_TYPES[key] || (key.endsWith('s') && PRODUCT_TYPES[key.slice(0, -1)]));
+  });
+}
+
 /** Amazon-style `/{title-slug}/dp/{asin}` slug. The ASIN itself is not a brand. */
-function slugTokens(url: string | null | undefined): string[] {
+function slugTokens(url: string | null | undefined, brandCheck = false): string[] {
   if (!url) return [];
   try {
     const capability = merchantCapability(url);
@@ -190,7 +200,7 @@ function slugTokens(url: string | null | undefined): string[] {
       if (capability.slug < 0) return [];
       return tokensOf(new URL(url).pathname.split('/').filter(Boolean)[capability.slug] ?? '');
     }
-    const parts = new URL(url).pathname.split('/').filter(Boolean);
+    const parts = brandCheck ? productPathParts(url) : new URL(url).pathname.split('/').filter(Boolean);
     while (parts.length && /^(site|shop|buy|en|us|uk|in|gb|eu|global|www)$/i.test(parts[0] ?? '')) {
       parts.shift();
     }
@@ -356,7 +366,7 @@ export function assessProductIdentityCompatibility(
   const title = candidate.title ?? '';
   const foreign =
     leadingForeignBrand(tokensOf(title), allowed) ??
-    leadingForeignBrand(slugTokens(candidate.merchantUrl), allowed);
+    leadingForeignBrand(slugTokens(candidate.merchantUrl, true), allowed);
 
   const requestedName = tokensOf(expected.name);
   // A page that names a brand is not a conflict until the request names a brand or product.
@@ -564,7 +574,7 @@ export function merchantBrandAfterHint(input: {
   const allowed = new Set<string>([...hintTokens, ...tokensOf(input.productName)]);
   const foreign =
     leadingForeignBrand(tokensOf(input.title), allowed) ??
-    leadingForeignBrand(slugTokens(input.merchantUrl), allowed);
+    leadingForeignBrand(slugTokens(input.merchantUrl, true), allowed);
   if (foreign) return null;
   return hint;
 }

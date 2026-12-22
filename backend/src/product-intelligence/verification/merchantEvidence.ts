@@ -1,3 +1,4 @@
+import { generationComparison } from './modelGeneration';
 import {merchantCapability} from '../search/merchantCapabilities';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { normalizeMerchantUrl, isQualifyingMerchantSeedUrl } from '../search/directUrlIdentity';
@@ -83,7 +84,9 @@ export function offerVariantRank(variant?: OfferVariant): number {
 
 /** Merchant-only gate. The image/enrichment identity policy deliberately remains unchanged. */
 export function assessMerchantIdentity(expected: ProductIdentityExpectation, candidate: ProductIdentityCandidate) {
-  const comparison = merchantComparison(expected, candidate);
+  const generation = generationComparison(expected, candidate);
+  if (generation.conflict) return { ok: false, reason: 'model_conflict' as const };
+  const comparison = merchantComparison(generation.expected, generation.candidate);
   ({ expected, candidate } = comparison);
   if (comparison.officialSkuValue && expected.model && /^(?:\d{6}|A\d{8})$/i.test(expected.model)
     && comparison.officialSkuValue.toLowerCase() !== expected.model.toLowerCase()) return { ok: false, reason: 'model_conflict' as const };
@@ -187,10 +190,12 @@ export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, in
   }
   if (input.pageRead === 'READ' && input.page?.title && page?.ok) return result('PAGE_VERIFIED', 'page_identity_supported', 'merchant_page', offerVariant(expected, input.page, true));
   // Discovery needs a meaningful full-name match, not merely a brand/host or shortlist score.
+  const normalized = generationComparison(expected, { title: input.discovery?.title });
+  expected = normalized.expected;
   const brand = new Set(words(expected.brand));
   const identityWords = expected.offerAttributes ? [...substantiveNameWords(expected), ...words(expected.model)]
     : words([expected.name, expected.model].filter(Boolean).join(' ')).filter(t => !brand.has(t));
-  const titleWords = new Set(words(input.discovery?.title));
+  const titleWords = new Set(words(normalized.candidate.title));
   const comparison = merchantComparison(expected, { title: input.discovery?.title, merchantUrl: input.url });
   // A recognized manufacturer's exact SKU route plus matching product-family
   // words is independent discovery evidence, never a fetched-page claim.

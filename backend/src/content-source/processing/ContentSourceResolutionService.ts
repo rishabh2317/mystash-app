@@ -25,7 +25,7 @@ import {
   merchantUrlsMatch,
 } from '../../product-intelligence/search/directUrlIdentity';
 import { assessMerchantIdentity as assessProductIdentityCompatibility } from '../../product-intelligence/verification/merchantEvidence';
-import { merchantComparison } from '../../product-intelligence/verification/merchantIdentity';
+import { catalogMatchesFind, buyUrlContradictsExpectation } from '../../product-intelligence/verification/catalogIdentity';
 import {
   pdpSearchHintsAls,
   userIdentityExpectation,
@@ -389,26 +389,7 @@ export class ContentSourceResolutionService {
     lineTokens: string[] = [],
   ): Promise<boolean> {
     const product = await this.resolver.getCatalogProduct?.(catalogProductId);
-    if (!product || product.verificationStatus !== 'VERIFIED') return false;
-    const identityOk = assessProductIdentityCompatibility(expectation, {
-      title: product.name,
-      brand: product.brand,
-      model: product.model,
-      merchantUrl: product.merchantUrl,
-      category: product.category,
-    }).ok;
-    if (!identityOk) return false;
-    if (
-      !textSupportsProductLine(lineTokens, [
-        product.name,
-        product.brand,
-        product.model,
-        product.merchantUrl,
-      ])
-    ) {
-      return false;
-    }
-    return !buyUrlContradictsExpectation(expectation, product.preferredShoppingUrl);
+    return catalogMatchesFind(product, expectation, lineTokens);
   }
 
   private async discoveredMatchesExpectation(
@@ -535,38 +516,6 @@ export class ContentSourceResolutionService {
       throw err;
     }
   }
-}
-
-const BUY_URL_CONTRADICTIONS = new Set([
-  'brand_conflict',
-  'model_conflict',
-  'color_conflict',
-  'type_conflict',
-]);
-
-function pathTitle(url: string): string {
-  try {
-    return decodeURIComponent(new URL(url).pathname).replace(/[/-]+/g, ' ');
-  } catch {
-    return '';
-  }
-}
-
-/** A buy URL may omit the model (an ASIN). It may not name a different product. */
-function buyUrlContradictsExpectation(
-  expectation: ReturnType<typeof userIdentityExpectation>,
-  url: string | null | undefined,
-): boolean {
-  if (!url) return false;
-  // This is a URL heuristic, not fetched merchant text. Strip only recognized
-  // manufacturer routing before deriving its comparison title, just as the
-  // merchant gate does; otherwise E484402-000/00 invents generation conflicts.
-  const comparisonUrl = merchantComparison(expectation, { merchantUrl: url }).candidate.merchantUrl ?? url;
-  const result = assessProductIdentityCompatibility(expectation, {
-    title: pathTitle(comparisonUrl),
-    merchantUrl: url,
-  });
-  return result.reason != null && BUY_URL_CONTRADICTIONS.has(result.reason);
 }
 
 function discoveredDraftMatchesExpectation(

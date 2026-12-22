@@ -114,3 +114,31 @@ it('one Blinkit page is enough to confirm the product while its quantity remains
   assert.equal(result.state, 'PAGE_VERIFIED');
   assert.deepEqual(result.variant, { status: 'unconfirmed', label: 'Check size at store' });
 });
+
+it('compares numbered product lines without allowing quantity, edition or brand substitutions', () => {
+  const line = { brand: 'Acme', name: 'Acme Nova 3', model: 'Nova 3', category: 'speaker' };
+  const url = 'https://www.acme.com/p/speakers/acme-nova-iii/SKU123.html';
+  for (const title of ['Acme Nova III','Acme Nova Speaker (3rd Gen)', 'Acme Nova Gen 3']) {
+    assert.equal(qualify(line, { url, pageRead:'READ', page:{title} }).state, 'PAGE_VERIFIED', title);
+  }
+  assert.ok(assessMerchantIdentity({...line,name:'Acme Nova III',model:'Nova III'}, {title:'Acme Nova 3'}).ok);
+  for (const title of ['Acme Nova II','Acme Nova 2nd Gen','Acme Nova 3 Pack','Acme Nova 3.5',
+    'Acme Nova III Limited Edition 2025','Acme Nova 2025 Edition','Acme Nova 3 Gen 4',
+    'Acme Nova 3GB','Acme Nova 3X','Acme Nova 003','Acme Nova 3-year warranty','Other Nova III']) {
+    assert.equal(assessMerchantIdentity(line,{title}).ok,false,title);
+  }
+  assert.equal(qualify(line,{url, pageRead:'READ', page:{title:'Acme Nova II'},discovery:{provider:'test',title:'Acme Nova 3'}}).state,'REJECTED');
+  assert.equal(assessMerchantIdentity(line,{title:'Acme Nova III',merchantUrl:'https://shop.example/p/speakers/other-nova-iii'}).reason,'brand_conflict');
+  assert.equal(assessMerchantIdentity({...line,gtin:'1234'},{title:'Acme Nova III',gtin:'4321'}).ok,false);
+  assert.equal(assessMerchantIdentity({...line,name:'Acme Nova 3 Black'},{title:'Acme Nova III White'}).ok,false);
+});
+
+it('accepts the recorded generation spellings without assuming a page was read', () => {
+  const flex = {brand:'Bose', name:'Bose Soundlink Flex 2',model:'Soundlink Flex 2'};
+  const url = 'https://www.bose.com/p/speakers/bose-soundlink-flex-portable-speaker-2nd-gen/SLFLXII-SPEAKERWIRELESS.html';
+  const discovery = {title:'Bose SoundLink Flex Portable Speaker (2nd Gen)',provider:'serper'};
+  assert.equal(qualify(flex,{url,discovery,pageRead:'UNAVAILABLE'}).state,'DISCOVERY_VERIFIED');
+  assert.equal(qualify(flex,{url,discovery,pageRead:'READ',page:{title:discovery.title}}).state,'PAGE_VERIFIED');
+  assert.equal(assessMerchantIdentity({name:'Marshall Emberton 3',brand:'Marshall',model:'Emberton 3'},
+    {title:'Marshall Emberton III Portable Bluetooth Waterproof Speaker'}).ok,true);
+});

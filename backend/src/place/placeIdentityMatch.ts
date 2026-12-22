@@ -1,3 +1,4 @@
+import { numberedSuffix } from '../domain/numberedIdentity';
 import { normalizedPlaceAddress } from './placeMentionDedupe';
 import { foldPlace, foldLocation, isGeographyOnly } from './placeClassification';
 import { normalizeProductIdentityTokens } from '../product-intelligence/normalizer/ProductIdentityCanonicalizer';
@@ -43,10 +44,20 @@ function requiredNameTokens(name: string): string[] {
   return stem.filter((token) => NON_DISTINCTIVE_PLACE_NAMES.has(token));
 }
 
+// Preserve branch numbers that normal place-name tokenization would drop.
+const branchPattern = /\b(terminal|phase|sector|gate|tower|block|branch|platform)[ -]+(\d+|[ivx]+)\b/gi;
+function numberedPlace(text: string) {
+  return text.replace(branchPattern, (_, kind, number) => kind.toLowerCase() + ' ' + numberedSuffix(number).toLowerCase());
+}
+
+function branchIdentifiers(text: string): string[] {
+  return numberedPlace(text).match(branchPattern) ?? [];
+}
+
 function nameCompatible(hypothesisName: string, candidateName: string): boolean {
-  const required = requiredNameTokens(hypothesisName);
+  const required = requiredNameTokens(numberedPlace(hypothesisName));
   if (required.length === 0) return false;
-  const haystack = new Set(tokens(candidateName));
+  const haystack = new Set(tokens(numberedPlace(candidateName)));
   return required.every((token) => haystack.has(token));
 }
 
@@ -76,6 +87,11 @@ function fieldConflicts(stated: string | null | undefined, candidateField: strin
 }
 
 function locationConflicts(hypothesis: PlaceMentionFields, candidate: PlaceSearchCandidate): boolean {
+  const requested = branchIdentifiers([hypothesis.name, hypothesis.locality, hypothesis.evidence?.branch].join(' '));
+  if (requested.length) {
+    const actual = branchIdentifiers([candidate.name, candidate.locality, candidate.formattedAddress].join(' '));
+    if (requested.some(id => !actual.includes(id))) return true;
+  }
   const aliasMatch=(field:'locality'|'city'|'region'|'country')=>{
     const map=hypothesis.evidence?.locationAliases as Record<string,unknown>|undefined;
     const aliases=map && Array.isArray(map[field])?map[field] as unknown[]:[];

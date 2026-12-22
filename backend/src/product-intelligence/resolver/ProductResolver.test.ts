@@ -1712,3 +1712,42 @@ describe('user brand-backed line search', () => {
     }
   });
 });
+
+it('a verified but incompatible catalogue edition falls through to one normal Find search', async () => {
+  const existing = catalogStub({brand:'Acme',name:'Acme Nova III Limited Edition 2025',model:'Nova 3',
+    merchantUrl:'https://example.com/product/acme-nova-iii-edition-2025', category:'electronics'});
+  const catalog = catalogService({created:[], existing});
+  const calls: string[] = [];
+  const resolver = new ProductResolver(catalog, {
+    async search(query) {
+      calls.push(String(query));
+      return { kind:'Succeeded', provider:'mock', candidates:[] };
+    },
+  }, {async updateResolution(){}}, {async write(){}}, getProductIntelligenceConfig(),null,'user-import');
+  const [result] = await resolver.resolveForUserImport([{draftId:'trial',externalId:'sample',brand:'Acme',
+    name:'Acme Nova 3', model:'Nova 3', confidence:0.99, merchantUrl:existing.merchantUrl}]);
+  assert.equal(calls.length,1);
+  assert.notEqual(result.decision,'local_hit');
+  assert.ok(!result.catalogProductId);
+});
+
+it('rechecks offers on a legacy Find hit without trusting the old URL or re-extracting photos', async () => {
+  const existing = catalogStub({brand:'Acme',name:'Acme Nova 3',model:'Nova 3',
+    merchantUrl:'https://www.acme.com/product/acme-nova-3', category:'electronics'});
+  existing.preferredShoppingUrl = existing.merchantUrl;
+  const resolver = new ProductResolver(catalogService({created:[],existing}), {
+    async search() { throw Error('unexpected image enrichment'); },
+    async discoverMerchantEvidence(_query,_country,options) {
+      assert.equal(options?.includeBase,true);
+      return ['III','II'].map((suffix,index)=>({
+        url:'https://www.amazon.com/dp/B01234567'+index, pageRead:'NOT_ATTEMPTED' as const,
+        discovery:{provider:'fixture',title:'Acme Nova '+suffix},
+      }));
+    },
+  }, {async updateResolution(){}}, {async write(){}}, getProductIntelligenceConfig(),null,'user-import');
+  const [result] = await resolver.resolveForUserImport([{draftId:'trial',externalId:'sample',brand:'Acme',
+    name:existing.name, model:existing.model, confidence:0.99, merchantUrl:existing.merchantUrl,
+    evidence:{observation:{version:1,visibleName:existing.name,productType:'speaker'}}}]);
+  assert.equal(result.decision,'local_hit');
+  assert.equal(result.merchantUrl,'https://www.amazon.com/dp/B012345670');
+});

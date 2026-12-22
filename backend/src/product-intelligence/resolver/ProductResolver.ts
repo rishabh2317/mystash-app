@@ -1,3 +1,4 @@
+import { catalogMatchesFind } from '../verification/catalogIdentity';
 import {pageConfirmsVisualIdentity} from '../verification/merchantEvidence';
 import {withProductBudget} from '../budget';
 import type {CountryOfferService} from '../../shopping/CountryOfferService';
@@ -285,6 +286,7 @@ export class ProductResolver {
     if (
       localHit &&
       localIdentityOk &&
+      (promoteOnMiss || catalogMatchesFind(localHit.product, userIdentityExpectation(draft), lineTokens)) &&
       localHit.score >= this.cfg.catalogHitMinScore &&
       localHit.product.verificationStatus === 'VERIFIED'
     ) {
@@ -295,7 +297,13 @@ export class ProductResolver {
       });
       // Requalify shopping only; a catalogue hit must never trigger fresh image enrichment.
       let cached = localHit.product;
-      if(this.countryOffers) {
+      // Legacy catalogue URLs predate merchant evidence. They cannot be shown as
+      // verified offers or suppress the normal bounded Find lookup. Use only the
+      // merchant search (including its cache), never another image extraction.
+      const legacyFind = !promoteOnMiss && getPdpSearchHints().offerAttributes !== undefined
+        && cached.metadata.merchant_evidence_version !== MERCHANT_EVIDENCE_VERSION
+        && !cached.metadata.shopping_country_offers && !privateImageContext.getStore() && !visualFind;
+      if(this.countryOffers && !legacyFind) {
         const metadata=await this.countryOffers.resolve({...cached,kind:'catalog',source:catalogShoppingSource(cached)},draft.commerceCountry);
         cached={...cached,metadata};
       }
@@ -303,8 +311,8 @@ export class ProductResolver {
         ? cached.metadata.merchant_evidence as import('../verification/merchantEvidence').MerchantEvidenceInput[] : [];
       const regional = cached.metadata.shopping_country_offers && typeof cached.metadata.shopping_country_offers==='object'
         ? Object.values(cached.metadata.shopping_country_offers).flatMap((row:any)=>Array.isArray(row?.evidence)?row.evidence:[]) : [];
-      const fresh = this.countryOffers || stored.length || !this.search.discoverMerchantEvidence ? []
-        : await this.search.discoverMerchantEvidence(buildProductSearchQuery(draft, norm, { merchantOnly: true }).query, resolveDiscoveryCountry(draft.commerceCountry)).catch(() => []);
+      const fresh = (this.countryOffers && !legacyFind) || stored.length || !this.search.discoverMerchantEvidence ? []
+        : await this.search.discoverMerchantEvidence(buildProductSearchQuery(draft, norm, { merchantOnly: true }).query, resolveDiscoveryCountry(draft.commerceCountry), legacyFind ? {includeBase:true} : undefined).catch(() => []);
       const evidence = qualifyMerchantEvidenceSet(identityExpectation(norm), [...stored,...regional, ...fresh], { requirePage: privateImageContext.getStore() === true });
       const accepted = evidence.filter(e => e.usable && (!privateImageContext.getStore() || e.state === 'PAGE_VERIFIED')).sort((a,b)=>countrySuitability(a.url,draft.commerceCountry,a.countryAvailability)-countrySuitability(b.url,draft.commerceCountry,b.countryAvailability));
       const url = accepted[0]?.url ?? null;

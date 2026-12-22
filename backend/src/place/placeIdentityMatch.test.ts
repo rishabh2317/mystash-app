@@ -91,3 +91,12 @@ describe('matchPlaceIdentity', () => {
     assert.deepEqual(decision, { outcome: 'resolved', providerPlaceId: 'ChIJ-flore' });
   });
 });
+
+it('matches explicit numbered branches without losing locality or merging different terminals', () => {
+  const place = {name:'Meridian Terminal III', city:'London'};
+  const candidate = hit({name:'Meridian Terminal 3',city:'London',providerPlaceId:'terminal-3'});
+  assert.equal(matchPlaceIdentity(place,[candidate]).outcome,'resolved');
+  for (const other of [{name:'Meridian Terminal 2'}, {name:'Meridian Terminal'}, {city:'Paris'}]) {
+    assert.equal(matchPlaceIdentity(place,[{...candidate,...other}]).outcome,'unresolved');
+  }
+});
