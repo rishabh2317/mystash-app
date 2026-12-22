@@ -31,7 +31,7 @@ Tabs.Screen=function TabScreen(props){
  return button?button(tabProps):React.createElement(web.View,{...tabProps,onPress:undefined,style:{flex:1,minWidth:0,alignItems:'center',justifyContent:'center',gap:4}},children);
 };
 function load(file){
- const filename=['.ts','.tsx'].map(ext=>file+ext).find(fs.existsSync)??file;
+ const filename=['.ts','.tsx','/index.ts','/index.tsx'].map(ext=>file+ext).find(fs.existsSync)??file;
  if(cache.has(filename))return cache.get(filename).exports;
  const mod=new Module(filename,module);mod.filename=filename;cache.set(filename,mod);
  mod.require=id=>{
@@ -61,6 +61,7 @@ function load(file){
   if(id==='@/src/hooks/useFindActivity')return{useFindActivity:()=>({...history,items:load(path.join(root,'src/state/findActivityController')).selectFindActivityCards(history.items),refresh:async()=>{apiCalls.push(['refreshActivity']);}})};
   if(id==='@/src/hooks/useFindDetail')return{useFindDetail:()=>({...detail,refresh:async()=>{apiCalls.push(['refreshDetail']);},run:async(_key,fn)=>{await fn();return true;}})};
   if(id==='@/src/hooks/useFindCapture')return{useFindCapture:()=>({...capture,setInput:value=>apiCalls.push(['input',value]),submit:async()=>{apiCalls.push(['submit']);},clearAck:()=>{}})};
+  if(id==='@/src/services/commerceCountry')return{commerceScope:()=> 'test'};
   if(id==='@/src/hooks/useFindImageCapture')return{useFindImageCapture:()=>({supported:imageSupported,busy:false,result:imageResult,capture:async origin=>apiCalls.push(['imageCapture',origin]),openSettings:async()=>apiCalls.push(['settings'])})};
   if(id==='@/src/services/captureRuntime')return{imageOutbox:{list:async()=>[],remove:async()=>{}},retryImageCaptures:async()=>{}};
   if(id==='@/src/services/nativeShare')return{subscribePendingShares:()=>()=>{},notifyPendingShares(){}};
@@ -194,7 +195,7 @@ async function main(){
    const selectedTab=actions.find(action=>action['aria-label']==='Find');
    assert.equal(selectedTab['aria-selected'],true);
    assert.equal(selectedTab.accessibilityRole,'tab');
-   for(const name of ['Watch','Search','Find','Stash','Profile']){
+   for(const name of ['Watch','Explore','Find','Stash','Profile']){
     tabHaptics.length=0;
     actions.find(action=>action['aria-label']===name).onPressIn?.({});
     assert.deepEqual(tabHaptics,name==='Find'?[]:[os==='ios'?'selection':'clock-tick']);
@@ -502,7 +503,7 @@ async function main(){
   assert.ok(lists[0].onRefresh&&lists[0].onEndReached&&lists[0].ListFooterComponent);
   const productAction=actions.find(action=>action.accessibilityLabel?.includes('Source product 0')&&action.accessibilityLabel?.includes('Open product details'));
   assert.ok(productAction);productAction.onPress();assert.ok(navigation.at(-1)[1].includes('/product/catalog-0'));
-  assert.ok(actions.some(action=>action.accessibilityLabel==='Search Google, Source place 0'));
+  assert.ok(actions.some(action=>action.accessibilityLabel==='Search places, Source place 0'));
   assert.equal(actions.filter(action=>action.accessibilityLabel?.startsWith('Remove ')).length,7);
   const loaded=overrideStates[0];
   assert.ok(actions.some(action=>action.accessibilityLabel==='Back'), 'source page retains the standard TopBar back action');

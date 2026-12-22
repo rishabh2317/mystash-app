@@ -6,6 +6,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { FollowControl } from '@/components/engagement/FollowControl';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
+import { FIND_HEADER } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import type { CollectionDetailViewModel } from '@/src/types/collectionDetail';
 import { COLLECTION_SECTION_COPY } from '@/src/ui/collectionSections';
@@ -22,10 +23,7 @@ type Props = {
 /** Matches “Curated by” + handle line stack (tileMeta + bodyMuted + 1px gap). */
 const COPY_STACK_GAP = 1;
 
-/**
- * Quiet curator attribution under the collection media tile.
- * Handle-only credit — micro Follow sits on the “Curated by” line.
- */
+/** One profile target with a separate follow control. */
 export function CollectionCuratorCredit({
   collection,
   onCreatorPress,
@@ -56,7 +54,9 @@ export function CollectionCuratorCredit({
         styles.row,
         {
           gap: tokens.space.xs,
-          paddingTop: tokens.space.xxs,
+          paddingTop: tokens.space.sm,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: tokens.immersive.borderStrong,
         },
       ]}
     >
@@ -66,6 +66,11 @@ export function CollectionCuratorCredit({
         accessibilityRole={onCreatorPress ? 'link' : 'text'}
         accessibilityLabel={a11yLabel}
         style={({ pressed }) => ({
+          flex: 1,
+          minWidth: 0,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: tokens.space.sm,
           opacity: controlOpacity(
             resolveControlPhase({ pressed: pressed && Boolean(onCreatorPress) }),
             tokens.motion.pressOpacity,
@@ -82,7 +87,7 @@ export function CollectionCuratorCredit({
                 height: avatarSize,
                 borderRadius: tokens.radius.pill,
                 borderWidth: tokens.stroke.hairline,
-                borderColor: tokens.color.border,
+                borderColor: FIND_HEADER.outline,
               },
             ]}
             contentFit="cover"
@@ -97,69 +102,36 @@ export function CollectionCuratorCredit({
                 width: avatarSize,
                 height: avatarSize,
                 borderRadius: tokens.radius.pill,
-                backgroundColor: tokens.color.surfaceSubtle,
+                backgroundColor: FIND_HEADER.glass,
                 borderWidth: tokens.stroke.hairline,
-                borderColor: tokens.color.border,
+                borderColor: FIND_HEADER.outline,
               },
             ]}
             accessibilityLabel="Default profile picture"
           >
-            <Ionicons name="person-outline" size={Math.round(avatarSize * 0.45)} color={tokens.color.textMuted} />
+            <Ionicons name="person-outline" size={Math.round(avatarSize * 0.45)} color={FIND_HEADER.muted} />
           </View>
         )}
-      </Pressable>
-
-      <View style={[styles.copy, { gap: COPY_STACK_GAP }]}>
-        <View style={[styles.creditRow, { gap: tokens.space.xs }]}>
-          <Pressable
-            onPress={onCreatorPress}
-            disabled={!onCreatorPress}
-            accessibilityRole={onCreatorPress ? 'link' : 'text'}
-            accessibilityLabel={a11yLabel}
-            style={({ pressed }) => ({
-              opacity: controlOpacity(
-                resolveControlPhase({ pressed: pressed && Boolean(onCreatorPress) }),
-                tokens.motion.pressOpacity,
-              ),
-            })}
-          >
-            <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
-              {COLLECTION_SECTION_COPY.curatedBy}
-            </Text>
-          </Pressable>
-          {onFollowPress ? (
-            <FollowControl
-              isFollowing={isFollowing}
-              pending={followPending}
-              size="micro"
-              onPress={onFollowPress}
-            />
-          ) : null}
-        </View>
-        <Pressable
-          onPress={onCreatorPress}
-          disabled={!onCreatorPress}
-          accessibilityRole={onCreatorPress ? 'link' : 'text'}
-          accessibilityLabel={a11yLabel}
-          style={({ pressed }) => [
-            styles.handleRow,
-            {
-              gap: tokens.space.xxs / 2,
-              opacity: controlOpacity(
-                resolveControlPhase({ pressed: pressed && Boolean(onCreatorPress) }),
-                tokens.motion.pressOpacity,
-              ),
-            },
-          ]}
-        >
-          <Text style={typeStyle(tokens, 'bodyMuted')} numberOfLines={1}>
+        <View style={[styles.copy, { gap: COPY_STACK_GAP }]}>
+          <Text style={[typeStyle(tokens, 'tileMeta'), { color: FIND_HEADER.muted }]}>
+            {COLLECTION_SECTION_COPY.curatedBy}
+          </Text>
+          <Text style={[typeStyle(tokens, 'tileTitle'), { color: FIND_HEADER.text }]} numberOfLines={1}>
             {handle}
           </Text>
-          {onCreatorPress ? (
-            <Ionicons name="chevron-forward-outline" size={12} color={tokens.color.textMuted} />
-          ) : null}
-        </Pressable>
-      </View>
+        </View>
+      </Pressable>
+      {onFollowPress ? (
+        <FollowControl
+          isFollowing={isFollowing}
+          pending={followPending}
+          emphasis="brand"
+          immersive
+          slim
+          radius="md"
+          onPress={onFollowPress}
+        />
+      ) : null}
     </View>
   );
 }
@@ -178,18 +150,6 @@ const styles = StyleSheet.create({
   },
   copy: {
     flex: 1,
-    minWidth: 0,
-  },
-  creditRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'nowrap',
-    minWidth: 0,
-  },
-  handleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
     minWidth: 0,
   },
 });

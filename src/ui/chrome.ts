@@ -8,7 +8,7 @@ export type TopBarMode = 'immersive' | 'page';
  */
 export const APP_TAB_ITEMS = [
   { name: 'watch', title: 'Watch', icon: 'play-outline' },
-  { name: 'search', title: 'Search', icon: 'search-outline' },
+  { name: 'search', title: 'Explore', icon: 'search-outline' },
   { name: 'find', title: 'Find', icon: 'sparkles-outline' },
   { name: 'stash', title: 'Stash', icon: 'bag-handle-outline' },
   { name: 'profile', title: 'Profile', icon: 'person-outline' },

@@ -16,7 +16,7 @@ type Props = {
   onActionPress?: () => void;
   actionAccessibilityLabel?: string;
   /** Default `sectionTitle`. Profile rails use `tileTitle` to match tab/card headings. */
-  titleRole?: Extract<TypeRole, 'sectionTitle' | 'tileTitle'>;
+  titleRole?: Extract<TypeRole, 'sectionTitle' | 'tileTitle' | 'featuredTitle' | 'chromeTitle'>;
 };
 
 /**
@@ -60,10 +60,14 @@ export function SectionHeader({
           accessibilityLabel={actionAccessibilityLabel ?? actionLabel}
           hitSlop={hitSlopToMinTarget(24)}
           style={({ pressed }) => ({
+            ...(titleRole === 'chromeTitle' && {
+              minWidth: tokens.space.xxl + tokens.space.xs,
+              alignItems: 'flex-end' as const,
+            }),
             opacity: controlOpacity(resolveControlPhase({ pressed }), tokens.motion.pressOpacity),
           })}
         >
-          <Text style={typeStyle(tokens, 'link')}>{actionLabel}</Text>
+          <Text numberOfLines={titleRole === 'chromeTitle' ? 1 : undefined} style={typeStyle(tokens, 'link')}>{actionLabel}</Text>
         </Pressable>
       ) : null}
     </View>

@@ -12,14 +12,9 @@ export const COLLECTION_SCROLL_HORIZONTAL_PADDING = 16;
 
 /** Source Reels are portrait; Collection never crops them to landscape. */
 export const COLLECTION_MEDIA_ASPECT = 9 / 16;
-/**
- * Share of viewport height the editorial media frame may occupy. Tuned so a
- * portrait reel nearly fills the content column on a typical phone — the
- * evidence should dominate the page — while the next section still peeks.
- */
-export const COLLECTION_MEDIA_MAX_HEIGHT_RATIO = 0.66;
-/** Fallback frame width for the frames before the viewport height is measured. */
-export const COLLECTION_MEDIA_MIN_WIDTH = 200;
+/** Reserve space beside the portrait preview for the title, stats and source link. */
+export const COLLECTION_MEDIA_MAX_HEIGHT_RATIO = 0.35;
+const COLLECTION_MEDIA_COLUMN_RATIO = 0.44;
 /** Crop applied to the Collection YouTube iframe so native title/end-screen chrome stays off-frame. */
 export const COLLECTION_YOUTUBE_CROP_SCALE = 1.38;
 
@@ -103,30 +98,20 @@ export function originalReelPlatformLabel(platform: CollectionMediaPlatform | nu
 
 /** Tappable label for the public source URL below the inline player. */
 export function collectionMediaWatchLinkLabel(platform: CollectionMediaPlatform | null): string | null {
-  if (platform === 'youtube') return 'Watch on YT';
+  if (platform === 'youtube') return 'Watch on YouTube';
   if (platform === 'instagram') return 'Watch on Instagram';
   return null;
 }
 
-/**
- * Editorial media frame: as wide as the content column allows while keeping the
- * source Reel's portrait framing and staying within the viewport.
- */
+/** Identical geometry during loading and playback. */
 export function collectionMediaFrameSize(input: {
   screenWidth: number;
   screenHeight: number;
   gutter?: number;
 }): { width: number; height: number } {
   const gutter = input.gutter ?? COLLECTION_SCROLL_HORIZONTAL_PADDING;
-  const contentWidth = Math.max(0, input.screenWidth - gutter * 2);
-  const heightBudget = Math.max(0, input.screenHeight) * COLLECTION_MEDIA_MAX_HEIGHT_RATIO;
-  // The content column and the height the page can spare are both hard limits:
-  // a short viewport shortens the frame rather than cropping the portrait
-  // source. Until the viewport is measured there is no budget to divide.
-  const widthFromHeight =
-    heightBudget > 0
-      ? heightBudget * COLLECTION_MEDIA_ASPECT
-      : Math.min(COLLECTION_MEDIA_MIN_WIDTH, contentWidth);
-  const width = Math.round(Math.min(contentWidth, widthFromHeight));
+  const column = Math.max(0, input.screenWidth - gutter * 2) * COLLECTION_MEDIA_COLUMN_RATIO;
+  const heightBudget = input.screenHeight > 0 ? input.screenHeight * COLLECTION_MEDIA_MAX_HEIGHT_RATIO : Infinity;
+  const width = Math.floor(Math.min(column, heightBudget * COLLECTION_MEDIA_ASPECT, 200));
   return { width, height: Math.round(width / COLLECTION_MEDIA_ASPECT) };
 }

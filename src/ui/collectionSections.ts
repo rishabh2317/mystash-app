@@ -14,7 +14,6 @@ export const COLLECTION_SECTION_COPY = {
   aiReviewBeta: 'Beta',
   readFullReview: 'Read full AI review',
   viewProductDetails: 'View product details',
-  viewMoreMerchants: 'View more',
   buyingOptions: 'Buying options',
   shopOption: 'Shop',
   soldBy: 'Sold by',
@@ -62,6 +61,10 @@ export function productCountLabel(count: number): string {
   return `${n} Product${n === 1 ? '' : 's'}`;
 }
 
+export function collectionViewCountLabel(views: number): string {
+  return `${formatEngagementCount(views)} View${views === 1 ? '' : 's'}`;
+}
+
 /** Section title for the Collection's own products, e.g. "3 Products in this collection". */
 export function productsSectionTitle(count: number): string {
   return `${productCountLabel(count)} ${COLLECTION_SECTION_COPY.productsSectionSuffix}`;
@@ -93,7 +96,7 @@ export function collectionMetaItems(
     items.push({
       id: 'views',
       icon: 'eye-outline',
-      label: `${formatEngagementCount(views)} View${views === 1 ? '' : 's'}`,
+      label: collectionViewCountLabel(views),
     });
   }
 
@@ -166,10 +169,8 @@ export type CollectionMerchantPreview = {
   label: string;
   /** Formatted price when the offer provided one. */
   priceLabel?: string | null;
+  variantLabel?: string;
 };
-
-/** How many buying options to preview before “View more”. */
-export const COLLECTION_MERCHANT_PREVIEW_LIMIT = 3;
 
 export function merchantLabelFromUrl(url: string | null | undefined): string | null {
   const raw = url?.trim();
@@ -210,10 +211,7 @@ export function collectionMerchantPreviewsFromProduct(
   return [];
 }
 
-/**
- * Prefer real offer merchants (with prices). Keeps unnamed offers when they still
- * have a price so the card can show multiple buying options.
- */
+/** Different destinations can have identical merchant labels and prices. */
 export function collectionMerchantPreviewsFromOffers(
   offers: ReadonlyArray<{
     id: string;
@@ -222,21 +220,24 @@ export function collectionMerchantPreviewsFromOffers(
     price?: string | null;
     currency?: string | null;
     action?: string | null;
+    variant?: { label: string };
   }>,
 ): CollectionMerchantPreview[] {
   const out: CollectionMerchantPreview[] = [];
   const seen = new Set<string>();
   for (const offer of offers) {
-    if (offer.action === 'none') continue;
-    const label = offer.merchant?.trim() || null;
+    if (offer.action === 'none' || !offer.id.trim() || seen.has(offer.id)) continue;
+    const label = offer.merchant?.trim() || offer.merchantDomain?.trim();
     const priceLabel = formatOfferPrice(offer.price, offer.currency);
-    if (!label && !priceLabel) continue;
-    const display = label || COLLECTION_SECTION_COPY.shopOption;
-    const key = `${offer.merchantDomain ?? display.toLowerCase()}|${priceLabel ?? ''}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push({ id: offer.id, label: display, priceLabel, ...(offer.merchantDomain ? { merchantDomain: offer.merchantDomain } : {}) });
+    if (!label && !priceLabel && !offer.action) continue;
+    seen.add(offer.id);
+    out.push({
+      id: offer.id,
+      label: label || COLLECTION_SECTION_COPY.shopOption,
+      priceLabel,
+      ...(offer.variant?.label ? { variantLabel: offer.variant.label } : {}),
+      ...(offer.merchantDomain ? { merchantDomain: offer.merchantDomain } : {}),
+    });
   }
   return out;
 }
-

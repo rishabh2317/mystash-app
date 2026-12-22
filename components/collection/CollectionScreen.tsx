@@ -5,14 +5,20 @@ import { BottomTabBarHeightContext } from '@react-navigation/bottom-tabs';
 import { useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ScrollView,
+  Animated,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
 
+import { CatalogShoppingSheet } from '@/components/commerce/CatalogShoppingSheet';
+import { loadCollectionPreviews } from '@/src/ui/collectionOffers';
+import type { ProductPageOffer } from '@/src/types/productPage';
+import { useCommerceCountry } from '@/contexts/CommerceCountryContext';
+import { useAuth } from '@/contexts/AuthContext';
 import { ProductCard } from '@/components/commerce';
 import { PublicCollectionTile } from '@/components/collection/PublicCollectionTile';
+import { ExpandableText } from '@/components/ui/ExpandableText';
 import { ContentRail } from '@/components/ui/ContentRail';
 import { ListRowGroup, type ListRowSpec } from '@/components/ui/ListRowGroup';
 import { SectionHeader } from '@/components/ui/SectionHeader';
@@ -21,9 +27,9 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import { listCreatorCollections } from '@/src/services/collectionApi';
 import { loadCollectionRelatedProducts } from '@/src/services/collectionRelatedProducts';
 import { useProductAddToCartHandler, useProductBuyHandler } from '@/src/services/productActionOrchestration';
-import { fetchProductPage } from '@/src/services/productPageApi';
+import { fetchProductOffers } from '@/src/services/productPageApi';
 import { openProductShopping } from '@/src/services/shoppingClick';
-import { softCanvasGradient } from '@/src/theme/tokens';
+import { FIND_HEADER, softCanvasGradient } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
 import type { CollectionViewModel } from '@/src/types/collection';
@@ -46,10 +52,11 @@ import {
   productsSectionTitle,
   type CollectionMerchantPreview,
 } from '@/src/ui/collectionSections';
-import { productPagePath } from '@/src/ui/productPage';
+import { productPagePath, productPagePriceLabel, relatedMediaPosterUrl } from '@/src/ui/productPage';
 import { railCardWidth } from '@/src/ui/rail';
 
 import { CollectionCuratorCredit } from './CollectionCuratorCredit';
+import { CollectionBanner } from './CollectionBanner';
 import { CollectionHero } from './CollectionHero';
 import { CollectionMediaReference } from './CollectionMediaReference';
 import { CollectionPageHeader } from './CollectionPageHeader';
@@ -97,14 +104,16 @@ export function CollectionScreen({
   const [creatorCollections, setCreatorCollections] = useState<CollectionViewModel[]>([]);
   const [creatorCollectionsNextCursor, setCreatorCollectionsNextCursor] = useState<string | null>(null);
   const [creatorCollectionsLoading, setCreatorCollectionsLoading] = useState(false);
-  const [merchantsByProduct, setMerchantsByProduct] = useState<
-    Record<string, CollectionMerchantPreview[]>
-  >({});
+  const [offersByProduct, setOffersByProduct] = useState<Record<string, ProductPageOffer[]>>({});
+  const [shopping, setShopping] = useState<CatalogProductViewModel | null>(null);
 
   const gutter = COLLECTION_SCROLL_HORIZONTAL_PADDING;
   const railGap = tokens.space.sm;
   const media = useMemo(() => collectionMediaReference(collection), [collection]);
   const products = collection.products;
+  const compactProducts = products.length > 1;
+  const { user } = useAuth();
+  const { snapshot } = useCommerceCountry();
 
   const relatedCardWidth = railCardWidth({
     screenWidth,
@@ -138,6 +147,7 @@ export function CollectionScreen({
       try {
         await openProductShopping({
           catalogProductId,
+          country: snapshot?.country,
           offerId: merchant.id.startsWith('merchant-') ? null : merchant.id,
           collectionId: collection.collectionId,
           creatorId: collection.creator.id,
@@ -146,7 +156,7 @@ export function CollectionScreen({
         openProduct(product);
       }
     },
-    [collection.collectionId, collection.creator.id, openProduct],
+    [collection.collectionId, collection.creator.id, openProduct, snapshot?.country],
   );
 
   const creatorHandle = collection.creator.username?.trim() || null;
@@ -174,42 +184,13 @@ export function CollectionScreen({
 
   useEffect(() => {
     let cancelled = false;
-    const ids = products
-      .map((p) => (p.catalogProductId ?? p.id).trim())
-      .filter(Boolean);
-    if (ids.length === 0) {
-      setMerchantsByProduct({});
-      return;
-    }
-    void Promise.all(
-      products.map(async (product) => {
-        const key = (product.catalogProductId ?? product.id).trim();
-        const fallback = collectionMerchantPreviewsFromProduct(product);
-        if (!product.catalogProductId) return [key, fallback] as const;
-        try {
-          const page = await fetchProductPage(product.catalogProductId);
-          const fromOffers = collectionMerchantPreviewsFromOffers(page.offers);
-          if (fromOffers.length === 0) return [key, fallback] as const;
-          if (fallback.length === 0) return [key, fromOffers] as const;
-          const seen = new Set(fromOffers.map((m) => m.label.toLowerCase()));
-          const merged = [...fromOffers];
-          for (const row of fallback) {
-            if (seen.has(row.label.toLowerCase())) continue;
-            seen.add(row.label.toLowerCase());
-            merged.push(row);
-          }
-          return [key, merged] as const;
-        } catch {
-          return [key, fallback] as const;
-        }
-      }),
-    ).then((entries) => {
-      if (!cancelled) setMerchantsByProduct(Object.fromEntries(entries));
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [products]);
+    setOffersByProduct({});
+    const ids = products.flatMap(product => product.catalogProductId?.trim() || []);
+    void loadCollectionPreviews(ids, fetchProductOffers, (id, offers) => {
+      setOffersByProduct(previous => ({ ...previous, [id]: offers }));
+    }, () => cancelled);
+    return () => { cancelled = true; };
+  }, [products, user?.id, snapshot?.country]);
 
   useEffect(() => {
     const creatorId = collection.creator.id?.trim();
@@ -303,7 +284,17 @@ export function CollectionScreen({
   }, [creatorHandle, isSaved, onSavePress, openCreator, savePending]);
 
   const isFocused = useIsFocused();
+  const scrollY = React.useRef(new Animated.Value(0)).current;
+  const [heroHeight, setHeroHeight] = useState(0);
+  const trackScroll = useMemo(() => Animated.event(
+    [{ nativeEvent: { contentOffset: { y: scrollY } } }],
+    { useNativeDriver: true },
+  ), [scrollY]);
+  useEffect(() => {
+    if (!isFocused) setShopping(null);
+  }, [isFocused]);
   const sectionGap = { gap: tokens.space.sm };
+  const caption = collection.caption?.trim();
   const mutedStyle = typeStyle(tokens, 'bodyMuted');
 
   return (
@@ -311,50 +302,74 @@ export function CollectionScreen({
       <LinearGradient colors={[...softCanvasGradient(tokens)]} style={StyleSheet.absoluteFill} />
       <CollectionPageHeader
         title="Shop"
+        summary={{
+          scrollY,
+          heroHeight,
+          title: collection.title?.trim() || media?.title?.trim() || 'Collection',
+          poster: media && relatedMediaPosterUrl({
+            url: media.sourceUrl || media.embedUrl || '',
+            thumbnailUrl: media.posterUrl,
+          }),
+          creator: creatorHandle,
+          count: products.length,
+          views: collection.counters.views,
+        }}
         isSaved={isSaved}
         savePending={savePending}
         onSavePress={onSavePress}
         onSharePress={onSharePress}
       />
-      <ScrollView
+      <Animated.ScrollView
+        onScroll={trackScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={[
           styles.scroll,
           {
             paddingHorizontal: gutter,
-            paddingTop: tokens.space.md,
             paddingBottom: tabBarHeight + tokens.space.xl,
-            gap: tokens.space.sectionGap,
+            gap: tokens.space.lg,
           },
         ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        <CollectionHero collection={collection} />
-
-        {media ? (
-          <CollectionMediaReference
-            media={media}
+        <CollectionBanner>
+          <View
+            onLayout={({ nativeEvent }) => setHeroHeight(nativeEvent.layout.height)}
+            style={{flexDirection:'row', alignItems:'center', gap:tokens.space.md}}
+          >
+            {media ? (
+              <CollectionMediaReference media={media} collection={collection} isActive={isFocused} />
+            ) : null}
+            <CollectionHero collection={collection} media={media} />
+          </View>
+          {caption && caption !== collection.title?.trim() ? (
+            <ExpandableText text={caption} collapsedLines={2} style={[mutedStyle, {color: FIND_HEADER.muted}]} toggleColor={FIND_HEADER.accent}
+              expandLabel={COLLECTION_SECTION_COPY.showMore} collapseLabel={COLLECTION_SECTION_COPY.showLess} />
+          ) : null}
+          <CollectionCuratorCredit
             collection={collection}
-            isActive={isFocused}
+            onCreatorPress={creatorHandle ? openCreator : undefined}
+            isFollowing={isFollowing}
+            followPending={followPending}
+            onFollowPress={!isSelf && onFollowPress ? onFollowPress : undefined}
           />
-        ) : null}
-
-        <CollectionCuratorCredit
-          collection={collection}
-          onCreatorPress={creatorHandle ? openCreator : undefined}
-          isFollowing={isFollowing}
-          followPending={followPending}
-          onFollowPress={!isSelf && onFollowPress ? onFollowPress : undefined}
-        />
+        </CollectionBanner>
 
         <View style={sectionGap}>
-          <SectionHeader title={productsSectionTitle(products.length)} />
+          <SectionHeader titleRole="chromeTitle" title={productsSectionTitle(products.length)} />
           {products.length === 0 ? (
             <EmptyState icon="bag-outline" title="No products in this collection yet" />
           ) : (
             <View style={{ gap: tokens.space.sm }}>
               {products.map((product) => {
                 const key = (product.catalogProductId ?? product.id).trim();
+                const offers = offersByProduct[key] ?? [];
+                const priced = offers.filter(offer => offer.action !== 'none' && offer.price?.trim() &&
+                  (!offer.variant || offer.variant.status === 'matching'));
+                const previews = offers.length
+                  ? collectionMerchantPreviewsFromOffers(offers)
+                  : collectionMerchantPreviewsFromProduct(product);
                 return (
                   <ProductCard
                     key={product.id}
@@ -363,9 +378,11 @@ export function CollectionScreen({
                     measurementCollectionId={collection.collectionId}
                     onPress={openProduct}
                     onAddToCart={product.catalogProductId ? product => onAddToCart(product, collection.collectionId) : undefined}
-                    merchantPreviews={merchantsByProduct[key]}
+                    compactCollection={compactProducts}
+                    collectionOfferPrice={compactProducts && priced.length === 1 ? productPagePriceLabel(priced[0]) : null}
+                    onBuy={compactProducts ? setShopping : undefined}
+                    merchantPreviews={previews}
                     onMerchantPress={onMerchantPress}
-                    onViewMoreMerchants={openProduct}
                   />
                 );
               })}
@@ -375,7 +392,7 @@ export function CollectionScreen({
 
         {relatedLoading || relatedProducts.length > 0 ? (
           <View style={sectionGap}>
-            <SectionHeader title={COLLECTION_PRODUCT_COPY.relatedProducts} />
+            <SectionHeader titleRole="chromeTitle" title={COLLECTION_PRODUCT_COPY.relatedProducts} />
             {relatedLoading && relatedProducts.length === 0 ? (
               <Text style={mutedStyle}>Loading related products…</Text>
             ) : (
@@ -410,6 +427,7 @@ export function CollectionScreen({
         {creatorCollectionsLoading || moreFromCreator.length > 0 ? (
           <View style={sectionGap}>
             <SectionHeader
+              titleRole="chromeTitle"
               title={COLLECTION_PRODUCT_COPY.moreFromCreator}
               actionLabel={showCreatorViewAll ? COLLECTION_PRODUCT_COPY.viewAll : undefined}
               onActionPress={showCreatorViewAll ? openCreator : undefined}
@@ -444,11 +462,23 @@ export function CollectionScreen({
 
         {exploreRows.length > 0 ? (
           <View style={sectionGap}>
-            <SectionHeader title={COLLECTION_SECTION_COPY.exploreMore} />
+            <SectionHeader titleRole="chromeTitle" title={COLLECTION_SECTION_COPY.exploreMore} />
             <ListRowGroup rows={exploreRows} />
           </View>
         ) : null}
-      </ScrollView>
+      </Animated.ScrollView>
+      {isFocused && compactProducts && shopping?.catalogProductId && products.includes(shopping) && (
+        <CatalogShoppingSheet
+          key={shopping.catalogProductId}
+          productId={shopping.catalogProductId.trim()}
+          title={shopping.title}
+          imageUrl={shopping.heroImage || shopping.galleryImages[0]}
+          collectionId={collection.collectionId}
+          creatorId={collection.creator.id}
+          catalogPrices
+          onClose={() => setShopping(null)}
+        />
+      )}
     </View>
   );
 }

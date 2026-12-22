@@ -58,21 +58,21 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    padding: 8,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
   },
   avatar: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
   },
   avatarFallback: {
     alignItems: 'center',
     justifyContent: 'center',
   },
-  body: { flex: 1, gap: 2 },
+  body: { flex: 1 },
   handle: { fontSize: 13 },
   stats: { fontSize: 12, marginTop: 2 },
 });

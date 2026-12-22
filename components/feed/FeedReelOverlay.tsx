@@ -1,6 +1,6 @@
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FeedCreatorBlock } from './FeedCreatorBlock';
@@ -48,6 +48,8 @@ export function FeedReelOverlay({
   bottomChromeInset = 0,
 }: Props) {
   const insets = useSafeAreaInsets();
+  const { width } = useWindowDimensions();
+  const actionWidth = Math.min(width * 0.9, width - 2 * MEDIA_GUTTER);
   const { tokens } = useThemeMode();
   const scrim = mediaScrimGradient();
   const title = video.video_title?.trim() || video.product_name?.trim() || 'Reel';
@@ -95,6 +97,7 @@ export function FeedReelOverlay({
         }}
       >
         <FeedCreatorBlock
+          actionWidth={actionWidth}
           displayName={displayName}
           username={username}
           avatarUrl={avatarUrl}
@@ -103,6 +106,7 @@ export function FeedReelOverlay({
           moreFromCreator={moreFromCreator}
         />
         <FeedProductShelf
+          actionWidth={actionWidth}
           products={products}
           collectionId={collectionId}
           onProductPress={onProductPress}

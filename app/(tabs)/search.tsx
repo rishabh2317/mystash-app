@@ -5,17 +5,24 @@ import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { FlatList, Keyboard, Pressable, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
-import { TextInput } from '@/components/ui/TextInput';
+import { type NativeScrollEvent, type NativeSyntheticEvent, FlatList, Keyboard, Pressable, ScrollView, RefreshControl, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ExploreHeader } from '@/components/search/ExploreHeader';
+import { RecentSearches } from '@/components/search/RecentSearches';
+import { DiscoverCreatorsSection } from '@/components/profile/DiscoverCreatorsSection';
+import { useRecentSearches } from '@/src/hooks/useRecentSearches';
+import { useFollowStore } from '@/src/services/creatorFollowOrchestration';
+import type { DiscoverCreatorSuggestion } from '@/src/ui/discoverCreators';
 
-import { TopBar } from '@/components/chrome/TopBar';
+
 import { CollectionTile } from '@/components/collection/CollectionTile';
 import { PublicCollectionTile } from '@/components/collection/PublicCollectionTile';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { StashCategoryCard } from '@/components/commerce/StashCategoryCard';
 import { CreatorCard } from '@/components/creator/CreatorCard';
+import { EXPLORE_ASPECT, exploreLayout } from '@/src/ui/exploreLayout';
 import { SearchResultsTabs } from '@/components/search/SearchResultsTabs';
 import {
+  CreatorRailSkeleton,
   SearchDiscoverSkeleton,
   SearchMoreSkeleton,
   SearchResultsSkeleton,
@@ -80,15 +87,17 @@ import { resolveListLoadState } from '@/src/ui/contentLoadState';
 
 import { SEARCH_DEBOUNCE_MS as DEBOUNCE_MS } from '@/src/state/searchResultSession';
 const PAGE_LIMIT = 20;
-const GUTTER = 16;
-const GRID_GAP = 12;
+
 const EMPTY_DISCOVER: SearchDiscoverLanding = {
   posts: [],
   productCollections: [],
   products: [],
 };
 
-const SEARCH_PLACEHOLDER = 'Search products, creators, collections';
+const suggestionIcons = {
+  creator: 'person-outline', collection: 'play-circle-outline', product: 'bag-handle-outline',
+  trending: 'trending-up-outline', recent: 'time-outline',
+} as const;
 
 function cardsToSections(cards: {
   collections: SearchResultCard[];
@@ -125,6 +134,7 @@ function partitionResults(results: SearchResultCard[]): {
 }
 
 type ListRow =
+  | { key: string; kind: 'discover_creators' }
   | { key: string; kind: 'discover_posts' }
   | { key: string; kind: 'discover_product_collections' }
   | { key: string; kind: 'discover_products' }
@@ -139,12 +149,23 @@ type ListRow =
   | { key: string; kind: 'skeleton_more' }
   | { key: string; kind: 'footer' };
 
-export default function SearchScreen() {
+export default function ExploreScreen() {
+  const { user } = useAuth();
+  return <ExploreContent key={user?.id ?? 'guest'} />;
+}
+
+function ExploreContent() {
   const router = useRouter();
   const pathname = usePathname();
   const { width: screenWidth, fontScale } = useWindowDimensions();
   const { tokens } = useThemeMode();
   const { user } = useAuth();
+  const {items: recent, remember, remove} = useRecentSearches(user?.id);
+  const follows = useFollowStore();
+  const [pendingCreators, setPendingCreators] = useState(true);
+  const [creators, setCreators] = useState<DiscoverCreatorSuggestion[]>([]);
+  const [editing, setEditing] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const onBuy = useProductBuyHandler();
   const onAddToCart = useProductAddToCartHandler();
   const [input, setInput] = useState('');
@@ -169,16 +190,16 @@ export default function SearchScreen() {
   inputRef.current = input;
 
   const text = tokens.color.text;
-  const muted = tokens.color.textMuted;
-  const fieldBg = tokens.color.surface;
-  const fieldBorder = tokens.color.border;
 
-  const postCardWidth = Math.min(148, Math.round(screenWidth * 0.38));
-  const productCardWidth = Math.min(148, Math.round((screenWidth - GUTTER * 2 - GRID_GAP) / 2.15));
+
+
+  const GUTTER = tokens.space.md;
+  const GRID_GAP = tokens.space.sm;
+  const { collection: postCardWidth, product: productCardWidth, columns: resultColumns } =
+    exploreLayout(screenWidth, fontScale);
   const categoryCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP) / 2;
-  const resultColumns = screenWidth < 360 || fontScale >= 1.6 ? 1 : 2;
   const resultCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP * (resultColumns - 1)) / resultColumns;
-  const railGap = tokens.space.sm;
+  const railGap = tokens.space.xs;
 
   const [visibilityRevision, setVisibilityRevision] = useState(0);
   const scope=JSON.stringify([user?.id??null,visibilityRevision]);
@@ -186,6 +207,7 @@ export default function SearchScreen() {
   const [loadedScope,setLoadedScope]=useState<string|null>(null);
   const discover=loadedScope===scope?storedDiscover:EMPTY_DISCOVER;
   const discoverReels=loadedScope===scope?storedReels:[];
+  const discoveryRequest = useRef<AbortController|null>(null);
   const discoverGeneration = useRef(0);
   useEffect(() => subscribeFeedReload(reason => {
     if (reason === 'visibility') setVisibilityRevision(value => value + 1);
@@ -193,27 +215,42 @@ export default function SearchScreen() {
 
   const loadDiscover = useCallback(async () => {
     const generation = ++discoverGeneration.current;
+    discoveryRequest.current?.abort();
+    const request = new AbortController();
+    discoveryRequest.current=request;
     setDiscoverLoading(true);
     try {
-      const videos = await fetchVideosForSearch();
+      const videos = await fetchVideosForSearch(request.signal);
       if (generation !== discoverGeneration.current || scopeRef.current!==scope) return;
       setLoadedScope(scope);
       setDiscoverReels(videosToExploreCollections(videos));
       // Progressive paint: sync shelves first, then replace with hydrated data.
       setDiscover(buildSearchDiscoverLanding(videos));
       setDiscoverLoading(false);
-      const hydrated = await loadSearchDiscoverLanding(videos);
+      const hydrated = await loadSearchDiscoverLanding(videos, {
+        owner: user?.id,
+        follows, signal:request.signal,
+        onCreators: items => {
+          if (generation !== discoverGeneration.current || scopeRef.current !== scope) return;
+          setCreators(items);
+          setPendingCreators(false);
+        },
+      });
       if (generation === discoverGeneration.current && scopeRef.current===scope) setDiscover(hydrated);
     } catch {
       if (generation !== discoverGeneration.current) return;
+      setPendingCreators(false);
       setDiscoverLoading(false);
     }
-  }, [scope]);
+  }, [scope, follows, user?.id]);
 
   useEffect(() => {
+    setPendingCreators(true);
+    setCreators([]);
     setDiscover(EMPTY_DISCOVER);
     setDiscoverReels([]);
     void loadDiscover();
+    return () => { discoverGeneration.current++; discoveryRequest.current?.abort(); };
   }, [loadDiscover, visibilityRevision, user?.id]);
 
   const replaceQuery = useCallback((value: string) => {
@@ -226,7 +263,7 @@ export default function SearchScreen() {
       const next = nextSearchSession(sessionRef.current, query);
       sessionRef.current = next;
       setSession(next);
-      setSelectedCategory('collection');
+      if (!query) setSelectedCategory('collection');
       measurementRef.current = { collection:{requestId:null,results:[]},creator:{requestId:null,results:[]},product:{requestId:null,results:[]} };
     }
     setSuggestions([]);
@@ -235,6 +272,7 @@ export default function SearchScreen() {
   const resetTypedSearch = useCallback(() => {
     replaceQuery('');
     setDebouncedQuery('');
+    setScrolled(false);
     setRefreshing(false);
     setShowSuggestions(false);
   }, [replaceQuery]);
@@ -339,7 +377,7 @@ export default function SearchScreen() {
 
   useEffect(() => {
     const q = input.trim();
-    if (q.length < 2) {
+    if (!showSuggestions || !editing || q.length < 2) {
       setSuggestions([]);
       return;
     }
@@ -348,8 +386,8 @@ export default function SearchScreen() {
       void searchAutocomplete({ q, limit: 8 })
         .then((res) => {
           if (!cancelled) {
-            setSuggestions(res.suggestions);
-            setShowSuggestions(true);
+            // Only the local, removable history supplies recent searches.
+            setSuggestions(res.suggestions.filter(item => item.kind !== 'recent'));
           }
         })
         .catch(() => {
@@ -360,12 +398,13 @@ export default function SearchScreen() {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [input, user?.id, visibilityRevision]);
+  }, [input, user?.id, visibilityRevision, editing, showSuggestions]);
 
   const emitClick = useCallback(
     (entityType: 'collection' | 'creator' | 'product', id: string) => {
       const q = sessionRef.current.query;
       if (!q) return;
+      remember(q);
       const measurement = measurementRef.current[entityType];
       void recordSearchClick({
         query: q,
@@ -377,7 +416,7 @@ export default function SearchScreen() {
         /* analytics must not block nav */
       });
     },
-    [],
+    [remember],
   );
 
   const onCollectionPress = useCallback(
@@ -486,10 +525,11 @@ export default function SearchScreen() {
         router.push(productPagePath(s.id) as Href);
         return;
       }
+      remember(s.text);
       replaceQuery(s.text);
       setDebouncedQuery(s.text.trim());
     },
-    [debouncedQuery, emitClick, nextCursor, replaceQuery, router, sections.collections],
+    [debouncedQuery, emitClick, nextCursor, remember, replaceQuery, router, sections.collections],
   );
 
   const onLoadMore = useCallback(() => {
@@ -540,6 +580,7 @@ export default function SearchScreen() {
       if (discover.posts.length > 0) {
         rows.push({ key: 'discover_posts', kind: 'discover_posts' });
       }
+      if (loadedScope === scope && (creators.length || (pendingCreators && hasDiscover))) rows.push({ key: 'discover_creators', kind: 'discover_creators' });
       if (discover.productCollections.length > 0) {
         rows.push({ key: 'discover_product_collections', kind: 'discover_product_collections' });
       }
@@ -563,7 +604,7 @@ export default function SearchScreen() {
     rows.push({
       key: 'empty',
       kind: 'status',
-      text: `No results for “${debouncedQuery}”`,
+      text: `No ${selectedCategory}s for “${debouncedQuery}”`,
     });
   } else {
     if (error) rows.push({ key: 'banner-error', kind: 'banner', text: 'Couldn’t refresh. Your results are still here.' });
@@ -591,100 +632,69 @@ export default function SearchScreen() {
     }
   }
 
-  const placeholder = SEARCH_PLACEHOLDER;
+  const trackHeader = hasQuery ? undefined : (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    const y = event.nativeEvent.contentOffset.y;
+    if (y > 80) setScrolled(true);
+    else if (y <= tokens.space.xs) setScrolled(false);
+  };
+
+  const submit = (query: string) => {
+    remember(query);
+    replaceQuery(query);
+    setDebouncedQuery(query.trim());
+    setShowSuggestions(false);
+    Keyboard.dismiss();
+  };
+  const showSearchAction = editing && showSuggestions && hasQuery;
+  const suggesting = showSearchAction && suggestions.length > 0;
 
   return (
     <View style={[styles.root, { backgroundColor: tokens.color.canvasSoft }]}>
-      <TopBar mode="page" title="Search" />
-
-      <View
-        style={[
-          styles.header,
-          {
-            paddingHorizontal: GUTTER,
-            paddingTop: tokens.space.sm,
-            paddingBottom: tokens.space.md,
-            gap: tokens.space.md,
-          },
-        ]}
-      >
-        <View
-          style={[
-            styles.inputRow,
-            {
-              backgroundColor: fieldBg,
-              borderColor: fieldBorder,
-              borderRadius: tokens.radius.lg,
-            },
-          ]}
-        >
-          <Ionicons
-            name="search-outline"
-            size={18}
-            color={muted}
-          />
-          <TextInput
-            value={input}
-            onChangeText={(v) => {
-              replaceQuery(v);
-              setShowSuggestions(true);
-            }}
-            placeholder={placeholder}
-            placeholderTextColor={muted}
-            returnKeyType="search"
-            autoCorrect={false}
-            autoCapitalize="none"
-            autoComplete="off"
-            keyboardType="default"
-            clearButtonMode="while-editing"
-            onSubmitEditing={() => {
-              setDebouncedQuery(input.trim());
-              setShowSuggestions(false);
-              Keyboard.dismiss();
-            }}
-            onFocus={() => {
-              if (suggestions.length > 0) setShowSuggestions(true);
-            }}
-            style={[
-              styles.input,
-              {
-                color: text,
-                fontFamily: tokens.fontFamily.regular,
-                fontSize: tokens.fontSize.body,
-                lineHeight: tokens.lineHeight.body,
-              },
-            ]}
-          />
-        </View>
-        {hasQuery ? <SearchResultsTabs selected={selectedCategory} onSelect={setSelectedCategory} /> : null}
-        {showSuggestions && suggestions.length > 0 ? (
-          <View
-            style={[
-              styles.suggestBox,
-              {
-                backgroundColor: fieldBg,
-                borderColor: fieldBorder,
-                borderRadius: tokens.radius.lg,
-              },
-            ]}
-          >
-            {suggestions.map((s, i) => (
-              <Pressable
-                key={`${s.kind}-${s.text}-${i}`}
-                onPress={() => onSuggestionPress(s)}
-                style={[styles.suggestRow, { paddingHorizontal: tokens.space.sm + 2 }]}
-              >
-                <Text style={[typeStyle(tokens, 'tileTitle'), { flex: 1 }]} numberOfLines={1}>
-                  {s.text}
-                </Text>
-                <Text style={typeStyle(tokens, 'tileMeta')}>{s.kind}</Text>
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-      </View>
-
+      <ExploreHeader value={input} editing={editing} compact={editing || hasQuery || scrolled}
+        onChange={value => { replaceQuery(value); setShowSuggestions(true); }}
+        onFocus={() => { setEditing(true); setShowSuggestions(true); }}
+        onBlur={() => { setEditing(false); setShowSuggestions(false); }}
+        onSubmit={() => submit(input)}
+        onClose={() => { Keyboard.dismiss(); resetTypedSearch(); }} />
+      {editing && !hasQuery && recent.length > 0 &&
+        <RecentSearches items={recent} onSelect={submit} onRemove={remove} />}
+      {showSearchAction && (
+        <Pressable accessibilityRole="button" accessibilityLabel={`Search for “${input.trim()}”`}
+          onPress={() => submit(input)}
+          style={{minHeight:48,flexDirection:'row',alignItems:'center',gap:tokens.space.sm,
+            marginHorizontal:tokens.space.md,marginTop:tokens.space.xs}}>
+          <Ionicons accessible={false} name="search-outline" size={18} color={tokens.color.primary}/>
+          <Text numberOfLines={1} style={[typeStyle(tokens,'tileTitle'),{flex:1,color:tokens.color.primary}]}>
+            Search for “{input.trim()}”
+          </Text>
+        </Pressable>
+      )}
+      {hasQuery && !suggesting && <View style={{paddingHorizontal:tokens.space.md,paddingTop:tokens.space.sm}}>
+        <SearchResultsTabs selected={selectedCategory} onSelect={category => {
+          Keyboard.dismiss();
+          setShowSuggestions(false);
+          setSelectedCategory(category);
+        }} />
+      </View>}
+      {suggesting && <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled"
+        contentContainerStyle={{paddingHorizontal:tokens.space.md,paddingBottom:tokens.space.xs}}>
+        {suggestions.map((s,i) => (
+          <Pressable key={s.kind+'-'+i} accessibilityRole="button" onPress={() => onSuggestionPress(s)}
+            style={({pressed}) => ({minHeight:48,flexDirection:'row',alignItems:'center',gap:tokens.space.sm,
+              opacity:pressed ? tokens.motion.pressOpacity : 1})}>
+            <Ionicons name={suggestionIcons[s.kind]} size={18} color={tokens.color.primary}/>
+            <Text style={[typeStyle(tokens,'tileTitle'),{flex:1}]} numberOfLines={1}>{s.text}</Text>
+            <Text style={typeStyle(tokens,'tileMeta')}>{s.kind.charAt(0).toUpperCase()+s.kind.slice(1)}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>}
       <FlatList
+        key={hasQuery ? JSON.stringify([input.trim(),selectedCategory]) : 'explore'}
+        style={{flex:1,display:suggesting ? 'none' : 'flex'}}
+        onScroll={trackHeader}
+        onScrollEndDrag={trackHeader}
+        onMomentumScrollEnd={trackHeader}
+        scrollEventThrottle={32}
         data={rows}
         keyExtractor={(item) => item.key}
         keyboardShouldPersistTaps="handled"
@@ -695,20 +705,20 @@ export default function SearchScreen() {
             paddingHorizontal: GUTTER,
             paddingTop: tokens.space.sm,
             paddingBottom: tokens.space.xxl,
-            gap: tokens.space.xl,
+            gap: hasQuery ? tokens.space.sm : tokens.space.lg,
           },
         ]}
         refreshControl={
           <RefreshControl refreshing={hasQuery ? activeTab.refreshing : refreshing} onRefresh={onRefresh} tintColor={text} />
         }
-        onEndReached={onLoadMore}
+        onEndReached={suggesting ? undefined : onLoadMore}
         onEndReachedThreshold={0.4}
         onScrollBeginDrag={() => setShowSuggestions(false)}
         renderItem={({ item }) => {
           if (item.kind === 'discover_posts') {
             return (
-              <View style={{ gap: tokens.space.md }}>
-                <SectionHeader title={SEARCH_DISCOVER_COPY.latestCollections} />
+              <View style={{ gap: tokens.space.sm }}>
+                <SectionHeader title={SEARCH_DISCOVER_COPY.collections} />
                 <ContentRail
                   gutter={GUTTER}
                   itemPitch={postCardWidth + railGap}
@@ -717,6 +727,7 @@ export default function SearchScreen() {
                   {discover.posts.map((collection) => (
                     <View key={collection.collectionId} style={{ width: postCardWidth }}>
                       <PublicCollectionTile
+                        aspectRatio={EXPLORE_ASPECT.collection}
                         collection={collection}
                         onPress={onDiscoverCollectionPress}
                       />
@@ -726,9 +737,13 @@ export default function SearchScreen() {
               </View>
             );
           }
+          if (item.kind === 'discover_creators') {
+            if (pendingCreators) return <CreatorRailSkeleton />;
+            return <DiscoverCreatorsSection explore items={creators} loading={false} />;
+          }
           if (item.kind === 'discover_product_collections') {
             return (
-              <View style={{ gap: tokens.space.md }}>
+              <View style={{ gap: tokens.space.sm }}>
                 <SectionHeader title={SEARCH_DISCOVER_COPY.productCollections} />
                 <View style={{ gap: GRID_GAP }}>
                   {productCollectionRows.map((row) => (
@@ -739,6 +754,8 @@ export default function SearchScreen() {
                       {row.map((shelf) => (
                         <View key={shelf.username} style={{ width: categoryCardWidth }}>
                           <StashCategoryCard
+                            adaptivePreview aspectRatio={EXPLORE_ASPECT.shelf}
+                            avatarUrl={shelf.avatarUrl}
                             category={creatorProductShelfToStashCategoryCard(shelf)}
                             metaLabel={creatorProductShelfMetaLabel(shelf)}
                             onPress={() => onProductCollectionPress(shelf)}
@@ -754,7 +771,7 @@ export default function SearchScreen() {
           }
           if (item.kind === 'discover_products') {
             return (
-              <View style={{ gap: tokens.space.md }}>
+              <View style={{ gap: tokens.space.sm }}>
                 <SectionHeader title={SEARCH_DISCOVER_COPY.recentProducts} />
                 <ContentRail
                   gutter={GUTTER}
@@ -765,7 +782,7 @@ export default function SearchScreen() {
                     <View key={product.id} style={{ width: productCardWidth }}>
                       <ProductCard
                         product={product}
-                        variant="related"
+                        variant="related" compactRail mediaAspect={EXPLORE_ASPECT.featured}
                         onBuy={product.catalogProductId ? onBuy : undefined}
                         showIndexPrice
                         onPress={onProductPress}
@@ -816,7 +833,7 @@ export default function SearchScreen() {
           if (item.kind === 'collection_row') {
             return <View style={{ flexDirection: 'row', gap: GRID_GAP }}>
               {item.collections.map(collection => <View key={collection.collectionId} style={{ width: resultCardWidth }}>
-                <CollectionTile collection={collection} onPress={onCollectionPress} />
+                <CollectionTile aspectRatio={EXPLORE_ASPECT.collectionResult} collection={collection} onPress={onCollectionPress} />
               </View>)}
             </View>;
           }
@@ -830,7 +847,7 @@ export default function SearchScreen() {
           if (item.kind === 'product_row') {
             return <View style={{ flexDirection: 'row', gap: GRID_GAP }}>
               {item.products.map(product => <View key={product.id} style={{ width: resultCardWidth }}>
-                <ProductCard product={product} variant="related" showIndexPrice onPress={onProductPress}
+                <ProductCard product={product} variant="related" mediaAspect={EXPLORE_ASPECT.product} showIndexPrice onPress={onProductPress}
                   onAddToCart={product.catalogProductId ? onAddToCart : undefined}
                   onBuy={product.catalogProductId ? onBuy : undefined} />
               </View>)}
@@ -845,35 +862,8 @@ export default function SearchScreen() {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  header: {
-    zIndex: 2,
-  },
-  inputRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    gap: 8,
-    minHeight: 44,
-  },
-  input: {
-    flex: 1,
-    paddingVertical: 10,
-  },
-  suggestBox: {
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-  },
-  suggestRow: {
-    paddingVertical: 12,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
-  },
   listContent: {},
-  landing: {
-    paddingTop: 8,
-  },
+
   banner: {
     borderWidth: StyleSheet.hairlineWidth,
   },

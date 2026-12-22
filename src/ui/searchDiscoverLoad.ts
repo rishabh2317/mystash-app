@@ -4,11 +4,13 @@
  */
 
 import { videosToExploreCollections } from '@/src/mappers/exploreCollectionMapper';
+import { DISCOVER_CREATORS_PROFILE_LIMIT, type DiscoverCreatorSuggestion } from './discoverCreators';
+import { loadDiscoverCreatorSuggestions } from '../services/discoverCreatorsLoad';
+import { discoverySummaries } from '../services/discoveryBatch';
+import { boundedMap } from '../services/discoveryWindow';
+import type { EngagementStore } from '../services/engagementStore';
 import type { Video } from '@/src/mocks/videos';
-import {
-  fetchCollectionById,
-  listCreatorProducts,
-} from '@/src/services/collectionApi';
+import { fetchCollectionById, listCreatorProducts } from '@/src/services/collectionApi';
 import { BlockedProfileError, fetchPublicCreatorByUsername, UserApiError } from '@/src/services/userApi';
 import type { CollectionViewModel } from '@/src/types/collection';
 import {
@@ -21,51 +23,55 @@ import {
   type SearchDiscoverLanding,
 } from '@/src/ui/searchDiscoverUx';
 
-async function hydratePostViews(posts: CollectionViewModel[]): Promise<CollectionViewModel[]> {
-  return Promise.all(
-    posts.map(async (post) => {
-      try {
-        const agg = await fetchCollectionById(post.collectionId);
-        return {
-          ...post,
-          title: post.title ?? agg.collection.title,
-          heroThumbnailUrl: post.heroThumbnailUrl ?? agg.collection.heroThumbnailUrl,
-          productCount: Math.max(post.productCount, agg.tags?.length ?? 0),
-          creator: {
-            ...post.creator,
-            id: agg.collection.creatorId || post.creator.id,
-            username: agg.collection.creatorUsername ?? post.creator.username,
-            displayName: agg.collection.creatorName ?? post.creator.displayName,
-            avatarUrl: agg.collection.creatorAvatar ?? post.creator.avatarUrl,
-          },
-          counters: {
-            views: Math.max(0, Math.floor(agg.collection.viewsCount ?? 0)),
-            saves: Math.max(0, Math.floor(agg.collection.savesCount ?? 0)),
-          },
-        };
-      } catch {
-        return post;
-      }
-    }),
-  );
+async function hydratePostViews(
+  posts: CollectionViewModel[],
+  signal: AbortSignal,
+): Promise<CollectionViewModel[]> {
+  return boundedMap(posts, signal, async (post) => {
+    try {
+      const agg = await fetchCollectionById(post.collectionId, signal);
+      return {
+        ...post,
+        title: post.title ?? agg.collection.title,
+        heroThumbnailUrl: post.heroThumbnailUrl ?? agg.collection.heroThumbnailUrl,
+        productCount: Math.max(post.productCount, agg.tags?.length ?? 0),
+        creator: {
+          ...post.creator,
+          id: agg.collection.creatorId || post.creator.id,
+          username: agg.collection.creatorUsername ?? post.creator.username,
+          displayName: agg.collection.creatorName ?? post.creator.displayName,
+          avatarUrl: agg.collection.creatorAvatar ?? post.creator.avatarUrl,
+        },
+        counters: {
+          views: Math.max(0, Math.floor(agg.collection.viewsCount ?? 0)),
+          saves: Math.max(0, Math.floor(agg.collection.savesCount ?? 0)),
+        },
+      };
+    } catch {
+      return post;
+    }
+  });
 }
 
-async function hydrateOneCreatorShelf(seed: CreatorShelfSeed): Promise<CreatorProductShelf | null> {
+async function hydrateOneCreatorShelf(
+  seed: CreatorShelfSeed,
+  profile: typeof fetchPublicCreatorByUsername,
+  signal: AbortSignal,
+): Promise<CreatorProductShelf | null> {
   let username = seed.username;
   let creatorId = seed.creatorId;
   let displayName = seed.displayName;
   let followers = 0;
+  let avatarUrl: string | null = null;
   let productCount = seed.feedProductCount;
   let previewUrls = seed.previewUrls;
 
   if (!username && seed.sampleCollectionId) {
     try {
-      const agg = await fetchCollectionById(seed.sampleCollectionId);
+      const agg = await fetchCollectionById(seed.sampleCollectionId, signal);
       username = agg.collection.creatorUsername?.trim() || username;
       creatorId = agg.collection.creatorId || creatorId;
-      displayName =
-        agg.collection.creatorName?.trim() ||
-        (username ? `@${username}` : displayName);
+      displayName = agg.collection.creatorName?.trim() || (username ? `@${username}` : displayName);
     } catch {
       /* keep seed */
     }
@@ -73,23 +79,24 @@ async function hydrateOneCreatorShelf(seed: CreatorShelfSeed): Promise<CreatorPr
 
   if (username) {
     try {
-      const creator = await fetchPublicCreatorByUsername(username);
+      const creator = await profile(username);
       username = creator.username;
       creatorId = creator.userId;
       displayName = creator.displayName?.trim() || `@${creator.username}`;
+      avatarUrl = creator.avatarUrl ?? null;
       followers = Math.max(0, creator.followersCount ?? 0);
     } catch (error) {
-      if (error instanceof BlockedProfileError || (error instanceof UserApiError && error.statusCode === 404)) return null;
+      if (error instanceof BlockedProfileError || (error instanceof UserApiError && error.statusCode === 404))
+        return null;
     }
   }
 
   if (creatorId) {
     try {
-      const page = await listCreatorProducts(creatorId, { limit: 8 });
+      const page = await listCreatorProducts(creatorId, { limit: 8, signal });
       if (page.products.length > 0) {
-        previewUrls = page.products
-          .slice(0, 4)
-          .map((p) => productPreviewUri(p.heroImage));
+        // Let the collage skip duplicates and fall back to the remaining loaded photos.
+        previewUrls = page.products.map((p) => productPreviewUri(p.heroImage));
         productCount = Math.max(productCount, page.products.length);
         if (page.nextCursor) {
           productCount = Math.max(productCount, seed.feedProductCount);
@@ -108,12 +115,8 @@ async function hydrateOneCreatorShelf(seed: CreatorShelfSeed): Promise<CreatorPr
     productCount,
     previewUrls,
     followers,
+    avatarUrl,
   };
-}
-
-async function hydrateCreatorShelves(seeds: CreatorShelfSeed[]): Promise<CreatorProductShelf[]> {
-  const results = await Promise.all(seeds.map((seed) => hydrateOneCreatorShelf(seed)));
-  return results.filter((shelf): shelf is CreatorProductShelf => shelf != null);
 }
 
 /**
@@ -122,18 +125,79 @@ async function hydrateCreatorShelves(seeds: CreatorShelfSeed[]): Promise<Creator
  */
 export async function loadSearchDiscoverLanding(
   videos: Video[],
+  discovery: {
+    owner?: string;
+    follows: EngagementStore | null;
+    signal: AbortSignal;
+    onCreators: (items: DiscoverCreatorSuggestion[]) => void;
+  },
 ): Promise<SearchDiscoverLanding> {
   const postSeeds = videosToExploreCollections(videos).slice(0, SEARCH_DISCOVER_POSTS_LIMIT);
   const shelfSeeds = buildCreatorProductShelfSeeds(videos);
 
-  const [posts, productCollections] = await Promise.all([
-    hydratePostViews(postSeeds),
-    hydrateCreatorShelves(shelfSeeds),
+  // Share in-flight public profile reads within this refresh only.
+  const profiles = new Map<string, ReturnType<typeof fetchPublicCreatorByUsername>>();
+  function profile(username: string) {
+    const key = username.replace(/^@/, '').toLowerCase();
+    const result = profiles.get(key) ?? fetchPublicCreatorByUsername(username, discovery.signal);
+    profiles.set(key, result);
+    return result;
+  }
+
+  const { signal, follows, owner } = discovery;
+  void loadDiscoverCreatorSuggestions({
+    follows,
+    signal,
+    videos,
+    profile,
+    limit: DISCOVER_CREATORS_PROFILE_LIMIT,
+  })
+    .then((page) => discovery.onCreators(page.items))
+    .catch(() => {
+      if (!signal.aborted) discovery.onCreators([]);
+    });
+
+  const batch = await discoverySummaries(
+    owner,
+    postSeeds.map((post) => post.collectionId),
+    shelfSeeds.flatMap((seed) => (seed.sampleCollectionId ? [seed.sampleCollectionId] : [])),
+    signal,
+  );
+  if (batch) {
+    const byId = new Map(batch.shelves.map((shelf) => [shelf.collectionId, shelf]));
+    const posts = new Map(postSeeds.map((post) => [post.collectionId, post]));
+    return {
+      posts: batch.collections.map((row) => {
+        const seed = posts.get(row.collectionId);
+        return {
+          ...row,
+          title: seed?.title ?? row.title,
+          heroThumbnailUrl: seed?.heroThumbnailUrl ?? row.heroThumbnailUrl,
+        };
+      }),
+      productCollections: shelfSeeds.flatMap((seed) => {
+        const shelf = seed.sampleCollectionId && byId.get(seed.sampleCollectionId);
+        return shelf
+          ? [
+              {
+                ...shelf,
+                previewUrls: shelf.previewUrls.some(Boolean) ? shelf.previewUrls : seed.previewUrls,
+              },
+            ]
+          : [];
+      }),
+      products: collectRecentFeedProducts(videos),
+    };
+  }
+
+  const [posts, shelves] = await Promise.all([
+    hydratePostViews(postSeeds, signal),
+    boundedMap(shelfSeeds, signal, (seed) => hydrateOneCreatorShelf(seed, profile, signal)),
   ]);
 
   return {
     posts,
-    productCollections,
+    productCollections: shelves.filter((shelf): shelf is CreatorProductShelf => shelf != null),
     products: collectRecentFeedProducts(videos),
   };
 }

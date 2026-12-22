@@ -18,6 +18,7 @@ export function isSearchFlowPath(pathname: string): boolean {
     p.startsWith('/reel/') ||
     p === '/cart' ||
     p.startsWith('/cart/') ||
+    p.startsWith('/product/') ||
     p.startsWith('/product-list/')
   );
 }

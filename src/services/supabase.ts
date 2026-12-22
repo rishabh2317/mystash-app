@@ -172,22 +172,9 @@ export async function fetchProductsForVideo(videoId: string): Promise<Product[]>
   return map.get(videoId) ?? [];
 }
 
-export async function fetchVideosForSearch():Promise<Video[]>{
-  const rows=await searchDiscoveryRows(supabase) as unknown as Array<DatabaseVideo & {video_products:VideoProductRow[]}>;
+export async function fetchVideosForSearch(signal?: AbortSignal):Promise<Video[]>{
+  const rows=await searchDiscoveryRows(supabase,signal) as unknown as Array<DatabaseVideo & {video_products:VideoProductRow[]}>;
   return rows.map(row=>mapVideoRow(row,row.video_products.map(mapRowToProduct)));
-}
-
-export async function fetchVideos(): Promise<Video[]> {
-  const { data, error } = await supabase.from('videos').select('*').order('created_at', { ascending: false });
-
-  if (error) {
-    console.error('Supabase videos select error:', error.code, error.message);
-    throw new Error(error.message || 'Could not load videos from Supabase');
-  }
-
-  const rows = (data ?? []) as DatabaseVideo[];
-  const productMap = await fetchProductsForVideos(rows.map((v) => v.id));
-  return rows.map((video) => mapVideoRow(video, productMap.get(video.id) ?? []));
 }
 
 export async function fetchVideoById(id: string): Promise<Video | null> {

@@ -21,7 +21,30 @@ export class StoredVenuePhoto {
   async read(id: string, identity: string): Promise<Resource> {
     const {data,error} = await this.db.from('places').select('public_image_result').eq('id',id).maybeSingle();
     if (error) throw error;
-    const result = data?.public_image_result;
+    return this.validated(data?.public_image_result, identity);
+  }
+
+  // Only pass IDs from an already authorized page. Project exactly the fields used by venuePhotoIdentity.
+  async readPage(ids: string[]) {
+    const images = new Map<string,Resource>();
+    if (!ids.length) return images;
+    const {data,error} = await this.db.from('places')
+      .select('id,provider_place_id,name,latitude,longitude,official_photo,public_image_result')
+      .in('id',ids).abortSignal(AbortSignal.timeout(4000));
+    if (error) throw error;
+    for (const row of data ?? []) {
+      const identity = venuePhotoIdentity({
+        providerPlaceId:String(row.provider_place_id),name:String(row.name),
+        latitude:typeof row.latitude==='number'?row.latitude:null,
+        longitude:typeof row.longitude==='number'?row.longitude:null,
+        officialPhoto:row.official_photo,
+      });
+      images.set(row.id,this.validated(row.public_image_result,identity));
+    }
+    return images;
+  }
+
+  private validated(result: {identity?:unknown;resource?:unknown}|null, identity:string): Resource {
     if (!result || result.identity !== identity) return null;
     const resource = readPlaceImageResource(result.resource);
     if (resource?.source === 'official') {

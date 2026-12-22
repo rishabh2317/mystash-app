@@ -183,7 +183,7 @@ export default function StashSourceScreen() {
                 relatedImage={previewId ? <PrivateFindImage id={previewId} style={{width:'100%',aspectRatio:1}}/> : privateSourceId(item) ? <PrivateFindImage id={model.id} productId={model.id} savedFinding style={{width:'100%',aspectRatio:1}}/> : undefined}
                 buyLabel={privateSourceId(item) ? 'Shopping options' : undefined} showIndexPrice onPress={() => openProduct(item)}
                 onRemove={() => remove(item)} onOpenSource={sourceVideo ? openSource : undefined}
-                onBuy={() => privateSourceId(item) ? openProduct(item) : setShopping({ id: model.id, name: model.title, image: model.heroImage ?? '', price: model.price ?? '' })} /> : null; })()
+                onBuy={() => privateSourceId(item) ? openProduct(item) : setShopping({ id: model.id, catalog_product_id: model.catalogProductId ?? undefined, name: model.title, image: model.heroImage ?? '', price: model.price ?? '' })} /> : null; })()
               : <PlaceCard allowVenuePhoto importId={id} leadId={item.result.id} item={{ ...sourcePlaceModel(item, id, visible.places), ...(sourceVideo ? { sourceVideo } : {}) }} onSearch={onPlaceSearch}
                 onRemove={() => remove(item)} onOpenSource={(source, sources) => setSelectedSources(sources?.length ? sources : [source])} />}
           </View>)}

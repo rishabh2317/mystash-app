@@ -11,7 +11,9 @@ import { BackButton } from './BackButton';
 
 type Props = {
   mode: TopBarMode;
+  inline?: boolean;
   title?: string;
+  titleContent?: React.ReactNode;
   showBack?: boolean;
   includeTopInset?: boolean;
   /**
@@ -32,7 +34,9 @@ type Props = {
  */
 export function TopBar({
   mode,
+  inline = false,
   title,
+  titleContent,
   showBack = false,
   includeTopInset = true,
   backAccessibilityLabel,
@@ -60,19 +64,22 @@ export function TopBar({
       {showBack ? (
         <BackButton mode={mode} accessibilityLabel={backAccessibilityLabel} onPress={onBack} />
       ) : null}
-      <Text
-        pointerEvents="none"
-        style={[styles.title, typeStyle(tokens, 'chromeTitle'), { color: textColor }]}
-        numberOfLines={1}
-      >
-        {title ?? ''}
-      </Text>
+      {titleContent ? <View style={styles.title}>{titleContent}</View> : (
+        <Text
+          pointerEvents="none"
+          style={[styles.title, typeStyle(tokens, 'chromeTitle'), { color: textColor }]}
+          numberOfLines={1}
+        >
+          {title ?? ''}
+        </Text>
+      )}
       <View style={styles.trailing} pointerEvents="box-none">
         {trailing ?? (showBack ? null : <View style={styles.slot} pointerEvents="none" />)}
       </View>
     </View>
   );
 
+  if (immersive && inline) return row;
   if (immersive) {
     return (
       <View pointerEvents="box-none" style={styles.immersiveWrap}>

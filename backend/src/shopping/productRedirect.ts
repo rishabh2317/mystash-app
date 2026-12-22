@@ -54,8 +54,8 @@ async function redirectCatalog(
   destination: ShoppingResolution,
   requestedProductId: string,
   country: string,
+  userId: string | null,
 ): Promise<void> {
-  const userId = await authenticatedUserId(req);
   const attribution = await resolveRedirectAttribution(admin, {
     productId: product.id, collectionId: queryString(req.query.collectionId),
     tagId: queryString(req.query.tagId), videoId: queryString(req.query.videoId), userId,
@@ -157,19 +157,20 @@ export function createProductRedirectHandler(admin: SupabaseClient) {
   return async (req: Request, res: Response): Promise<void> => {
     const productId = req.params.id;
     const offerId = queryString(req.query.offerId);
-    const country = await resolveShoppingRequestCountry(admin,req);
+    const actor = await authenticatedUserId(req);
+    const country = await resolveShoppingRequestCountry(admin,req,actor);
     const product = await catalog.resolveActiveProduct(productId);
     if (product && product.status !== 'HIDDEN') {
       const destination = resolver.resolve(product, { offerId, country });
       if (!destination && !offerId) {
         const fallback=discoveryDestination({name:product.name,brand:product.brand,country,evidence:storedBrandEvidence(product)});
-        if(fallback){await recordOutboundObservation(admin,req,await authenticatedUserId(req),{productId:product.id,namespace:'catalog',destinationKind:fallback.kind,affiliate:false});if(wantsJson(req))res.json({url:fallback.url,merchantName:fallback.label,country});else res.redirect(302,fallback.url);return;}
+        if(fallback){await recordOutboundObservation(admin,req,actor,{productId:product.id,namespace:'catalog',destinationKind:fallback.kind,affiliate:false});if(wantsJson(req))res.json({url:fallback.url,merchantName:fallback.label,country});else res.redirect(302,fallback.url);return;}
       }
       if (!destination) {
         res.status(404).json({ error: 'No shopping destination is available for this product' });
         return;
       }
-      await redirectCatalog(req, res, admin, engagement, product, destination, productId,country);
+      await redirectCatalog(req, res, admin, engagement, product, destination, productId,country,actor);
       return;
     }
 
@@ -180,11 +181,11 @@ export function createProductRedirectHandler(admin: SupabaseClient) {
     }
     const source = discoveredShoppingSource(imported);
     const dest = offerId
-      ? findStoredShoppingDestination(source, offerId)
+      ? findStoredShoppingDestination(source, offerId, country)
       : listStoredShoppingDestinations(source,country)[0] ?? null;
     if(!dest){
       const fallback=!offerId?discoveryDestination({name:imported.name,brand:imported.brand,country,evidence:storedBrandEvidence(imported)}):null;
-      if(fallback){await recordOutboundObservation(admin,req,await authenticatedUserId(req),{productId:imported.id,namespace:'discovered',destinationKind:fallback.kind,affiliate:false});if(wantsJson(req))res.json({url:fallback.url,merchantName:fallback.label,country});else res.redirect(302,fallback.url);return;}
+      if(fallback){await recordOutboundObservation(admin,req,actor,{productId:imported.id,namespace:'discovered',destinationKind:fallback.kind,affiliate:false});if(wantsJson(req))res.json({url:fallback.url,merchantName:fallback.label,country});else res.redirect(302,fallback.url);return;}
       res.status(404).json({error:'No shopping destination is available for this product'});return;
     }
     const baseUrl = dest.url;
@@ -196,7 +197,7 @@ export function createProductRedirectHandler(admin: SupabaseClient) {
       res.status(404).json({ error: 'Product not found' });
       return;
     }
-    await recordOutboundObservation(admin,req,await authenticatedUserId(req),{productId:imported.id,namespace:'discovered',
+    await recordOutboundObservation(admin,req,actor,{productId:imported.id,namespace:'discovered',
       destinationKind:'listing',affiliate:false});
     logger.info({ productId, offerId, destinationHost: new URL(listing).hostname, country }, 'shopping.redirect.listing');
     if (wantsJson(req)) {

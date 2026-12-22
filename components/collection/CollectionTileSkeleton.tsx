@@ -60,7 +60,7 @@ export function CollectionTileSkeleton({ variant = 'tile', aspectRatio, radius }
         },
       ]}
     >
-      <SkeletonBlock radius={0} style={styles.thumb} />
+      <SkeletonBlock radius={0} style={[styles.thumb, aspectRatio != null && {aspectRatio}]} />
       <View style={{ padding: 10, gap: 6 }}>
         <SkeletonBlock height={14} />
         <SkeletonBlock height={12} width="60%" />

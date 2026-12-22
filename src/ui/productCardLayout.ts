@@ -4,6 +4,7 @@ import type { ThemeTokens } from '@/src/theme/tokens';
 export const PRODUCT_CARD_LAYOUT = {
   collageGutter: 3,
   collectionThumbSize: 96,
+  collectionRowThumb: 72,
   relatedMediaAspect: 1,
   miniMediaAspect: 1,
   standardThumb: 88,

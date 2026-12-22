@@ -33,7 +33,9 @@ describe('Home feed product zone contracts', () => {
   it('shelf uses Shop this post CTA + mini ProductCard rail', () => {
     const shelf = readFileSync(join(ROOT, 'components/feed/FeedProductShelf.tsx'), 'utf8');
     const card = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
-    const sheet = readFileSync(join(ROOT, 'components/feed/FeedProductSheet.tsx'), 'utf8');
+    const feed = readFileSync(join(ROOT, 'components/feed/FeedProductSheet.tsx'), 'utf8');
+    assert.match(feed, /CatalogShoppingSheet/);
+    const sheet = readFileSync(join(ROOT, 'components/commerce/CatalogShoppingSheet.tsx'), 'utf8');
     const home = readFileSync(join(ROOT, 'app/(tabs)/watch.tsx'), 'utf8');
 
     assert.match(shelf, /FEED_SHOP_COPY\.shopThisPost/);
@@ -44,7 +46,7 @@ describe('Home feed product zone contracts', () => {
     assert.doesNotMatch(shelf, /HERO_WIDTH|CHIP_SIZE|selected\.price/);
     assert.match(card, /variant === 'mini'/);
     assert.match(card, /raisedCardChrome/);
-    assert.match(sheet, /fetchProductPage/);
+    assert.match(sheet, /fetchProductOffers/);
     assert.match(sheet, /fetchLivePrices/);
     assert.match(sheet, /openProductShopping/);
     assert.match(sheet, /feedShopPresentation/);

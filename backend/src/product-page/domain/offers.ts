@@ -1,5 +1,5 @@
 import {
-  isUnavailableAvailability,
+  eligibleDestination,
   userFacingAvailability,
   type StoredShoppingDestination,
 } from '../../shopping/storedDestinations';
@@ -8,10 +8,11 @@ import type { ProductPageOffer, ProductPageOfferAction } from './types';
 export function projectPageOffers(
   destinations: StoredShoppingDestination[],
   action: Exclude<ProductPageOfferAction, 'none'>,
+  country?: string | null,
 ): ProductPageOffer[] {
   const offers: ProductPageOffer[] = [];
   for (const dest of destinations) {
-    const unavailable = isUnavailableAvailability(dest.availability);
+    const unavailable = !eligibleDestination(dest, country);
     // Missing price must not drop a valid merchant destination.
     offers.push({
       id: dest.offerId,

@@ -12,6 +12,7 @@ import { collectionPath } from '@/src/services/sharePaths';
 import { useProductAddToCartHandler } from '@/src/services/productActionOrchestration';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { FEED_SHOP_COPY } from '@/src/ui/feedShop';
+import { FEED_MIN_HIT_TARGET } from '@/src/ui/feedA11y';
 import { railCardWidth } from '@/src/ui/rail';
 
 /** Matches FeedReelOverlay MEDIA_GUTTER for card pitch math. */
@@ -20,6 +21,7 @@ const MEDIA_GUTTER = 14;
 const RAIL = { visible: 3.1, peek: 22, minWidth: 88, maxWidth: 108 };
 
 type Props = {
+  actionWidth: number;
   products: Product[];
   collectionId?: string | null;
   onProductPress?: (product: Product) => void;
@@ -29,7 +31,7 @@ type Props = {
  * Home feed product zone: pill “Shop this post” → Collection page,
  * plus a compact mini ProductCard rail for attached products.
  */
-export function FeedProductShelf({ products, collectionId, onProductPress }: Props) {
+export function FeedProductShelf({ actionWidth, products, collectionId, onProductPress }: Props) {
   const router = useRouter();
   const { tokens } = useThemeMode();
   const { width: screenWidth } = useWindowDimensions();
@@ -69,6 +71,7 @@ export function FeedProductShelf({ products, collectionId, onProductPress }: Pro
           style={({ pressed }) => [
             styles.shopPill,
             {
+              width: actionWidth,
               backgroundColor: tokens.immersive.surfaceRaised,
               borderColor: tokens.immersive.border,
               borderRadius: tokens.radius.pill,
@@ -130,7 +133,9 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   shopPill: {
-    alignSelf: 'flex-start',
+    minHeight: FEED_MIN_HIT_TARGET,
+    alignSelf: 'center',
+    justifyContent: 'space-between',
     maxWidth: '100%',
     flexDirection: 'row',
     alignItems: 'center',

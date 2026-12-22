@@ -44,6 +44,8 @@ export type YoutubeWebHtmlOptions = {
    * which belong on an inline editorial player.
    */
   loop?: boolean;
+  /** Noninteractive Collection preview. Watch retains its existing input handling. */
+  preview?: boolean;
 };
 
 /** HTML document + iframe params used by the home feed WebView (must match `baseUrl`). */
@@ -66,6 +68,7 @@ export function buildYoutubeWebHtml(
     enablejsapi: '1',
     origin: parentOrigin,
   });
+  if (options.preview) q.set('disablekb', '1');
   if (options.loop) {
     // `loop` only takes effect on a single-video embed when the video is also
     // the playlist, per the IFrame Player API.
@@ -88,6 +91,8 @@ export function buildYoutubeWebHtml(
     iframe#videoPlayer {
       position: absolute; top: 0; left: 0; width: 100vw; height: 100vh; border: none;
       transform: scale(${scale}); transform-origin: center center;
+      ${options.preview ? `width: 300vw; height: 300vh; top: -100vh; left: -100vw;
+        transform: scale(${scale / 3}); pointer-events: none;` : ''}
     }
   </style>
 </head>
@@ -126,6 +131,9 @@ export function buildYoutubeWebHtml(
         if (typeof data === 'string') {
           try { data = JSON.parse(data); } catch (e) { return; }
         }
+        ${options.preview ? `if (data && data.event === 'infoDelivery' && data.info && data.info.playerState === 1) {
+          data = {event:'onStateChange', info:1};
+        }` : ''}
         if (!data || data.event !== 'onStateChange') return;
         var state = typeof data.info === 'number' ? data.info : Number(data.info);
         if (state === 1 && !window.__mystashPostedFrame && window.ReactNativeWebView) {

@@ -6,7 +6,6 @@ import { typeStyle } from '@/src/theme/typography';
 import { SavedCollectionsEmpty } from './SavedCollectionsEmpty';
 import { IllustratedEmptyState } from '@/components/status/IllustratedEmptyState';
 import { EMPTY_STATES } from '@/src/ui/emptyStates';
-import { ActionChoiceRow } from '@/components/ui/ActionChoiceRow';
 import React, { useState } from 'react';
 import { FlatList, LayoutAnimation, Platform, StyleSheet, UIManager, useWindowDimensions, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -82,6 +81,7 @@ export function PersonalProfile({
   const [discoverExpanded, setDiscoverExpanded] = useState(false);
   const reduceMotion = usePrefersReducedMotion();
   const discover = useDiscoverCreators({
+    enabled: discoverExpanded,
     excludeUserId: creator.userId,
     excludeUsername: creator.username,
   });
@@ -120,7 +120,7 @@ export function PersonalProfile({
         onPressStat={onPressStat}
       />
       {access.creator ? (
-        <ActionChoiceRow appearance="tinted" icon="sparkles-outline" onPress={onCreateCollection}
+        <CreatorSetupRow onPress={onCreateCollection}
           title="Creator Studio" body="Create, edit and publish your collections." />
       ) : access.canSetUp ? (
         <CreatorSetupRow title={setup.title} onPress={onCreateCollection}

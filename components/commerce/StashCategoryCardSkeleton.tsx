@@ -7,7 +7,7 @@ import { raisedCardChrome } from '@/src/theme/tokens';
 
 import { PRODUCT_CARD_LAYOUT, gridCardLayout } from '@/src/ui/productCardLayout';
 
-export function StashCategoryCardSkeleton() {
+export function StashCategoryCardSkeleton({aspectRatio}: {aspectRatio?:number} = {}) {
   const tokens = useThemeTokens();
   const layout = gridCardLayout(tokens);
   const collageRadius = tokens.radius.lg;
@@ -23,6 +23,7 @@ export function StashCategoryCardSkeleton() {
       <View
         style={[
           styles.collage,
+          aspectRatio != null && {aspectRatio},
           layout.media,
           { gap: PRODUCT_CARD_LAYOUT.collageGutter },
         ]}

@@ -35,7 +35,7 @@ describe('collection product card actions', () => {
     assert.doesNotMatch(src, /ProductDetailsSheet/);
     assert.doesNotMatch(src, /onAiReview/);
     assert.match(src, /productPagePath/);
-    assert.match(src, /fetchProductPage/);
+    assert.match(src, /fetchProductOffers/);
     assert.match(src, /openProductShopping/);
     assert.match(src, /loadCollectionRelatedProducts/);
     assert.match(src, /listCreatorCollections/);
@@ -56,8 +56,8 @@ describe('collection product card actions', () => {
     const collection = src.slice(start, end === -1 ? undefined : end);
     assert.match(collection, /raisedCardChrome\(tokens\)/);
     assert.match(collection, /typeStyle\(tokens, 'cardTitle'\)/);
-    assert.match(collection, /COLLECTION_MERCHANT_PREVIEW_LIMIT/);
-    assert.match(collection, /viewMoreMerchants/);
+    assert.doesNotMatch(collection, /viewMoreMerchants|COLLECTION_MERCHANT_PREVIEW_LIMIT/);
+    assert.match(collection, /visibleMerchants.map/);
     assert.match(collection, /offerMerchant/);
     assert.match(collection, /offerPrice/);
     assert.match(collection, /priceLabel/);
@@ -134,13 +134,15 @@ describe('collection product card actions', () => {
     assert.doesNotMatch(publicProfile, /outlineCardChrome/);
   });
 
-  it('mini ProductCard is a compact related-style carousel tile without price', () => {
+  it('keeps the Watch mini card transparent with a light outline and title over video', () => {
     const src = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
     const start = src.indexOf("if (variant === 'mini')");
     const end = src.indexOf("if (variant === 'related')", start);
     const mini = src.slice(start, end === -1 ? undefined : end);
-    assert.match(mini, /raisedCardChrome\(tokens\)/);
-    assert.doesNotMatch(mini, /backgroundColor: 'transparent'|shadowOpacity: 0|borderWidth:/);
+    assert.doesNotMatch(mini, /raisedCardChrome|boxShadow|elevation/);
+    assert.match(mini, /backgroundColor: 'transparent'/);
+    assert.match(mini, /borderColor: tokens\.immersive\.ring/);
+    assert.match(mini, /color: tokens\.immersive\.text/);
     assert.match(mini, /typeStyle\(tokens, 'cardTitle'\)/);
     assert.match(mini, /CARD_NAME_PROPS/);
     assert.match(mini, /variant="icon"/);
@@ -158,7 +160,10 @@ describe('collection product card actions', () => {
     assert.match(yt, /options\.loop/);
     assert.match(media, /loop: true/);
     assert.match(media, /COLLECTION_YOUTUBE_CROP_SCALE/);
-    assert.match(media, /crop: 'collection'/);
+    assert.match(media, /preview: true/);
+    assert.match(media, /INSTAGRAM_PREVIEW_SCRIPT/);
+    assert.match(media, /pointerEvents="none"/);
+    assert.doesNotMatch(media, /buildInstagramEmbedHtml/);
   });
 
   it('Add to Bag stays pressable after a successful add so it can remove', () => {
@@ -205,8 +210,8 @@ describe('collection product card actions', () => {
     assert.doesNotMatch(hero, /fontSize: tokens\.fontSize\.display/);
     assert.match(credit, /COLLECTION_SECTION_COPY\.curatedBy/);
     assert.match(credit, /FollowControl/);
-    assert.match(credit, /size="micro"/);
-    assert.match(credit, /creditRow/);
+    assert.match(credit, /emphasis="brand"/);
+    assert.match(credit, /slim/);
     assert.doesNotMatch(credit, /size="compact"/);
     assert.match(credit, /lineHeight\.caption/);
     assert.match(credit, /lineHeight\.body/);
@@ -226,5 +231,31 @@ describe('collection product card actions', () => {
     assert.match(feed, /numberOfLines=\{1\}/);
     assert.match(feed, /ContentPlayChip/);
     assert.match(feed, /moreFromCreator \?/);
+  });
+});
+
+describe('multi-product collections', () => {
+  it('uses compact shopping only for multiple products and preserves the detailed rows for one', () => {
+    const screen = readFileSync(join(ROOT, 'components/collection/CollectionScreen.tsx'), 'utf8');
+    const card = readFileSync(join(ROOT, 'components/commerce/ProductCard.tsx'), 'utf8');
+    assert.match(screen, /compactProducts = products.length > 1/);
+    assert.match(screen, /compactCollection=\{compactProducts\}/);
+    assert.match(card, /!compactCollection && visibleMerchants.length > 0/);
+    assert.match(card, /<MerchantBadges compact/);
+    assert.match(card, /Shop \$\{product.title\}/);
+  });
+
+  it('shares the merchant chooser, preserves collection attribution and reuses loaded offers', () => {
+    const screen = readFileSync(join(ROOT, 'components/collection/CollectionScreen.tsx'), 'utf8');
+    const sheet = readFileSync(join(ROOT, 'components/commerce/CatalogShoppingSheet.tsx'), 'utf8');
+    assert.match(screen, /<CatalogShoppingSheet/);
+    assert.match(screen, /loadCollectionPreviews\(ids, fetchProductOffers/);
+    assert.match(sheet, /fetchProductOffers\(shopId\)/);
+    assert.match(sheet, /peekProductOffers/);
+    assert.match(screen, /collectionId=\{collection.collectionId\}/);
+    assert.match(screen, /creatorId=\{collection.creator.id\}/);
+    assert.match(sheet, /<ShoppingOptionsSheet/);
+    assert.match(sheet, /opening.current/);
+    assert.match(sheet, /token === generation.current/);
   });
 });

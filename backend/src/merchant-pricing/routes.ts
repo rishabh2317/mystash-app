@@ -7,6 +7,7 @@ import { logger } from '../logger';
 import {
   catalogShoppingSource,
   discoveredShoppingSource,
+  eligibleDestination,
   listStoredShoppingDestinations,
 } from '../shopping/storedDestinations';
 import { createSupabaseAdmin } from '../supabase';
@@ -33,7 +34,7 @@ export function registerMerchantPricingRoutes(app: Express): void {
       let offers: MerchantPricingOfferInput[] = [];
 
       if (catalogProduct && catalogProduct.status !== 'HIDDEN') {
-        offers = listStoredShoppingDestinations(catalogShoppingSource(catalogProduct),country).filter(d => d.variant?.status !== 'unconfirmed').map((d) => ({
+        offers = listStoredShoppingDestinations(catalogShoppingSource(catalogProduct),country).filter(d => d.variant?.status !== 'unconfirmed' && eligibleDestination(d, country)).map((d) => ({
           offerId: d.offerId,
           url: d.url,
           merchant: d.merchant,
@@ -48,7 +49,7 @@ export function registerMerchantPricingRoutes(app: Express): void {
           res.status(404).json({ error: 'Product not found' });
           return;
         }
-        offers = listStoredShoppingDestinations(discoveredShoppingSource(imported),country).filter(d => d.variant?.status !== 'unconfirmed').map((d) => ({
+        offers = listStoredShoppingDestinations(discoveredShoppingSource(imported),country).filter(d => d.variant?.status !== 'unconfirmed' && eligibleDestination(d, country)).map((d) => ({
           offerId: d.offerId,
           url: d.url,
           merchant: d.merchant,

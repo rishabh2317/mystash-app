@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { useFonts, Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
+import { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
 
 import { Text } from '@/components/ui/Text';
 import { AnalyticsPrivacyControls } from '@/src/analytics/PrivacyControls';
@@ -48,12 +48,19 @@ function Privacy() {
   </>;
 }
 
+// Metro exports font modules as URL strings on web. Register the same bundled faces without waiting for five downloads before
+// mounting the router. Browsers fetch only the faces used by the current route.
+const faces = { Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold };
+const fontRules = Object.entries(faces).map(([family, file]) =>
+  `@font-face{font-family:${family};src:url("${String(file)}") format("truetype");font-display:swap}`
+).join('\n');
+
 export default function Layout() {
-  const [ready] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold });
   const proof = process.env.EXPO_PUBLIC_PUBLIC_STASH_PROOF === 'true';
-  if (!ready) return null;
+
 
   return <SafeAreaProvider>
+    <style>{fontRules}</style>
     <ThemeModeProvider initialMode="nebula" colorOverrides={websiteColors}>
       <AuthProvider>
         {!proof && <AnalyticsHost />}

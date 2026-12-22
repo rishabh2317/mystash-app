@@ -1,6 +1,6 @@
 import { UUID } from '../analytics/contracts';
-export type StashItem = { id: string; title: string; namespace?: 'catalog'|'discovered'; image?: string|null; brand?: string|null; category?: string|null; city?: string|null; country?: string|null };
-export type StashPage = { schemaVersion:1; publicId:string; curator:{username:string;avatarUrl:string|null};counts:{products:number;places:number};items:StashItem[];nextCursor:string|null;tab:'products'|'places' };
+export type StashItem = { merchantProviders?:string[]; photo?:import("../place/photos/contract").PlaceImageResource|null; id: string; title: string; namespace?: 'catalog'|'discovered'; image?: string|null; brand?: string|null; category?: string|null; city?: string|null; country?: string|null };
+export type StashPage = { schemaVersion:1; publicId:string; curator:{username:string;firstName?:string|null;avatarUrl:string|null};counts:{products:number;places:number};items:StashItem[];nextCursor:string|null;tab:'products'|'places' };
 export type Publication = {membershipId:string;itemId:string|null;namespace?:'catalog'|'discovered';published:boolean;version:number};
 export type StashSettings = {publicId:string;visibility:'private'|'public';version:number;products:Publication[];places:Publication[]};
 export type StashPlace = {viewerSaved?:boolean;id:string;name:string;category:string|null;city:string|null;region:string|null;country:string|null;locality:string|null;formattedAddress:string|null;latitude:number|null;longitude:number|null;mapsUrl:string|null;provider:string};

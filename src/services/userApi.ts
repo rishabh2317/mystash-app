@@ -244,7 +244,7 @@ export async function activateCreatorAccount(opts?: {
  * 301 → throws UserApiError with redirectToUsername.
  */
 export async function fetchPublicCreatorByUsername(
-  username: string,
+  username: string, signal?: AbortSignal,
 ): Promise<CreatorViewModel> {
   const handle = username.trim().replace(/^@/, '');
   if (!handle) {
@@ -253,7 +253,7 @@ export async function fetchPublicCreatorByUsername(
 
   const { data: { session } } = await supabase.auth.getSession();
   const res = await fetch(`${apiBase()}/users/by-username/${encodeURIComponent(handle)}`, {
-    method: 'GET',
+    signal, method: 'GET',
     headers: { Accept: 'application/json', ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}) },
     redirect: 'manual',
   });

@@ -24,6 +24,7 @@ type FollowProps = {
 };
 
 type Props = {
+  immersive?: boolean;
   save?: SaveProps;
   share?: ShareProps;
   follow?: FollowProps;
@@ -31,13 +32,14 @@ type Props = {
 };
 
 /** Composes emit-only Save / Share / Follow. Parents own auth + APIs. */
-export function ContextActions({ save, share, follow, children }: Props) {
+export function ContextActions({ immersive, save, share, follow, children }: Props) {
   if (!save && !share && !follow && !children) return null;
 
   return (
     <View style={styles.row}>
       {save ? (
         <SaveControl
+          immersive={immersive}
           isSaved={save.isSaved}
           pending={save.pending}
           iconOnly={save.iconOnly}
@@ -45,10 +47,11 @@ export function ContextActions({ save, share, follow, children }: Props) {
         />
       ) : null}
       {share ? (
-        <ShareControl onPress={share.onPress} accessibilityLabel={share.accessibilityLabel} />
+        <ShareControl immersive={immersive} onPress={share.onPress} accessibilityLabel={share.accessibilityLabel} />
       ) : null}
       {follow ? (
         <FollowControl
+          immersive={immersive}
           isFollowing={follow.isFollowing}
           pending={follow.pending}
           onPress={follow.onPress}

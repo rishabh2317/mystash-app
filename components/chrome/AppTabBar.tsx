@@ -56,7 +56,7 @@ function StashTabIcon({ color }: { color: string }) {
 }
 
 /**
- * Canonical tab bar: Watch · Search · Find · Stash · Profile.
+ * Canonical tab bar: Watch · Explore · Find · Stash · Profile.
  * Watch (feed) keeps a solid black footer; every other screen matches TopBar
  * chrome (`canvasSoft`) so scaffold + header + footer read as one surface.
  */

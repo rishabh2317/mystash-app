@@ -5,7 +5,6 @@ import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
 import type { CollectionDetailViewModel } from '@/src/types/collectionDetail';
 
 import {
-  COLLECTION_MERCHANT_PREVIEW_LIMIT,
   collectionMerchantPreviewsFromOffers,
   collectionMerchantPreviewsFromProduct,
   collectionMetaItems,
@@ -14,6 +13,7 @@ import {
   formatProductPrice,
   merchantLabelFromUrl,
   productCountLabel,
+  collectionViewCountLabel,
   productsSectionTitle,
   shouldGroupProductInsights,
   verificationSummaryLabel,
@@ -90,6 +90,12 @@ describe('formatCollectionDate', () => {
 });
 
 describe('collectionMetaItems', () => {
+  it('formats view counts for the collapsed collection header', () => {
+    assert.equal(collectionViewCountLabel(0), '0 Views');
+    assert.equal(collectionViewCountLabel(1), '1 View');
+    assert.equal(collectionViewCountLabel(1250), '1.3K Views');
+  });
+
   it('emits product count, views and publish date when the collection has them', () => {
     const items = collectionMetaItems(collection());
     assert.deepEqual(
@@ -219,6 +225,7 @@ describe('collection merchant previews', () => {
       ]),
       [
         { id: 'o1', label: 'Amazon', priceLabel: 'USD 249.00' },
+        { id: 'o2', label: 'Amazon', priceLabel: 'USD 249.00' },
         { id: 'o3', label: 'Flipkart', priceLabel: 'USD 229.00' },
         { id: 'o4', label: 'Shop', priceLabel: 'USD 219.00' },
       ],
@@ -227,6 +234,16 @@ describe('collection merchant previews', () => {
       { id: 'merchant-name', label: 'bose.com', priceLabel: 'USD 299.00' },
     ]);
     assert.equal(merchantLabelFromUrl('https://www.amazon.in/dp/x'), 'amazon.in');
-    assert.equal(COLLECTION_MERCHANT_PREVIEW_LIMIT, 3);
+  });
+
+  it('keeps all distinct available links, including variants and unpriced merchants', () => {
+    const offers = Array.from({length: 6}, (_, index) => ({
+      id: String(index), merchant: null, merchantDomain: 'shop.example', action: 'buy',
+      variant: { label: 'Option ' + index },
+    }));
+    const rows = collectionMerchantPreviewsFromOffers([...offers, offers[0], {...offers[1], id: 'gone', action: 'none'}]);
+    assert.deepEqual(rows.map(row => row.id), ['0', '1', '2', '3', '4', '5']);
+    assert.equal(rows[5].label, 'shop.example');
+    assert.equal(rows[5].variantLabel, 'Option 5');
   });
 });

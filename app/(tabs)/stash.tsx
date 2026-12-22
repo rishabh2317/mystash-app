@@ -1,6 +1,7 @@
 import {useStashProductPages,type StashProduct} from '@/src/hooks/useStashProductPages';
 import { Ionicons } from '@expo/vector-icons';
 import { StashScrollFrame, StashScrollList, StashStaticContent } from '@/components/commerce/StashScrollFrame';
+import { StashTabs } from '@/components/commerce/StashTabs';
 import { StashFilters } from '@/components/commerce/StashFilters';
 import { StashCardMenus } from '@/components/commerce/CardMediaActions';
 import { EmptyState } from '@/components/status/EmptyState';
@@ -61,7 +62,6 @@ import {
   DEFAULT_STASH_SEGMENT,
   STASH_PLACES_COPY,
   STASH_SEGMENT,
-  STASH_SEGMENT_TABS,
   stashContentTab,
   type StashSegment,
 } from '@/src/ui/stashPlaces';
@@ -94,7 +94,7 @@ export default function StashScreen() {
     awaitingConfirmationProductId,
     resolvePurchaseConfirmation,
   } = useCart();
-  const [shopping, setShopping] = useState<Product | null>(null);
+  const [shopping, setShopping] = useState<(Product & { previewId: string | null }) | null>(null);
   const [selectedSources, setSelectedSources] = useState<PlaceSourceVideo[] | null>(null);
   const [photo, setPhoto] = useState<{ owner: string; id: string } | null>(null);
   const [sourceRevision, setSourceRevision] = useState(0);
@@ -398,7 +398,7 @@ export default function StashScreen() {
               onOpenSource={ownedSource?.sourceType === 'image' && user ? () => setPhoto({owner:user.id,id:ownedSource.id})
                 : source ? () => setSelectedSources([source])
                 : collectionId ? () => router.push(collectionReelPath(collectionId) as Href) : undefined}
-              onBuy={() => setShopping({ id: item.productId, name: item.title, image: item.imageUrl ?? '', price: item.product.price ?? '' })} />
+              onBuy={() => setShopping({ id: item.productId, catalog_product_id: item.product.catalogProductId ?? undefined, previewId, name: item.title, image: item.product.heroImage || item.product.galleryImages[0] || item.imageUrl || '', price: item.product.price ?? '' })} />
           </View>;
       }} />;
   };
@@ -530,26 +530,20 @@ export default function StashScreen() {
               style={{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}}>
               <Ionicons name="close-circle" size={18} color={palette.hint}/></Pressable>}
           </View>
-        </View>} controls={<View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.sm,paddingBottom:tokens.space.xxs}}>
-          <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.sm}}>
-            <View accessibilityRole="tablist" style={{flex:1,flexDirection:'row',padding:tokens.space.xxs,
-              borderRadius:tokens.radius.pill,backgroundColor:palette.pewter}}>
-              {STASH_SEGMENT_TABS.map(tab=><Pressable key={tab.id} accessibilityRole="tab" accessibilityState={{selected:stashTab===tab.id}}
-                onPress={()=>onStashTabChange(tab.id)} style={{flex:1,minHeight:36,borderRadius:tokens.radius.pill,
-                  alignItems:'center',justifyContent:'center',backgroundColor:stashTab===tab.id?tokens.color.surfaceRaised:'transparent'}}>
-                <Text style={[typeStyle(tokens,'tileTitle'),{color:stashTab===tab.id?tokens.color.primary:tokens.color.textMuted}]}>{tab.label}</Text>
-              </Pressable>)}
-            </View>
+        </View>} controls={<View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.xxs,paddingBottom:tokens.space.xxs}}>
+          <StashTabs active={stashTab} onChange={onStashTabChange}>
             <StashFilters key={user.id+':'+stashTab} places={stashTab===STASH_SEGMENT.places}
               categories={stashTab===STASH_SEGMENT.places?(placeSummary?.owner===user.id?placeSummary.page.facets??[]:[]):categories}
               selected={stashTab===STASH_SEGMENT.places?placeFilter:activeFilter}
               onApply={key=>stashTab===STASH_SEGMENT.places?setPlaceChoice({owner:user.id,category:key}):setFilter({owner:user.id,key})}/>
-          </View>
+          </StashTabs>
         {actionError ? <FailureState error={actionError} variant="inline" actionLabel="Dismiss" onRetry={()=>setActionError(null)} /> : null}
       </View>}>
         <StashCardMenus.Provider value>{body}</StashCardMenus.Provider>
       </StashScrollFrame> : <>{titleBar}{body}</>}
-      <FeedProductSheet video={null} product={shopping} shoppingProductId={shopping?.id} visible={Boolean(shopping)} onClose={() => setShopping(null)} />
+      <FeedProductSheet
+        thumbnail={shopping?.previewId ? <PrivateFindImage id={shopping.previewId} contentFit="cover" style={StyleSheet.absoluteFill} /> : undefined}
+        video={null} product={shopping} shoppingProductId={shopping?.id} visible={Boolean(shopping)} onClose={() => setShopping(null)} />
       {photo && photo.owner === user?.id && <PrivateOriginalModal id={photo.id} onClose={() => setPhoto(null)} />}
       {selectedSources?.[0] ? <PlaceSourceVideoModal key={selectedSources[0].url} source={selectedSources[0]} sources={selectedSources} onClose={() => setSelectedSources(null)} /> : null}
       <CartPurchaseConfirmModal

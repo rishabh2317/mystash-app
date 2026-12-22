@@ -29,8 +29,8 @@ export function StashFilters({places,categories,selected,onApply}:Props) {
       onPress={()=>{setDraft(selected);setOpen(true);}}
       style={{minHeight:44,minWidth:44,alignItems:'center',justifyContent:'center'}}>
       <View style={{width:36,height:32,borderRadius:tokens.radius.sm,alignItems:'center',justifyContent:'center',
-        backgroundColor:selected?tokens.color.primarySurface:tokens.color.surfaceSubtle}}>
-        <Ionicons name="filter-outline" size={19} color={selected?tokens.color.onPrimarySurface:tokens.color.text}/>
+        backgroundColor:selected?tokens.color.primarySurface:'transparent'}}>
+        <Ionicons name="filter-outline" size={21} color={selected?tokens.color.onPrimarySurface:tokens.color.text}/>
       </View>
     </Pressable>
     <Modal visible={open} transparent animationType="slide" onRequestClose={close} statusBarTranslucent navigationBarTranslucent>

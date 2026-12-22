@@ -790,3 +790,20 @@ describe('public stored-data Product Page policy',()=>{
   const page=await service.getPage(CATALOG_ID,{publicRead:true});assert.equal(page.heroImage,null);assert.deepEqual(page.galleryImages,[]);assert.doesNotMatch(JSON.stringify(page),/token=canary/);
  });
 });
+
+it('compact responses preserve exact catalog and discovered offers without page content', async () => {
+  const { service } = createHarness();
+  for (const id of [CATALOG_ID, DISCOVERED_ID]) {
+    for (const publicRead of [true, false]) {
+      const query = { country: 'IN', publicRead };
+      const page = await service.getPage(id, query);
+      const compact = await service.getOffers(id, query);
+      assert.deepEqual(compact.offers, page.offers);
+      assert.equal(compact.country, 'IN');
+      assert.equal(Boolean(compact.detailsUpdating), Boolean(page.detailsUpdating));
+      assert.equal('relatedMedia' in compact, false);
+      assert.equal('title' in compact, false);
+    }
+  }
+  await assert.rejects(service.getOffers('missing'), /not found/i);
+});

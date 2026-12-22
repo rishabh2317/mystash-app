@@ -1,7 +1,7 @@
 """Check the real PostgreSQL outbox and QA projection in the disposable Stash fixture."""
 def check_search_outbox(sql,migrations):
     sql("""create schema if not exists extensions;
-        alter table users add column display_name text,add column creator_status text;
+        alter table users add column if not exists display_name text,add column creator_status text;
         alter table collections add column search_eligible boolean,add column published_at timestamptz,
         add column title text;""")
     sql((migrations/'20261109210000_search_qa_postgres.sql').read_text())

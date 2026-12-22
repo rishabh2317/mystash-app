@@ -2,7 +2,7 @@ import { productPhotoUrl } from '../product-observation/productPhoto';
 import type { DiscoveredProductRecord } from '../discovered/domain/types';
 import type { CatalogProduct } from '../product-intelligence/domain/types';
 import { resolvePersistableCategory } from '../product-intelligence/domain/categoryTaxonomy';
-import { catalogShoppingSource, discoveredShoppingSource, isUnavailableAvailability, listStoredShoppingDestinations, type StoredShoppingSource } from '../shopping/storedDestinations';
+import { catalogShoppingSource, discoveredShoppingSource, providerHosts } from '../shopping/storedDestinations';
 import type { CartProductProjection } from './domain/types';
 
 /**
@@ -19,12 +19,6 @@ export type DiscoveredCartPort = {
   getByIds?(ids: string[]): Promise<Map<string, DiscoveredProductRecord>>;
   getById(id: string): Promise<DiscoveredProductRecord | null>;
 };
-
-function providerHosts(source: StoredShoppingSource): string[] {
-  return [...new Set(listStoredShoppingDestinations(source)
-    .filter(destination => !isUnavailableAvailability(destination.availability))
-    .map(destination => new URL(destination.url).hostname))];
-}
 
 export function mapDiscoveredToCartProjection(
   product: DiscoveredProductRecord,

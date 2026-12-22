@@ -1,6 +1,6 @@
 /**
  * Personal Profile “Discover Creators You'll Love” — pure mapping over Home feed
- * creators (same discovery source as Search landing). No new recommendation API.
+ * creators (same discovery source as Search landing). Uses the lightweight feed window on older servers.
  */
 
 import type { Video } from '@/src/mocks/videos';
@@ -18,7 +18,7 @@ export const DISCOVER_CREATORS_COPY = {
 
 /** Compact rail on Personal Profile. */
 export const DISCOVER_CREATORS_PROFILE_LIMIT = 6;
-/** Full See more page hard cap. */
+/** See more page size. */
 export const DISCOVER_CREATORS_PAGE_LIMIT = 15;
 
 export type DiscoverCreatorSeed = {
@@ -27,7 +27,7 @@ export type DiscoverCreatorSeed = {
 };
 
 export type DiscoverCreatorSuggestion = {
-  creator: CreatorViewModel;
+  creator: Pick<CreatorViewModel, 'userId' | 'username' | 'displayName' | 'avatarUrl' | 'followersCount' | 'isFollowing'>;
   /** Local follow delta when the public follower count was fetched. */
   followerBaseline?: number;
   /** Up to 3 real collection hero thumbs for the detail card. */
@@ -44,7 +44,7 @@ export type DiscoverCreatorSuggestion = {
  * Order follows first appearance in the feed (recency of Home).
  */
 export function buildDiscoverCreatorSeeds(
-  videos: Video[],
+  videos: Pick<Video, 'curator_id'>[],
   opts: {
     excludeUserId?: string | null;
     excludeUsername?: string | null;

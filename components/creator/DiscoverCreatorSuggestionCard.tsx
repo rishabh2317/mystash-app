@@ -17,6 +17,7 @@ type Props = (
   | { variant: 'compact' | 'detail'; suggestion: DiscoverCreatorSuggestion }
   | { variant: 'following'; suggestion: { creator: FollowedCreator } }
 ) & {
+  exploreWidth?: number;
   isSelf?: boolean;
   onPressCreator: (username: string) => void;
 };
@@ -28,6 +29,7 @@ type Props = (
 export function DiscoverCreatorSuggestionCard({
   suggestion,
   variant,
+  exploreWidth,
   isSelf: ownCard = false,
   onPressCreator,
 }: Props) {
@@ -41,12 +43,13 @@ export function DiscoverCreatorSuggestionCard({
     creatorId: creator.userId, username: handle, isSelf: ownCard,
   });
 
+  const avatarStyle = exploreWidth ? {width:48, height:48, borderRadius:tokens.radius.pill} : styles.avatar;
   const avatar = creator.avatarUrl && failedAvatar !== creator.avatarUrl ? (
-    <Image source={{ uri: creator.avatarUrl }} style={styles.avatar} contentFit="cover" onError={() => setFailedAvatar(creator.avatarUrl)} />
+    <Image source={{ uri: creator.avatarUrl }} style={avatarStyle} contentFit="cover" onError={() => setFailedAvatar(creator.avatarUrl)} />
   ) : (
     <View
       style={[
-        styles.avatar,
+        avatarStyle,
         styles.avatarFallback,
         { backgroundColor: tokens.color.surfaceSubtle, borderColor: tokens.color.border },
       ]}
@@ -87,11 +90,12 @@ export function DiscoverCreatorSuggestionCard({
         accessibilityLabel={`${name}, @${handle}`}
         style={({ pressed }) => [
           styles.compactCard,
-          {
-            ...outlineCardChrome(tokens),
-            borderRadius: tokens.radius.md,
-            opacity: controlOpacity(resolveControlPhase({ pressed }), tokens.motion.pressOpacity),
-          },
+          exploreWidth ? {
+            ...raisedCardChrome(tokens),
+            width: exploreWidth, borderWidth: 0, paddingHorizontal: tokens.space.xs,
+            paddingVertical: tokens.space.xs, gap: tokens.space.xxs,
+          } : { ...outlineCardChrome(tokens), borderRadius: tokens.radius.md },
+          { opacity: controlOpacity(resolveControlPhase({ pressed }), tokens.motion.pressOpacity) },
         ]}
       >
         {avatar}

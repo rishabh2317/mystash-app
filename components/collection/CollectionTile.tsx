@@ -421,13 +421,13 @@ export function CollectionTile({
             source={{ uri: collection.heroThumbnailUrl! }}
             recyclingKey={thumbnailKey}
             onError={() => setFailedThumbnail(thumbnailKey)}
-            style={styles.thumb}
+            style={[styles.thumb, aspectRatio != null && {aspectRatio}]}
             contentFit="cover"
           />
         ) : (
           <View
             accessibilityLabel="Preview unavailable"
-            style={[styles.thumb, { backgroundColor: tokens.color.canvasEnd, alignItems: 'center', justifyContent: 'center' }]}
+            style={[styles.thumb, aspectRatio != null && {aspectRatio}, { backgroundColor: tokens.color.canvasEnd, alignItems: 'center', justifyContent: 'center' }]}
           ><Ionicons name="image-outline" size={24} color={tokens.color.textMuted} /></View>
         )}
         <View style={styles.legacyBadge} accessibilityElementsHidden>

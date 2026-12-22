@@ -9,16 +9,10 @@ function asKind(value: unknown): ProductPageSourceKind {
   return 'page';
 }
 
-export function hydrateProductPage(raw: unknown): ProductPageView | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const row = raw as Record<string, unknown>;
-  const productId = asString(row.productId);
-  const title = asString(row.title);
-  if (!productId || !title) return null;
-
+export function hydrateOffers(raw: unknown): ProductPageView['offers'] {
   const offers: ProductPageView['offers'] = [];
-  if (Array.isArray(row.offers)) {
-    for (const item of row.offers) {
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
       if (!item || typeof item !== 'object') continue;
       const offer = item as Record<string, unknown>;
       const id = asString(offer.id);
@@ -45,7 +39,17 @@ export function hydrateProductPage(raw: unknown): ProductPageView | null {
       });
     }
   }
+  return offers;
+}
 
+export function hydrateProductPage(raw: unknown): ProductPageView | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const row = raw as Record<string, unknown>;
+  const productId = asString(row.productId);
+  const title = asString(row.title);
+  if (!productId || !title) return null;
+
+  const offers = hydrateOffers(row.offers);
   const relatedMedia: ProductPageView['relatedMedia'] = [];
   if (Array.isArray(row.relatedMedia)) {
     for (const item of row.relatedMedia) {

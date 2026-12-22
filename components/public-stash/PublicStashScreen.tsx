@@ -1,63 +1,349 @@
-import {OwnerPreviewBadge} from './OwnerPreviewBadge';
-import {usePublicStashRefresh} from '@/src/public-stash/usePublicStashRefresh';
+import { PublicBuySheet } from './PublicBuySheet';
+import { publicStashTitle, stashFirstName } from '@/backend/src/public-stash/identity';
+import { fetchMe } from '@/src/services/userApi';
+import { OwnerPreviewBadge } from './OwnerPreviewBadge';
+import { usePublicStashPages } from '@/src/public-stash/usePublicStashPages';
 import { EmptyState } from '@/components/status/EmptyState';
-import {PublicAppActions} from './PublicAppActions';
-import {PlaceCard} from '@/components/place/PlaceCard';
-import {sharePublicStash} from '@/src/public-stash/share';
-import React,{useCallback,useEffect,useRef,useState} from 'react';
-import {View,Pressable,FlatList,useWindowDimensions,Linking} from 'react-native';
-import {Image} from 'expo-image';
-import {useFocusEffect,useLocalSearchParams,useRouter,type Href} from 'expo-router';
-import {TopBar} from '@/components/chrome/TopBar';
-import {Text} from '@/components/ui/Text';
-import {ProductCard} from '@/components/commerce/ProductCard';
-import {ProfileContentTabs} from '@/components/profile/ProfileContentTabs';
-import {FailureState} from '@/components/status/FailureState';
-import {TextBlockSkeleton} from '@/components/status/TextBlockSkeleton';
-import {useThemeMode} from '@/contexts/ThemeContext';
-import {useAuth} from '@/contexts/AuthContext';
-import {typeStyle} from '@/src/theme/typography';
-import {catalogViewFromProductPage} from '@/src/ui/productPage';
-import {publicStashRequest,type StashPage,type StashItem} from '@/src/services/publicStashApi';
-import {useStashMeasurement} from '@/src/public-stash/useStashMeasurement';
-import {PublicPlaceImage} from './PublicPlaceImage';
-const idPattern=/^[0-9a-f-]{36}$/i;
-export default function PublicStashScreen(){
- const params=useLocalSearchParams<{publicId:string;preview?:string}>(),id=String(params.publicId),preview=params.preview==='1';
- const {user}=useAuth(),router=useRouter(),{tokens}=useThemeMode(),{width}=useWindowDimensions();
- const [tab,setTab]=useState<'products'|'places'>('products'),[loaded,setPage]=useState<StashPage|null>(null),[error,setError]=useState<unknown>(null),[busy,setBusy]=useState(false);
- const loadedScope=useRef(''),scope=`${id}:${tab}:${preview}:${user?.id??'guest'}`;
- const page=loadedScope.current===scope?loaded:null;
- const generation=useRef(0),columns=width>900?4:width>600?3:2;
- const load=useCallback(async(cursor?:string)=>{const ticket=++generation.current;setBusy(true);setError(null);
-  try{if(!idPattern.test(id))throw Error('Stash unavailable');const next=await publicStashRequest<StashPage>(`/public-stashes/${id}?tab=${tab}${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}${preview?'&preview=1':''}`);
-   if(generation.current===ticket){loadedScope.current=scope;setPage(old=>({...next,items:cursor&&old?[...old.items,...next.items]:next.items}));}
-  }catch(e){if(generation.current===ticket){setPage(null);setError(e);}}finally{if(generation.current===ticket)setBusy(false);}
- },[id,tab,preview,user?.id,scope]);
- useFocusEffect(useCallback(()=>{setPage(null);void load();return()=>{generation.current++;};},[load]));
- usePublicStashRefresh(load);
- useStashMeasurement(page?.publicId,'stash',undefined,undefined,preview);
- const open=(item:StashItem,shopping=false)=>{
-   const path=tab==='products' ? `/stash/${id}/products/${item.namespace}/${item.id}` : `/stash/${id}/places/${item.id}`;
-   const params=new URLSearchParams();
-   if(preview)params.set('preview','1');
-   if(shopping)params.set('section','offers');
-   router.push((params.toString() ? path+'?'+params.toString() : path) as Href);
- };
- return <View style={{flex:1,backgroundColor:tokens.color.canvas}}>
-  <TopBar mode="page" title="Public Stash" showBack showBag={false} trailing={page && preview ? <OwnerPreviewBadge/> : page&&!preview?<Pressable accessibilityRole="button" accessibilityLabel="Share Public Stash" onPress={()=>void sharePublicStash(id)}><Text style={typeStyle(tokens,'link')}>Share</Text></Pressable>:undefined}/>
-  {error?<FailureState error={error} title="Stash unavailable" message="This Stash may be private or no longer available." onRetry={()=>void load()} fill/>:!page?<TextBlockSkeleton/>:<>
-   <View style={{paddingHorizontal:tokens.space.md,paddingTop:tokens.space.sectionGap,paddingBottom:tokens.space.xxs,gap:tokens.space.xs,maxWidth:1100,width:'100%',alignSelf:'center'}}>
-    {page.curator.avatarUrl?<Image source={{uri:page.curator.avatarUrl}} style={{width:48,height:48,borderRadius:24}} accessibilityLabel={`@${page.curator.username}`}/>:null}
-    <Text style={typeStyle(tokens,'sectionTitle')}>Curated by @{page.curator.username}</Text>
-    <Text style={typeStyle(tokens,'bodyMuted')}>{page.counts.products} Products · {page.counts.places} Places</Text>
-    <ProfileContentTabs tabs={[{id:'products',label:'Products'},{id:'places',label:'Places'}]} active={tab} onChange={next=>setTab(next as typeof tab)}/>
-   </View>
-   <FlatList key={`${columns}:${tab}`} data={page.items} numColumns={columns} keyExtractor={item=>`${item.namespace??'place'}:${item.id}`} style={{flex:1}} contentContainerStyle={{padding:10,maxWidth:1100,width:'100%',alignSelf:'center'}}
-    refreshing={busy} onRefresh={()=>void load()} onEndReached={()=>{if(page.nextCursor&&!busy)void load(page.nextCursor);}} onEndReachedThreshold={0.5}
-    ListEmptyComponent={<EmptyState title={`No ${tab} published yet`} />}
-    renderItem={({item})=><View style={{flex:1/columns,padding:6}}>{tab==='products'?<ProductCard publicRead product={catalogViewFromProductPage({productId:item.id,shoppingProductId:item.namespace==='catalog'?item.id:null,title:item.title,brand:item.brand??null,category:null,heroImage:item.image??null,galleryImages:[],price:null,currency:null,merchant:null,description:null,specifications:{},offers:[],canShop:false,source:null,relatedMedia:[],reviews:null,compareAvailable:false,detailsUpdating:false})} variant="related" buyLabel="Buying options" onBuy={()=>open(item,true)} onPress={()=>open(item)}/>:<PlaceCard publicRead onPress={()=>open(item)} item={{kind:'resolved',id:item.id,name:item.title,category:item.category??null,localityLabel:[item.city,item.country].filter(Boolean).join(', '),formattedAddress:null,image:null,destination:{kind:'google_search',query:item.title,url:`https://www.google.com/search?q=${encodeURIComponent([item.title,item.city,item.country].filter(Boolean).join(' '))}`}}} onSearch={url=>void Linking.openURL(url)} media={<PublicPlaceImage stash={id} id={item.id} name={item.title} preview={preview} style={{width:'100%',aspectRatio:1}}/>}/>}</View>}/>
-  </>}
-  <PublicAppActions path={`/stash/${id}`}/>
- </View>;
+import { PublicAppActions } from './PublicAppActions';
+import { PlaceCard } from '@/components/place/PlaceCard';
+import { sharePublicStash } from '@/src/public-stash/share';
+import React, { useEffect, useState } from 'react';
+import { View, StyleSheet, Pressable, RefreshControl, useWindowDimensions, Linking } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StashScrollFrame, StashScrollList } from '@/components/commerce/StashScrollFrame';
+import { StashTabs } from '@/components/commerce/StashTabs';
+import { PublicStashCover, publicColumn } from './PublicStashCover';
+import { ProductCardSkeleton } from '@/components/commerce/ProductCardSkeleton';
+import { PlaceCardSkeleton } from '@/components/place/PlaceCardSkeleton';
+import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { BackButton } from '@/components/chrome/BackButton';
+import { Text } from '@/components/ui/Text';
+import { typeStyle } from '@/src/theme/typography';
+import { PUBLIC_STASH_GLASS } from '@/src/theme/tokens';
+import { StashGlass } from './StashGlass';
+import { ProductCard } from '@/components/commerce/ProductCard';
+import { FailureState } from '@/components/status/FailureState';
+import { useThemeMode } from '@/contexts/ThemeContext';
+import { useAuth } from '@/contexts/AuthContext';
+import { catalogViewFromProductPage } from '@/src/ui/productPage';
+import { type StashItem } from '@/src/services/publicStashApi';
+import { useStashMeasurement } from '@/src/public-stash/useStashMeasurement';
+import { PublicPlaceImage } from './PublicPlaceImage';
+
+export default function PublicStashScreen() {
+  const params = useLocalSearchParams<{ publicId: string; preview?: string }>(),
+    id = String(params.publicId),
+    preview = params.preview === '1';
+  const { user, loading } = useAuth(),
+    { tokens } = useThemeMode(),
+    { width } = useWindowDimensions();
+  const [requested, setTab] = useState<'products' | 'places'>('products');
+  const scope = JSON.stringify([id, preview, user?.id]);
+  const columns = width > 900 ? 4 : width > 600 ? 3 : 2;
+  const {
+    page,
+    other,
+    otherRestore,
+    switching,
+    busy,
+    error: failure,
+    load,
+    restore,
+    saveOffset,
+  } = usePublicStashPages(id, preview, user?.id, requested, loading);
+  const tab = page?.tab ?? requested;
+  const [selected, selectProduct] = useState<StashItem | null>(null);
+  const shopping =
+    selected && page?.tab === 'products'
+      ? page.items.find((row) => row.id === selected.id && row.namespace === selected.namespace)
+      : undefined;
+  useEffect(() => {
+    if (!shopping) selectProduct(null);
+  }, [shopping]);
+  const error = page ? null : failure;
+  useStashMeasurement(page?.publicId, 'stash', undefined, undefined, preview);
+  const { top, bottom } = useSafeAreaInsets();
+  const gutter = tokens.space.md;
+  const halfGap = tokens.space.sm / 2;
+  const cell = { flex: 1 / columns, padding: halfGap };
+  // Preview older servers during development only. Never infer a visitor's name from their session.
+  const [localOwner, setLocalOwner] = useState<{ key: string; name: string | null } | null>(null);
+  const legacyPreview =
+    __DEV__ && preview && user && page && page.curator.firstName === undefined ? page.curator.username : null;
+  const ownerKey = JSON.stringify([id, user?.id, legacyPreview]);
+  useEffect(() => {
+    if (!legacyPreview || localOwner?.key === ownerKey) return;
+    let current = true;
+    void fetchMe()
+      .then((me) => {
+        if (current && me.userId === user?.id && me.username === legacyPreview) {
+          setLocalOwner({ key: ownerKey, name: stashFirstName(me.displayName) });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [legacyPreview, ownerKey, user?.id, localOwner?.key]);
+  const title = publicStashTitle(
+    page?.curator.username,
+    legacyPreview && localOwner?.key === ownerKey ? localOwner.name : page?.curator.firstName,
+  );
+  const glass = PUBLIC_STASH_GLASS[tokens.mode];
+  const control = {
+    width: 40,
+    height: 40,
+    borderRadius: tokens.radius.pill,
+    backgroundColor: glass.pane,
+    borderWidth: 1,
+    borderColor: glass.edge,
+    justifyContent: 'center',
+    alignItems: 'center',
+  } as const;
+  const toolbar = (
+    <View
+      style={{
+        paddingTop: top + tokens.space.xs,
+        paddingHorizontal: gutter,
+        paddingBottom: tokens.space.sm,
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: tokens.space.xs,
+      }}
+    >
+      <StashGlass toolbar />
+      <View style={control}>
+        <BackButton />
+      </View>
+      <Text
+        accessibilityRole="header"
+        numberOfLines={2}
+        adjustsFontSizeToFit
+        minimumFontScale={0.84}
+        style={[typeStyle(tokens, 'chromeTitle'), { flex: 1, minWidth: 0, color: glass.ink }]}
+      >
+        {title}
+      </Text>
+      {page && preview ? (
+        <OwnerPreviewBadge compact />
+      ) : page ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Share Public Stash"
+          hitSlop={4}
+          style={({ pressed }) => [control, { opacity: pressed ? tokens.motion.pressOpacity : 1 }]}
+          onPress={() => void sharePublicStash(id)}
+        >
+          <Ionicons name="share-outline" size={20} color={glass.ink} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft }}>
+      <StashScrollFrame
+        pinnedToolbar={toolbar}
+        scrollKey={scope + tab}
+        initialOffset={restore}
+        header={error ? null : <PublicStashCover key={scope} page={page ?? null} other={other} />}
+        controls={
+          error ? null : (
+            <View style={[publicColumn, { paddingHorizontal: gutter }]}>
+              <StashTabs active={tab} pending={switching ? requested : undefined} onChange={setTab} />
+            </View>
+          )
+        }
+      >
+        {error ? (
+          <FailureState
+            error={error}
+            title="Stash unavailable"
+            message="This Stash may be private or no longer available."
+            onRetry={() => void load()}
+            fill
+          />
+        ) : (
+          [page, other].map((visiblePage, index) => {
+            if (index && !visiblePage) return null;
+            const active = index === 0;
+            const page = visiblePage;
+            const tab = page?.tab ?? requested;
+            return (
+              <View
+                key={`${columns}:${scope}:${tab}`}
+                pointerEvents={active ? 'auto' : 'none'}
+                accessibilityElementsHidden={!active}
+                importantForAccessibility={active ? 'auto' : 'no-hide-descendants'}
+                style={[StyleSheet.absoluteFill, { opacity: active ? 1 : 0 }]}
+              >
+                <StashScrollList<StashItem>
+                  inactive={!active}
+                  key={page ? 'ready' : 'pending'}
+                  restoreOffset={page ? (active ? restore : otherRestore) : 0}
+                  rememberOffset={active && page ? saveOffset : undefined}
+                  ListFooterComponent={
+                    active && failure && page?.nextCursor ? (
+                      <FailureState
+                        variant="inline"
+                        error={failure}
+                        title="Couldn’t load more"
+                        onRetry={() => void load(page.nextCursor!)}
+                      />
+                    ) : null
+                  }
+                  data={page?.items ?? []}
+                  numColumns={columns}
+                  keyExtractor={(item) => `${item.namespace ?? 'place'}:${item.id}`}
+                  style={{ flex: 1 }}
+                  contentContainerStyle={[
+                    publicColumn,
+                    {
+                      paddingHorizontal: gutter - halfGap,
+                      paddingTop: halfGap,
+                      paddingBottom: bottom + gutter,
+                    },
+                  ]}
+                  refreshControl={
+                    <RefreshControl
+                      enabled={active && !switching}
+                      refreshing={active && !!page && busy && !switching}
+                      onRefresh={() => void load()}
+                    />
+                  }
+                  onEndReached={() => {
+                    if (active && !switching && page?.nextCursor && !busy && !failure)
+                      void load(page.nextCursor);
+                  }}
+                  onEndReachedThreshold={0.5}
+                  ListEmptyComponent={
+                    page ? (
+                      <EmptyState title={`No ${tab} published yet`} />
+                    ) : (
+                      <View style={{ flexDirection: 'row' }}>
+                        {Array.from({ length: columns }, (_, index) => (
+                          <View key={index} style={cell}>
+                            {tab === 'products' ? (
+                              <ProductCardSkeleton variant="related" />
+                            ) : (
+                              <PlaceCardSkeleton />
+                            )}
+                          </View>
+                        ))}
+                      </View>
+                    )
+                  }
+                  renderItem={({ item }) => (
+                    <View style={cell}>
+                      <PublishedTile onBuy={selectProduct} tab={tab} item={item} id={id} preview={preview} />
+                    </View>
+                  )}
+                />
+              </View>
+            );
+          })
+        )}
+      </StashScrollFrame>
+      {shopping && (
+        <PublicBuySheet
+          key={scope + shopping.id}
+          stash={id}
+          item={shopping}
+          visitor={user?.id ?? 'guest'}
+          preview={preview}
+          onClose={() => selectProduct(null)}
+        />
+      )}
+      <PublicAppActions path={`/stash/${id}`} />
+    </View>
+  );
 }
+
+// Both lists remain mounted. Changing the selected tab should not reconstruct
+// every card or restart its image work.
+const PublishedTile = React.memo(function PublishedTile({
+  tab,
+  item,
+  onBuy,
+  id,
+  preview,
+}: {
+  tab: 'products' | 'places';
+  item: StashItem;
+  onBuy: (item: StashItem) => void;
+  id: string;
+  preview: boolean;
+}) {
+  const router = useRouter();
+  const open = (item: StashItem) => {
+    const path =
+      tab === 'products'
+        ? `/stash/${id}/products/${item.namespace}/${item.id}`
+        : `/stash/${id}/places/${item.id}`;
+    const params = new URLSearchParams();
+    if (preview) params.set('preview', '1');
+    router.push((params.toString() ? path + '?' + params.toString() : path) as Href);
+  };
+  return tab === 'products' ? (
+    <ProductCard
+      publicRead
+      product={{
+        ...catalogViewFromProductPage({
+          productId: item.id,
+          shoppingProductId: item.namespace === 'catalog' ? item.id : null,
+          title: item.title,
+          brand: item.brand ?? null,
+          category: null,
+          heroImage: item.image ?? null,
+          galleryImages: [],
+          price: null,
+          currency: null,
+          merchant: null,
+          description: null,
+          specifications: {},
+          offers: [],
+          canShop: false,
+          source: null,
+          relatedMedia: [],
+          reviews: null,
+          compareAvailable: false,
+          detailsUpdating: false,
+        }),
+        merchantProviders: item.merchantProviders,
+      }}
+      variant="related"
+      onBuy={() => onBuy(item)}
+      onPress={() => open(item)}
+    />
+  ) : (
+    <PlaceCard
+      publicRead
+      onPress={() => open(item)}
+      item={{
+        kind: 'resolved',
+        id: item.id,
+        name: item.title,
+        category: item.category ?? null,
+        localityLabel: [item.city, item.country].filter(Boolean).join(', '),
+        formattedAddress: null,
+        image: null,
+        destination: {
+          kind: 'google_search',
+          query: item.title,
+          url: `https://www.google.com/search?q=${encodeURIComponent([item.title, item.city, item.country].filter(Boolean).join(' '))}`,
+        },
+      }}
+      onSearch={(url) => void Linking.openURL(url)}
+      media={
+        <PublicPlaceImage
+          stash={id}
+          id={item.id}
+          name={item.title}
+          stored={item.photo}
+          preview={preview}
+          style={{ width: '100%', aspectRatio: 1 }}
+        />
+      }
+    />
+  );
+});

@@ -2,7 +2,7 @@ import React, {useState} from 'react';
 import {Image, type ImageProps} from 'expo-image';
 import {photoSources, usablePhoto} from '@/src/ui/productPhoto';
 
-type Props = Pick<ImageProps, 'style' | 'contentFit' | 'transition' | 'cachePolicy' | 'accessibilityLabel' | 'accessible'> & {
+type Props = Pick<ImageProps, 'priority' | 'style' | 'contentFit' | 'transition' | 'cachePolicy' | 'accessibilityLabel' | 'accessible'> & {
   uri: string | null;
   gallery?: readonly string[];
   identity: string;

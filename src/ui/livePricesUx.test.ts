@@ -91,3 +91,15 @@ describe('live prices + merchant browser', () => {
     assert.doesNotMatch(click, /Linking\.openURL/);
   });
 });
+
+import { mergeLiveOffer, type OfferPrice } from './offerPrice';
+import { productPagePriceLabel } from './productPage';
+it('shows stored price during refresh and only updates the matching confirmed merchant row', () => {
+  const base = { id: 'a', merchant: 'Shop', price: '500', currency: 'INR', availability: null, action: 'buy' as const };
+  const live: OfferPrice = { offerId: 'a', merchantName: 'Shop', price: '450', currency: 'INR', availability: null, fetchedAt: null, source: 'live', status: 'success' };
+  assert.match(productPagePriceLabel(mergeLiveOffer(base, undefined, true))!, /500/);
+  assert.match(productPagePriceLabel(mergeLiveOffer(base, live, false))!, /450/);
+  assert.equal(mergeLiveOffer(base, { ...live, offerId: 'b' }, false).price, '500');
+  assert.equal(mergeLiveOffer(base, { ...live, price: null, status: 'timeout' }, false).price, '500');
+  assert.equal(mergeLiveOffer({ ...base, price: null, variant: { status: 'unconfirmed', label: 'Check size' } }, live, false).price, null);
+});

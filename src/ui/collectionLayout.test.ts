@@ -100,13 +100,13 @@ describe('UX-B.5 collection layout', () => {
   it('keeps the editorial media frame portrait and inside the viewport', () => {
     const contentWidth = 390 - COLLECTION_SCROLL_HORIZONTAL_PADDING * 2;
     const phone = collectionMediaFrameSize({ screenWidth: 390, screenHeight: 844 });
-    assert.equal(phone.width, 313);
-    assert.equal(phone.height, 556);
-    assert.ok(phone.height / phone.width > 1.7, 'stays portrait');
-    assert.ok(phone.width <= contentWidth);
-    // The evidence should dominate: near the full content column, not a narrow
-    // frame floating inside it.
-    assert.ok(phone.width / contentWidth > 0.85, 'fills most of the content column');
+    assert.ok(phone.width < contentWidth / 2);
+    for (const [screenWidth,screenHeight] of [[320,640],[360,800],[390,844],[432,960],[768,1024]]) {
+      const frame = collectionMediaFrameSize({screenWidth,screenHeight});
+      assert.ok(frame.height <= screenHeight * 0.35 + 1);
+      assert.ok(Math.abs(frame.height - frame.width * 16 / 9) < 1);
+      assert.ok(screenWidth - 2 * COLLECTION_SCROLL_HORIZONTAL_PADDING - frame.width - 16 >= 144);
+    }
 
     // Short/wide viewport: height budget wins, never a landscape crop.
     const short = collectionMediaFrameSize({ screenWidth: 430, screenHeight: 600 });
@@ -115,7 +115,7 @@ describe('UX-B.5 collection layout', () => {
 
     // Narrow viewport: never wider than the content column.
     const narrow = collectionMediaFrameSize({ screenWidth: 320, screenHeight: 1000 });
-    assert.equal(narrow.width, 320 - COLLECTION_SCROLL_HORIZONTAL_PADDING * 2);
+    assert.ok(narrow.width <= (320 - COLLECTION_SCROLL_HORIZONTAL_PADDING * 2) / 2);
   });
 
   it('exposes the public source URL for the media link', () => {
@@ -125,7 +125,7 @@ describe('UX-B.5 collection layout', () => {
       collectionMediaSourceUrl(ref),
       'https://youtube.com/shorts/abc12345678',
     );
-    assert.equal(collectionMediaWatchLinkLabel('youtube'), 'Watch on YT');
+    assert.equal(collectionMediaWatchLinkLabel('youtube'), 'Watch on YouTube');
     assert.equal(collectionMediaWatchLinkLabel('instagram'), 'Watch on Instagram');
     assert.equal(collectionMediaWatchLinkLabel('unknown'), null);
   });

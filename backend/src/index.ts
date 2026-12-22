@@ -40,6 +40,7 @@ import { startProductResolveWorker } from './product-intelligence';
 import { getEnv } from './env';
 import { createProductRedirectHandler } from './shopping/productRedirect';
 import { registerCollectionRoutes } from './collection/routes';
+import { registerDiscoveryRoutes } from './collection/discovery';
 import { registerUserRoutes } from './user/routes';
 import { registerAccountDeletionRoutes, startAccountDeletionWorker } from './user/accountDeletion';
 import { registerEngagementRoutes } from './engagement/routes';
@@ -151,6 +152,7 @@ registerProductPageRoutes(app);
 registerMerchantPricingRoutes(app);
 
 registerCollectionRoutes(app);
+registerDiscoveryRoutes(app);
 registerUserRoutes(app);
 registerAccountDeletionRoutes(app);
 registerEngagementRoutes(app);

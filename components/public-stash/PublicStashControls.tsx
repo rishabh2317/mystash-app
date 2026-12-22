@@ -1,3 +1,4 @@
+import { PUBLIC_STASH_NOTICE } from '@/src/public-stash/privacy';
 import {Ionicons} from '@expo/vector-icons';
 import React,{useState} from 'react';
 import { View } from 'react-native';
@@ -20,7 +21,7 @@ export function PublicationMenu({owner,publication,kind}:{owner:PublicStashOwner
  const act=()=>{
   if(busy)return;
   if(!publication.published&&kind==='place'&&!publication.itemId){Alert.alert('Public Stash','This place can be published once it has been identified.');return;}
-  if(!publication.published&&owner.settings?.visibility==='private')Alert.alert('Publish to Public Stash?','Anyone with your link can view items you publish. Your other saves stay private.',[{text:'Cancel',style:'cancel'},{text:'Enable Public and publish',onPress:()=>void apply(true)}]);
+  if(!publication.published&&owner.settings?.visibility==='private')Alert.alert('Publish to Public Stash?',PUBLIC_STASH_NOTICE,[{text:'Cancel',style:'cancel'},{text:'Enable Public and publish',onPress:()=>void apply(true)}]);
   else void apply();
  };
  const published = publication.published;

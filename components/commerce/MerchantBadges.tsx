@@ -36,6 +36,6 @@ export function MerchantBadgeStack({ providers, compact = false, badgeSize, coun
   );
 }
 
-export function MerchantBadges({ sources, compact }: { compact?: boolean; sources: readonly (string | null | undefined)[] }) {
-  return <MerchantBadgeStack compact={compact} providers={merchantProviders(sources)} />;
+export function MerchantBadges({ sources, compact, badgeSize }: { badgeSize?: number; compact?: boolean; sources: readonly (string | null | undefined)[] }) {
+  return <MerchantBadgeStack badgeSize={badgeSize} compact={compact} providers={merchantProviders(sources)} />;
 }

@@ -46,7 +46,7 @@ export class ShoppingResolver {
     const offerId = options?.offerId?.trim();
     const country = options?.country?.trim() || null;
     if (offerId) {
-      const dest = findStoredShoppingDestination(catalogShoppingSource(product), offerId);
+      const dest = findStoredShoppingDestination(catalogShoppingSource(product), offerId, country);
       if (!dest) {
         logger.warn({ productId: product.id, offerId }, 'shopping.url.offer_unknown');
         return null;

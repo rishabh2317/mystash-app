@@ -65,7 +65,7 @@ describe('discover creators seeds', () => {
 });
 
 describe('discover creators architecture', () => {
-  it('wires Personal Profile section without touching public header or inventing APIs', () => {
+  it('wires Personal Profile section through the shared discovery service', () => {
     const personal = readFileSync(join(ROOT, 'components/profile/PersonalProfile.tsx'), 'utf8');
     const header = readFileSync(join(ROOT, 'components/profile/PersonalProfileHeader.tsx'), 'utf8');
     const publicHeader = readFileSync(
@@ -100,7 +100,7 @@ describe('discover creators architecture', () => {
     assert.doesNotMatch(publicProfile, /loadDiscoverCreatorSuggestions/);
 
     assert.match(section, /DISCOVER_CREATORS_COPY\.title/);
-    assert.match(section, /titleRole="tileTitle"/);
+    assert.match(section, /titleRole=\{explore \? 'sectionTitle' : 'tileTitle'\}/);
     assert.match(section, /See more|seeMore/);
     assert.match(section, /\/profile\/discover-creators/);
     assert.match(section, /variant="compact"/);
@@ -124,7 +124,11 @@ describe('discover creators architecture', () => {
 
     assert.match(load, /fetchVideos/);
     assert.match(load, /fetchPublicCreatorByUsername/);
-    assert.match(load, /listCreatorCollections/);
+    assert.doesNotMatch(load, /listCreatorCollections|fetchVideos\(\)/);
+    assert.match(load, /discoveryBatch/);
+    assert.match(page, /onEndReached/);
+    assert.match(personal, /enabled: discoverExpanded/);
+    assert.match(publicProfile, /enabled: discoverExpanded/);
     assert.doesNotMatch(load, /isFollowingCreator/);
     assert.doesNotMatch(load, /\/search\/candidates/);
     assert.equal(DISCOVER_CREATORS_COPY.title, "Discover Creators You'll Love");

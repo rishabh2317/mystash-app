@@ -10,17 +10,22 @@ import {placeImageSize,schedulePlaceImage} from '@/src/services/placeImageMemory
 import {publicStashRequest} from '@/src/services/publicStashApi';
 import {readPlaceImageResource} from '@/backend/src/place/photos/contract';
 import type {PlaceImageResource} from '@/backend/src/place/photos/contract';
-export function PublicPlaceImage({allowGoogle=false,stash,id,name,preview=false,style}:{allowGoogle?:boolean;stash:string;id:string;name:string;preview?:boolean;style:StyleProp<ViewStyle>}){
+export function PublicPlaceImage({stored,allowGoogle=false,stash,id,name,preview=false,style}:{stored?:PlaceImageResource|null;allowGoogle?:boolean;stash:string;id:string;name:string;preview?:boolean;style:StyleProp<ViewStyle>}){
  const {tokens}=useThemeMode(),visible=usePublicPhotoDemand(),[photo,setPhoto]=useState<{key:string;value:PlaceImageResource|null}|null>(null);
  const [width,setWidth]=useState<128|256|640>(640),[retry,setRetry]=useState(0);
  const key=`${stash}:${id}:${preview}:${width}`;
- useEffect(()=>{if(!visible.visible){const clear=setTimeout(()=>setPhoto(null),600);return()=>clearTimeout(clear);}let alive=true,release:(()=>void)|undefined,timer:ReturnType<typeof setTimeout>|undefined;const controller=new AbortController();
+ useEffect(()=>{if(!visible.visible){const clear=setTimeout(()=>setPhoto(null),600);return()=>clearTimeout(clear);}if(stored!==undefined && retry===0){
+    const image=readPlaceImageResource(stored);
+    setPhoto({key,value:image?.source==='google_places'?null:image});
+    return;
+  }
+  let alive=true,release:(()=>void)|undefined,timer:ReturnType<typeof setTimeout>|undefined;const controller=new AbortController();
   const cancel=schedulePlaceImage(()=>{release=queuePublicPhoto(async()=>{if(!alive)return;try{
    const r=await publicStashRequest<{image:PlaceImageResource|null;retryAfterMs?:number}>(`/public-stashes/${stash}/places/${id}/photo?publicImages=1&width=${width}${preview?'&preview=1':''}`,{signal:controller.signal});
    if(alive){setPhoto({key,value:readPlaceImageResource(r.image)});if(r.retryAfterMs&&retry<2)timer=setTimeout(()=>setRetry(n=>n+1),Math.max(500,Math.min(3000,r.retryAfterMs)));}
   }catch{if(alive)setPhoto({key,value:null});}});});
   return()=>{alive=false;cancel();release?.();controller.abort();if(timer)clearTimeout(timer);};
- },[key,visible.visible,stash,id,preview,width,retry]);
+ },[key,visible.visible,stash,id,preview,width,retry,stored]);
  const resource=photo?.key===key?photo.value:null;
  const pending=useRef<AbortController|null>(null);
  const [loadingGoogle,setLoadingGoogle]=useState(false);

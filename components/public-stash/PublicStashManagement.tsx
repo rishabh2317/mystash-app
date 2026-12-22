@@ -1,3 +1,4 @@
+import { PUBLIC_STASH_NOTICE } from '@/src/public-stash/privacy';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
@@ -114,7 +115,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
     const visibility = live ? 'private' : 'public';
     Alert.alert(live ? 'Make Public Stash private?' : 'Enable Public Stash?',
       live ? 'Your link will stop working. Your published selections will be kept.'
-        : 'Anyone with your link can see your username, profile photo and the items you select. Your other saves stay private.', [
+        : PUBLIC_STASH_NOTICE, [
         { text: 'Cancel', style: 'cancel' },
         { text: live ? 'Make it Private' : 'Go Live', onPress: () => {
           if (pending.current) return;
@@ -201,7 +202,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
                   <Ionicons accessible={false} name="globe-outline" size={19} color={colors.sageText} />
                   <Text style={[strong, { color: colors.sageText, flexShrink: 1 }]}>Your Public Stash is Live</Text>
                 </View> : <Text accessibilityRole="header" style={[headline, styles.center]}>Your Public Stash is Off</Text>}
-                <Text style={[muted, styles.center]}>{live ? 'A shareable collection of your favorite Products and Places.' : 'Your saved Products and Places are private and not visible to others.'}</Text>
+                <Text style={[muted, styles.center]}>{live ? PUBLIC_STASH_NOTICE : 'Your saved Products and Places are private and not visible to others.'}</Text>
                 {live ? <>
                   {performance()}
                   <View style={[styles.actions, stack && styles.stacked]}>

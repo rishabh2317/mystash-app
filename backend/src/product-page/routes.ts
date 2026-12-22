@@ -30,7 +30,7 @@ export function registerProductPageRoutes(app: Express): void {
         publicRead: !actor,
         publicMediaOnly: !ownedSource,
         ownedContentSourceId: ownedSource,
-        country:await resolveShoppingRequestCountry(admin,req),
+        country:await resolveShoppingRequestCountry(admin,req,actor),
         contentSourceId: queryString(req.query.contentSourceId),
         userImportId: queryString(req.query.userImportId),
       };
@@ -41,7 +41,12 @@ export function registerProductPageRoutes(app: Express): void {
         if(error) throw error;
         actions=data ?? [];
       }
-      const page = await service.getPage(productId,{...query,findOffersReady:actions.length>0});
+      const options = { ...query, findOffersReady: actions.length > 0 };
+      // Older clients continue receiving the full page. Both projections honor owner-bound Find actions.
+      res.set('Cache-Control', 'private, no-store');
+      const page = req.query.projection === 'offers'
+        ? await service.getOffers(productId, options)
+        : await service.getPage(productId, options);
       if(actions.length && importId) {
         const stored=new Map(page.offers.map(offer=>[offer.id,offer]));
         page.offers=actions.map(action=>{
@@ -50,7 +55,7 @@ export function registerProductPageRoutes(app: Express): void {
             variant:action.variant ?? undefined,price:offer?.price ?? null,currency:offer?.currency ?? null,availability:offer?.availability ?? null,
             findAction:{findId:importId,productId:action.productId,country:action.country}};
         });
-        page.canShop=page.offers.some(offer=>offer.action!=='none');
+        if ('canShop' in page) page.canShop=page.offers.some(offer=>offer.action!=='none');
       }
       res.json(page);
     } catch (e) {

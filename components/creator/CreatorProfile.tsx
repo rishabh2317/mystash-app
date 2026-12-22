@@ -112,6 +112,7 @@ export function CreatorProfile({
   );
   const productCellWidth = profileGridCellWidth(screenWidth, gutter, gap);
   const discover = useDiscoverCreators({
+    enabled: discoverExpanded,
     excludeUserId: creator.userId,
     excludeUsername: creator.username,
   });

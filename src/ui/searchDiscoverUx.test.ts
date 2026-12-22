@@ -38,7 +38,11 @@ describe('Search Discover UX wiring', () => {
     const search = readFileSync(join(ROOT, 'app/(tabs)/search.tsx'), 'utf8');
     assert.match(search, /SearchResultsTabs/);
     assert.doesNotMatch(search, /SearchModeSwitch|FIND_ROUTES\.capture|YourActivitySection|useImportSharesPoll/);
-    assert.match(search, /Search products, creators, collections/);
+    const header = readFileSync(join(ROOT, 'components/search/ExploreHeader.tsx'), 'utf8');
+    assert.match(header, /placeholder="Search products, creators and collections"/);
+    assert.match(header, /Explore<\/Text>/);
+    assert.match(search, /RecentSearches/);
+    assert.match(search, /DiscoverCreatorsSection/);
     assert.doesNotMatch(search, /submitUserImport/);
     assert.match(search, /productPagePath/);
     assert.match(search, /typeStyle/);
@@ -190,7 +194,7 @@ describe('buildSearchDiscoverLanding', () => {
     assert.equal(landing.productCollections[0]?.followers, 0);
     assert.equal(landing.products.length, 2);
     assert.ok(searchDiscoverHasContent(landing));
-    assert.equal(SEARCH_DISCOVER_COPY.productCollections, 'Product collections');
+    assert.equal(SEARCH_DISCOVER_COPY.productCollections, 'Products by creator');
   });
 });
 

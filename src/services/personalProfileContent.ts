@@ -5,17 +5,18 @@ import { CollectionApiError, fetchCollectionById } from '@/src/services/collecti
 import type { CollectionViewModel } from '@/src/types/collection';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { useCollectionEngagement } from './collectionEngagement';
+import { discoverySummaries } from './discoveryBatch';
 import { savedPage } from './engagementApi';
 
 type Grid = {owner?: string; items: CollectionViewModel[]; loading: boolean; error?: string};
 const empty: Grid = {items: [], loading: false};
 
-async function hydrate(ids: string[], current: () => boolean) {
+async function hydrate(ids: string[], current: () => boolean, signal: AbortSignal) {
   const items: CollectionViewModel[] = [];
   for (let i = 0; i < ids.length && current(); i += 4) {
     const rows = await Promise.all(ids.slice(i, i + 4).map(async id => {
       try {
-        return mapAggregateToCollectionViewModel(await fetchCollectionById(id));
+        return mapAggregateToCollectionViewModel(await fetchCollectionById(id,signal));
       } catch (error) {
         if (error instanceof CollectionApiError && [403, 404].includes(error.statusCode)) return null;
         throw error;
@@ -40,6 +41,7 @@ export function useSavedCollections(enabled = true) {
       return;
     }
     const owner = saves.owner;
+    const request = new AbortController();
     let current = true, busy = false, failed = false, first = true;
     let cursor: string | null = '';
     let buffer: string[] = [];
@@ -60,7 +62,9 @@ export function useSavedCollections(enabled = true) {
             buffer = page.ids;
           }
           const ids = buffer.slice(0, 20);
-          const rows = await hydrate(ids.filter(id => !removed.has(id)), () => current);
+          const eligible = ids.filter(id => !removed.has(id));
+          const batch = eligible.length ? await discoverySummaries(owner,eligible,[],request.signal) : null;
+          const rows = batch?.collections ?? await hydrate(eligible, () => current,request.signal);
           if (!current) return;
           buffer = buffer.slice(ids.length);
           const visible = rows.filter(row => !removed.has(row.collectionId));
@@ -92,7 +96,7 @@ export function useSavedCollections(enabled = true) {
       }
     });
     void load(false);
-    return () => { current = false; more.current = null; unsubscribe(); };
+    return () => { current = false; request.abort(); more.current = null; unsubscribe(); };
   }, [enabled, saves, refresh]));
   return {...(grid.owner === saves?.owner && enabled ? grid : empty), loadMore, retry};
 }

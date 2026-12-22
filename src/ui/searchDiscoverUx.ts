@@ -18,10 +18,11 @@ import { formatEngagementCount } from '@/src/ui/formatEngagementCount';
 
 export const SEARCH_DISCOVER_COPY = {
   latestPosts: 'Latest posts',
-  latestCollections: 'Latest collections',
-  productCollections: 'Product collections',
-  recentProducts: 'Recent products',
-  emptyHint: 'Search products, creators, and collections — or paste a link to discover products.',
+  collections: 'Collections',
+  creators: 'Discover Creators',
+  productCollections: 'Products by creator',
+  recentProducts: 'Recently tagged products',
+  emptyHint: 'Search for products, creators or collections.',
 } as const;
 
 export const SEARCH_DISCOVER_POSTS_LIMIT = 12;
@@ -30,6 +31,7 @@ export const SEARCH_DISCOVER_PRODUCTS_LIMIT = 12;
 
 /** Creator product shelf for Search Product collections (not a Stash bag category). */
 export type CreatorProductShelf = {
+  avatarUrl?: string | null;
   username: string;
   title: string;
   productCount: number;

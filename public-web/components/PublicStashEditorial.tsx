@@ -1,5 +1,5 @@
-import React, {useCallback, useEffect, useRef, useState} from 'react';
-import {useFocusEffect, useLocalSearchParams, useRouter, type Href} from 'expo-router';
+import React, {useLayoutEffect, useEffect, useRef, useState} from 'react';
+import {useLocalSearchParams, useRouter, type Href} from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import {useAuth} from '@/contexts/AuthContext';
 import {queuePublicPhoto} from '@/src/public-stash/photoQueue';
@@ -8,13 +8,12 @@ import {itemPath, collectionHeading, shareCollection, loadShopOptions, resolveSh
 import {BuyOptionsSheet} from './BuyOptionsSheet';
 import {useWindowDimensions} from 'react-native';
 import {PublicAppActions} from '@/components/public-stash/PublicAppActions';
-import {publicStashRequest, PublicStashApiError, type StashItem, type StashPage} from '@/src/services/publicStashApi';
+import {publicStashRequest, type StashItem} from '@/src/services/publicStashApi';
+import {usePublicStashPages} from '@/src/public-stash/usePublicStashPages';
 import {useStashMeasurement} from '@/src/public-stash/useStashMeasurement';
 import './public-stash-editorial.css';
 
 type Tab = 'products' | 'places';
-type LoadState = {scope:string; page?:StashPage; busy:boolean; error?:string};
-const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function Arrow(){return <span aria-hidden="true">↗</span>;}
 function Bookmark(){return <svg viewBox="0 0 24 24" width="21" height="24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M6 3h12v18l-6-4-6 4z"/></svg>;}
 export function PublicPhoto({allowGoogle=false,stash,item,preview,href,navigate}:{allowGoogle?:boolean;stash:string;item:StashItem;preview:boolean;href:string;navigate:(event:React.MouseEvent<HTMLAnchorElement>,href:string)=>void}){
@@ -45,7 +44,7 @@ function EditorialCard({item,index,tab,stash,preview,visitor,navigate}:CardProps
  return <article className="editorial-card">
   <div className={`editorial-photo ${tab==='products'?'editorial-product-photo':''}`} style={tab==='products'?{aspectRatio:ratio??4/5}:undefined}>
    {tab==='places'?<PublicPhoto stash={stash} item={item} preview={preview} href={href} navigate={navigate}/>:<a className="editorial-photo-link" href={href} onClick={event=>navigate(event,href)} aria-label={`View ${item.title}`}>
-    {item.image&&!imageFailed?<img src={item.image} alt={item.title} loading={index<6?'eager':'lazy'} decoding="async" onLoad={event=>{const image=event.currentTarget;if(image.naturalHeight)setRatio(image.naturalWidth/image.naturalHeight);}} onError={()=>setImageFailed(true)}/>:<span className="editorial-photo-placeholder"><Bookmark/><span>Image unavailable</span></span>}
+    {item.image&&!imageFailed?<img src={item.image} alt={item.title} fetchPriority={index<2?'high':'auto'} loading={index<6?'eager':'lazy'} decoding="async" onLoad={event=>{const image=event.currentTarget;if(image.naturalHeight)setRatio(image.naturalWidth/image.naturalHeight);}} onError={()=>setImageFailed(true)}/>:<span className="editorial-photo-placeholder"><Bookmark/><span>Image unavailable</span></span>}
    </a>}
    {tab==='products'&&!preview?<div className="stash-pin-actions"><button ref={shopButton} type="button" className="stash-pin-shop" disabled={shopping} onClick={()=>void shop()} aria-label={`Shop ${item.title}`}>{shopping?'Finding options…':'Shop'} <Arrow/></button></div>:null}
   </div>
@@ -58,44 +57,33 @@ function Masonry({items,...props}:Omit<CardProps,'item'|'index'>&{items:StashIte
  return <div className="editorial-grid" style={{gridTemplateColumns:`repeat(${columns},minmax(0,1fr))`}}>{Array.from({length:columns},(_,column)=><div className="stash-pin-column" key={column}>{items.map((item,index)=>index%columns===column?<EditorialCard key={`${props.tab}:${item.namespace??'place'}:${item.id}`} {...props} item={item} index={index}/>:null)}</div>)}</div>;
 }
 export default function PublicStashEditorial(){
- const params=useLocalSearchParams<{publicId:string;tab?:string;preview?:string}>(),id=String(params.publicId),preview=params.preview==='1',tab:Tab=params.tab==='places'?'places':'products';
- const {user}=useAuth(),router=useRouter(),scope=`${id}:${preview}:${user?.id??'guest'}`;
- const [states,setStates]=useState<Partial<Record<Tab,LoadState>>>({}),[shareStatus,setShareStatus]=useState(''),[shareTools,setShareTools]=useState(false),[profile,setProfile]=useState<{scope:string;username:string;displayName:string|null;bio:string|null}|null>(null);
- const generation=useRef(0),abort=useRef<AbortController|null>(null),inflight=useRef(false),main=useRef<HTMLElement|null>(null);
- const state=states[tab]?.scope===scope?states[tab]:undefined,page=state?.page;
- const metadata=page??Object.values(states).find(value=>value?.scope===scope&&value.page)?.page;
- const username=metadata?.curator.username,publicProfile=profile?.scope===scope&&profile.username===username?profile:null,title=collectionHeading(username,publicProfile?.displayName);
+ const params=useLocalSearchParams<{publicId:string;tab?:string;preview?:string}>(),id=String(params.publicId),preview=params.preview==='1',requested:Tab=params.tab==='places'?'places':'products';
+ const {user,loading}=useAuth(),router=useRouter(),scope=`${id}:${preview}:${user?.id??'guest'}`;
+ const [shareStatus,setShareStatus]=useState(''),[shareTools,setShareTools]=useState(false),[profile,setProfile]=useState<{scope:string;username:string;displayName:string|null;bio:string|null}|null>(null);
+ const main=useRef<HTMLElement|null>(null);
+ const {page,busy,error,load,restore,saveOffset}=usePublicStashPages(id,preview,user?.id,requested,loading);
+ const tab=page?.tab??requested;
+ const metadata=page;
+ const state={busy,error:error?(page?'Couldn’t load more. Please try again.':'This Stash may be private or no longer available.'):undefined};
+ const ready=!!page;
+ useLayoutEffect(()=>{if(ready)main.current?.scrollTo({top:restore});},[scope,tab,ready]);
+ const username=metadata?.curator.username,publicProfile=profile?.scope===scope&&profile.username===username?profile:null,title=collectionHeading(username,metadata?.curator.firstName ?? publicProfile?.displayName);
  useEffect(()=>{if(!username)return;let alive=true;const controller=new AbortController();
   void publicStashRequest<{user:{creatorStatus:string;username:string;displayName:string|null;bio:string|null}}>(`/users/by-username/${encodeURIComponent(username)}`,{signal:controller.signal}).then(({user:value})=>{if(alive&&value?.creatorStatus==='ACTIVE'&&value.username?.toLowerCase()===username.toLowerCase())setProfile({scope,username,displayName:typeof value.displayName==='string'?value.displayName:null,bio:typeof value.bio==='string'?value.bio:null});}).catch(()=>{});
   return()=>{alive=false;controller.abort();};
  },[scope,username]);
 
- const load=useCallback(async(cursor?:string)=>{
-  if(cursor&&inflight.current)return;
-  abort.current?.abort();const controller=new AbortController();abort.current=controller;inflight.current=true;const ticket=++generation.current;
-  setStates(old=>({...old,[tab]:{scope,...(cursor&&old[tab]?.scope===scope?{page:old[tab]?.page}:{}),busy:true}}));
-  try{
-   if(!validId.test(id))throw Error('Stash unavailable');
-   const next=await publicStashRequest<StashPage>(`/public-stashes/${id}?tab=${tab}${cursor?`&cursor=${encodeURIComponent(cursor)}`:''}${preview?'&preview=1':''}`,{signal:controller.signal});
-   if(ticket===generation.current)setStates(old=>({...old,[tab]:{scope,busy:false,page:{...next,items:cursor&&old[tab]?.page?[...old[tab]!.page!.items,...next.items].filter((item,index,all)=>all.findIndex(other=>other.id===item.id&&other.namespace===item.namespace)===index):next.items}}}));
-  }catch(error){if(ticket===generation.current&&!controller.signal.aborted){
-   if(!cursor||(error instanceof PublicStashApiError&&error.status===404))setStates({[tab]:{scope,busy:false,error:'This Stash may be private or no longer available.'}});
-   else setStates(old=>({...old,[tab]:{...old[tab]!,scope,busy:false,error:'Couldn’t load more. Please try again.'}}));
-  }}finally{if(ticket===generation.current)inflight.current=false;}
- },[id,preview,scope,tab]);
- useFocusEffect(useCallback(()=>{void load();return()=>{generation.current++;abort.current?.abort();inflight.current=false;};},[load]));
- useEffect(()=>{const visible=()=>{if(document.visibilityState==='visible')void load();};document.addEventListener('visibilitychange',visible);window.addEventListener('pageshow',visible);return()=>{document.removeEventListener('visibilitychange',visible);window.removeEventListener('pageshow',visible);};},[load]);
- useEffect(()=>{setShareStatus('');setShareTools(false);main.current?.scrollTo({top:0});},[scope,tab]);
+ useEffect(()=>{setShareStatus('');setShareTools(false);},[scope,tab]);
  useStashMeasurement(page?.publicId,'stash',undefined,undefined,preview);
  const navigate=(event:React.MouseEvent<HTMLAnchorElement>,href:string)=>{if(!event.defaultPrevented&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();router.push(href as Href);}};
  const tabPath=(next:Tab)=>`/stash/${encodeURIComponent(id)}?tab=${next}${preview?'&preview=1':''}`;
  const copy=async()=>{setShareStatus(await shareCollection(id,'Public Stash',undefined,async text=>{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);else await Clipboard.setStringAsync(text);}));};
  const share=async()=>{setShareTools(true);setShareStatus('');setShareStatus(await shareCollection(id,title,navigator.share?.bind(navigator),async text=>{if(navigator.clipboard?.writeText)await navigator.clipboard.writeText(text);else await Clipboard.setStringAsync(text);}));};
- return <main ref={main} className="public-stash-web" aria-label="Public Stash"><div className="editorial-page-top"><a href="/" aria-label="Mystash home"><img src="/home/media/favicon-orb.png" alt=""/>mystash</a><a className="stash-back-link" href="/" onClick={event=>{if(window.history.length>1){event.preventDefault();router.back();}}}>← Back</a><a href="#public-stash-content" className="editorial-skip">Skip to collection</a></div>
+ return <main ref={main} onScroll={event=>{if(page)saveOffset(event.currentTarget.scrollTop);}} className="public-stash-web" aria-label="Public Stash"><div className="editorial-page-top"><a href="/" aria-label="Mystash home"><img src="/home/media/favicon-orb.png" alt=""/>mystash</a><a className="stash-back-link" href="/" onClick={event=>{if(window.history.length>1){event.preventDefault();router.back();}}}>← Back</a><a href="#public-stash-content" className="editorial-skip">Skip to collection</a></div>
   <section className="editorial-sheet" aria-labelledby="editorial-stash-title">
    <header className="editorial-header"><div className="editorial-curator-avatar">{metadata?.curator.avatarUrl?<img src={metadata.curator.avatarUrl} alt={`@${username}`} onError={event=>{event.currentTarget.style.display='none';}}/>:null}<span aria-hidden="true">{(publicProfile?.displayName?.trim()||username)?.slice(0,1).toUpperCase()||'M'}</span></div><div className="editorial-header-copy"><p className="editorial-eyebrow">Public Stash</p><h1 id="editorial-stash-title">{title}</h1><p className="editorial-attribution">{username?`@${username}`:'A little collection, all your own.'}</p>{publicProfile?.bio?.trim()?<p className="stash-profile-bio">{publicProfile.bio}</p>:null}{metadata?<p className="editorial-counts">{metadata.counts.products} {metadata.counts.products===1?'product':'products'} · {metadata.counts.places} {metadata.counts.places===1?'place':'places'}</p>:null}</div>{metadata&&!preview?<button type="button" className="editorial-share" onClick={()=>void share()}>Share <Arrow/></button>:null}{preview?<span className="stash-preview-notice">Private preview</span>:null}</header>
    <div className="editorial-share-feedback"><p className="editorial-share-status" role="status" aria-live="polite">{shareStatus}</p>{shareTools?<button type="button" className="editorial-copy-link" onClick={()=>void copy()}>Copy link</button>:null}</div>
-   <div className="editorial-tabs" role="tablist" aria-label="Published discoveries">{(['products','places'] as const).map((value,index)=><a key={value} id={`editorial-tab-${value}`} role="tab" aria-selected={tab===value} aria-controls="public-stash-content" tabIndex={tab===value?0:-1} href={tabPath(value)} onClick={event=>navigate(event,tabPath(value))} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'products':event.key==='End'?'places':index===0?'places':'products';document.getElementById(`editorial-tab-${next}`)?.focus();router.push(tabPath(next) as Href);}}}>{value==='products'?'Products':'Places'}</a>)}</div>
+   <div className="editorial-tabs" role="tablist" aria-label="Published discoveries">{(['products','places'] as const).map((value,index)=><a key={value} id={`editorial-tab-${value}`} role="tab" aria-selected={tab===value} aria-controls="public-stash-content" tabIndex={tab===value?0:-1} href={tabPath(value)} onClick={event=>{if(!event.defaultPrevented&&event.button===0&&!event.metaKey&&!event.ctrlKey&&!event.shiftKey&&!event.altKey){event.preventDefault();router.setParams({tab:value});}}} onKeyDown={event=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();const next=event.key==='Home'?'products':event.key==='End'?'places':index===0?'places':'products';document.getElementById(`editorial-tab-${next}`)?.focus();router.setParams({tab:next});}}}>{value==='products'?'Products':'Places'}</a>)}</div>
    <div id="public-stash-content" role="tabpanel" aria-labelledby={`editorial-tab-${tab}`} tabIndex={0} aria-busy={state?.busy??true}>
     {state?.error&&!page?<div className="editorial-empty" role="alert"><h2>Stash unavailable</h2><p>{state.error}</p><button onClick={()=>void load()}>Try again</button></div>:!page?<div className="editorial-loading" role="status"><span/>Gathering the good finds…</div>:page.items.length?<Masonry items={page.items} tab={tab} stash={id} preview={preview} visitor={user?.id??'guest'} navigate={navigate}/>:<div className="editorial-empty"><Bookmark/><h2>A little room for what’s next.</h2><p>No {tab} published yet.</p></div>}
     {page&&state?.error?<p className="editorial-inline-error" role="alert">{state.error}</p>:null}

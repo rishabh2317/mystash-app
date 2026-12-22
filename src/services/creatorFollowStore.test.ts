@@ -176,3 +176,24 @@ test('a lost response after a successful commit does not repeat the follow or al
   assert.deepEqual(errors,[]);
   assert.equal(store.snapshot('c').active,true);
 });
+
+test('batch membership seeds positive and negative state without extra reads or overriding a later toggle', async()=>{
+  const ack = deferred<void>();
+  let reads=0;
+  const {store}=fixture({read:async()=>{reads++;return false;},write:()=>ack.promise});
+  const start=store.version;
+  store.seedMembership('a',true,start);
+  store.seedMembership('b',false,start);
+  await Promise.all([store.refresh('a'),store.refresh('b')]);
+  assert.equal(reads,0);
+  assert.equal(store.snapshot('a').active,true);
+  assert.equal(store.snapshot('b').active,false);
+  const before=store.version;
+  const follow=store.toggle('b');
+  store.seedMembership('b',false,store.version);
+  assert.equal(store.snapshot('b').active,true);
+  ack.resolve();
+  await follow;
+  store.seedMembership('b',false,before);
+  assert.equal(store.snapshot('b').active,true);
+});

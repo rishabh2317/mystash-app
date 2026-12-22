@@ -84,7 +84,7 @@ export async function listCreatorCollections(
 /** Distinct products across a creator's published Collections (paginated). */
 export async function listCreatorProducts(
   creatorId: string,
-  opts?: { limit?: number; cursor?: string | null },
+  opts?: { limit?: number; cursor?: string | null; signal?: AbortSignal },
 ): Promise<CreatorProductsPage> {
   const id = creatorId.trim();
   if (!id) {
@@ -96,6 +96,7 @@ export async function listCreatorProducts(
   if (opts?.cursor) params.set('cursor', opts.cursor);
 
   const res = await fetch(`${apiBase()}/collections/products?${params.toString()}`, {
+    signal: opts?.signal,
     method: 'GET',
     headers: await collectionHeaders(),
   });
@@ -117,13 +118,14 @@ export async function listCreatorProducts(
 }
 
 /** Public Collection aggregate by id (Collection page + Reel hydration). */
-export async function fetchCollectionById(collectionId: string): Promise<CollectionAggregateDto> {
+export async function fetchCollectionById(collectionId: string, signal?: AbortSignal): Promise<CollectionAggregateDto> {
   const id = collectionId.trim();
   if (!id) {
     throw new CollectionApiError('Collection id is required', 400);
   }
 
   const res = await fetch(`${apiBase()}/collections/${encodeURIComponent(id)}`, {
+    signal,
     method: 'GET',
     headers: await collectionHeaders(),
   });

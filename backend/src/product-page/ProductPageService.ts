@@ -66,31 +66,70 @@ export class ProductPageService {
     private readonly countryOffers?:Pick<CountryOfferService,'resolve'|'isPending'>|null,
   ) {}
 
-  async getPage(productId: string, query: ProductPageQuery = {}): Promise<ProductPageView> {
+  // The page and the lightweight sheet must resolve the same identity, country and evidence.
+  private async resolveOffers(productId: string, query: ProductPageQuery) {
     const id = productId.trim();
     if (!id) throw new ProductPageServiceError('Product id is required', 400);
 
+    const country = resolveCountryCode({ explicit: query.country });
+    const refresh = !query.publicRead && !query.findOffersReady;
     const catalogProduct = await this.catalog.resolveActiveProduct(id);
     if (catalogProduct && catalogProduct.status !== 'HIDDEN') {
-      return this.fromCatalog(catalogProduct, query);
+      const metadata = refresh && this.countryOffers
+        ? await this.countryOffers.resolve({ ...catalogProduct, kind: 'catalog', source: catalogShoppingSource(catalogProduct) }, country)
+        : catalogProduct.metadata;
+      const product = { ...catalogProduct, metadata };
+      const offers = projectPageOffers(listStoredShoppingDestinations(catalogShoppingSource(product), country), 'buy', country);
+      const detailsUpdating = refresh && !!this.countryOffers&&(this.countryOffers.isPending('catalog',product.id,country)||countryOfferRefreshPending(product.metadata,country));
+      return { kind: 'catalog' as const, product, offers, country, detailsUpdating };
     }
 
     const discoveredProduct = await this.discovered.getById(id);
     if (discoveredProduct && discoveredProduct.internalStatus === 'ACTIVE') {
-      return this.fromDiscovered(discoveredProduct, query);
+      const metadata = refresh && this.countryOffers
+        ? await this.countryOffers.resolve({ ...discoveredProduct, kind: 'discovered', source: discoveredShoppingSource(discoveredProduct) }, country)
+        : discoveredProduct.metadata;
+      const product = { ...discoveredProduct, metadata };
+      const offers = projectPageOffers(listStoredShoppingDestinations(discoveredShoppingSource(product), country), 'listing', country);
+      const detailsUpdating = refresh && ((!!this.countryOffers&&(this.countryOffers.isPending('discovered',product.id,country)||countryOfferRefreshPending(product.metadata,country)))||detailsUpdatingFromMetadata(product.metadata));
+      return { kind: 'discovered' as const, product, offers, country, detailsUpdating };
     }
 
     throw new ProductPageServiceError('Product not found', 404);
   }
 
+  async getOffers(productId: string, query: ProductPageQuery = {}) {
+    const { offers, country, detailsUpdating } = await this.resolveOffers(productId, query);
+    return { offers, country, ...(detailsUpdating && { detailsUpdating }) };
+  }
+
+  async getPublicShopOptions(productId: string, country: string) {
+    const resolved = await this.resolveOffers(productId, { country, publicRead: true });
+    const { product, offers } = resolved;
+    return {
+      offers,
+      commerceCountry: resolved.country,
+      discovery: discoveryDestination({
+        name: product.name, brand: product.brand, country: resolved.country, evidence: storedBrandEvidence(product),
+      }),
+    };
+  }
+
+  async getPage(productId: string, query: ProductPageQuery = {}): Promise<ProductPageView> {
+    const resolved = await this.resolveOffers(productId, query);
+    const { offers, country, detailsUpdating } = resolved;
+    return resolved.kind === 'catalog'
+      ? this.fromCatalog(resolved.product, query, offers, country, detailsUpdating)
+      : this.fromDiscovered(resolved.product, query, offers, country, detailsUpdating);
+  }
+
   private async fromCatalog(
     product: CatalogProduct,
     query: ProductPageQuery,
+    offers: ProductPageView['offers'],
+    country: string,
+    detailsUpdating: boolean,
   ): Promise<ProductPageView> {
-    const country=resolveCountryCode({explicit:query.country});
-    const metadata=query.publicRead || query.findOffersReady ? product.metadata : await this.countryOffers?.resolve({...product,kind:'catalog',source:catalogShoppingSource(product)},country)??product.metadata;
-    product={...product,metadata};
-    const offers = projectPageOffers(listStoredShoppingDestinations(catalogShoppingSource(product),country), 'buy');
     const canShop = offers.some((offer) => offer.action !== 'none') || this.shop.canShopCatalog(product);
     const listed = pageLevelPrice(offers, { price: product.price, currency: product.currency });
     const { source, relatedMedia } = await this.resolveMedia({
@@ -122,21 +161,17 @@ export class ProductPageService {
       relatedMedia,
       reviews,
       compareAvailable: true,
-      detailsUpdating: !query.findOffersReady && !query.publicRead && !!this.countryOffers&&(this.countryOffers.isPending('catalog',product.id,country)||countryOfferRefreshPending(product.metadata,country)),
+      detailsUpdating,
     };
   }
 
   private async fromDiscovered(
     product: DiscoveredProductRecord,
     query: ProductPageQuery,
+    offers: ProductPageView['offers'],
+    country: string,
+    detailsUpdating: boolean,
   ): Promise<ProductPageView> {
-    const country=resolveCountryCode({explicit:query.country});
-    const metadata=query.publicRead || query.findOffersReady ? product.metadata : await this.countryOffers?.resolve({...product,kind:'discovered',source:discoveredShoppingSource(product)},country)??product.metadata;
-    product={...product,metadata};
-    const offers = projectPageOffers(
-      listStoredShoppingDestinations(discoveredShoppingSource(product),country),
-      'listing',
-    );
     const listed = pageLevelPrice(offers, { price: product.price, currency: product.currency });
     const { source, relatedMedia } = await this.resolveMedia({
       catalogProductId: product.catalogProductId,
@@ -170,7 +205,7 @@ export class ProductPageService {
       relatedMedia,
       reviews,
       compareAvailable: true,
-      detailsUpdating: !query.findOffersReady && !query.publicRead && ((!!this.countryOffers&&(this.countryOffers.isPending('discovered',product.id,country)||countryOfferRefreshPending(product.metadata,country)))||detailsUpdatingFromMetadata(product.metadata)),
+      detailsUpdating,
     };
   }
 

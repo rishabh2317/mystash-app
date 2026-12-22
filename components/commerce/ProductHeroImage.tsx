@@ -5,6 +5,7 @@ import { CATALOG_IMAGE_PLACEHOLDER } from '@/src/types/catalogProduct';
 
 type Props = {
   allowPlaceholder?: boolean;
+  fallback?: React.ReactNode;
   productId: string;
   uri: string | null | undefined;
   gallery?: readonly string[];
@@ -13,7 +14,7 @@ type Props = {
   contentFit?: 'cover' | 'contain';
 };
 
-export function ProductHeroImage({ productId, uri, gallery, alt, style, allowPlaceholder=true, contentFit = 'cover' }: Props) {
+export function ProductHeroImage({ productId, uri, gallery, alt, style, fallback, allowPlaceholder=true, contentFit = 'cover' }: Props) {
   const source = uri && uri.startsWith('http') ? uri : allowPlaceholder ? CATALOG_IMAGE_PLACEHOLDER : null;
   return (
     <View style={[styles.wrap, style]}>
@@ -23,7 +24,8 @@ export function ProductHeroImage({ productId, uri, gallery, alt, style, allowPla
         contentFit={contentFit}
         accessibilityLabel={alt}
         transition={200}
-      /> : null}
+        fallback={fallback}
+      /> : fallback}
     </View>
   );
 }

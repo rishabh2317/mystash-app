@@ -22,13 +22,20 @@ type Props<T extends CategorySummary> = {
    * (Stash home). Search maps CreatorProductShelf → this prop at the edge.
    */
   metaLabel?: string;
+  adaptivePreview?: boolean;
+  aspectRatio?: number;
+  avatarUrl?: string | null;
 };
 
 /** Product and place collection previews share the grid card surface. */
-export function StashCategoryCard<T extends CategorySummary>({ category, onPress, metaLabel: metaOverride, placeholder = 'product' }: Props<T>) {
+export function StashCategoryCard<T extends CategorySummary>({ category, onPress, metaLabel: metaOverride, avatarUrl, adaptivePreview, aspectRatio, placeholder = 'product' }: Props<T>) {
   const { tokens } = useThemeMode();
   const [failedImages, setFailedImages] = useState<string[]>([]);
-  const slots = [0, 1, 2, 3].map((index) => category.previewUrls[index] ?? null);
+  const slots = adaptivePreview
+    ? [...new Set(category.previewUrls.filter((url): url is string =>
+        !!url && /^https?:\/\//i.test(url) && url !== CATALOG_IMAGE_PLACEHOLDER && !failedImages.includes(url)))].slice(0, 4)
+    : category.previewUrls;
+  const gutter = adaptivePreview ? tokens.stroke.thin : PRODUCT_CARD_LAYOUT.collageGutter;
   const countLabel = category.count === 1 ? '1 product' : `${category.count} products`;
   const metaLabel = metaOverride ?? countLabel;
   const layout = gridCardLayout(tokens);
@@ -77,20 +84,20 @@ export function StashCategoryCard<T extends CategorySummary>({ category, onPress
         style={[
           styles.cell,
           {
-            backgroundColor: tokens.color.surfaceSubtle,
-            ...cellStyle(index),
+            backgroundColor: adaptivePreview ? tokens.color.surfaceRaised : tokens.color.surfaceSubtle,
+            ...(adaptivePreview ? {} : cellStyle(index)),
           },
         ]}
       >
-        {!uri && placeholder === 'place' ? (
+        {!uri && (adaptivePreview || placeholder === 'place') ? (
           <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons accessible={false} name="location-outline" size={18} color={tokens.color.textMuted} />
+            <Ionicons accessible={false} name={placeholder === 'place' ? 'location-outline' : 'bag-handle-outline'} size={18} color={tokens.color.textMuted} />
           </View>
         ) : <Image
           source={{ uri: uri && uri.startsWith('http') ? uri : CATALOG_IMAGE_PLACEHOLDER }}
           style={StyleSheet.absoluteFill}
-          contentFit="cover"
-          {...(placeholder === 'place' ? { accessible: false, cachePolicy: 'memory-disk' as const,
+          contentFit={adaptivePreview ? 'contain' : 'cover'}
+          {...(adaptivePreview || placeholder === 'place' ? { accessible: false, cachePolicy: 'memory-disk' as const,
             onError: () => { if (uri) setFailedImages(previous => [...previous, uri]); } } : {})}
         />}
       </View>
@@ -113,23 +120,38 @@ export function StashCategoryCard<T extends CategorySummary>({ category, onPress
       <View
         style={[
           styles.collage,
+          aspectRatio != null && { aspectRatio },
           layout.media,
-          { gap: PRODUCT_CARD_LAYOUT.collageGutter },
+          adaptivePreview && {backgroundColor:tokens.color.divider, borderBottomWidth:tokens.stroke.hairline, borderBottomColor:tokens.color.divider},
+          { gap: gutter },
         ]}
       >
-        <View style={[styles.row, { gap: PRODUCT_CARD_LAYOUT.collageGutter }]}>
-          {renderCell(0)}
-          {renderCell(1)}
-        </View>
-        <View style={[styles.row, { gap: PRODUCT_CARD_LAYOUT.collageGutter }]}>
-          {renderCell(2)}
-          {renderCell(3)}
-        </View>
+        {adaptivePreview && slots.length < 4 ? (
+          <View style={[styles.row, {gap:gutter}]}>
+            {renderCell(0)}
+            {slots.length === 2 && renderCell(1)}
+            {slots.length === 3 && (
+              <View style={{flex:0.65, gap:gutter}}>
+                {renderCell(1)}
+                {renderCell(2)}
+              </View>
+            )}
+          </View>
+        ) : (
+          <>
+            <View style={[styles.row, {gap:gutter}]}>{renderCell(0)}{renderCell(1)}</View>
+            <View style={[styles.row, {gap:gutter}]}>{renderCell(2)}{renderCell(3)}</View>
+          </>
+        )}
       </View>
-      <View style={[styles.meta, layout.body, { paddingBottom: tokens.space.sm }]}>
-        <Text style={typeStyle(tokens, 'gridCardTitle')} {...CARD_NAME_PROPS}>
-          {category.title}
-        </Text>
+      <View style={[styles.meta, layout.body, aspectRatio != null && { paddingTop: tokens.space.xs }, { paddingBottom: tokens.space.sm }]}>
+        <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xxs}}>
+          {!!avatarUrl && <Image source={{uri:avatarUrl}} contentFit="cover"
+            style={{width:20,height:20,borderRadius:tokens.radius.pill}}/>}
+          <Text style={[typeStyle(tokens, 'gridCardTitle'), {flexShrink:1}]} {...CARD_NAME_PROPS}>
+            {category.title}
+          </Text>
+        </View>
         <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
           {metaLabel}
         </Text>

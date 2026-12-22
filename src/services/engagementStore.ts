@@ -89,6 +89,13 @@ export class EngagementStore {
 
   // A paginated list proves presence only. Absence on one page proves nothing.
   get version() { return this.revision; }
+  // A discovery response explicitly reports both states. Ignore stale reads
+  // if an optimistic write or a more recent confirmation superseded it.
+  seedMembership(id: string, active: boolean, started: number) {
+    const entry = this.entry(id);
+    if (!entry.write && entry.revision <= started) this.confirm(entry, active);
+  }
+
   seedActive(ids: string[], started: number) {
     for (const id of ids) {
       const entry = this.entry(id);

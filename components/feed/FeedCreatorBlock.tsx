@@ -15,12 +15,13 @@ import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import type { FeedReelFollow } from '@/src/ui/feedReelTypes';
 
 const AVATAR_SIZE = 28;
-/** Keeps the title clear of the floating action rail. */
+/** Keep the original space beside the creator and follow control. */
 const ACTION_RAIL_CLEARANCE = 72;
 /** Text rhythm between the identity row and the reel title (below space.xxs). */
 const IDENTITY_TITLE_GAP = 6;
 
 type Props = {
+  actionWidth: number;
   displayName: string;
   username?: string | null;
   avatarUrl?: string | null;
@@ -125,6 +126,7 @@ function FeedCaption({ text }: { text: string }) {
 }
 
 export function FeedCreatorBlock({
+  actionWidth,
   displayName,
   username,
   avatarUrl,
@@ -192,9 +194,14 @@ export function FeedCreatorBlock({
           />
         ) : null}
       </View>
-      {title.trim() ? <FeedCaption text={title.trim()} /> : null}
+      {title.trim() ? (
+        <View style={{ width: actionWidth, alignSelf: 'center' }} pointerEvents="box-none">
+          <FeedCaption text={title.trim()} />
+        </View>
+      ) : null}
       {moreFromCreator ? (
         <ContentPlayChip
+          width={actionWidth}
           immersive
           label={moreFromCreator.title}
           onPress={() =>
@@ -209,9 +216,9 @@ export function FeedCreatorBlock({
 const styles = StyleSheet.create({
   wrap: {
     gap: IDENTITY_TITLE_GAP,
-    paddingRight: ACTION_RAIL_CLEARANCE,
   },
   identityRow: {
+    paddingRight: ACTION_RAIL_CLEARANCE,
     flexDirection: 'row',
     alignItems: 'center',
     flexWrap: 'wrap',

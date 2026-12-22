@@ -1,9 +1,10 @@
+import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Text } from '@/components/ui/Text';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
+import { FIND_HEADER, PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 
@@ -18,7 +19,7 @@ type Props = {
   size?: 'default' | 'compact' | 'micro';
   /**
    * Unfollowed default CTA fills with inverse text (Collection).
-   * `brand` uses the shared primary — public creator storefront only.
+   * `brand` uses the shared primary for creator cards and profiles.
    */
   emphasis?: 'default' | 'brand';
   /** Stretch to parent width (public profile Follow | Share row). */
@@ -71,9 +72,11 @@ export function FollowControl({
   const brand = onAccent && emphasis === 'brand';
   const restingText = immersive ? tokens.immersive.text : tokens.color.text;
   const colors = PRIMARY_ACTION_COLORS[tokens.mode];
-  const accentFill = brand ? colors.fill : tokens.color.text;
-  const accentLabel = brand ? colors.onFill : tokens.color.textOnAccent;
-  const labelColor = onAccent ? accentLabel : restingText;
+  const accentFill = brand && immersive ? FIND_HEADER.muted : brand ? colors.fill : tokens.color.text;
+  const accentLabel = brand && immersive ? FIND_HEADER.gradient[0] : brand ? colors.onFill : tokens.color.textOnAccent;
+  // Keep media overlays and inline curator credits in their own contrast treatments.
+  const tinted = isFollowing === true && !labelOverride && !immersive && !micro;
+  const labelColor = tinted ? colors.ink : onAccent ? accentLabel : restingText;
   const labelSize = micro
     ? tokens.fontSize.micro
     : compact || slim
@@ -105,8 +108,8 @@ export function FollowControl({
                 ? tokens.radius.pill
                 : tokens.radius.md,
           borderWidth: tokens.stroke.hairline,
-          backgroundColor: onAccent ? accentFill : surface,
-          borderColor: onAccent ? 'transparent' : surfaceBorder,
+          backgroundColor: tinted ? colors.tint : onAccent ? accentFill : surface,
+          borderColor: onAccent || tinted ? 'transparent' : surfaceBorder,
           opacity: controlOpacity(phase, tokens.motion.pressOpacity),
           ...(micro
             ? {
@@ -117,15 +120,25 @@ export function FollowControl({
               }
             : null),
         },
+        tinted && {
+          flexDirection: 'row',
+          gap: tokens.space.xxs,
+          paddingHorizontal: fullWidth ? tokens.space.xxs : tokens.space.xs,
+        },
       ]}
     >
+      {tinted && <Ionicons name="checkmark" size={15} color={labelColor} accessible={false} />}
       <Text
+          numberOfLines={tinted ? 1 : undefined}
+          adjustsFontSizeToFit={tinted}
+          minimumFontScale={tinted ? 0.85 : undefined}
           style={[
             styles.label,
             {
               color: labelColor,
               fontSize: labelSize,
-              fontWeight: micro ? '600' : '700',
+              fontWeight: micro || tinted ? '600' : '700',
+              ...(tinted ? { flexShrink: 1 } : null),
               ...(micro
                 ? {
                     lineHeight: tokens.lineHeight.caption,

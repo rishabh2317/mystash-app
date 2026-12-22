@@ -17,10 +17,10 @@ import {
 const ROOT = process.cwd();
 
 describe('UX-B.2 chrome contracts', () => {
-  it('keeps five footer tabs: Watch · Search · Find · Stash · Profile', () => {
+  it('keeps five footer tabs: Watch · Explore · Find · Stash · Profile', () => {
     assert.deepEqual(
       APP_TAB_ITEMS.map((t) => t.title),
-      ['Watch', 'Search', 'Find', 'Stash', 'Profile'],
+      ['Watch', 'Explore', 'Find', 'Stash', 'Profile'],
     );
     assert.deepEqual(
       APP_TAB_ITEMS.map((t) => t.name),

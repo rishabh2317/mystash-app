@@ -65,7 +65,7 @@ export default function PublicItemEditorial(){
  const offers=page?publicShopOffers(page.offers):[],resolvedCountry=current?.country||country;
  const shop=async()=>{
   if(!page||shopPending.current||preview)return;shopPending.current=true;setShopState({scope,busy:true});const controller=new AbortController();shopAbort.current=controller;
-  const options:ShopOptions={base,query:`country=${encodeURIComponent(resolvedCountry)}&locale=${encodeURIComponent(locale)}`,country:resolvedCountry,offers,discovery:!!page.discovery,presentation:publicShopPresentation(offers)};
+  const options:ShopOptions={visitor,base,query:`country=${encodeURIComponent(resolvedCountry)}&locale=${encodeURIComponent(locale)}`,country:resolvedCountry,offers,discovery:!!page.discovery,presentation:publicShopPresentation(offers)};
   try{if(options.presentation==='sheet'){returnFocus.current=true;setSheet({scope,options});return;}
    const result=await resolveShopOption(options,options.presentation==='direct'?offers[0].id:undefined,controller.signal);
    if(!controller.signal.aborted&&currentScope.current===scope){if(result)window.location.assign(result.url);else setShopState({scope,busy:false,error:'No buying options are available yet.'});}

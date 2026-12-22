@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, type GestureResponderEvent, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { TactileFilterChip } from './TactileFilterChip';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -36,7 +36,7 @@ export function CardActionButton({label,icon,onPress,accessibilityLabel,sources 
     }
   }
   const accent = PRIMARY_ACTION_COLORS[tokens.mode];
-  const ink = footer ? accent.onFill : FIND_ACTION_INK[tokens.mode];
+  const ink = footer ? accent.ink : FIND_ACTION_INK[tokens.mode];
   const providers = merchantProviders(sources);
   const action = {
     disabled: disabled || pending,
@@ -51,26 +51,50 @@ export function CardActionButton({label,icon,onPress,accessibilityLabel,sources 
     paddingVertical: compact ? 3 : tokens.space.xs, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: tokens.space.xxs,
   };
-  const content = <>
-    {pending ? <ActivityIndicator size="small" color={ink} /> : providers.length ? <MerchantBadgeStack providers={providers} compact badgeSize={footer ? 22 : undefined} countColor={footer ? ink : undefined} /> : <Ionicons accessible={false} name={icon} size={footer ? 18 : 16} color={ink}/>}
-    <Text numberOfLines={2} style={[typeStyle(tokens,'cta'), footer && {fontFamily: tokens.fontFamily.bold}, {color:ink,flexShrink:1,textAlign:'center'}]}>{label}</Text>
-  </>;
+  const smallFooter = footer && compact;
+  const leading = pending ? (
+    <ActivityIndicator size="small" color={ink} />
+  ) : providers.length ? (
+    <MerchantBadgeStack providers={providers} compact badgeSize={smallFooter ? 17 : footer ? 22 : undefined}
+      countColor={footer ? ink : undefined} />
+  ) : (
+    <Ionicons accessible={false} name={icon} size={smallFooter ? 15 : footer ? 18 : 16} color={ink} />
+  );
+
   if (footer) {
+    const inset = compact ? tokens.space.xs : tokens.space.sm;
     return (
       <Pressable {...action} style={({ pressed }) => ({
-        ...contentStyle,
-        width: undefined,
         alignSelf: 'stretch',
-        margin: tokens.space.xs,
-        borderRadius: tokens.radius.md,
-        backgroundColor: accent.fill,
+        paddingHorizontal: inset,
+        paddingTop: compact ? tokens.space.xxs : tokens.space.xs,
         opacity: action.disabled ? 0.55 : pressed ? tokens.motion.pressOpacity : 1,
-        transform: [{ scale: pressed ? 0.98 : 1 }],
       })}>
-        {content}
+        <View style={{
+          minHeight: 44,
+          borderTopWidth: 1,
+          borderTopColor: tokens.color.divider,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: tokens.space.xxs,
+          paddingVertical: tokens.space.xs,
+        }}>
+          {leading}
+          <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.9}
+            style={[typeStyle(tokens, compact ? 'gridCardTitle' : 'cta'),
+              { color: ink, fontFamily: tokens.fontFamily.semibold, flexGrow: 1, flexShrink: 1 }]}>
+            {label}
+          </Text>
+          <Ionicons accessible={false} name="arrow-up-outline" size={compact ? 14 : 16}
+            color={ink} style={{ transform: [{ rotate: '45deg' }] }} />
+        </View>
       </Pressable>
     );
   }
+  const content = <>
+    {leading}
+    <Text numberOfLines={2} style={[typeStyle(tokens, 'cta'), {color:ink,flexShrink:1,textAlign:'center'}]}>{label}</Text>
+  </>;
   return <TactileFilterChip {...action} shape="rectangle" faceTint={FIND_ACTION_TINT[tokens.mode]}
     containerStyle={compact ? {maxWidth: '100%', alignSelf: 'center'} : {width: '100%'}}
     contentStyle={contentStyle}>{content}</TactileFilterChip>;

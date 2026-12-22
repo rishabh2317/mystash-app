@@ -6,7 +6,7 @@ import { findFixture,findDetailFixture } from './findTestFixtures';
 import { APP_TAB_ITEMS } from './chrome';
 import { readFileSync } from 'node:fs';
 test('navigation exposes Find centrally while retaining Creator Studio and legacy share/import paths', () => {
-  assert.deepEqual(APP_TAB_ITEMS.map(item => item.title),['Watch','Search','Find','Stash','Profile']);
+  assert.deepEqual(APP_TAB_ITEMS.map(item => item.title),['Watch','Explore','Find','Stash','Profile']);
   assert.equal(FIND_ROUTES.studio,'/(tabs)/create'); assert.equal(findDetailPath('capture/id'),'/find/capture%2Fid');
   assert.match(readFileSync('components/chrome/AppTabBar.tsx','utf8'),/name="create" options=\{\{ href: null/);
   assert.match(readFileSync('components/profile/PersonalProfile.tsx','utf8'),/title="Creator Studio"[\s\S]*onPress=\{onCreateCollection\}/);

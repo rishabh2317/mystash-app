@@ -4,17 +4,24 @@ const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('n
 const file=path.resolve(__dirname,'../public-web/components/editorialActions.ts'),mod=new Module(file,module);mod.filename=file;mod.paths=module.paths;
 const calls=[];let product={offers:[{id:'ordered-first',action:'none'},{id:'verified-offer',action:'buy'}]},country='IN';
 mod.require=id=>{
+ if(id.endsWith('/public-stash/shopping')){
+  const file=path.resolve(__dirname,'../src/public-stash/shopping.ts'),helper=new Module(file,module);
+  helper.require=mod.require;
+  helper._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,file);
+  return helper.exports;
+ }
  if(id==='@react-native-async-storage/async-storage')return {getItem:async()=>country};
  if(id.endsWith('/analytics/client'))return {analyticsHeaders:()=>({'x-test-analytics':'yes'})};
+ if(id.endsWith('/public-stash/identity')){const identity=path.resolve(__dirname,'../backend/src/public-stash/identity.ts'),helper=new Module(identity,module);helper._compile(ts.transpileModule(fs.readFileSync(identity,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,identity);return helper.exports;}
  if(id.endsWith('/ui/feedShop')){const helperFile=path.resolve(__dirname,'../src/ui/feedShop.ts'),helper=new Module(helperFile,module);helper._compile(ts.transpileModule(fs.readFileSync(helperFile,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText,helperFile);return helper.exports;}
  if(id.endsWith('/newEventId'))return {newEventId:()=> 'test-event'};
- if(id.endsWith('/publicStashApi'))return {publicStashUrl:id=>`https://mystash.in/stash/${encodeURIComponent(id)}`,publicStashRequest:async(url,options)=>{calls.push({url,options});return url.includes('/page?')?product:{url:'https://verified.example/affiliate'};}};
+ if(id.endsWith('/publicStashApi'))return {publicStashUrl:id=>`https://mystash.in/stash/${encodeURIComponent(id)}`,publicStashRequest:async(url,options,owner)=>{calls.push({url,options,owner});return url.includes('/page?')?product:{url:'https://verified.example/affiliate'};}};
  return require(id);
 };
 mod._compile(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,esModuleInterop:true}}).outputText,file);
 const {itemPath,collectionHeading,loadShopOptions,resolveShopOption,shareCollection}=mod.exports;
 (async()=>{
- assert.equal(collectionHeading('sonam','  Sonam Kapoor '),'Sonam’s Stash');assert.equal(collectionHeading('sonam',null),'@sonam’s Stash');assert.equal(collectionHeading(undefined,''),'Public Stash');
+ assert.equal(collectionHeading('sonam','  Sonam Kapoor '),'Sonam’s Stash');assert.equal(collectionHeading('sonam',null),'@sonam’s Stash');assert.equal(collectionHeading(undefined,''),'Stash');
  assert.equal(itemPath('stash','products',{id:'p',namespace:'catalog'},false),'/stash/stash/products/catalog/p');
  assert.equal(itemPath('stash','products',{id:'p',namespace:'discovered'},true),'/stash/stash/products/discovered/p?preview=1');
  assert.equal(itemPath('stash','places',{id:'p'},false),'/stash/stash/places/p');
@@ -30,6 +37,10 @@ const {itemPath,collectionHeading,loadShopOptions,resolveShopOption,shareCollect
  await resolveShopOption(options,'variant');assert.match(calls[1].url,/country=GB/);assert.match(calls[1].url,/offerId=variant/);
  product={offers:[]};calls.length=0;options=await loadShopOptions('stash',{id:'p'},'guest');assert.equal(options.presentation,'fallback');assert.equal(await resolveShopOption(options),null);assert.equal(calls.length,1);
  product={offers:[],discovery:{kind:'search'}};country='bad-country';calls.length=0;options=await loadShopOptions('stash',{id:'p'},'guest');await resolveShopOption(options);assert.match(calls[1].url,/discovery=1/);assert.doesNotMatch(calls[0].url,/bad-country/);
+ product={offers:[{id:'one',action:'buy'}]};calls.length=0;
+ options=await loadShopOptions('stash',{id:'p',namespace:'discovered'},'owner',undefined,true);
+ assert.equal(calls[0].owner,'owner');assert.match(calls[0].url,/preview=1/);assert.match(calls[0].url,/projection=offers/);
+ await resolveShopOption(options,'one');assert.equal(calls[1].owner,'owner');assert.doesNotMatch(calls[1].url,/preview=1/);
  let copied=null,shared=null;const copy=async url=>{copied=url;};
  assert.equal(await shareCollection('stash','Title',undefined,copy),'Link copied.');assert.equal(copied,'https://mystash.in/stash/stash');
  copied=null;assert.equal(await shareCollection('stash','Title',async data=>{shared=data;},copy),'Shared.');assert.equal(shared.url,'https://mystash.in/stash/stash');assert.equal(copied,null);

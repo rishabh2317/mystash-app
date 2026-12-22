@@ -147,3 +147,15 @@ describe('ShoppingResolver', () => {
     assert.equal(resolver.resolve(catalog, { offerId: 'unknown-offer' }), null);
   });
 });
+
+it('expired stock and explicit market exclusions reject a cached selection without substituting another URL', () => {
+  const resolver = new ShoppingResolver(new AffiliateService({ enabled: false, provider: 'none' }));
+  const url = 'https://example.org/products/test';
+  const offerId = shoppingOfferId(url);
+  const row = (availability: string) => product({ metadata: { shopping_candidates: [
+    { url, availability, countryAvailability: { excludedCountries: ['IN'] } },
+  ] } });
+  assert.equal(resolver.resolve(row('InStock'), { offerId, country: 'US' })?.url, url);
+  assert.equal(resolver.resolve(row('InStock'), { offerId, country: 'IN' }), null);
+  assert.equal(resolver.resolve(row('OutOfStock'), { offerId, country: 'US' }), null);
+});

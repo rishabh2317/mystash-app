@@ -19,6 +19,7 @@ export type TypeRole =
   | 'caption'
   | 'chromeTitle'
   | 'sectionTitle'
+  | 'featuredTitle'
   | 'cardTitle'
   | 'gridCardTitle'
   | 'cardTitleLarge'
@@ -52,6 +53,14 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
         lineHeight: tokens.lineHeight.title,
         fontFamily: tokens.fontFamily.bold,
         color: tokens.color.text,
+      };
+    case 'featuredTitle':
+      return {
+        fontSize: tokens.fontSize.display,
+        lineHeight: tokens.lineHeight.display,
+        fontFamily: tokens.fontFamily.bold,
+        color: tokens.color.text,
+        letterSpacing: -0.4,
       };
     case 'sectionTitle':
       return {

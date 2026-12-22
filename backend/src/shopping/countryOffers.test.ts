@@ -103,6 +103,8 @@ test('Product Pages rank for each viewer and preserve one shared product identit
   const row=await catalog.createFromResolve({name:'Tune Beam 2',brand:'JBL',model:'Tune Beam 2',normalizedName:'tune beam 2',canonicalSlug:'fixture-tune-beam-2',category:'electronics',verificationStatus:'VERIFIED',verificationSource:'fixture',verificationVersion:'1',metadata:{shopping_candidates:[{url:'https://www.amazon.com/dp/B0EXAMPLE1'},{url:'https://www.amazon.in/dp/B0EXAMPLE1'}]}});
   const page=new ProductPageService({resolveActiveProduct:id=>catalog.resolveActiveProduct(id)},{async getById(){return null;}},{async getById(){return null;},async listBoundSourceIds(){return [];}},{canShopCatalog:()=>true},emptyRelatedMediaPort);
   const india=await page.getPage(row.id,{country:'IN'}),usa=await page.getPage(row.id,{country:'US'});
+  assert.deepEqual((await page.getOffers(row.id,{country:"IN"})).offers,india.offers);
+  assert.deepEqual((await page.getOffers(row.id,{country:"US"})).offers,usa.offers);
   assert.equal(india.productId,usa.productId);assert.equal(india.title,usa.title);
   assert.equal(india.offers[0].id,shoppingOfferId('https://www.amazon.in/dp/B0EXAMPLE1'));
   assert.equal(usa.offers[0].id,shoppingOfferId('https://www.amazon.com/dp/B0EXAMPLE1'));

@@ -39,10 +39,10 @@ export function PlaceCard({ allowVenuePhoto=false,item, sourceImageId, onOpenIma
   const view = placeCardView(item);
   const sources = placeSourceVideos(item);
   const layout = gridCardLayout(tokens);
-  const searchLabel = 'Search Google';
+  const searchLabel = 'Search places';
 
   const searchAction = (
-    <CardActionButton footer label={searchLabel} sources={[view.searchUrl]} icon="search-outline"
+    <CardActionButton footer label={searchLabel} sources={[view.searchUrl]} icon="location-outline"
       accessibilityLabel={`${searchLabel}, ${view.name}`} onPress={() => {
         if (!publicRead) enqueueObservation('place.outbound_requested', entityType, item.id, 'stash', { destination_kind: 'search' });
         onSearch(view.searchUrl);

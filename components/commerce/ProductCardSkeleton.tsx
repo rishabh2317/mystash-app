@@ -9,9 +9,10 @@ import { PRODUCT_CARD_LAYOUT, type ProductCardVariant } from './ProductCard';
 
 type Props = {
   variant?: ProductCardVariant;
+  mediaAspect?: number;
 };
 
-export function ProductCardSkeleton({ variant = 'standard' }: Props) {
+export function ProductCardSkeleton({ variant = 'standard', mediaAspect }: Props) {
   const tokens = useThemeTokens();
 
   if (variant === 'collection') {
@@ -48,7 +49,7 @@ export function ProductCardSkeleton({ variant = 'standard' }: Props) {
     const aspect =
       variant === 'mini'
         ? PRODUCT_CARD_LAYOUT.miniMediaAspect
-        : PRODUCT_CARD_LAYOUT.relatedMediaAspect;
+        : mediaAspect ?? PRODUCT_CARD_LAYOUT.relatedMediaAspect;
     return (
       <View
         style={[

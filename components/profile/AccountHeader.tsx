@@ -110,7 +110,7 @@ export function CreatorSetupRow({ title, body, onPress }: {
   const { tokens } = useThemeMode();
   const accent = PRIMARY_ACTION_COLORS[tokens.mode];
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [
+    <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [
       styles.row, raisedCardChrome(tokens), {
         marginVertical: tokens.space.xxs,
         padding: tokens.space.xs, gap: tokens.space.sm, minHeight: 68,

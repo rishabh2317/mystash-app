@@ -1,3 +1,5 @@
+import {withMerchantBadges} from './merchantBadges';
+import {PAGE_SIZE, validators, packWindow} from './window';
 import {getEnv} from '../env';
 import {meteringEnabled,withOperation,type MeterStore} from '../finops/meter';
 import {GooglePlacePhotoProvider} from '../place/photos/GooglePlacePhotoProvider';
@@ -40,20 +42,25 @@ export async function publicStashRateAllowed(req:Request,max=120){
 }
 
 function fail(res:Response,error:unknown){const status=error instanceof StashError?error.status:503;res.status(status).json({error:status===409?'Refresh publication state and try again.':status===400?'Invalid Public Stash request.':'Stash unavailable'});}
-export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;authenticate?:typeof requireAuthUserId;meter?:MeterStore}={}){
+export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;authenticate?:typeof requireAuthUserId;hidden?:typeof hiddenCreators;meter?:MeterStore}={}){
  const db=deps.db??createSupabaseAdmin(),svc=new PublicStashService(db),products=createProductPageService(db);
  let redirect:ReturnType<typeof createProductRedirectHandler>|null=null;
  const googlePhotos=new GooglePlacePhotoProvider({apiKey:getEnv('GOOGLE_PLACES_API_KEY')});
  const photos=new StoredVenuePhoto(db), placeRepo=new SupabasePlaceRepository(db);
+ // A preview must pass verified-email authentication. Reuse that result
+ // only within this request, keeping both viewer blocks and owner rate checks.
+ const verifiedPreview=new WeakMap<Request,string>();
  const wrap=(fn:(req:Request,res:Response)=>Promise<unknown>)=>async(req:Request,res:Response)=>{
   res.setHeader('Cache-Control','private, no-store, max-age=0');
   if(!publicStashEnabled()){res.status(404).json({error:'Stash unavailable'});return;}
   if(!await publicStashRateAllowed(req)){res.status(429).json({error:'Please try again shortly'});return;}
   const started=Date.now();try{
     if(req.params.publicId && req.headers.authorization){
-      const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:false});
+      const isPreview=req.query.preview==='1';
+      const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:isPreview});
+      if(actor && isPreview) verifiedPreview.set(req,actor);
       if(!actor)return;
-      const hidden=await hiddenCreators(actor);
+      const hidden=await (deps.hidden??hiddenCreators)(actor);
       if(hidden.size){
         const {data,error}=await db.from('public_stashes').select('user_id').eq('public_id',uuid(req.params.publicId)).maybeSingle();
         if(error)throw error;
@@ -63,7 +70,7 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
     await fn(req,res);
   }catch(e){fail(res,e);}finally{logger.info({route:req.route?.path,status:res.statusCode,durationMs:Date.now()-started},'public_stash.request');}
  };
- const owner=async(req:Request,res:Response,max=120)=>{const actor=await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:true});if(actor&&!await rateKey(`actor:${req.method}:${actor}`,max)){res.status(429).json({error:'Please try again shortly'});return null;}return actor;};
+ const owner=async(req:Request,res:Response,max=120)=>{const actor=verifiedPreview.get(req)??await (deps.authenticate??requireAuthUserId)(req,res,{requireVerifiedEmail:true});if(actor&&!await rateKey(`actor:${req.method}:${actor}`,max)){res.status(429).json({error:'Please try again shortly'});return null;}return actor;};
  async function preview(req:Request,res:Response){if(req.query.preview!=='1')return null;return await owner(req,res);}
  app.get('/public-stashes/me',wrap(async(req,res)=>{const user=await owner(req,res);if(user)res.json(req.query.header==='1'?await svc.rpc<StashSettings>('stash_owner_header',{p_user:user}):await svc.settings(user));}));
  app.put('/public-stashes/me/visibility',wrap(async(req,res)=>{
@@ -77,20 +84,46 @@ export function registerPublicStashRoutes(app:Express,deps:{db?:SupabaseClient;a
   res.json(await svc.rpc('public_stash_publish',{p_user:user,p_kind:kind,p_membership:uuid(req.params.membershipId),p_published:req.body.published,p_version:version(req.body.expectedVersion),p_enable:req.body.enablePublic===true}));
  }));
  app.get('/public-stashes/me/insights',wrap(async(req,res)=>{const user=await owner(req,res);if(!user)return;const days=Number(req.query.days??7);if(![7,30].includes(days))throw new StashError(400,'Invalid range');res.json({...await svc.rpc<object>('public_stash_insights',{p_user:user,p_days:days}),enabled:analyticsEnabled()});}));
- app.get('/public-stashes/:publicId',wrap(async(req,res)=>{const viewer=await preview(req,res);if(req.query.preview==='1'&&!viewer)return;res.json(await svc.page(uuid(req.params.publicId),req.query,viewer));}));
+ app.get('/public-stashes/:publicId',wrap(async(req,res)=>{
+  const viewer=await preview(req,res);
+  if(req.query.preview==='1'&&!viewer)return;
+  const id=uuid(req.params.publicId);
+  if(req.query.window!=='1') return void res.json(await svc.page(id,req.query,viewer));
+  const tags=validators(req.query.known);
+  const page=await svc.window(id,req.query,viewer,Math.max(1,tags.length)*PAGE_SIZE);
+  if(page.tab==='products' && req.query.providers==='1' && page.items.length && !crawler(req)){
+    try {
+      const country=await resolveShoppingRequestCountry(db,req,viewer??undefined);
+      page.items=await withMerchantBadges(db,page.items,country);
+    } catch {
+      logger.warn({route:req.route?.path},'public_stash.badges_unavailable');
+    }
+  }
+  if(page.tab==='places' && req.query.photos==='1' && !crawler(req)){
+    try {
+      const images=await photos.readPage(page.items.map(item=>item.id));
+      page.items=page.items.map(item=>({...item,photo:images.get(item.id)??null}));
+    } catch {
+      // Omission preserves the existing on-demand photo path on lookup failure.
+      logger.warn({route:req.route?.path},'public_stash.photo_batch_unavailable');
+    }
+  }
+  res.json(packWindow(page,tags));
+ }));
  app.get('/public-stashes/:publicId/products/:namespace/:productId/page',wrap(async(req,res)=>{
   const publicId=uuid(req.params.publicId),id=uuid(req.params.productId),viewer=await preview(req,res);if(req.query.preview==='1'&&!viewer)return;
   await svc.item(publicId,'product',req.params.namespace,id,viewer);
   const commerceCountry=await resolveShoppingRequestCountry(db,req);
+  if(req.query.projection==='offers') return void res.json(await products.getPublicShopOptions(id,commerceCountry));
   const page=await products.getPage(id,{country:commerceCountry,publicRead:true});
-  const actor=await optionalVerifiedUserId(req);let viewerSaved=false;
+  const actor=viewer??await optionalVerifiedUserId(req);let viewerSaved=false;
   if(actor){const saved=await db.from('cart_items').select('id').eq('user_id',actor).is('removed_at',null).or(`catalog_product_id.eq.${page.productId},discovered_product_id.eq.${page.productId}`).limit(1);viewerSaved=!saved.error&&!!saved.data?.length;}
   res.json({...page,viewerSaved,commerceCountry});
  }));
  app.get('/public-stashes/:publicId/places/:placeId',wrap(async(req,res)=>{
   const viewer=await preview(req,res);if(req.query.preview==='1'&&!viewer)return;
   const place=await svc.item(uuid(req.params.publicId),'place','place',uuid(req.params.placeId),viewer);
-  const actor=await optionalVerifiedUserId(req);let viewerSaved=false;if(actor){const saved=await db.from('user_place_saves').select('id').eq('user_id',actor).eq('place_id',place.id).is('removed_at',null).limit(1);viewerSaved=!saved.error&&!!saved.data?.length;}
+  const actor=viewer??await optionalVerifiedUserId(req);let viewerSaved=false;if(actor){const saved=await db.from('user_place_saves').select('id').eq('user_id',actor).eq('place_id',place.id).is('removed_at',null).limit(1);viewerSaved=!saved.error&&!!saved.data?.length;}
   res.json({viewerSaved,id:place.id,name:place.name,category:place.category,city:place.city,region:place.region,country:place.country,locality:place.locality,formattedAddress:place.formattedAddress,latitude:place.latitude,longitude:place.longitude,mapsUrl:attributionLink(place.mapsUrl),provider:place.provider});
  }));
  app.get('/public-stashes/:publicId/places/:placeId/photo',wrap(async(req,res)=>{

@@ -26,6 +26,8 @@ let cachedSnapshot: CommerceCountrySnapshot | null = null;
 let countryOwner:string|null|undefined;
 let cacheEpoch=0;
 export const getCommerceCountryOwner=()=>countryOwner;
+// Epoch distinguishes logout/re-login even when the same account returns.
+export const commerceScope = () => JSON.stringify([cacheEpoch, countryOwner, cachedSnapshot?.country]);
 export function setCommerceCountryOwner(owner:string|null){
   if(countryOwner!==owner){countryOwner=owner;clearCommerceCountryCache();}
 }

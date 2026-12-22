@@ -8,6 +8,7 @@ import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 
 type Props = {
+  width?: number;
   label: string;
   onPress: () => void;
   /** On-media treatment (Home / reel overlays). */
@@ -20,6 +21,7 @@ type Props = {
  * Secondary to identity and captions — not a primary CTA.
  */
 export function ContentPlayChip({
+  width,
   label,
   onPress,
   immersive = false,
@@ -39,6 +41,7 @@ export function ContentPlayChip({
       hitSlop={hitSlopToMinTarget(tokens.lineHeight.micro + tokens.space.xxs * 2)}
       style={({ pressed }) => [
         styles.chip,
+        width != null && { width, maxWidth: '100%', alignSelf: 'center' },
         {
           backgroundColor: surface,
           borderRadius: tokens.radius.pill,

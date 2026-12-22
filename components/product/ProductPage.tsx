@@ -26,16 +26,16 @@ import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { hydrateSearchProducts } from '@/src/mappers/searchProductHydration';
 import { useProductBuyHandler } from '@/src/services/productActionOrchestration';
-import { fetchLivePrices } from '@/src/services/livePricesApi';
+import { fetchLivePrices } from '@/src/services/offerPrices';
 import { searchBlended } from '@/src/services/searchApi';
 import { openProductShopping } from '@/src/services/shoppingClick';
 import { getCommerceCountry } from '@/src/services/commerceCountry';
 import { ProductIdentity } from './ProductIdentity';
 import { typeStyle } from '@/src/theme/typography';
-import type { LivePriceResult } from '@/src/types/livePrices';
+import { mergeLiveOffer, type OfferPrice } from '@/src/ui/offerPrice';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
 import type { CollectionViewModel } from '@/src/types/collection';
-import type { ProductPageOffer, ProductPageRelatedMedia, ProductPageView } from '@/src/types/productPage';
+import type { ProductPageRelatedMedia, ProductPageView } from '@/src/types/productPage';
 import { pickRelatedProducts } from '@/src/ui/collectionRelatedProducts';
 import { collectionTilePressPath } from '@/src/ui/collectionLayout';
 import { BAG_COPY } from '@/src/ui/contracts';
@@ -68,52 +68,9 @@ type Props = {
   publicActions?: { onSave: () => void; onShop: (offerId?: string) => Promise<void>; saved?: boolean; canSave?:boolean };
 };
 
-type OfferDisplay = ProductPageOffer & {
-  comparisonKey?:string;
-  checkedAt?:string|null;
-  freshness: 'loading' | 'live' | 'stale' | 'stored';
-  merchantUrl?: string | null;
-};
-
 const GUTTER = 16;
 const CREATOR_RAIL = { visible: 2.35, peek: 32, minWidth: 118, maxWidth: 172 };
 const RELATED_RAIL = { visible: 2.4, peek: 20, minWidth: 118, maxWidth: 148 };
-
-function mergeLiveOffer(
-  base: ProductPageOffer,
-  live: LivePriceResult | undefined,
-  loading: boolean,
-): OfferDisplay {
-  if (base.variant?.status === 'unconfirmed') return { ...base, freshness: 'stored' };
-  if (loading && !live) {
-    return { ...base, freshness: 'loading' };
-  }
-  if (!live) {
-    return { ...base, freshness: 'stored' };
-  }
-  if (live.source === 'live' && live.status === 'success' && live.price) {
-    return {
-      ...base,
-      price: live.price,
-      currency: live.currency ?? base.currency,
-      availability: live.availability ?? base.availability,
-      merchant: live.merchantName ?? base.merchant,
-      freshness: 'live',
-      comparisonKey:live.comparisonKey,
-      checkedAt:live.fetchedAt,
-      merchantUrl: live.merchantUrl,
-    };
-  }
-  return {
-    ...base,
-    price: live.price ?? base.price,
-    currency: live.currency ?? base.currency,
-    availability: live.availability ?? base.availability,
-    merchant: live.merchantName ?? base.merchant,
-    freshness: 'stale',
-    merchantUrl: live.merchantUrl,
-  };
-}
 
 export function ProductPage({ page,publicActions,openOffers=false,measurementSurface='product' }: Props&{measurementSurface?:'product'|'find'}) {
   const scrollRef=React.useRef<ScrollView>(null);
@@ -154,7 +111,7 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
   const [similar, setSimilar] = useState<CatalogProductViewModel[]>([]);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [playingSource, setPlayingSource] = useState<PlaceSourceVideo | null>(null);
-  const [liveByOfferId, setLiveByOfferId] = useState<Record<string, LivePriceResult>>({});
+  const [liveByOfferId, setLiveByOfferId] = useState<Record<string, OfferPrice>>({});
   const [pricesLoading, setPricesLoading] = useState(!publicActions && page.offers.length > 0);
   const [countryCtx, setCountryCtx] = useState<{
     country: string;
@@ -230,7 +187,7 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
           locale: geo.locale,
         });
         if (cancelled) return;
-        const map: Record<string, LivePriceResult> = {};
+        const map: Record<string, OfferPrice> = {};
         for (const row of live.results) map[row.offerId] = row;
         setLiveByOfferId(map);
       } catch {

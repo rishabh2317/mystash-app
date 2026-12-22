@@ -47,9 +47,11 @@ describe('Stash Products / Places tabs', () => {
     const profile = read('components/profile/PersonalProfile.tsx');
     const tabs = read('components/profile/ProfileContentTabs.tsx');
     assert.match(stash, /SavedFindsCard/);
-    assert.match(stash, /STASH_SEGMENT_TABS.map/);
-    assert.match(stash, /onStashTabChange\(tab.id\)/);
-    assert.match(stash, /accessibilityRole="tablist"/);
+    const shared = read('components/commerce/StashTabs.tsx');
+    assert.match(stash, /<StashTabs active=\{stashTab\} onChange=\{onStashTabChange\}/);
+    assert.match(shared, /STASH_SEGMENT_TABS.map/);
+    assert.match(shared, /onChange\(tab.id\)/);
+    assert.match(shared, /accessibilityRole="tablist"/);
     assert.match(profile, /from '@\/components\/profile\/ProfileContentTabs'/);
     assert.match(tabs, /borderBottomColor: selected \? tokens\.color\.primary : 'transparent'/);
     assert.match(tabs, /minHeight: 40/);

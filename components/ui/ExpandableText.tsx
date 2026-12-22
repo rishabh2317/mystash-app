@@ -10,6 +10,7 @@ type Props = {
   /** Lines shown while collapsed. */
   collapsedLines: number;
   style: StyleProp<TextStyle>;
+  toggleColor?: string;
   expandLabel?: string;
   collapseLabel?: string;
   accessibilityRole?: 'header' | 'text';
@@ -24,6 +25,7 @@ export function ExpandableText({
   text,
   collapsedLines,
   style,
+  toggleColor,
   expandLabel = 'More',
   collapseLabel = 'Less',
   accessibilityRole,
@@ -75,7 +77,7 @@ export function ExpandableText({
           {body}
           <Text
             style={{
-              color: tokens.color.primary,
+              color: toggleColor ?? tokens.color.primary,
               fontSize: tokens.fontSize.label,
               lineHeight: tokens.lineHeight.label,
               fontWeight: tokens.fontWeight.bold,

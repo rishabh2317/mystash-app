@@ -12,7 +12,7 @@ try:
  command(['pg_ctl','-D',str(work/'data'),'-o',f"-p {port} -k {work} -c listen_addresses=''",'-l',str(work/'log'),'-w','start'],stdout=subprocess.DEVNULL)
  sql('''CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role BYPASSRLS;
  CREATE SCHEMA auth;CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$SELECT nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- CREATE TABLE auth.users(id uuid PRIMARY KEY);CREATE TABLE public.users(id uuid PRIMARY KEY REFERENCES auth.users(id),username text,profile_photo_url text,account_status text DEFAULT 'ACTIVE',deleted_at timestamptz);
+ CREATE TABLE auth.users(id uuid PRIMARY KEY);CREATE TABLE public.users(id uuid PRIMARY KEY REFERENCES auth.users(id),username text,display_name text,profile_photo_url text,account_status text DEFAULT 'ACTIVE',deleted_at timestamptz);
  CREATE TABLE catalog_products(id uuid PRIMARY KEY,name text,brand text,image_url text,status text DEFAULT 'ACTIVE',merged_into_id uuid);
  CREATE TABLE content_sources(id uuid PRIMARY KEY);CREATE TABLE user_imports(id uuid PRIMARY KEY,user_id uuid,content_source_id uuid,hidden_at timestamptz);
  CREATE TABLE content_source_products(id uuid PRIMARY KEY,content_source_id uuid);
@@ -35,6 +35,7 @@ try:
   sql(foundations[start:end])
  sql((ROOT/'supabase/migrations/20261117120000_public_stash.sql').read_text())
  sql((ROOT/'supabase/migrations/20261117140000_public_stash_conflict_transport.sql').read_text())
+ sql((ROOT/'supabase/migrations/20261223010000_public_stash_first_name.sql').read_text())
  sql((ROOT/'backend/scripts/sql/public_stash_checks.sql').read_text())
  sql("""CREATE TABLE product_clicks(id uuid PRIMARY KEY,event_id uuid UNIQUE,user_id uuid,created_at timestamptz);
  CREATE TABLE collections(id uuid PRIMARY KEY,creator_id uuid,status text,visibility text,moderation_state text,deleted_at timestamptz);

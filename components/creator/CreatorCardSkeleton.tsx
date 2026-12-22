@@ -16,7 +16,7 @@ export function CreatorCardSkeleton() {
         },
       ]}
     >
-      <SkeletonBlock width={52} height={52} radius={26} />
+      <SkeletonBlock width={44} height={44} radius={22} />
       <View style={styles.body}>
         <SkeletonBlock height={16} width="55%" />
         <SkeletonBlock height={13} width="35%" />
@@ -30,8 +30,8 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 12,
+    gap: 10,
+    padding: 8,
     borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
   },

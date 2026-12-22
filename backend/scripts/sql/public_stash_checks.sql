@@ -4,13 +4,24 @@ INSERT INTO catalog_products(id,name) VALUES('22222222-2222-4222-8222-2222222222
 INSERT INTO cart_items(id,user_id,catalog_product_id) VALUES('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa','11111111-1111-4111-8111-111111111111','22222222-2222-4222-8222-222222222222');
 DO $$ DECLARE s jsonb;v jsonb;public_id uuid;denied boolean;BEGIN
  s:=public_stash_settings('11111111-1111-4111-8111-111111111111');public_id:=(s->>'publicId')::uuid;
+ IF has_function_privilege('anon','public.public_stash_window(uuid,text,integer,timestamptz,uuid,uuid,boolean)','EXECUTE') OR has_function_privilege('authenticated','public.public_stash_window(uuid,text,integer,timestamptz,uuid,uuid,boolean)','EXECUTE') THEN RAISE EXCEPTION 'Window grant leak';END IF;
+ denied:=false;BEGIN PERFORM public_stash_window(public_id,'products',21,NULL,NULL,NULL,false);EXCEPTION WHEN no_data_found THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Window bypassed visibility';END IF;
  IF s->>'visibility'<>'private' THEN RAISE EXCEPTION 'Not private by default';END IF;
  denied:=false;BEGIN PERFORM public_stash_read(public_id);EXCEPTION WHEN no_data_found THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Private read leaked';END IF;
+ UPDATE users SET display_name='  Amélie  PrivateSurname' WHERE username='owner';
+ v:=public_stash_read(public_id,p_preview=>'11111111-1111-4111-8111-111111111111');
+ IF v#>>'{curator,firstName}' IS DISTINCT FROM 'Amélie' OR v::text LIKE '%PrivateSurname%' THEN RAISE EXCEPTION 'Preview identity mismatch';END IF;
  PERFORM public_stash_visibility('11111111-1111-4111-8111-111111111111','public',0);
+ v:=public_stash_read(public_id,p_tab=>'places');
+ IF v#>>'{curator,firstName}' IS DISTINCT FROM 'Amélie' OR v::text LIKE '%PrivateSurname%' THEN RAISE EXCEPTION 'Public identity mismatch';END IF;
+ UPDATE users SET display_name='email@example.org' WHERE username='owner';
+ IF public_stash_read(public_id)#>>'{curator,firstName}' IS NOT NULL THEN RAISE EXCEPTION 'Email exposed';END IF;
  v:=public_stash_read(public_id);IF jsonb_array_length(v->'items')<>0 THEN RAISE EXCEPTION 'Enabling auto-published';END IF;
  denied:=false;BEGIN PERFORM public_stash_publish('33333333-3333-4333-8333-333333333333','product','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,0);EXCEPTION WHEN no_data_found THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Cross-owner publication';END IF;
  PERFORM public_stash_publish('11111111-1111-4111-8111-111111111111','product','aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',true,0);
  v:=public_stash_read(public_id);IF jsonb_array_length(v->'items')<>1 THEN RAISE EXCEPTION 'Published item missing';END IF;
+ IF public_stash_window(public_id,'products',21,NULL,NULL,NULL,true) IS DISTINCT FROM v THEN RAISE EXCEPTION 'Window data mismatch';END IF;
+ IF public_stash_window(public_id,'products',21,NULL,NULL,NULL,false) IS DISTINCT FROM jsonb_set(v,'{counts}','null') THEN RAISE EXCEPTION 'Window changed rows without counts';END IF;
  PERFORM public_stash_visibility('11111111-1111-4111-8111-111111111111','private',1);
  denied:=false;BEGIN PERFORM public_stash_item(public_id,'product','catalog','22222222-2222-4222-8222-222222222222');EXCEPTION WHEN no_data_found THEN denied:=true;END;IF NOT denied THEN RAISE EXCEPTION 'Private detail leaked';END IF;
  PERFORM public_stash_visibility('11111111-1111-4111-8111-111111111111','public',2);

@@ -70,8 +70,9 @@ describe('skeleton loading contracts', () => {
     assert.doesNotMatch(followers, /ActivityIndicator/);
 
     const following = read('app/profile/following.tsx');
-    assert.match(following, /TextBlockSkeleton/);
-    assert.doesNotMatch(following, /ActivityIndicator/);
+    assert.match(following, /if \(!items && !failure\)[\s\S]*?<CreatorCardSkeleton/);
+    assert.match(following, /loading === 'more' \? <ActivityIndicator/);
+    assert.equal(following.match(/<ActivityIndicator/g)?.length, 1);
   });
 
   it('clears stale payloads when the requested identity changes', () => {

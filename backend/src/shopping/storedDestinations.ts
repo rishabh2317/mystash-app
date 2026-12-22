@@ -11,7 +11,7 @@ import type { DiscoveredProductRecord } from '../discovered/domain/types';
 import { resolveShoppingSelectionForProduct } from './ShoppingConfiguration';
 import { classifyShoppingProvider } from './shoppingPriorityConfig';
 import { validHttpUrl } from './urlValidation';
-import {countryAvailability,type CountryAvailability,rankCountryOffers} from './countrySuitability';
+import {countrySuitability,countryAvailability,type CountryAvailability,rankCountryOffers} from './countrySuitability';
 import {offerVariantRank, qualifyMerchantEvidenceSet,type MerchantEvidence,type MerchantEvidenceInput,type OfferVariant} from '../product-intelligence/verification/merchantEvidence';
 
 export type StoredDestinationType = 'configured' | 'affiliate' | 'preferred' | 'merchant';
@@ -317,13 +317,19 @@ function regionalEvidence(source:StoredShoppingSource) {
     {requirePage:source.metadata?.merchant_requires_page_evidence===true}).filter(e=>e.usable);
 }
 
+export function eligibleDestination(row: StoredShoppingDestination, country?: string | null) {
+  return !isUnavailableAvailability(row.availability) &&
+    countrySuitability(row.url, country, row.countryAvailability, row.regionalUrls) !== 4;
+}
+
 export function findStoredShoppingDestination(
   source: StoredShoppingSource,
   offerId: string,
+  country?: string | null,
 ): StoredShoppingDestination | null {
   const id = offerId.trim();
   if (!id) return null;
-  return listStoredShoppingDestinations(source).find((row) => row.offerId === id) ?? null;
+  return listStoredShoppingDestinations(source, country).find((row) => row.offerId === id && eligibleDestination(row, country)) ?? null;
 }
 
 const UNAVAILABLE = /out\s*of\s*stock|outofstock|unavailable|sold\s*out|not\s*available/i;
@@ -338,4 +344,12 @@ export function userFacingAvailability(value: string | null | undefined): string
   if (/^instock$/i.test(raw)) return 'In stock';
   if (/^outofstock$/i.test(raw)) return 'Out of stock';
   return raw;
+}
+
+/** Card badges expose only eligible hostnames, never affiliate or destination URLs. */
+export function providerHosts(source: StoredShoppingSource, country?: string): string[] {
+  const hosts = listStoredShoppingDestinations(source, country)
+    .filter(destination => country ? eligibleDestination(destination, country) : !isUnavailableAvailability(destination.availability))
+    .map(destination => new URL(destination.url).hostname);
+  return [...new Set(hosts)];
 }

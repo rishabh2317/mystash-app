@@ -719,3 +719,17 @@ export const FIND_HEADER = {
   gradient: HEADER_GRADIENT,
   light: '#B899FF', markFill: 'rgba(255,255,255,0.10)', markEdge: 'rgba(255,255,255,0.16)',
 } as const;
+
+/** Public Stash glass cover. Both halves meet at the same lavender base. */
+export const PUBLIC_STASH_GLASS = {
+  titanium: {
+    base: '#DFD8FA', lilac: '#AD93EE', sky: '#8CC8FF', blush: '#FFDAD6',
+    pane: 'rgba(255,255,255,0.48)', edge: 'rgba(255,255,255,0.78)', ink: '#302041',
+    route: PRIMARY, shadow: 'rgba(45,24,79,0.24)',
+  },
+  nebula: {
+    base: '#30264B', lilac: '#8855CA', sky: '#4177BB', blush: '#A75591',
+    pane: 'rgba(255,255,255,0.12)', edge: 'rgba(255,255,255,0.28)', ink: FIND_HEADER.text,
+    route: FIND_HEADER.accent, shadow: 'rgba(12,7,33,0.4)',
+  },
+} as const;
