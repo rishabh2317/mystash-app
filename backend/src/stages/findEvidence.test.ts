@@ -159,3 +159,10 @@ it('drops only the redundant category from metadata when distinct pictured items
   assert.deepEqual(retainFindHypotheses([generic,named,different],[a,b]),[named,different,a,b]);
   assert.deepEqual(retainFindHypotheses([generic],[]),[generic]);
 });
+
+it('removes hashtag-only category guesses but preserves a brand mentioned in the narration',()=>{
+  const guess:ProductCandidate={...product(),name:'Studio Camera',brand:'Studio',sources:['METADATA'],evidence:'title'};
+  const pictured={...product('AB1234'),name:'camera'};
+  assert.deepEqual(retainFindHypotheses([guess],[pictured],'Cameras #studiocameras'),[pictured]);
+  assert.equal(retainFindHypotheses([guess],[pictured],'Studio cameras #studiocameras').length,2);
+});

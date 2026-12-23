@@ -1,3 +1,5 @@
+import {toUserProductDraft} from '../../content-source/processing/ContentSourceResolutionService';
+import type {ContentSourceProductRecord} from '../../content-source/domain/types';
 import receipts from './fixtures/geminiFindReceipts.json';
 import { decidePlaceMention } from '../../place/decidePlaceMention';
 import { ProductNormalizer } from '../../product-intelligence/normalizer/ProductNormalizer';
@@ -317,5 +319,22 @@ it('keeps compact markings and spoken identities scoped to discovery, never veri
       {inscription:'12345678'},{inscription:'2024-03-12'}]){
     const [p]=findings(visualRows([{...item,...change,spokenName:'https://example.com'}],both)).products;
     assert.ok(typeof p.evidence==='object' && !p.evidence.discoveryStyleCode && !p.evidence.discoverySpokenName);
+  }
+});
+
+it('requires an independent item code for a spoken lookup pair and preserves merchant confirmation',()=>{
+  const row={kind:'product',item:'camera',visibleEvidence:'Compact camera',seconds:4,inscriptionLocation:'product label',
+    inscription:'BX12160',spokenBrand:'Studio',spokenModel:'BX12160',spokenName:'Studio BX12160'};
+  for(const r of [row,{...row,inscription:''},{...row,inscription:'BX12161'},{...row,spokenName:'Other BX12160'}]){
+    const [p]=findings(visualRows([r],both)).products;
+    assert.ok(typeof p.evidence==='object');
+    assert.equal(p.evidence.identification?.kind,'possible');
+    assert.equal(p.brand,null);
+    assert.equal(p.model,null);
+    const draft=toUserProductDraft({...p,id:'fixture'} as unknown as ContentSourceProductRecord);
+    assert.equal(draft.requireMerchantPage,true);
+    assert.equal(draft.brand,r===row?'Studio':null);
+    assert.equal(draft.model,r===row?'BX12160':null);
+    assert.deepEqual(p.evidence.corroboratedVideoIdentity,r===row?{brand:'Studio',model:'BX12160'}:undefined);
   }
 });

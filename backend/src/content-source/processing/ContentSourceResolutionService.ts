@@ -353,7 +353,7 @@ export class ContentSourceResolutionService {
     userImportId?: string,
     commerceCountry?: string | null,
   ): Promise<AiDraftInput> {
-    const draft = toDraft(product, privateImageContext.getStore() === true);
+    const draft = toUserProductDraft(product, privateImageContext.getStore() === true);
     if (privateImageContext.getStore()) {
       draft.evidence=product.evidence.observation?{observation: product.evidence.observation}:{}; draft.image=null; draft.merchantUrl=null; draft.price=null; draft.currency=null;
     }
@@ -475,7 +475,7 @@ export class ContentSourceResolutionService {
         ? { discoveredProductId: product.discoveredProductId }
         : null;
     if (!item || !row.userId) return;
-    const draft = toDraft(product, privateImage);
+    const draft = toUserProductDraft(product, privateImage);
     const expectation = userIdentityExpectation(draft);
     const lineTokens = lineTokensForDraft(draft);
     if (product.catalogProductId) {
@@ -549,8 +549,14 @@ function discoveredRecordMatchesExpectation(
   return discoveredDraftMatchesExpectation(record, expectation, lineTokens);
 }
 
-function toDraft(product: ContentSourceProductRecord, privateImage = false): AiDraftInput {
+export function toUserProductDraft(product: ContentSourceProductRecord, privateImage = false): AiDraftInput {
   const imageEvidence = privateImage ? product.evidence.imageIdentityEvidence : product.evidence.videoIdentityEvidence;
+  const pair = product.evidence.corroboratedVideoIdentity as {brand?:unknown;model?:unknown} | undefined;
+  const corroborated = imageEvidence === 'gemini_visual' && typeof pair?.brand === 'string'
+    && typeof pair.model === 'string' && pair.model === product.evidence.discoveryStyleCode
+    && (!product.brand || product.brand.toLowerCase() === pair.brand.toLowerCase())
+    && (!product.model || product.model.toLowerCase() === pair.model.toLowerCase())
+    ? {brand:pair.brand,model:pair.model} : undefined;
   const groundedName = imageEvidence === 'grounded_name'
     ? observationFromEvidence(product.evidence)?.visibleName
     : null;
@@ -558,8 +564,8 @@ function toDraft(product: ContentSourceProductRecord, privateImage = false): AiD
     draftId: product.id,
     externalId: product.externalId,
     name: groundedName ?? product.name,
-    brand: product.brand,
-    model: groundedName ? null : product.model,
+    brand: product.brand || corroborated?.brand || null,
+    model: groundedName ? null : product.model || corroborated?.model || null,
     ...(groundedName || imageEvidence === 'gemini_visual' || imageEvidence === 'identifier_only' || imageEvidence === 'visual_brand' || imageEvidence === 'package_label_lookup' || imageEvidence === 'visual_hypothesis'
       ? { requireMerchantPage: true } : {}),
     category: resolvePersistableCategory(product.category) ?? product.category,

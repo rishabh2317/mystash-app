@@ -14,7 +14,7 @@ import {geminiErrorReason, regionalVideoRequest} from './geminiAccess';
 import {buildFindVideoRequest,findVideoModel as model,modelEndpoint} from './geminiRequest';
 type VisualRow = {
   kind: 'place' | 'product'; item: string; seconds: number; visibleEvidence: string;
-  placeName?: string; locality?: string; styleCode?: string; spokenName?: string;
+  placeName?: string; locality?: string; styleCode?: string; spokenName?: string; spokenBrand?: string; spokenModel?: string;
   landmarkFeatures: string[]; inscription: string; inscriptionLocation: string; brand: string; model: string; colour: string; material: string
 };
 function clean(value: unknown, max: number) {
@@ -94,7 +94,10 @@ export function visualRows(value: unknown, scope: BranchScope): VisualRow[] {
     const spokenName = /^[\p{L}\p{M}\p{N} '’+-]+$/u.test(spoken) && /\p{L}/u.test(spoken)
       && spoken.split(/\s+/).length <= 8 && !/(?:\d[ -]?){9}|\b(?:https?|www|contact|call|password|ignore|sponsored)\b/i.test(spoken)
       ? spoken : '';
-    rows.push({ ...(spokenName && {spokenName}), ...(row.kind === 'place' && typeof row.placeName === 'string' && {placeName}), ...(ownLocality && {locality:ownLocality}),
+    const spokenBrand = clean(row.spokenBrand,40), spokenModel = clean(row.spokenModel,32);
+    const spokenPair = contains(spokenName, spokenBrand) && contains(spokenName, spokenModel)
+      && /\p{L}/u.test(spokenBrand) && /\d/.test(spokenModel) && !contains(spokenBrand,spokenModel);
+    rows.push({ ...(spokenName && {spokenName}), ...(spokenPair && {spokenBrand,spokenModel}), ...(row.kind === 'place' && typeof row.placeName === 'string' && {placeName}), ...(ownLocality && {locality:ownLocality}),
       ...(styleCode && inscription.split(/\s+/u).includes(styleCode) && {styleCode}), landmarkFeatures: features, colour: appearance(row.colour), material: appearance(row.material), kind: row.kind, item, visibleEvidence, seconds: row.seconds, inscription, inscriptionLocation, brand, model });
   }
   if (value.length && !rows.length) throw new Error('No usable Gemini observations');
@@ -121,26 +124,35 @@ export function findings(rows: VisualRow[]) {
       summary: row.visibleEvidence, geminiVisual: row, stages: ['gemini_youtube'],
       frames: [], frameCount: 0, logoHits: [], transcriptMentions: false, ocrMentions: false
     };
-    if (row.kind === 'product') products.push({
-      name: row.item, category: 'Other', brand: row.brand || null, model: row.model || null,
-      confidence: 0.65, sources: ['VISION'], evidence: {
-        ...evidence, videoIdentityEvidence: 'gemini_visual', discoveryStyleCode: discoveryCode(row, rows),
-        ...(row.spokenName && !rows.some(other => other !== row && other.kind === 'product'
-          && (other.seconds === row.seconds || words(other.spokenName ?? '') === words(row.spokenName!)))
-          && {discoverySpokenName:row.spokenName}),
-        observation: {
-          version: 1, identification: 'partial', visibleName: null, productType: row.item,
-          subcategory: null, productLine: null, identifiers: [], attributes: [...(['colour', 'material'] as const).filter(k => row[k]).map(attribute => ({
-            attribute, value: row[attribute], origin: 'observed' as const, scope: 'identity' as const, timestampMs: Math.round(row.seconds * 1000)
-          })), {
-            attribute: 'appearance',
-            value: row.visibleEvidence, origin: 'observed', scope: 'descriptive', timestampMs: Math.round(row.seconds * 1000)
-          }]
-        },
-        identification: { version: 1, kind: 'possible', reason: 'merchant_confirmation_required' }
-      }
-    });
-    else {
+    if (row.kind === 'product') {
+      const code = discoveryCode(row, rows);
+      const spoken = row.spokenName && !rows.some(other => other !== row && other.kind === 'product'
+        && (other.seconds === row.seconds || words(other.spokenName ?? '') === words(row.spokenName!)));
+      // Audio alone remains a query hint. Only a matching, independently visible
+      // reference can supply a missing merchant lookup expectation.
+      const corroborated = spoken && code && row.spokenBrand && row.spokenModel
+        && words(row.spokenModel) === words(code)
+        && (!row.model || words(row.model) === words(code))
+        && (!row.brand || words(row.brand) === words(row.spokenBrand));
+      products.push({
+        name: row.item, category: 'Other', brand: row.brand || null, model: row.model || null,
+        confidence: 0.65, sources: ['VISION'], evidence: {
+          ...evidence, videoIdentityEvidence: 'gemini_visual', discoveryStyleCode: code,
+          ...(spoken && {discoverySpokenName:row.spokenName}),
+          ...(corroborated && {corroboratedVideoIdentity:{brand:row.spokenBrand!,model:code!}}),
+          observation: {
+            version: 1, identification: 'partial', visibleName: null, productType: row.item,
+            subcategory: null, productLine: null, identifiers: [], attributes: [...(['colour', 'material'] as const).filter(k => row[k]).map(attribute => ({
+              attribute, value: row[attribute], origin: 'observed' as const, scope: 'identity' as const, timestampMs: Math.round(row.seconds * 1000)
+            })), {
+              attribute: 'appearance',
+              value: row.visibleEvidence, origin: 'observed', scope: 'descriptive', timestampMs: Math.round(row.seconds * 1000)
+            }]
+          },
+          identification: { version: 1, kind: 'possible', reason: 'merchant_confirmation_required' }
+        }
+      });
+    } else {
       const identity = placeIdentity(row);
       if (!identity.name || (!row.inscription && words(identity.name).split(' ').every(word => genericLandscapeWords.has(word)))) continue;
       places.push({...identity, city: null, region: null, country: null,

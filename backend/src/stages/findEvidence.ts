@@ -139,7 +139,7 @@ export function textSettlesFindProducts(products:ProductCandidate[], sourceText:
 }
 
 /** Keep separate model/variant hypotheses; merge only the same identity. */
-export function retainFindHypotheses(previous: ProductCandidate[], current: ProductCandidate[]): ProductCandidate[] {
+export function retainFindHypotheses(previous: ProductCandidate[], current: ProductCandidate[], sourceText = ''): ProductCandidate[] {
   const key = (p:ProductCandidate) => {
     const observation=observationFromEvidence(p.evidence);
     const identity=[p.name,p.brand,p.model].map(value=>plain(value ?? '') || value || '');
@@ -180,7 +180,16 @@ export function retainFindHypotheses(previous: ProductCandidate[], current: Prod
     return [type, type + 's', type + 'es', ...(type.endsWith('y') ? [type.slice(0,-1) + 'ies'] : [])];
   }));
   return retained.filter(product => {
-    if (!previous.includes(product) || product.brand || product.model || !types.has(plain(product.name))) return true;
+    if (!previous.includes(product) || product.model) return true;
+    const brand = plain(product.brand ?? '');
+    const name = plain(product.name);
+    // A hashtag alone is often a comparison or discovery tag. Preserve named
+    // items and any brand stated outside hashtags, even for the same category.
+    const tags = sourceText.match(/#[\p{L}\p{M}\p{N}_]+/gu) ?? [];
+    if (brand && (!tags.some(tag => plain(tag).startsWith(brand)) ||
+      (' ' + plain(sourceText.replace(/#[\p{L}\p{M}\p{N}_]+/gu, ' ')) + ' ').includes(' ' + brand + ' '))) return true;
+    const type = brand && name.startsWith(brand + ' ') ? name.slice(brand.length + 1) : name;
+    if (!types.has(type)) return true;
     const evidence = evidenceOf(product);
     const observed = observationFromEvidence(evidence);
     return !product.sources.includes('METADATA') || product.sources.some(source => source !== 'METADATA')

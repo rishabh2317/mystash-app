@@ -409,7 +409,7 @@ export async function runProgressiveExtract(
         const result = recover ? await recover(download) : {downloaded:await download()};
         if (result.visual) {
           assertImportWorkActive();
-          products = retainFindHypotheses(products, result.visual.products);
+          products = retainFindHypotheses(products, result.visual.products, textEvidence);
           places = [...places, ...result.visual.places];
           finalStage = 'gemini_youtube';
           publish(finalStage);
@@ -442,7 +442,7 @@ export async function runProgressiveExtract(
             media,
           });
           reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's2', includePlaces, runtime.reasoner);
-          products = includePlaces ? retainFindHypotheses(products, reasoned.products) : reasoned.products;
+          products = includePlaces ? retainFindHypotheses(products, reasoned.products, textEvidence) : reasoned.products;
           places = reasoned.places;
           gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
           enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
@@ -505,7 +505,7 @@ export async function runProgressiveExtract(
             media,
           });
           reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's3', includePlaces, runtime.reasoner);
-          products = includePlaces ? retainFindHypotheses(products, reasoned.products) : reasoned.products;
+          products = includePlaces ? retainFindHypotheses(products, reasoned.products, textEvidence) : reasoned.products;
           places = reasoned.places;
           gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
           enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);

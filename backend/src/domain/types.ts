@@ -112,6 +112,7 @@ export type ProductEvidence = {
   objectRegions?: import('../product-observation/continuity').ObjectRegion[];
   discoveryStyleCode?: string;
   discoverySpokenName?: string;
+  corroboratedVideoIdentity?: {brand:string;model:string};
   videoIdentityEvidence?: 'identifier_only' | 'gemini_visual';
   imageIdentityEvidence?: 'identifier_only' | 'ocr_label' | 'visible_identifier' | 'grounded_name' | 'visual_brand' | 'visual_hypothesis';
   observation?: import("./../product-observation/contract").ProductObservation;
