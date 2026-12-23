@@ -128,18 +128,21 @@ export function findings(rows: VisualRow[]) {
       const code = discoveryCode(row, rows);
       const spoken = row.spokenName && !rows.some(other => other !== row && other.kind === 'product'
         && (other.seconds === row.seconds || words(other.spokenName ?? '') === words(row.spokenName!)));
-      // Audio alone remains a query hint. Only a matching, independently visible
-      // reference can supply a missing merchant lookup expectation.
-      const corroborated = spoken && code && row.spokenBrand && row.spokenModel
-        && words(row.spokenModel) === words(code)
-        && (!row.model || words(row.model) === words(code))
-        && (!row.brand || words(row.brand) === words(row.spokenBrand));
+      // Narrow the expected merchant match only when speech and the depicted
+      // item agree on a brand or code. A conflicting marking always wins.
+      const visibleBrand = row.brand && row.spokenBrand && words(row.brand) === words(row.spokenBrand);
+      const corroborated = spoken && row.spokenBrand && row.spokenModel
+        && (code ? words(code) === words(row.spokenModel)
+          : visibleBrand && words(row.inscription) === words(row.brand)
+            && /^(?=.*[a-z])(?=.*\d)[a-z0-9/-]{5,24}$/i.test(row.spokenModel))
+        && (!row.model || words(row.model) === words(row.spokenModel))
+        && (!row.brand || visibleBrand);
       products.push({
         name: row.item, category: 'Other', brand: row.brand || null, model: row.model || null,
         confidence: 0.65, sources: ['VISION'], evidence: {
           ...evidence, videoIdentityEvidence: 'gemini_visual', discoveryStyleCode: code,
           ...(spoken && {discoverySpokenName:row.spokenName}),
-          ...(corroborated && {corroboratedVideoIdentity:{brand:row.spokenBrand!,model:code!}}),
+          ...(corroborated && {corroboratedVideoIdentity:{brand:row.spokenBrand!,model:code || row.spokenModel!}}),
           observation: {
             version: 1, identification: 'partial', visibleName: null, productType: row.item,
             subcategory: null, productLine: null, identifiers: [], attributes: [...(['colour', 'material'] as const).filter(k => row[k]).map(attribute => ({

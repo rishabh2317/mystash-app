@@ -338,3 +338,18 @@ it('requires an independent item code for a spoken lookup pair and preserves mer
     assert.deepEqual(p.evidence.corroboratedVideoIdentity,r===row?{brand:'Studio',model:'BX12160'}:undefined);
   }
 });
+
+it('requires exact page brand and model when the dial confirms the brand and narration supplies the reference', async()=>{
+  const {pageConfirmsVisualIdentity}=await import('../../product-intelligence/verification/merchantEvidence');
+  const base={kind:'product',item:'camera',visibleEvidence:'Camera with logo',seconds:4,inscriptionLocation:'body',
+    brand:'Studio',inscription:'Studio',spokenBrand:'Studio',spokenModel:'BX12160',spokenName:'Studio BX12160'};
+  for(const row of [base,{...base,brand:'Other',inscription:'Other'},{...base,inscription:'Studio BX12161',model:'BX12161'}]){
+    const [p]=findings(visualRows([row],both)).products;
+    const draft=toUserProductDraft({...p,id:'fixture'} as unknown as ContentSourceProductRecord);
+    const merchant={url:'https://example.org/product',pageRead:'READ' as const,page:{brand:'Studio',model:'BX12160',title:'Studio Camera'}};
+    assert.equal(pageConfirmsVisualIdentity(draft,merchant),row===base);
+    assert.equal(pageConfirmsVisualIdentity(draft,{...merchant,page:{...merchant.page,model:null}}),false);
+    assert.equal(pageConfirmsVisualIdentity(draft,{...merchant,pageRead:'UNAVAILABLE'}),false);
+    assert.equal(draft.requireMerchantPage,true);
+  }
+});

@@ -553,7 +553,8 @@ export function toUserProductDraft(product: ContentSourceProductRecord, privateI
   const imageEvidence = privateImage ? product.evidence.imageIdentityEvidence : product.evidence.videoIdentityEvidence;
   const pair = product.evidence.corroboratedVideoIdentity as {brand?:unknown;model?:unknown} | undefined;
   const corroborated = imageEvidence === 'gemini_visual' && typeof pair?.brand === 'string'
-    && typeof pair.model === 'string' && pair.model === product.evidence.discoveryStyleCode
+    && typeof pair.model === 'string' && (pair.model === product.evidence.discoveryStyleCode
+      || (!product.evidence.discoveryStyleCode && product.brand?.toLowerCase() === pair.brand.toLowerCase()))
     && (!product.brand || product.brand.toLowerCase() === pair.brand.toLowerCase())
     && (!product.model || product.model.toLowerCase() === pair.model.toLowerCase())
     ? {brand:pair.brand,model:pair.model} : undefined;
