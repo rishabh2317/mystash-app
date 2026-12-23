@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -6,7 +7,10 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 
+import { ReelReaction, reelStyles } from './ReelReaction';
+
 type Props = {
+  reelCount?: number;
   /** @deprecated Colors come from ThemeMode tokens. */
   isLight?: boolean;
   /** White-on-dark styling for feed reel action rail. */
@@ -21,6 +25,7 @@ type Props = {
 export function ShareControl({
   disabled = false,
   pending = false,
+  reelCount,
   immersive = false,
   accessibilityLabel = 'Share',
   onPress,
@@ -36,11 +41,12 @@ export function ShareControl({
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ disabled: disabled || pending, busy: pending }}
-      hitSlop={hitSlopToMinTarget(40)}
+      accessibilityValue={reelCount == null ? undefined : { text: String(reelCount) }}
+      hitSlop={reelCount == null ? hitSlopToMinTarget(40) : undefined}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[
-        styles.btn,
+        reelCount != null ? reelStyles.target : styles.btn,
         {
           backgroundColor: 'transparent',
           borderRadius: tokens.radius.pill,
@@ -48,11 +54,15 @@ export function ShareControl({
         },
       ]}
     >
-      <Ionicons
-        name="paper-plane-outline"
-        size={20}
-        color={immersive ? tokens.immersive.icon : tokens.color.icon}
-      />
+      {reelCount != null ? (
+        <ReelReaction icon="paper-plane-outline" count={reelCount} />
+      ) : (
+        <Ionicons
+          name="paper-plane-outline"
+          size={ICON.card}
+          color={immersive ? tokens.immersive.icon : tokens.color.icon}
+        />
+      )}
     </Pressable>
   );
 }

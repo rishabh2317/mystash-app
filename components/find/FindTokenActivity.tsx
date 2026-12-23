@@ -1,10 +1,11 @@
+import { ICON } from '@/src/theme/controls';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { FIND_TOKEN_COLORS } from '@/src/theme/tokens';
+import { METRICS, FIND_TOKEN_COLORS } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { findApi } from '@/src/services/findApi';
 import type { TokenEntry, TokenFilter, TokenPage } from '@/src/services/findClient';
@@ -38,7 +39,7 @@ export function TokenAction({label, icon, primary, onPress}: {
     minHeight: 48, borderRadius: t.radius.md, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: t.space.xs, backgroundColor: primary ? colors.fill : 'transparent', opacity: pressed ? 0.8 : 1,
   })}>
-    <Text style={[typeStyle(t,'tileTitle'),{color:ink}]}>{label}</Text><Ionicons name={icon} size={16} color={ink}/>
+    <Text style={[typeStyle(t,'tileTitle'),{color:ink}]}>{label}</Text><Ionicons name={icon} size={ICON.compact} color={ink}/>
   </Pressable>;
 }
 function EntryRow({entry, first, last, preview}: {entry: TokenEntry; first: boolean; last: boolean; preview: boolean}) {
@@ -50,9 +51,9 @@ function EntryRow({entry, first, last, preview}: {entry: TokenEntry; first: bool
     borderTopLeftRadius:first?radius:0,borderTopRightRadius:first?radius:0,borderBottomLeftRadius:last?radius:0,borderBottomRightRadius:last?radius:0}}>
     <View style={{width:34,height:34,alignItems:'center',justifyContent:'center',borderRadius:t.radius.sm,
       backgroundColor:entry.recharge?FIND_TOKEN_COLORS[t.mode].creditTint:FIND_TOKEN_COLORS[t.mode].tint}}>
-      {entry.recharge?<TokenIcon size={18} color={color}/>:<Ionicons name="sparkles-outline" size={18} color={FIND_TOKEN_COLORS[t.mode].ink}/>}
+      {entry.recharge?<TokenIcon size={18} color={color}/>:<Ionicons name="sparkles-outline" size={ICON.inline} color={FIND_TOKEN_COLORS[t.mode].ink}/>}
     </View>
-    <View style={{flex:1,gap:2}}><Text style={typeStyle(t,'tileTitle')}>{entry.title}</Text>
+    <View style={{flex:1,gap:METRICS.space.hair}}><Text style={typeStyle(t,'tileTitle')}>{entry.title}</Text>
       <Text style={typeStyle(t,'tileMeta')}>{localTime(entry.happened_at)}</Text></View>
     <Text style={[typeStyle(t,'tileTitle'),{color}]}>{entry.amount>0?'+':'−'}{tokenCount(Math.abs(entry.amount))}</Text>
   </View>;
@@ -94,7 +95,7 @@ export function TokenEntries({owner, filter, preview=false, onEmptyAction, heade
     ListFooterComponent={<View style={{marginTop:t.space.md}}>{footer}</View>}
     ListEmptyComponent={!busy&&!error?<View style={{marginTop:t.space.md,borderWidth:1,borderColor:t.color.border,borderRadius:t.radius.lg,
       padding:t.space.lg,alignItems:'center',gap:t.space.sm,backgroundColor:t.color.surface}}>
-      <View style={{padding:t.space.sm,borderRadius:t.radius.md,backgroundColor:FIND_TOKEN_COLORS[t.mode].tint}}><Ionicons name="time-outline" size={22} color={FIND_TOKEN_COLORS[t.mode].ink}/></View>
+      <View style={{padding:t.space.sm,borderRadius:t.radius.md,backgroundColor:FIND_TOKEN_COLORS[t.mode].tint}}><Ionicons name="time-outline" size={ICON.toolbar} color={FIND_TOKEN_COLORS[t.mode].ink}/></View>
       <Text style={typeStyle(t,'sectionTitle')}>{filter==='all'?'No token activity yet':'No '+filter+' yet'}</Text>
       <Text style={[typeStyle(t,'caption'),{textAlign:'center'}]}>Finds you start and recharges you receive will appear here.</Text>
       {onEmptyAction&&<TokenAction label={filter==='all'?'Go back':'Show all activity'} icon="chevron-forward" onPress={onEmptyAction}/>}

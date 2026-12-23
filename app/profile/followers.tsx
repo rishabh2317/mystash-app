@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import { useRouter } from 'expo-router';
 import { profileAccess } from '@/src/ui/profileAccess';
 import { EmptyState } from '@/components/status/EmptyState';
@@ -59,7 +60,7 @@ export default function PersonalFollowersScreen() {
         ) : count === 0 ? (
           <EmptyState icon="people-outline" title={PERSONAL_PROFILE_COPY.emptyFollowers} />
         ) : (
-          <Text style={{ color: tokens.color.textMuted, textAlign: 'center', lineHeight: 22 }}>
+          <Text style={{ color: tokens.color.textMuted, textAlign: 'center', lineHeight: METRICS.lineHeight.body }}>
             {`${formatEngagementCount(count ?? 0)} ${count === 1 ? 'follower' : 'followers'}.\n${PERSONAL_PROFILE_COPY.followersUnavailable}`}
           </Text>
         )}
@@ -73,6 +74,6 @@ const styles = StyleSheet.create({
   body: {
     flex: 1,
     justifyContent: 'center',
-    paddingHorizontal: 28,
+    paddingHorizontal: METRICS.space.emptyInset,
   },
 });

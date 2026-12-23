@@ -1,3 +1,4 @@
+import { AccountSkeleton } from '@/components/status/AccountSkeleton';
 import { TokenBalanceCard } from '@/components/find/TokenBalanceCard';
 import { useFindTokenBalance } from '@/src/hooks/useFindTokenBalance';
 import { NotificationBell } from '@/components/chrome/NotificationBell';
@@ -8,7 +9,6 @@ import { AnalyticsPrivacyControls } from '@/src/analytics/PrivacyControls';
 import { useFocusEffect, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActionSheetIOS,
-  ActivityIndicator,
   Platform,
   ScrollView,
   StyleSheet,
@@ -295,9 +295,7 @@ export default function SettingsScreen() {
   if (loading) {
     return (
       <View style={[styles.screen, { backgroundColor: tokens.color.canvas }]}>
-        <View style={styles.centered}>
-          <ActivityIndicator size="large" color={tokens.color.primary} />
-        </View>
+        <AccountSkeleton label="Loading settings" />
       </View>
     );
   }
@@ -323,10 +321,10 @@ export default function SettingsScreen() {
         contentContainerStyle={[
           styles.content,
           {
-            paddingHorizontal: tokens.space.md,
+            paddingHorizontal: tokens.space.screenGutter,
             paddingTop: tokens.space.sm,
             paddingBottom: tokens.space.xxl,
-            gap: tokens.space.sectionGap,
+            gap: tokens.space.listGap,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -385,7 +383,6 @@ export default function SettingsScreen() {
                 onPress={onPickShoppingCountry}
               />
             </SettingsSection>
-            <AnalyticsPrivacyControls />
           </SettingsSection>
 
           <SettingsSection title={SETTINGS_COPY.creator}

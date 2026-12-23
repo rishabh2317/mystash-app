@@ -1,6 +1,8 @@
+import { FailureState } from '@/components/status/FailureState';
+import { DiscoverCreatorSuggestionCardSkeleton } from '@/components/creator/DiscoverCreatorSuggestionCardSkeleton';
 import { useRouter, type Href } from 'expo-router';
 import React, { useCallback } from 'react';
-import { ActivityIndicator, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 
 import { DiscoverCreatorSuggestionCard } from '@/components/creator/DiscoverCreatorSuggestionCard';
 import { ContentRail } from '@/components/ui/ContentRail';
@@ -16,17 +18,17 @@ type Props = {
   items: DiscoverCreatorSuggestion[];
   loading: boolean;
   explore?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 };
 
 import { exploreLayout } from '@/src/ui/exploreLayout';
-
-const CARD_GAP = 10;
 
 /**
  * Presentational Discover Creators rail. Load state lives on the profile screen
  * so Collection/Saved (or Collections/Products) remounts do not refetch.
  */
-export function DiscoverCreatorsSection({ items, loading, explore = false }: Props) {
+export function DiscoverCreatorsSection({ items, loading, error, onRetry, explore = false }: Props) {
   const { tokens } = useThemeMode();
   const router = useRouter();
   const follows = useFollowStore();
@@ -45,28 +47,31 @@ export function DiscoverCreatorsSection({ items, loading, explore = false }: Pro
     router.push('/profile/discover-creators' as Href);
   }, [router, follows, items]);
 
-  if (!loading && items.length === 0) return null;
+  if (!loading && !error && items.length === 0) return null;
 
   return (
-    <View style={[styles.wrap, { gap: tokens.space.sm }]}>
-      <View style={{ paddingHorizontal: explore ? 0 : tokens.space.md }}>
+    <View style={{ gap: tokens.space.actionHeadingGap }}>
+      <View style={{ paddingHorizontal: explore ? 0 : tokens.space.screenGutter }}>
         <SectionHeader
           title={explore ? SEARCH_DISCOVER_COPY.creators : DISCOVER_CREATORS_COPY.title}
-          titleRole={explore ? 'sectionTitle' : 'tileTitle'}
+          titleRole="sectionTitle"
           actionLabel={DISCOVER_CREATORS_COPY.seeMore}
           onActionPress={onSeeMore}
         />
       </View>
-      {loading ? (
-        <ActivityIndicator
-          style={{ marginVertical: tokens.space.sm }}
-          color={tokens.color.textMuted}
-        />
-      ) : (
+      {error && <View style={{paddingHorizontal: explore ? 0 : tokens.space.screenGutter}}>
+        <FailureState variant="inline" title="Creator suggestions unavailable" error={error} onRetry={onRetry} />
+      </View>}
+      {loading && !items.length ? (
+        <View accessible accessibilityLabel="Loading creator suggestions" accessibilityState={{busy:true}}
+          style={{flexDirection:'row', overflow:'hidden', paddingHorizontal: tokens.space.screenGutter, gap:tokens.space.railGap}}>
+          {[0,1,2].map(i => <DiscoverCreatorSuggestionCardSkeleton key={i} variant="compact" />)}
+        </View>
+      ) : items.length ? (
         <ContentRail
-          gutter={tokens.space.md}
-          itemPitch={cardWidth + CARD_GAP}
-          itemGap={CARD_GAP}
+          gutter={tokens.space.screenGutter}
+          itemPitch={cardWidth + tokens.space.railGap}
+          itemGap={tokens.space.railGap}
         >
           {items.map((suggestion) => (
             <DiscoverCreatorSuggestionCard
@@ -78,13 +83,7 @@ export function DiscoverCreatorsSection({ items, loading, explore = false }: Pro
             />
           ))}
         </ContentRail>
-      )}
+      ) : null}
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  wrap: {
-    marginTop: 2,
-  },
-});

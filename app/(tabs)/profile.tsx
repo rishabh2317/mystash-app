@@ -1,7 +1,10 @@
+import { AccountSkeleton } from '@/components/status/AccountSkeleton';
+import { ICON } from '@/src/theme/controls';
 import { StatusBar } from 'expo-status-bar';
 import { useIsFocused } from '@react-navigation/native';
-import { AccountToolbar, accountGlassControl } from '@/components/profile/AccountHeader';
-import { FIND_HEADER } from '@/src/theme/tokens';
+import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
+import { ACCOUNT_CONTROL_SIZE, AccountToolbar, accountGlassControl } from '@/components/profile/AccountHeader';
+import { METRICS, FIND_HEADER } from '@/src/theme/tokens';
 import { NotificationBell } from '@/components/chrome/NotificationBell';
 import {useFailureNotice} from '@/src/ui/useFailureNotice';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
@@ -10,7 +13,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { TopBar } from '@/components/chrome/TopBar';
@@ -285,9 +288,7 @@ export default function ProfileScreen() {
     return (
       <View style={{ flex: 1 }}>
         <TopBar mode="page" title="Profile" showBag={false} />
-        <View style={[styles.screen, styles.centered]}>
-          <ActivityIndicator size="large" color={tokens.color.accent} />
-        </View>
+        <AccountSkeleton label="Loading profile" />
       </View>
     );
   }
@@ -297,10 +298,10 @@ export default function ProfileScreen() {
   const account = Boolean(creator && !access.creator);
   const menuStyle = account ? [accountGlassControl, { borderRadius: tokens.radius.md }] : styles.menuBtn;
   const controls = (
-    <View style={{ flexDirection: 'row', gap: account ? tokens.space.sm : 4 }}>
+    <View style={{ flexDirection: 'row', gap: account ? tokens.space.sm : tokens.space.xs }}>
       <Pressable
         onPress={() => router.push(notifications.enabled ? NOTIFICATIONS_HREF : '/settings')}
-        hitSlop={account ? 4 : 8}
+        hitSlop={hitSlopToMinTarget(account ? ACCOUNT_CONTROL_SIZE : 40)}
         accessibilityRole="button"
         accessibilityLabel={NOTIFICATIONS_COPY.bellLabel(notifications.unread)}
         style={menuStyle}
@@ -309,12 +310,12 @@ export default function ProfileScreen() {
       </Pressable>
       <Pressable
         onPress={() => router.push('/settings')}
-        hitSlop={account ? 4 : 8}
+        hitSlop={hitSlopToMinTarget(account ? ACCOUNT_CONTROL_SIZE : 40)}
         accessibilityRole="button"
         accessibilityLabel="Open Settings and Analytics"
         style={menuStyle}
       >
-        <Ionicons name="settings-outline" size={22} color={account ? FIND_HEADER.text : text} />
+        <Ionicons name="settings-outline" size={ICON.toolbar} color={account ? FIND_HEADER.text : text} />
       </Pressable>
     </View>
   );
@@ -380,12 +381,12 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 28,
-    gap: 8,
+    paddingHorizontal: METRICS.space.emptyInset,
+    gap: METRICS.space.xs,
   },
-  stateTitle: { fontSize: 18, fontWeight: '800' },
-  stateBody: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  retry: { marginTop: 12, padding: 12 },
+  stateTitle: { fontSize: METRICS.fontSize.detail, fontWeight: METRICS.fontWeight.extraBold },
+  stateBody: { fontSize: METRICS.fontSize.supporting, textAlign: 'center', lineHeight: METRICS.lineHeight.supporting },
+  retry: { marginTop: METRICS.space.sm, padding: METRICS.space.sm },
   menuBtn: {
     width: 40,
     height: 40,

@@ -1,3 +1,5 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { SPACING } from '@/src/theme/spacing';
 import { LinearGradient } from 'expo-linear-gradient';
 import React from 'react';
 import { StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -16,7 +18,7 @@ import { getVideoUrlInfo } from '@/src/utils/videoUtils';
  * Horizontal inset for content resting on media. Deliberately tighter than
  * `space.md` so the shelf can show three product chips on small phones.
  */
-const MEDIA_GUTTER = 14;
+const MEDIA_GUTTER = SPACING.mediaGutter;
 /** Extra lift above the home indicator when no tab bar inset is reserved. */
 const MEDIA_HOME_INDICATOR_LIFT = 6;
 
@@ -48,8 +50,10 @@ export function FeedReelOverlay({
   bottomChromeInset = 0,
 }: Props) {
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
-  const actionWidth = Math.min(width * 0.9, width - 2 * MEDIA_GUTTER);
+  const viewport = useWindowDimensions();
+  const {width} = viewport;
+  const {compact, short} = responsiveLayout(viewport);
+  const actionWidth = Math.min(width * (compact ? 1 : 0.9), width - 2 * MEDIA_GUTTER);
   const { tokens } = useThemeMode();
   const scrim = mediaScrimGradient();
   const title = video.video_title?.trim() || video.product_name?.trim() || 'Reel';
@@ -88,7 +92,7 @@ export function FeedReelOverlay({
           {
             paddingHorizontal: MEDIA_GUTTER,
             paddingBottom,
-            gap: tokens.space.sm,
+            gap: short ? tokens.space.xxs : tokens.space.sm,
           },
         ]}
         onLayout={(e) => {

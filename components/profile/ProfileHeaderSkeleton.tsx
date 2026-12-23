@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -12,7 +13,7 @@ export function ProfileHeaderSkeleton() {
     <View style={{ gap: tokens.space.md }}>
       <View style={[styles.heroRow, { gap: tokens.space.md }]}>
         <SkeletonBlock width={AVATAR_SIZE} height={AVATAR_SIZE} radius={AVATAR_SIZE / 2} />
-        <View style={[styles.statsFlex, { gap: 8 }]}>
+        <View style={[styles.statsFlex, { gap: METRICS.space.xs }]}>
           <SkeletonBlock height={18} width="70%" />
           <SkeletonBlock height={13} width="40%" />
           <View style={[styles.stats, { gap: tokens.space.md }]}>
@@ -43,7 +44,7 @@ const styles = StyleSheet.create({
   },
   stats: {
     flexDirection: 'row',
-    marginTop: 4,
+    marginTop: METRICS.space.xxs,
   },
   actions: {
     flexDirection: 'row',

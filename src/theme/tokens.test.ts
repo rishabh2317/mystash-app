@@ -1,3 +1,5 @@
+import { gridCardLayout } from '../ui/productCardLayout';
+import { typeStyle, screenTitleStyle } from './typography';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -6,12 +8,16 @@ import { describe, it } from 'node:test';
 import {
   CARD_SURFACE_VARIANT,
   FIND_ACTION_INK,
+  FIND_HEADER,
   PRIMARY_ACTION_COLORS,
   FILTER_CHIP_DEPTH,
   OUTLINE_BORDER_VARIANT,
   TITANIUM_EXPERIMENT,
   getThemeTokens,
   informationCardShadow,
+  surfaceShadow,
+  raisedCardChrome,
+  insetRadius,
   mediaScrimGradient,
   outlineCardChrome,
   pageCanvasGradient,
@@ -25,12 +31,38 @@ function channels(hex: string): [number, number, number] {
 }
 
 describe('theme tokens', () => {
-  it('keeps Find capture icons legible and the dark selected filter clearly distinct', () => {
+  it('keeps responsive titles, compact labels and reading sizes consistent across themes', () => {
+    for (const mode of ['titanium', 'nebula'] as const) {
+      const t = getThemeTokens(mode);
+      for (const [width, size] of [[320,24],[360,24],[390,26],[432,28],[800,28]]) {
+        const title = screenTitleStyle(t, width);
+        assert.equal(title.fontSize, size);
+        assert.equal(title.lineHeight, size + 6);
+      }
+      for (const [role, size, height, face] of [
+        ['sectionTitle',16,22,'semibold'], ['identityTitle',16,22,'semibold'],
+        ['gridCardTitle',13,18,'medium'], ['cardTitleLarge',14,20,'medium'],
+        ['body',15,22,'regular'], ['bodyMuted',14,20,'regular'],
+        ['buttonLabel',15,20,'semibold'], ['cta',13,18,'semibold'],
+        ['offerMeta',12,16,'regular'], ['tileMeta',12,16,'regular'],
+      ] as const) {
+        const style = typeStyle(t, role);
+        assert.deepEqual([style.fontSize, style.lineHeight, style.fontFamily], [size,height,t.fontFamily[face]], role);
+      }
+    }
+  });
+
+  it('keeps action and status text legible and Find filters distinct', () => {
     const luminance = (hex: string) => channels(hex).map(value => {
       const v = value / 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
     }).reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index], 0);
     const contrast = (a: string, b: string) => (Math.max(luminance(a), luminance(b)) + 0.05) / (Math.min(luminance(a), luminance(b)) + 0.05);
     for (const mode of ['titanium', 'nebula'] as const) {
+      const c = getThemeTokens(mode).color;
+      for (const [ink, fill] of [[c.onPrimary, c.primaryFill], [c.successText, c.surface],
+        [c.successOn, c.successFill], [c.dangerOn, c.dangerFill], [c.danger, c.surface]]) {
+        assert.ok(contrast(ink, fill) >= 4.5, mode + ' insufficient contrast ' + ink + ' on ' + fill);
+      }
       const colors = FILTER_CHIP_DEPTH[mode];
       assert.ok(contrast(FIND_ACTION_INK[mode], colors.raised) >= 3);
       assert.ok(contrast(getThemeTokens(mode).color.text, colors.pressed) >= 4.5);
@@ -55,7 +87,7 @@ describe('theme tokens', () => {
     const n = getThemeTokens('nebula');
     assert.notEqual(t.color.text, n.color.text);
     assert.notEqual(t.color.canvas, n.color.canvas);
-    assert.notEqual(t.color.accent, t.color.cta);
+    assert.equal(t.color.primaryFill, n.color.primaryFill);
     assert.equal(t.fontSize.body, n.fontSize.body);
     if (CARD_SURFACE_VARIANT === 'raised') {
       assert.equal(t.color.accent, TITANIUM_EXPERIMENT.accent);
@@ -104,24 +136,14 @@ describe('theme tokens', () => {
     assert.notEqual(t.immersive.surface, t.color.surface);
   });
 
-  it('keeps dark mode neutral near-black so pages match the immersive feed', () => {
+  it('uses near-black violet across Nebula pages and navigation while keeping video black', () => {
     const n = getThemeTokens('nebula');
-    // Surfaces are white-alpha, so these opaque values decide the theme's hue.
-    // Any colour cast here tints every card layered on top of them.
-    for (const [name, value] of [
-      ['canvas', n.color.canvas],
-      ['canvasEnd', n.color.canvasEnd],
-      ['canvasSoft', n.color.canvasSoft],
-      ['canvasSoftEnd', n.color.canvasSoftEnd],
-      ['tabBar', n.color.tabBar],
-    ] as const) {
-      const [r, g, b] = channels(value);
-      assert.ok(
-        Math.max(r, g, b) - Math.min(r, g, b) <= 4,
-        `${name} (${value}) must be neutral, not tinted`,
-      );
-      assert.ok(Math.max(r, g, b) <= 0x1a, `${name} (${value}) must be near-black`);
-    }
+    const base = '#100C18';
+    assert.equal(FIND_HEADER.gradient[0], '#1D152B');
+    assert.deepEqual(pageCanvasGradient(n), [base, base]);
+    assert.deepEqual(softCanvasGradient(n), [base, base]);
+    assert.equal(n.color.tabBar, base);
+    assert.equal(n.immersive.stage, '#000000');
     assert.equal(n.color.text, '#FFFFFF');
     assert.equal(n.color.icon, '#FFFFFF');
   });
@@ -164,20 +186,45 @@ describe('theme tokens', () => {
       assert.equal(chrome.backgroundColor, TITANIUM_EXPERIMENT.card);
       assert.equal(chrome.borderColor, TITANIUM_EXPERIMENT.cardBorder);
       assert.equal(n.color.outlineCard, 'rgba(255,255,255,0.09)');
-      assert.equal(n.color.canvas, '#000000');
+      assert.equal(n.color.canvas, '#100C18');
     }
     const chrome = outlineCardChrome(t);
     if (CARD_SURFACE_VARIANT === 'raised') {
-      assert.equal(chrome.shadowOffset?.height, TITANIUM_EXPERIMENT.cardShadow.shadowOffset.height);
-      assert.equal(chrome.shadowOpacity, TITANIUM_EXPERIMENT.cardShadow.shadowOpacity);
-      assert.equal(chrome.shadowRadius, TITANIUM_EXPERIMENT.cardShadow.shadowRadius);
-      assert.equal(chrome.elevation, TITANIUM_EXPERIMENT.cardShadow.elevation);
+      assert.deepEqual(chrome.boxShadow, [{offsetX:0, offsetY:2, blurRadius:8, color:'#1D152B14'}]);
     } else {
       assert.deepEqual(informationCardShadow(t), {});
-      assert.equal(chrome.shadowOpacity, undefined);
-      assert.equal(chrome.elevation, undefined);
+      assert.equal(chrome.boxShadow, undefined);
     }
-    assert.equal(outlineCardChrome(n).shadowOpacity, undefined);
+    assert.equal(outlineCardChrome(t, 'flat').boxShadow, undefined);
+    assert.equal(outlineCardChrome(n).boxShadow, undefined);
+  });
+
+  it('reserves stronger shadows for grouped and floating surfaces and uses dark surface brightness', () => {
+    const light = getThemeTokens('titanium');
+    const dark = getThemeTokens('nebula');
+    assert.deepEqual(raisedCardChrome(light).boxShadow, informationCardShadow(light).boxShadow);
+    assert.deepEqual(raisedCardChrome(light, 'grouped').boxShadow,
+      [{offsetX:0, offsetY:3, blurRadius:12, color:'#1D152B1C'}]);
+    assert.deepEqual(surfaceShadow(light, 'floating').boxShadow,
+      [{offsetX:0, offsetY:4, blurRadius:16, color:'#1D152B2E'}]);
+    for (const level of ['card', 'grouped', 'floating'] as const) {
+      assert.deepEqual(surfaceShadow(dark, level), {});
+    }
+    assert.notEqual(raisedCardChrome(dark).backgroundColor, raisedCardChrome(dark, 'grouped').backgroundColor);
+  });
+
+  it('keeps full-bleed media flush with its parent and nested radii nonnegative', () => {
+    for (const mode of ['titanium','nebula'] as const) {
+      const tokens = getThemeTokens(mode);
+      const {radius} = tokens;
+      assert.deepEqual([radius.badge, radius.thumbnail, radius.input, radius.filter,
+        radius.card, radius.button, radius.feature, radius.header, radius.sheet], [6,8,12,12,16,16,20,22,24]);
+      const media = gridCardLayout(tokens).media;
+      assert.equal(media.borderTopLeftRadius, raisedCardChrome(tokens).borderRadius);
+      assert.equal(media.borderTopRightRadius, raisedCardChrome(tokens).borderRadius);
+      assert.equal(insetRadius(radius.feature, tokens.space.cardPadding), 8);
+      assert.equal(insetRadius(radius.card, 20), 0);
+    }
   });
 
   it('Titanium outline branch restores original canvas and transparent cards', () => {

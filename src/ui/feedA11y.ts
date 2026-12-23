@@ -1,4 +1,9 @@
-export const FEED_MIN_HIT_TARGET = 44;
+export function minimumTouchTarget(platform?: string): number {
+  return platform === 'android' ? 48 : 44;
+}
+
+export const MIN_TOUCH_TARGET = minimumTouchTarget(process.env.EXPO_OS);
+export const FEED_MIN_HIT_TARGET = MIN_TOUCH_TARGET;
 
 export const FEED_TEACH_COPY =
   'Swipe for the next reel · Shop this post for products';
@@ -33,7 +38,7 @@ export function shouldShowFeedTeach(input: {
   return input.activeIndex === 0;
 }
 
-/** Extra hitSlop on each side so a visual control meets the 44pt minimum. */
+/** Extra hitSlop on each side so a visual control meets the platform minimum. */
 export function hitSlopToMinTarget(visualSize: number, min = FEED_MIN_HIT_TARGET): number {
   if (!(visualSize > 0)) return Math.ceil(min / 2);
   return Math.max(0, Math.ceil((min - visualSize) / 2));

@@ -39,9 +39,9 @@ function AppNavigationTheme({ children }: PropsWithChildren) {
   const background = tokens.color.canvasSoft;
   const theme = useMemo(() => {
     const base = isLight ? DefaultTheme : DarkTheme;
-    return { ...base, colors: { ...base.colors, background } };
-  }, [isLight, background]);
-  return <ThemeProvider value={theme}>{children}</ThemeProvider>;
+    return { ...base, colors: { ...base.colors, background, card: background, text: tokens.color.text, primary: tokens.color.primary, border: tokens.color.border } };
+  }, [isLight, background, tokens.color]);
+  return <ThemeProvider value={theme}><StatusBar style={isLight ? 'dark' : 'light'} />{children}</ThemeProvider>;
 }
 
 export default function RootLayout() {
@@ -84,7 +84,6 @@ export default function RootLayout() {
                         <Stack.Screen name="stash/source/[sourceId]" options={{ headerShown: false }} />
                         <Stack.Screen name="stash/private-product/[productId]" options={{ headerShown: false }} />
                         <Stack.Screen name="merchant-browser" options={{ headerShown: false }} />
-                        <Stack.Screen name="compare" options={{ headerShown: false }} />
                         <Stack.Screen name="reel" options={{ headerShown: false }} />
                         <Stack.Screen name="cart" options={{ headerShown: false }} />
                         <Stack.Screen name="shares" options={{ headerShown: false }} />
@@ -98,7 +97,6 @@ export default function RootLayout() {
                       </Stack>
                       <PushNotificationsHost />
                       <AppAlertHost />
-                      <StatusBar style="auto" />
                     </AppNavigationTheme>
                   </FeedbackHost>
                 </CartProvider>

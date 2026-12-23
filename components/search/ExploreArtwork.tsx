@@ -1,53 +1,64 @@
 import React, { memo } from 'react';
-import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Stop } from 'react-native-svg';
+import Svg, { Circle, Defs, G, LinearGradient, Path, RadialGradient, Rect, Stop } from 'react-native-svg';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { FIND_HEADER, STASH_HEADER } from '@/src/theme/tokens';
+import { EXPLORE_SKY, FIND_HEADER } from '@/src/theme/tokens';
 
-const { light, text, accent } = FIND_HEADER;
-const sparkle = 'M0 -14 C1.8 -4 3.5 -2 12 0 C3.5 2 1.8 4 0 14 C-1.8 4 -3.5 2 -12 0 C-3.5 -2 -1.8 -4 0 -14Z';
-function Star({ x, y, scale }: { x: number; y: number; scale: number }) {
-  return (
-    <G transform={`translate(${x} ${y}) scale(${scale})`}>
-      <Circle r={24} fill="url(#exploreAura)" />
-      <Path d={sparkle} fill={text} />
-    </G>
-  );
-}
+// Keep the crest above the input even at the narrowest header width.
+const horizon = 'M0 111 Q152 14 310 64';
+const star = 'M0 -12 C1 -3 2 -1 9 0 C2 1 1 3 0 12 C-1 3 -2 1 -9 0 C-2 -1 -1 -3 0 -12Z';
+const stars = [[48, 46], [79, 68], [99, 32], [116, 55], [155, 39], [177, 20], [237, 34], [263, 42]];
 
 export const ExploreArtwork = memo(function ExploreArtwork({ top, width }: { top: number; width: number }) {
   const { tokens } = useThemeMode();
-  const { orbit, glow } = STASH_HEADER[tokens.mode];
-  // Spread the original 208 dp star field without stretching the individual stars.
-  const span = Math.min(240, width * 0.7);
-  const spread = span / 208;
-
+  const sky = EXPLORE_SKY[tokens.mode];
+  const id = React.useId().replace(/[^a-z0-9]/gi, '');
+  const paint = (name: string) => `url(#${id}${name})`;
+  const span = Math.min(344, width * 0.75);
+  // Scale uniformly so stars stay sharp and the horizon stays round.
   return (
-    <Svg accessible={false} width={span} height={96} viewBox={`0 0 ${span} 96`}
-      style={{ position: 'absolute', right: 0, top: top - 22, opacity: 0.52 }}>
+    <Svg accessible={false} width={span} height={span * 0.5} viewBox="0 0 280 140"
+      style={{ position: 'absolute', right: 0, top: top + tokens.space.md - span * 40 / 280,
+        opacity: tokens.mode === 'titanium' ? 0.52 : 0.44 }}>
       <Defs>
-        <RadialGradient id="exploreAura">
-          <Stop offset="0" stopColor={accent} stopOpacity={0.54} />
-          <Stop offset={0.4} stopColor={light} stopOpacity={0.24} />
-          <Stop offset="1" stopColor={glow} stopOpacity={0} />
+        <RadialGradient id={id + 'sky'} cx="70%" cy="45%" rx="64%" ry="45%">
+          <Stop offset="0" stopColor={sky.dawn} stopOpacity={0.52} />
+          <Stop offset="0.52" stopColor={sky.dusk} stopOpacity={0.33} />
+          <Stop offset="1" stopColor={sky.dusk} stopOpacity={0} />
         </RadialGradient>
-        <LinearGradient id="exploreTrail" x1="0%" x2="100%" y1="0%" y2="0%">
-          <Stop offset="0" stopColor={light} stopOpacity={0} />
-          <Stop offset={0.48} stopColor={light} stopOpacity={0.6} />
-          <Stop offset={0.74} stopColor={accent} />
-          <Stop offset="1" stopColor={orbit} stopOpacity={0.18} />
+        <RadialGradient id={id + 'sea'} cx="66%" cy="0%" rx="60%" ry="80%">
+          <Stop offset="0" stopColor={sky.ocean} />
+          <Stop offset="0.45" stopColor={sky.sky[2]} stopOpacity={0.94} />
+          <Stop offset="1" stopColor={sky.sky[1]} stopOpacity={0} />
+        </RadialGradient>
+        <LinearGradient id={id + 'rim'} x1="0%" y1="0%" x2="100%" y2="0%">
+          <Stop offset="0" stopColor={sky.dusk} stopOpacity={0} />
+          <Stop offset="0.34" stopColor={sky.dusk} />
+          <Stop offset="0.66" stopColor={sky.ice} />
+          <Stop offset="0.8" stopColor={sky.dawn} />
+          <Stop offset="1" stopColor={sky.dawn} stopOpacity={0.1} />
         </LinearGradient>
+        <RadialGradient id={id + 'halo'}>
+          <Stop offset="0" stopColor={sky.ice} stopOpacity={0.9} />
+          <Stop offset="0.32" stopColor={sky.dawn} stopOpacity={0.32} />
+          <Stop offset="1" stopColor={sky.dawn} stopOpacity={0} />
+        </RadialGradient>
       </Defs>
-      <G transform={`scale(${spread} 1)`} stroke="url(#exploreTrail)" fill="none">
-        <Path d="M4 57 C62 83 117 63 146 39 Q172 17 218 26" strokeWidth={5} opacity={0.14}/>
-        <Path d="M4 57 C62 83 117 63 146 39 Q172 17 218 26"/>
-        <Path d="M24 67 Q79 90 144 40 T230 27" opacity={0.34}/>
-        <Path d="M31 56 L76 34 L106 50 L145 39 L174 61 L198 45 M106 50 L89 69" strokeWidth={0.8} opacity={0.8}/>
+      <Rect width={280} height={140} fill={paint('sky')} />
+      <Path d={horizon + ' V140 H0Z'} fill={paint('sea')} />
+      <G fill="none" stroke={paint('rim')}>
+        <Path d={horizon} strokeWidth={12} opacity={0.09} />
+        <Path d={horizon} strokeWidth={5} opacity={0.21} />
+        <Path d={horizon} strokeWidth={1.3} />
+        <Path d="M12 108 Q145 -1 306 62" strokeWidth={0.65} opacity={0.42} />
+        <Path d="M34 100 Q157 26 308 70" strokeWidth={0.6} opacity={0.35} />
       </G>
-      {[[145,39,1.05],[76,34,0.46],[174,61,0.51],[119,26,0.26]].map(([x,y,size]) => (
-        <Star key={x} x={x * spread} y={y} scale={size}/>
-      ))}
-      {[[47,44],[106,50],[89,69],[198,45],[162,25],[129,67],[64,58]].map(([x,y]) =>
-        <Circle key={x} cx={x * spread} cy={y} r={x===106 ? 2.3 : 1.2} fill={orbit}/>)}
+      {stars.map(([x, y], i) => <Circle key={x} cx={x} cy={y} r={i % 3 ? 0.8 : 1.2}
+        fill={FIND_HEADER.text} opacity={i % 2 ? 0.72 : 0.46} />)}
+      <G transform="translate(205 40)">
+        <Circle r={24} fill={paint('halo')} />
+        <Path d={star} fill={FIND_HEADER.text} />
+      </G>
+      <Path transform="translate(132 42) scale(0.44)" d={star} fill={FIND_HEADER.accent} />
     </Svg>
   );
 });

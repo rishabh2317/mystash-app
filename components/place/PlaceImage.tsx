@@ -1,8 +1,10 @@
+import { METRICS } from '@/src/theme/tokens';
+import { MEDIA } from '@/src/theme/palettes';
+import { CardMediaFallback } from '@/components/ui/CardMediaFallback';
 import React, { useEffect, useRef, useState } from 'react';
 import { Linking, Modal, PixelRatio, Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
-import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { useAuth } from '@/contexts/AuthContext';
@@ -67,7 +69,7 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
   const openLink=(url:string|null)=>{const safe=attributionLink(url);if(safe)void Linking.openURL(safe).catch(()=>{});};
   const credit=photo&&current?.loaded?<Pressable accessibilityRole="button" accessibilityLabel={`Photo credits and source, ${name}`} onPress={event=>{event.stopPropagation();setCredits(true);}}
     style={{minHeight:children?20:44,justifyContent:'center',alignSelf:'flex-start',maxWidth:'100%'}} hitSlop={children?6:0}>
-    <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{fontFamily:tokens.fontFamily.regular,fontWeight:'400',fontStyle:'normal',fontSize:12,color:children?(tokens.mode==='nebula'?'#FFFFFF':'#1F1F1F'):'#FFFFFF'}}>{photo.source==='google_places'?photo.attribution.provider:'Photo: '+photo.attribution.authors[0].name+' ⓘ'}</Text>
+    <Text numberOfLines={1} maxFontSizeMultiplier={1.3} style={{fontFamily:tokens.fontFamily.regular,fontWeight:METRICS.fontWeight.regular,fontStyle:'normal',fontSize:METRICS.fontSize.metadata,color:children ? tokens.color.text : tokens.immersive.text}}>{photo.source==='google_places'?photo.attribution.provider:'Photo: '+photo.attribution.authors[0].name+' ⓘ'}</Text>
   </Pressable>:allowVenuePhoto && current && !photo && requestedKey!==key
     ? <ActionButton label="View venue photo" variant="quiet" onPress={requestVenuePhoto}/> : null;
   const image=<View ref={visibility.ref} collapsable={false} onLayout={event=>{
@@ -77,7 +79,7 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
       visibility.onLayout();
     }} accessibilityLabel={`Place photo, ${name}`}
     style={[{backgroundColor:tokens.color.surfaceSubtle,overflow:'hidden',alignItems:'center',justifyContent:'center'},style]}>
-    <Ionicons accessible={false} name="location-outline" size={24} color={tokens.color.textMuted}/>
+    <CardMediaFallback icon="location-outline" />
     {owner && !current?.loaded ? sourceCapture : null}
     {fallback && !current?.loaded ? <Image source={{uri:fallback}} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityLabel="Original capture preview" recyclingKey={previewKey} cachePolicy="none" onError={()=>setFailedPreview(previewKey)}/> : null}
     {photo?<Image source={{uri:photo.uri,headers:{'Cache-Control':'no-store'}}} style={[StyleSheet.absoluteFill,{opacity:current?.loaded?1:0}]} contentFit="cover" cachePolicy="none"
@@ -89,7 +91,7 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
       onError={()=>{if(activePhoto.current.key!==key||activePhoto.current.uri!==photo.uri)return;placeImages.invalidate(placeId!,variant,kind);
         setState({key,photo:null,loaded:false});
         if(attempts<1)setRetry({key,count:attempts+1});}}/>:null}
-    {!children&&credit?<View style={{position:'absolute',left:4,top:4,paddingHorizontal:6,borderRadius:tokens.radius.sm,backgroundColor:'rgba(0,0,0,0.75)'}}>{credit}</View>:null}
+    {!children&&credit?<View style={{position:'absolute',left:4,top:4,paddingHorizontal:METRICS.space.compactInset,borderRadius:tokens.radius.sm,backgroundColor:MEDIA.attribution}}>{credit}</View>:null}
   </View>;
   return <>{children?children({image,attribution:credit}):image}
     {credits&&photo&&current?.loaded?<Modal visible animationType="fade" onRequestClose={()=>setCredits(false)}>
@@ -97,13 +99,13 @@ export function PlaceImage({allowVenuePhoto=false,placeId:canonicalId,sourcePrev
         <ScrollView contentContainerStyle={{padding:tokens.space.md,gap:tokens.space.md}}>
           <Text accessibilityRole="header" style={typeStyle(tokens,'sectionTitle')}>Photo credits</Text>
           <Image source={{uri:photo.uri,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" contentFit="contain" style={{width:'100%',aspectRatio:photo.width/photo.height,maxHeight:340}} accessibilityLabel={`Photo of ${name}`}/>
-          {photo.source==='google_places'?<View style={{paddingHorizontal:10,paddingTop:10,paddingBottom:5,alignSelf:'flex-start'}}>
+          {photo.source==='google_places'?<View style={{paddingHorizontal:METRICS.space.controlInset,paddingTop:METRICS.space.controlInset,paddingBottom:5,alignSelf:'flex-start'}}>
             <Image source={tokens.mode==='nebula'?require('../../assets/attribution/google-maps-white.png'):require('../../assets/attribution/google-maps-dark.png')}
               style={{height:18,width:98}} contentFit="contain" cachePolicy="none" accessibilityLabel="Google Maps"/>
           </View>:<ActionButton label={photo.attribution.license} variant="secondary" onPress={()=>openLink(photo.attribution.licenseUrl)}/>}
           {photo.source!=='google_places'?<Text style={typeStyle(tokens,'caption')}>The card displays a resized, cropped preview. View the original below.</Text>:null}
           {photo.attribution.authors.map((author,index)=><View key={index} style={{gap:tokens.space.xs}}>
-            {author.avatar?<Image source={{uri:author.avatar,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" style={{width:32,height:32,borderRadius:16}} accessibilityLabel={author.name}/>:null}
+            {author.avatar?<Image source={{uri:author.avatar,headers:{'Cache-Control':'no-store'}}} cachePolicy="none" style={{width:32,height:32,borderRadius:METRICS.radius.lg}} accessibilityLabel={author.name}/>:null}
             <Pressable accessibilityLabel={author.name} accessibilityRole={author.url?'link':undefined} disabled={!author.url} onPress={()=>openLink(author.url)} style={{minHeight:44,justifyContent:'center'}}><Text style={typeStyle(tokens,'body')}>{author.name}</Text></Pressable>
           </View>)}
           {photo.attribution.providers.map((provider,index)=><Pressable key={index} accessibilityLabel={provider.name} disabled={!provider.url} accessibilityRole={provider.url?'link':undefined} onPress={()=>openLink(provider.url)} style={{minHeight:44,justifyContent:'center'}}><Text style={typeStyle(tokens,'body')}>{provider.name}</Text></Pressable>)}

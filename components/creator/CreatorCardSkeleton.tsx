@@ -1,3 +1,4 @@
+import { METRICS, RADII } from '@/src/theme/tokens';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -30,10 +31,10 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 8,
-    borderRadius: 14,
+    gap: METRICS.space.controlInset,
+    padding: METRICS.space.xs,
+    borderRadius: RADII.card,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  body: { flex: 1, gap: 6 },
+  body: { flex: 1, gap: METRICS.space.compactInset },
 });

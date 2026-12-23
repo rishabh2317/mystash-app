@@ -1,3 +1,6 @@
+import { ICON } from '@/src/theme/controls';
+import { METRICS, RADII } from '@/src/theme/tokens';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { CARD_NAME_PROPS, PRODUCT_CARD_LAYOUT, gridCardLayout } from '@/src/ui/productCardLayout';
 import { useQualifiedExposure } from '@/src/analytics/hooks';
@@ -179,19 +182,13 @@ export function ProductCard({
             >
               <ProductHeroImage
                 productId={product.id}
-                allowPlaceholder={!publicRead && !compactCollection}
                 uri={publicRead || compactCollection ? product.heroImage : displayHeroUri(product)}
-                fallback={compactCollection ? (
-                  <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: tokens.color.surfaceSubtle }}>
-                    <Ionicons name="image-outline" size={24} color={tokens.color.textMuted} />
-                  </View>
-                ) : null}
                 gallery={product.galleryImages}
                 alt={product.title}
                 style={[styles.collectionThumb, compactCollection && {
                   width: PRODUCT_CARD_LAYOUT.collectionRowThumb,
                   height: PRODUCT_CARD_LAYOUT.collectionRowThumb,
-                }, { borderRadius: tokens.radius.md }]}
+                }, { borderRadius: tokens.radius.thumbnail }]}
               />
             </Pressable>
             {showAddToCart && onAddToCart ? (
@@ -231,7 +228,7 @@ export function ProductCard({
             {compactCollection && (
               <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: tokens.space.xxs }}>
                 <Pressable onPress={openDetails} accessible={false}
-                  style={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'center', gap: tokens.space.xxs }}>
+                  style={{ flex: 1, minWidth: 0, minHeight: MIN_TOUCH_TARGET, justifyContent: 'center', gap: tokens.space.xxs }}>
                   {priceLabel && <Text style={typeStyle(tokens, 'offerPrice')} numberOfLines={1}>{priceLabel}</Text>}
                   <MerchantBadges compact sources={providerSources} badgeSize={24} />
                 </Pressable>
@@ -300,7 +297,7 @@ export function ProductCard({
                       {merchant.priceLabel}
                     </Text>
                   ) : null}
-                  <Ionicons name="chevron-forward-outline" size={14} color={tokens.color.textMuted} />
+                  <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.color.textMuted} />
                 </View>
               </Pressable>
             ))}
@@ -330,7 +327,6 @@ export function ProductCard({
       >
         <ProductHeroImage
           productId={product.id}
-          allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
                 gallery={product.galleryImages}
           alt={product.title}
@@ -428,11 +424,10 @@ export function ProductCard({
           >
             <ProductHeroImage
               productId={product.id}
-              allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
                 gallery={product.galleryImages}
               alt={product.title}
-              contentFit="cover"
+              contentFit="contain"
               style={styles.miniMedia}
             />
             <View pointerEvents="none" style={{ position: 'absolute', top: tokens.space.xxs, right: tokens.space.xxs }}>
@@ -463,7 +458,7 @@ export function ProductCard({
   }
 
   if (variant === 'related') {
-    const layout = gridCardLayout(tokens);
+    const layout = gridCardLayout(tokens, compactRail);
     return (
       <View
         ref={exposureRef}
@@ -489,13 +484,11 @@ export function ProductCard({
           >
             {relatedImage ?? <ProductHeroImage
               productId={product.id}
-              allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
                 gallery={product.galleryImages}
               alt={product.title}
-              contentFit={compactRail ? "contain" : "cover"}
-              style={[styles.relatedMedia, mediaAspect != null && {aspectRatio:mediaAspect},
-                compactRail && {backgroundColor:tokens.color.surfaceRaised}]}
+              contentFit="contain"
+              style={[styles.relatedMedia, mediaAspect != null && {aspectRatio:mediaAspect}]}
             />}
             {showAddToCart && !onRemove ? (
               <View style={[styles.relatedSave, { bottom: tokens.space.xs, right: tokens.space.xs }]}>
@@ -512,7 +505,6 @@ export function ProductCard({
             ]}
           />
           <View style={[styles.relatedBody, layout.body,
-            compactRail && {paddingHorizontal:tokens.space.xs, paddingTop:tokens.space.xs, gap:0},
             !onBuy && { paddingBottom: tokens.space.sm }]}>
             <Text style={typeStyle(tokens, 'gridCardTitle')} {...CARD_NAME_PROPS}>
               {product.title}
@@ -555,7 +547,7 @@ export function ProductCard({
             },
           ]}
         >
-          <Ionicons name="open-outline" size={16} color={tokens.color.text} />
+          <Ionicons name="open-outline" size={ICON.compact} color={tokens.color.text} />
         </Pressable>
       ) : null}
       <Pressable
@@ -566,7 +558,6 @@ export function ProductCard({
       >
         <ProductHeroImage
           productId={product.id}
-          allowPlaceholder={!publicRead}
                 uri={publicRead ? product.heroImage : displayHeroUri(product)}
                 gallery={product.galleryImages}
           alt={product.title}
@@ -615,11 +606,11 @@ export function ProductCard({
               style={[
                 styles.actionBtn,
                 {
-                  backgroundColor: tokens.color.cta,
+                  backgroundColor: tokens.color.primaryFill,
                 },
               ]}
             >
-              <Text style={[styles.actionBtnText, { color: tokens.color.successOn }]}>
+              <Text style={[styles.actionBtnText, { color: tokens.color.onPrimary }]}>
                 {COLLECTION_PRODUCT_COPY.aiReview}
               </Text>
             </Pressable>
@@ -641,8 +632,8 @@ export function ProductCard({
 
 const styles = StyleSheet.create({
   card: {
-    padding: 10,
-    gap: 10,
+    padding: METRICS.space.controlInset,
+    gap: METRICS.space.controlInset,
     position: 'relative',
   },
   merchantShortcut: {
@@ -652,44 +643,44 @@ const styles = StyleSheet.create({
     zIndex: 2,
     width: 30,
     height: 30,
-    borderRadius: 15,
+    borderRadius: RADII.pill,
     borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
   cardCompact: {
-    padding: 8,
-    gap: 8,
+    padding: METRICS.space.xs,
+    gap: METRICS.space.xs,
   },
   pressableRow: {
     flexDirection: 'row',
-    gap: 12,
+    gap: METRICS.space.sm,
   },
   thumb: {
     width: PRODUCT_CARD_LAYOUT.standardThumb,
     height: PRODUCT_CARD_LAYOUT.standardThumb,
-    borderRadius: 10,
+    borderRadius: RADII.thumbnail,
   },
   thumbCompact: {
     width: PRODUCT_CARD_LAYOUT.compactThumb,
     height: PRODUCT_CARD_LAYOUT.compactThumb,
-    borderRadius: 8,
+    borderRadius: RADII.thumbnail,
   },
-  body: { flex: 1, justifyContent: 'center', gap: 4 },
-  brand: { fontSize: 12, fontWeight: '700', textTransform: 'uppercase', letterSpacing: 0.4 },
-  metaRow: { marginTop: 2 },
-  merchant: { fontSize: 13, fontWeight: '500', marginTop: 2 },
+  body: { flex: 1, justifyContent: 'center', gap: METRICS.space.xxs },
+  brand: { fontSize: METRICS.fontSize.metadata, fontWeight: METRICS.fontWeight.bold, textTransform: 'uppercase', letterSpacing: 0.4 },
+  metaRow: { marginTop: METRICS.space.hair },
+  merchant: { fontSize: METRICS.fontSize.caption, fontWeight: METRICS.fontWeight.medium, marginTop: METRICS.space.hair },
   actionsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: METRICS.space.xs,
   },
   actionBtn: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: METRICS.space.controlInset,
+    borderRadius: RADII.compact,
     alignItems: 'center',
   },
-  actionBtnText: { fontWeight: '800', fontSize: 13 },
+  actionBtnText: { fontWeight: METRICS.fontWeight.extraBold, fontSize: METRICS.fontSize.caption },
   collectionRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -715,7 +706,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
+    gap: METRICS.space.xs,
   },
   buyMerchant: {
     flex: 1,

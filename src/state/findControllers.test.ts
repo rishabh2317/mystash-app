@@ -256,3 +256,31 @@ test('a queued callback from an old owner or filter cannot replace the active sc
   previousFilter();
   assert.equal(controller.scrollOffset(),42);
 });
+
+test('Find history retries the failed cursor and drops cached rows when access is lost', async () => {
+  const cursors: (string | undefined | null)[] = [];
+  let denied = false;
+  const controller = createFindHistoryController({
+    list: async options => {
+      if (denied) throw new FindApiError('forbidden', 403);
+      cursors.push(options?.cursor);
+      if (cursors.length === 2) throw new TypeError('Network request failed');
+      return options?.cursor ? page([findFixture(2)]) : page([findFixture(1)], 'next');
+    }, batch: async () => ({items:[],unavailableIds:[]}), refreshLoaded: async rows => rows,
+  }, timers());
+  controller.configure('owner','completed');
+  controller.setActive(true);
+  await flush();
+  await controller.loadMore();
+  assert.equal(controller.getState().items.length, 1);
+  assert.match(controller.getState().moreError!, /connection/);
+  await controller.loadMore();
+  assert.deepEqual(cursors.slice(1), ['next','next']);
+  assert.equal(controller.getState().items.length, 2);
+  assert.equal(controller.getState().moreError, null);
+  denied = true;
+  await controller.refresh();
+  assert.deepEqual(controller.getState().items, []);
+  assert.equal(controller.getState().counts, null);
+  assert.match(controller.getState().error!, /access/);
+});

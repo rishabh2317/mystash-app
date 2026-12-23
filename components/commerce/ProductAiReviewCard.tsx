@@ -1,3 +1,5 @@
+import { ICON } from '@/src/theme/controls';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -107,7 +109,7 @@ export function ProductAiReviewCard({
         ]}
       >
         <View style={[styles.headerRow, { gap: tokens.space.xs }]}>
-          <Ionicons name="sparkles-outline" size={15} color={tokens.color.primary} />
+          <Ionicons name="sparkles-outline" size={ICON.compact} color={tokens.color.primary} />
           <Text style={typeStyle(tokens, 'tileTitle')}>{PRODUCT_PAGE_COPY.aiInsight}</Text>
         </View>
         <Text style={typeStyle(tokens, 'bodyMuted')} numberOfLines={2}>
@@ -153,7 +155,7 @@ export function ProductAiReviewCard({
       ]}
     >
       <View style={[styles.headerRow, { gap: tokens.space.xs }]}>
-        <Ionicons name="sparkles-outline" size={16} color={tokens.color.primary} />
+        <Ionicons name="sparkles-outline" size={ICON.compact} color={tokens.color.primary} />
         <Text style={typeStyle(tokens, 'sectionTitle')}>{COLLECTION_SECTION_COPY.aiReview}</Text>
         <View
           style={[
@@ -216,7 +218,7 @@ export function ProductAiReviewCard({
                 >
                   <Ionicons
                     name={item.icon}
-                    size={15}
+                    size={ICON.compact}
                     color={item.tone === 'positive' ? tokens.color.primary : tokens.color.textMuted}
                   />
                   <Text style={[typeStyle(tokens, 'tileTitle'), { flex: 1 }]} numberOfLines={2}>
@@ -243,11 +245,11 @@ export function ProductAiReviewCard({
             ]}
           >
             <Text style={typeStyle(tokens, 'link')}>{COLLECTION_SECTION_COPY.readFullReview}</Text>
-            <Ionicons name="chevron-forward-outline" size={16} color={tokens.color.primary} />
+            <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.color.primary} />
           </Pressable>
         </>
       ) : !loadOnMount ? (
-        <Pressable accessibilityRole="button" onPress={() => onOpen(product)} style={{ minHeight: 44, justifyContent: 'center' }}>
+        <Pressable accessibilityRole="button" onPress={() => onOpen(product)} style={{ minHeight: MIN_TOUCH_TARGET, justifyContent: 'center' }}>
           <Text style={typeStyle(tokens, 'link')}>Find public reviews →</Text>
         </Pressable>
       ) : (

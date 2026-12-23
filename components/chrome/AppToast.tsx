@@ -1,3 +1,5 @@
+import { CHROME } from '@/src/theme/palettes';
+import { METRICS, surfaceShadow } from '@/src/theme/tokens';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -23,13 +25,11 @@ export function AppToast({ tone, title, onDismiss }: Props) {
   const { tokens } = useThemeMode();
   const bg =
     tone === 'success'
-      ? tokens.color.success
+      ? tokens.color.successFill
       : tone === 'error'
-        ? tokens.mode === 'titanium'
-          ? tokens.color.danger
-          : '#7F1D1D'
-        : tokens.color.surfaceRaised;
-  const fg = tone === 'info' ? tokens.color.text : '#FFFFFF';
+        ? tokens.color.dangerFill
+        : CHROME[tokens.mode].toast;
+  const fg = tone === 'info' ? tokens.color.text : tone === 'error' ? tokens.color.dangerOn : tokens.color.successOn;
 
   return (
     <View
@@ -42,6 +42,8 @@ export function AppToast({ tone, title, onDismiss }: Props) {
         onPress={onDismiss}
         style={[
           styles.toast,
+          surfaceShadow(tokens, 'floating'),
+          {borderRadius: tokens.radius.card},
           {
             backgroundColor: bg,
             borderColor: tokens.color.border,
@@ -63,25 +65,19 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     alignItems: 'center',
-    paddingHorizontal: 16,
+    paddingHorizontal: METRICS.space.md,
   },
   toast: {
     maxWidth: 420,
     width: '100%',
-    borderRadius: 12,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.18,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 4 },
+    paddingHorizontal: METRICS.space.mediaGutter,
+    paddingVertical: METRICS.space.sm,
   },
   title: {
-    fontSize: 14,
-    fontWeight: '700',
-    lineHeight: 18,
+    fontSize: METRICS.fontSize.supporting,
+    fontWeight: METRICS.fontWeight.bold,
+    lineHeight: METRICS.lineHeight.caption,
     textAlign: 'center',
   },
 });

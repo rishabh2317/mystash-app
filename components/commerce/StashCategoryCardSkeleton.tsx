@@ -10,8 +10,8 @@ import { PRODUCT_CARD_LAYOUT, gridCardLayout } from '@/src/ui/productCardLayout'
 export function StashCategoryCardSkeleton({aspectRatio}: {aspectRatio?:number} = {}) {
   const tokens = useThemeTokens();
   const layout = gridCardLayout(tokens);
-  const collageRadius = tokens.radius.lg;
-  const innerRadius = Math.max(4, Math.round(collageRadius * 0.55));
+  const collageRadius = tokens.radius.card;
+  const innerRadius = tokens.radius.thumbnail;
 
   return (
     <View
@@ -37,9 +37,9 @@ export function StashCategoryCardSkeleton({aspectRatio}: {aspectRatio?:number} =
           <SkeletonBlock radius={collageRadius} style={[styles.cell, { borderBottomRightRadius: collageRadius }]} />
         </View>
       </View>
-      <View style={[layout.body, { paddingBottom: tokens.space.sm }]}>
-        <SkeletonBlock height={16} width="70%" />
-        <SkeletonBlock height={12} width="40%" />
+      <View style={[layout.body, aspectRatio != null && { paddingTop: tokens.space.xs }, { paddingBottom: tokens.space.sm }]}>
+        <SkeletonBlock height={tokens.lineHeight.label} width="70%" />
+        <SkeletonBlock height={tokens.lineHeight.metadata} width="40%" />
       </View>
     </View>
   );

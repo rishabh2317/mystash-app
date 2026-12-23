@@ -16,6 +16,7 @@ export function projectPageOffers(
     // Missing price must not drop a valid merchant destination.
     offers.push({
       id: dest.offerId,
+      ...(!unavailable && dest.verifiedExact ? { verifiedExact: true } : {}),
       ...(dest.variant ? { variant: dest.variant } : {}),
       merchant: dest.merchant,
       merchantDomain: new URL(dest.url).hostname,

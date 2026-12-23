@@ -1,3 +1,5 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { EmptyState } from '@/components/status/EmptyState';
 import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -5,7 +7,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { Text } from '@/components/ui/Text';
 import { typeStyle } from '@/src/theme/typography';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { METRICS, outlineCardChrome } from '@/src/theme/tokens';
 import { PlaceImage } from '@/components/place/PlaceImage';
 import { fetchAllPlaces } from '@/src/services/placesApi';
 import type { Publication, StashSettings } from '@/src/services/publicStashApi';
@@ -22,8 +24,9 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
   onOpenProduct: (id: string, product?: BagItemView) => void;
 }) {
   const { colors, tokens } = useManagementTheme();
-  const { width, fontScale } = useWindowDimensions();
-  const compact = width < 350 || fontScale > 1.25;
+  const viewport = useWindowDimensions();
+  const { fontScale } = viewport;
+  const compact = responsiveLayout(viewport).compact || fontScale > 1.25;
   const [tab, setTab] = useState<PublicationTab>('products');
   const [placeResult, setPlaceResult] = useState<{ items: PlaceStashItem[]; failed: boolean } | null>(null);
   const [attempt, setAttempt] = useState(0);
@@ -71,7 +74,7 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
           {(['products', 'places'] as const).map(key => <Pressable key={key} accessibilityRole="tab"
             accessibilityState={{ selected: tab === key }} onPress={() => setTab(key)}
             style={[styles.tab, { borderRadius: tokens.radius.pill, backgroundColor: tab === key ? colors.inset : 'transparent' }]}>
-            <Ionicons accessible={false} name={key === 'products' ? 'cube-outline' : 'location-outline'} size={16} color={tab === key ? colors.ink : colors.muted} />
+            <Ionicons accessible={false} name={key === 'products' ? 'cube-outline' : 'location-outline'} size={ICON.compact} color={tab === key ? colors.ink : colors.muted} />
             <Text style={[strong, { textAlign: 'center', flexShrink: 1 }]}>{key === 'products' ? 'Products' : 'Places'} ({count(key)})</Text>
           </Pressable>)}
         </View>
@@ -80,7 +83,7 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
           <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: all, disabled: saving || !eligible.length }}
             disabled={saving || !eligible.length} onPress={selectAll} style={styles.select}>
             <Text style={[strong, { color: saving || !eligible.length ? colors.muted : colors.sageText }]}>{all ? 'Deselect All' : 'Select All'}</Text>
-            <Ionicons accessible={false} name={all ? 'checkbox' : 'square-outline'} size={18} color={all ? colors.sageText : colors.ink} />
+            <Ionicons accessible={false} name={all ? 'checkbox' : 'square-outline'} size={ICON.inline} color={all ? colors.sageText : colors.ink} />
           </Pressable>
         </View>
         {loadPlaces ? <ActivityIndicator accessibilityLabel="Loading saved Places" color={colors.sageText} /> : null}
@@ -97,7 +100,7 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
         const thumbnail = tab === 'places' && item.itemId ? <PlaceImage placeId={item.itemId} name={title} width={128} style={thumb}>
           {({ image, attribution }) => <View style={{ width: thumb.width }}>{image}{attribution}</View>}
         </PlaceImage> : product?.imageUrl ? <Image source={product.imageUrl} style={[thumb, { backgroundColor: colors.cream }]} contentFit="cover" /> :
-          <View style={[thumb, styles.placeholder, { backgroundColor: colors.cream }]}><Ionicons name={tab === 'products' ? 'cube-outline' : 'location-outline'} size={19} color={colors.muted} /></View>;
+          <View style={[thumb, styles.placeholder, { backgroundColor: colors.cream }]}><Ionicons name={tab === 'products' ? 'cube-outline' : 'location-outline'} size={ICON.card} color={colors.muted} /></View>;
         const rowContent = <>
           {thumbnail}
           <View style={{ flex: 1, minWidth: 0, gap: tokens.space.xxs / 2 }}>
@@ -122,7 +125,7 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
     <View style={[styles.footer, card, { marginHorizontal: tokens.space.sm, padding: tokens.space.sm, gap: tokens.space.xs }]}>
       {error ? <Text accessibilityRole="alert" style={{ color: tokens.color.danger }}>{error}</Text> : null}
       <View style={[styles.summary, compact && { flexDirection: 'column', alignItems: 'stretch' }]}>
-        <View style={{ flex: compact ? undefined : 1, gap: 3 }}>
+        <View style={{ flex: compact ? undefined : 1, gap: METRICS.space.badgeInset }}>
           <Text style={[typeStyle(tokens, 'sectionTitle'), { color: colors.ink }]}>{selected} selected</Text>
           <Text style={muted}>{settings.visibility === 'private' ? 'Visible when you go live' : 'Visible on your Public Stash'}</Text>
         </View>
@@ -134,13 +137,13 @@ export function PublishedItemsManager({ settings, products, draft, setDraft, sav
 }
 
 const styles = StyleSheet.create({
-  tabs: { padding: 3, gap: 3 },
-  tab: { flex: 1, minHeight: 42, padding: 8, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  count: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  tabs: { padding: METRICS.space.badgeInset, gap: METRICS.space.badgeInset },
+  tab: { flex: 1, minHeight: 42, padding: METRICS.space.xs, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: METRICS.space.xs },
+  count: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: METRICS.space.sm },
   select: { flexDirection: 'row', alignItems: 'center', minHeight: 44, gap: 7 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 60 },
   rowContent: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   placeholder: { alignItems: 'center', justifyContent: 'center' },
-  footer: { marginTop: 4, marginBottom: 8 },
-  summary: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  footer: { marginTop: METRICS.space.xxs, marginBottom: METRICS.space.xs },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: METRICS.space.controlInset },
 });

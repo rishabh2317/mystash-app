@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -28,15 +29,15 @@ export function SpecificationGrid({ specifications }: Props) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: 16, gap: 0 },
-  heading: { fontSize: 16, fontWeight: '800', marginBottom: 8 },
+  wrap: { marginTop: METRICS.space.md, gap: 0 },
+  heading: { fontSize: METRICS.fontSize.title, fontWeight: METRICS.fontWeight.extraBold, marginBottom: METRICS.space.xs },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 12,
-    paddingVertical: 10,
+    gap: METRICS.space.sm,
+    paddingVertical: METRICS.space.controlInset,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  key: { flex: 1, fontSize: 14, fontWeight: '600' },
-  value: { flex: 1.2, fontSize: 14, textAlign: 'right', fontWeight: '500' },
+  key: { flex: 1, fontSize: METRICS.fontSize.supporting, fontWeight: METRICS.fontWeight.semibold },
+  value: { flex: 1.2, fontSize: METRICS.fontSize.supporting, textAlign: 'right', fontWeight: METRICS.fontWeight.medium },
 });

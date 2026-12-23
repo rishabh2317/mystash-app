@@ -1,5 +1,5 @@
 /**
- * Personal Profile “Discover Creators You'll Love” — pure mapping over Home feed
+ * Personal Profile “Discover creators you'll love” — pure mapping over Home feed
  * creators (same discovery source as Search landing). Uses the lightweight feed window on older servers.
  */
 
@@ -11,7 +11,7 @@ import {
 } from '@/src/ui/feedCreatorIdentity';
 
 export const DISCOVER_CREATORS_COPY = {
-  title: "Discover Creators You'll Love",
+  title: "Discover creators you'll love",
   seeMore: 'See more',
   followedByUnavailable: null,
 } as const;

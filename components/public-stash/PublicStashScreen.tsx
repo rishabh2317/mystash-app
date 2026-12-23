@@ -1,3 +1,5 @@
+import { publicShopColumns } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { PublicBuySheet } from './PublicBuySheet';
 import { publicStashTitle, stashFirstName } from '@/backend/src/public-stash/identity';
 import { fetchMe } from '@/src/services/userApi';
@@ -37,10 +39,10 @@ export default function PublicStashScreen() {
     preview = params.preview === '1';
   const { user, loading } = useAuth(),
     { tokens } = useThemeMode(),
-    { width } = useWindowDimensions();
+    { width, fontScale } = useWindowDimensions();
   const [requested, setTab] = useState<'products' | 'places'>('products');
   const scope = JSON.stringify([id, preview, user?.id]);
-  const columns = width > 900 ? 4 : width > 600 ? 3 : 2;
+  const columns = publicShopColumns(width, fontScale);
   const {
     page,
     other,
@@ -64,8 +66,8 @@ export default function PublicStashScreen() {
   const error = page ? null : failure;
   useStashMeasurement(page?.publicId, 'stash', undefined, undefined, preview);
   const { top, bottom } = useSafeAreaInsets();
-  const gutter = tokens.space.md;
-  const halfGap = tokens.space.sm / 2;
+  const gutter = tokens.space.screenGutter;
+  const halfGap = tokens.space.gridGap / 2;
   const cell = { flex: 1 / columns, padding: halfGap };
   // Preview older servers during development only. Never infer a visitor's name from their session.
   const [localOwner, setLocalOwner] = useState<{ key: string; name: string | null } | null>(null);
@@ -135,7 +137,7 @@ export default function PublicStashScreen() {
           style={({ pressed }) => [control, { opacity: pressed ? tokens.motion.pressOpacity : 1 }]}
           onPress={() => void sharePublicStash(id)}
         >
-          <Ionicons name="share-outline" size={20} color={glass.ink} />
+          <Ionicons name="share-outline" size={ICON.card} color={glass.ink} />
         </Pressable>
       ) : null}
     </View>
@@ -306,7 +308,6 @@ const PublishedTile = React.memo(function PublishedTile({
           source: null,
           relatedMedia: [],
           reviews: null,
-          compareAvailable: false,
           detailsUpdating: false,
         }),
         merchantProviders: item.merchantProviders,

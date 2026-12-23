@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { apiFailure, apiFailureMessage, API_FAILURE_COPY } from './apiFailure';
+import { readFailure, apiFailure, apiFailureMessage, API_FAILURE_COPY } from './apiFailure';
 
 describe('API failure presentation', () => {
   it('normalizes transport status and raw API messages without changing the error', () => {
@@ -34,4 +34,14 @@ describe('API failure presentation', () => {
     }
     assert.equal(apiFailureMessage(null),API_FAILURE_COPY.unknown.message);
   });
+});
+
+it('retains same-scope reads only for transient errors and never exposes diagnostics', () => {
+  for (const error of [{code:'ERR_NETWORK'}, {status:'429'}, {status:503}, {name:'AbortError'}]) {
+    assert.equal(readFailure(error, 'Unavailable').retain, true);
+  }
+  for (const status of ['401',403,404]) {
+    assert.equal(readFailure({status, message:'network timeout'}, 'Unavailable').retain, false);
+  }
+  assert.deepEqual(readFailure(new Error('raw backend details'), 'Unavailable'), {message:'Unavailable',retain:false,accessLost:false});
 });

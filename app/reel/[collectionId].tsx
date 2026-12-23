@@ -1,3 +1,5 @@
+import { METRICS, IMMERSIVE_TOKENS } from '@/src/theme/tokens';
+import { MEDIA } from '@/src/theme/palettes';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import CollectionReelFeed from '@/components/feed/CollectionReelFeed';
@@ -6,7 +8,6 @@ import ReelItem from '@/components/ReelItem';
 import { FeedProductSheet } from '@/components/feed/FeedProductSheet';
 import { TopBar } from '@/components/chrome/TopBar';
 import { useAuth } from '@/contexts/AuthContext';
-import { useThemeMode } from '@/contexts/ThemeContext';
 import {
   mapCollectionDetailToReelViewModel,
   mapReelViewModelToVideo,
@@ -42,8 +43,7 @@ export default function ReelHost() {
 function FocusedReelHost() {
   const router = useRouter();
   const { user } = useAuth();
-  const { mode } = useThemeMode();
-  const isLight = mode === 'titanium';
+
   const params = useLocalSearchParams<{ collectionId?: string | string[] }>();
   const collectionId = Array.isArray(params.collectionId)
     ? params.collectionId[0]
@@ -131,15 +131,14 @@ function FocusedReelHost() {
     }
   }, [detail]);
 
-  const text = isLight ? '#1A1A1B' : '#F8FAFC';
-  const muted = isLight ? '#4E5257' : '#AEB8C5';
+  const { text, textMuted: muted } = IMMERSIVE_TOKENS;
 
   if (loading) {
     return (
       <View style={styles.root}>
-        <LinearGradient colors={['#05070A', '#0A0E14', '#05070A']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={MEDIA.reel} style={StyleSheet.absoluteFill} />
         <View style={styles.centered}>
-          <ActivityIndicator size="large" color="#F8FAFC" />
+          <ActivityIndicator size="large" color={IMMERSIVE_TOKENS.text} />
         </View>
         <TopBar
           mode="immersive"
@@ -154,11 +153,11 @@ function FocusedReelHost() {
   if (notFound) {
     return (
       <View style={styles.root}>
-        <LinearGradient colors={['#05070A', '#0A0E14', '#05070A']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={MEDIA.reel} style={StyleSheet.absoluteFill} />
         <View style={styles.centered}>
           <Text style={[styles.message, { color: text }]}>Collection unavailable</Text>
           <Pressable onPress={() => router.back()} style={styles.action}>
-            <Text style={{ color: muted, fontWeight: '700' }}>Go back</Text>
+            <Text style={{ color: muted, fontWeight: METRICS.fontWeight.bold }}>Go back</Text>
           </Pressable>
         </View>
         <TopBar
@@ -174,7 +173,7 @@ function FocusedReelHost() {
   if (error || !detail || !reelVideo) {
     return (
       <View style={styles.root}>
-        <LinearGradient colors={['#05070A', '#0A0E14', '#05070A']} style={StyleSheet.absoluteFill} />
+        <LinearGradient colors={MEDIA.reel} style={StyleSheet.absoluteFill} />
         <FailureState error={error} title="Couldn’t load this reel" variant="immersive" onRetry={()=>void load()} fill />
         <TopBar
           mode="immersive"
@@ -244,20 +243,20 @@ function FocusedReelHost() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#05070A',
+    backgroundColor: IMMERSIVE_TOKENS.surface,
   },
   centered: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-    gap: 12,
+    padding: METRICS.space.lg,
+    gap: METRICS.space.sm,
   },
   message: {
-    fontSize: 16,
+    fontSize: METRICS.fontSize.title,
     textAlign: 'center',
   },
   action: {
-    padding: 12,
+    padding: METRICS.space.sm,
   },
 });

@@ -27,8 +27,8 @@ export function CollectionBanner({
               paddingTop: tokens.space.xxs,
               paddingBottom: tokens.space.md,
               gap: tokens.space.md,
-              borderBottomLeftRadius: tokens.radius.xxl,
-              borderBottomRightRadius: tokens.radius.xxl,
+              borderBottomLeftRadius: tokens.radius.header,
+              borderBottomRightRadius: tokens.radius.header,
             }
           : undefined
       }

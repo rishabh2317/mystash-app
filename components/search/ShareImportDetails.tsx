@@ -50,7 +50,7 @@ export function ShareImportDetails({importId,sourceUrl,placeCount=0,productCount
         const text=<Text style={[typeStyle(tokens,'caption'),refined&&{color:tokens.color.text,fontFamily:intent.kind===kind?tokens.fontFamily.medium:tokens.fontFamily.regular}]}>{label}</Text>;
         return refined?<TactileFilterChip key={kind} selected={intent.kind===kind} disabled={busy}
           accessibilityRole="button" onPress={press}
-          contentStyle={{minHeight:FEED_MIN_HIT_TARGET,paddingHorizontal:tokens.space.sm,justifyContent:'center'}}>{text}</TactileFilterChip>
+          contentStyle={{paddingHorizontal:tokens.space.sm,justifyContent:'center'}}>{text}</TactileFilterChip>
           :<Pressable key={kind} disabled={busy} accessibilityRole="button" accessibilityState={{selected:intent.kind===kind}}
             onPress={press} style={{minHeight:FEED_MIN_HIT_TARGET,paddingHorizontal:tokens.space.sm,justifyContent:'center',borderRadius:tokens.radius.pill,borderWidth:tokens.stroke.thin,borderColor:tokens.color.border,backgroundColor:intent.kind===kind?tokens.color.primarySurface:tokens.color.surface}}>{text}</Pressable>;
       })}</View>

@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import { StyleSheet, type TextProps } from 'react-native';
 import { Text } from '@/components/ui/Text';
 
@@ -16,7 +17,7 @@ export function ThemedText({
   type = 'default',
   ...rest
 }: ThemedTextProps) {
-  const color = useThemeColor({ light: lightColor, dark: darkColor }, 'text');
+  const color = useThemeColor({ light: lightColor, dark: darkColor }, type === 'link' ? 'tint' : 'text');
 
   return (
     <Text
@@ -36,26 +37,25 @@ export function ThemedText({
 
 const styles = StyleSheet.create({
   default: {
-    fontSize: 16,
-    lineHeight: 24,
+    fontSize: METRICS.fontSize.title,
+    lineHeight: METRICS.lineHeight.detail,
   },
   defaultSemiBold: {
-    fontSize: 16,
-    lineHeight: 24,
-    fontWeight: '600',
+    fontSize: METRICS.fontSize.title,
+    lineHeight: METRICS.lineHeight.detail,
+    fontWeight: METRICS.fontWeight.semibold,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    lineHeight: 32,
+    fontSize: METRICS.fontSize.page,
+    fontWeight: METRICS.fontWeight.bold,
+    lineHeight: METRICS.lineHeight.page,
   },
   subtitle: {
-    fontSize: 20,
-    fontWeight: 'bold',
+    fontSize: METRICS.fontSize.display,
+    fontWeight: METRICS.fontWeight.bold,
   },
   link: {
-    lineHeight: 30,
-    fontSize: 16,
-    color: '#0a7ea4',
+    lineHeight: METRICS.lineHeight.link,
+    fontSize: METRICS.fontSize.title,
   },
 });

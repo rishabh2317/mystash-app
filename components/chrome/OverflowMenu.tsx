@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useRef, useState } from 'react';
 import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
@@ -6,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
-import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
+import { hitSlopToMinTarget, MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 
 export type OverflowMenuItem = {
   id: string;
@@ -63,7 +64,7 @@ export function OverflowMenu({
         hitSlop={hitSlopToMinTarget(size)}
         style={({ pressed }) => [
           styles.control,
-          trigger ? {width:'auto', minWidth:44, height:44} : {width:size,height:size},
+          trigger ? {width:'auto', minWidth: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET} : {width:size,height:size},
           bare
             ? null
             : {
@@ -77,7 +78,7 @@ export function OverflowMenu({
       >
         {trigger ?? <Ionicons
           name={orientation === 'vertical' ? 'ellipsis-vertical' : 'ellipsis-horizontal'}
-          size={size < CONTROL_SIZE ? 18 : 22}
+          size={size < CONTROL_SIZE ? ICON.inline : ICON.toolbar}
           color={tokens.color.icon}
         />}
       </Pressable>
@@ -138,7 +139,7 @@ export function OverflowMenu({
               >
                 <Ionicons
                   name={item.icon}
-                  size={18}
+                  size={ICON.inline}
                   color={item.destructive ? tokens.color.danger : tokens.color.text}
                 />
                 <Text

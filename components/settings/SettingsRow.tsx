@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, Switch, View } from 'react-native';
@@ -29,7 +31,7 @@ type Props = {
   accessibilityLabel?: string;
 };
 
-const ICON_SIZE = 20;
+const ICON_SIZE = ICON.card;
 
 /**
  * Compact settings row. One implementation for navigation, value, toggle,
@@ -78,7 +80,7 @@ export function SettingsRow({
         {subtitle ? (
           <Text
             style={[typeStyle(tokens, 'caption'), {
-              marginTop: 2,
+              marginTop: METRICS.space.hair,
             }]}
           >
             {subtitle}
@@ -109,7 +111,7 @@ export function SettingsRow({
         />
       ) : null}
       {showChevron ? (
-        <Ionicons name="chevron-forward-outline" size={16} color={tokens.color.textMuted} />
+        <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.color.textMuted} />
       ) : null}
     </>
   );

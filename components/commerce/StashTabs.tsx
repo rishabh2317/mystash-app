@@ -1,6 +1,8 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { typeStyle } from '@/src/theme/typography';
@@ -15,6 +17,7 @@ type Props = {
 
 export function StashTabs({ active, pending, onChange, children }: Props) {
   const { tokens } = useThemeMode();
+  const {stack} = responsiveLayout(useWindowDimensions());
   return (
     <View
       style={{
@@ -28,7 +31,9 @@ export function StashTabs({ active, pending, onChange, children }: Props) {
         {STASH_SEGMENT_TABS.map((tab) => {
           const selected = active === tab.id;
           const ink = selected || pending === tab.id ? tokens.color.primary : tokens.color.textMuted;
-          const icon = tab.id === STASH_SEGMENT.products ? 'bag-handle-outline' : 'location-outline';
+          const icon = tab.id === STASH_SEGMENT.products
+            ? selected ? 'bag-handle' : 'bag-handle-outline'
+            : selected ? 'location' : 'location-outline';
           return (
             <Pressable
               key={tab.id}
@@ -40,21 +45,22 @@ export function StashTabs({ active, pending, onChange, children }: Props) {
                 minHeight: 48,
                 justifyContent: 'center',
                 alignItems: 'center',
-                flexDirection: 'row',
+                flexDirection: stack ? 'column' : 'row',
+                paddingVertical: stack ? tokens.space.xs : 0,
                 gap: tokens.space.xxs,
-                paddingHorizontal: tokens.space.xs,
+                paddingHorizontal: stack ? tokens.space.xxs : tokens.space.xs,
                 opacity: pressed ? tokens.motion.pressOpacity : 1,
               })}
             >
-              <Ionicons accessible={false} name={icon} size={18} color={ink} />
+              <Ionicons accessible={false} name={icon} size={ICON.inline} color={ink} />
               <Text
-                numberOfLines={1}
+                numberOfLines={stack ? 2 : 1}
                 adjustsFontSizeToFit
                 minimumFontScale={0.85}
                 style={[
-                  typeStyle(tokens, 'sectionTitle'),
+                  typeStyle(tokens, 'cardTitleLarge'),
                   {
-                    color: ink,
+                    color: ink, textAlign: 'center',
                     flexShrink: 1,
                     fontFamily: selected ? tokens.fontFamily.bold : tokens.fontFamily.medium,
                   },

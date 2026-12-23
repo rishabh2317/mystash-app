@@ -1,16 +1,19 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { SignedOutLanding } from '@/components/status/SignedOutLanding';
 import { artLayout } from '@/src/ui/artwork';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { Image, KeyboardAvoidingView, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, UIManager, View, useWindowDimensions } from 'react-native';
-import { TextInput } from '@/components/ui/TextInput';
+import { AuthField, AuthIntro, AuthPanel } from './AuthLayout';
 
 import { ActionButton } from '@/components/ui/ActionButton';
 import { Text } from '@/components/ui/Text';
 import { AUTH_COPY } from '@/src/auth/authErrors';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { typeStyle } from '@/src/theme/typography';
-import { createFieldColors, createSurfaceStyle } from '@/src/ui/createChrome';
+import { surfaceShadow } from '@/src/theme/tokens';
 
 const WELCOME_HERO = require('../../assets/images/auth_screen_signed_out_hero.png');
 const FORM_HERO = require('../../assets/images/auth_screen_hero.png');
@@ -151,12 +154,13 @@ function FormState({
   onForgotPassword,
 }: Omit<Props, 'step' | 'onOpenMode'>) {
   const tokens = useThemeTokens();
-  const field = createFieldColors(tokens);
   const signup = authMode === 'signup';
   const [passwordVisible, setPasswordVisible] = useState(false);
   const [confirmVisible, setConfirmVisible] = useState(false);
-  const { width } = useWindowDimensions();
-  const formHeroBox = Math.min(108, Math.max(88, width * 0.26));
+  const viewport = useWindowDimensions();
+  const {width} = viewport;
+  const {compact, stack} = responsiveLayout(viewport);
+  const formHeroBox = Math.min(96, width * (compact ? 0.16 : 0.21));
   const formHeroImg = artLayout(FORM_ART, { width: formHeroBox, height: formHeroBox });
 
   const onEmailChange = (value: string) => {
@@ -173,7 +177,8 @@ function FormState({
       <ScrollView
         style={styles.flex}
         contentContainerStyle={{
-          paddingHorizontal: tokens.space.md,
+          width: '100%', maxWidth: 520, alignSelf: 'center',
+          paddingHorizontal: tokens.space.screenGutter,
           paddingTop: tokens.space.xs,
           paddingBottom: tokens.space.xl,
           gap: tokens.space.md,
@@ -181,60 +186,20 @@ function FormState({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm }}>
-          <View style={{ flex: 1, minWidth: 0, gap: tokens.space.xs, paddingRight: tokens.space.xs }}>
-            <Text
-              style={{
-                color: tokens.color.text,
-                fontSize: tokens.fontSize.headline,
-                lineHeight: tokens.lineHeight.headline,
-                fontFamily: tokens.fontFamily.extraBold,
-              }}
-            >
-              {signup ? AUTH_COPY.formSignUpTitle : AUTH_COPY.formSignInTitle}
-            </Text>
-            <Text style={typeStyle(tokens, 'bodyMuted')}>
-              {signup ? AUTH_COPY.welcomeSignUp : AUTH_COPY.formSignInBody}
-            </Text>
-          </View>
-          <View
-            pointerEvents="none"
-            style={{
-              width: formHeroBox,
-              height: formHeroBox,
-              overflow: 'visible',
-              marginRight: -tokens.space.xs,
-            }}
-          >
-            <Image
-              source={FORM_HERO}
-              resizeMode="contain"
-              accessibilityIgnoresInvertColors
-              importantForAccessibility="no"
-              style={{
-                width: formHeroImg.width,
-                height: formHeroImg.height,
-                marginLeft: formHeroImg.marginLeft,
-                marginTop: formHeroImg.marginTop,
-              }}
-            />
-          </View>
-        </View>
-
-        <View
-          style={[
-            createSurfaceStyle(tokens),
-            {
-              borderWidth: StyleSheet.hairlineWidth,
-              borderRadius: tokens.radius.xl,
-              padding: tokens.space.lg,
-              gap: tokens.space.md,
-            },
-          ]}
-        >
+        <AuthIntro
+          title={signup ? AUTH_COPY.formSignUpTitle : AUTH_COPY.formSignInTitle}
+          body={signup ? AUTH_COPY.welcomeSignUp : AUTH_COPY.formSignInBody}
+          artwork={
+            <View style={{ width: formHeroBox, height: formHeroBox }}>
+              <Image source={FORM_HERO} resizeMode="contain" accessibilityIgnoresInvertColors
+                style={formHeroImg} />
+            </View>
+          }
+        />
+        <AuthPanel>
           <View
             style={{
-              flexDirection: 'row',
+              flexDirection: stack ? 'column' : 'row',
               backgroundColor: tokens.color.surfaceSubtle,
               borderRadius: tokens.radius.md,
               padding: tokens.space.xxs,
@@ -266,7 +231,6 @@ function FormState({
               autoCapitalize="words"
               autoComplete="name"
               editable={!submitting}
-              field={field}
             />
           ) : null}
 
@@ -280,7 +244,6 @@ function FormState({
             autoCapitalize="none"
             autoComplete="email"
             editable={!submitting}
-            field={field}
           />
 
           <View style={{ gap: tokens.space.xs }}>
@@ -295,7 +258,6 @@ function FormState({
               secureTextEntry={!passwordVisible}
               autoComplete={signup ? 'new-password' : 'password'}
               editable={!submitting}
-              field={field}
               trailing={
                 <Pressable
                   onPress={() => setPasswordVisible((visible) => !visible)}
@@ -307,7 +269,7 @@ function FormState({
                 >
                   <Ionicons
                     name={passwordVisible ? 'eye-off-outline' : 'eye-outline'}
-                    size={18}
+                    size={ICON.inline}
                     color={tokens.color.textMuted}
                   />
                 </Pressable>
@@ -336,7 +298,6 @@ function FormState({
               secureTextEntry={!confirmVisible}
               autoComplete="new-password"
               editable={!submitting}
-              field={field}
               trailing={
                 <Pressable
                   onPress={() => setConfirmVisible((visible) => !visible)}
@@ -348,7 +309,7 @@ function FormState({
                 >
                   <Ionicons
                     name={confirmVisible ? 'eye-off-outline' : 'eye-outline'}
-                    size={18}
+                    size={ICON.inline}
                     color={tokens.color.textMuted}
                   />
                 </Pressable>
@@ -377,7 +338,7 @@ function FormState({
             onPress={onGoogle}
             disabled={submitting}
           />
-        </View>
+        </AuthPanel>
 
         <TermsLine />
       </ScrollView>
@@ -388,7 +349,7 @@ function FormState({
 function TermsLine() {
   const tokens = useThemeTokens();
   return (
-    <Text style={[typeStyle(tokens, 'tileMeta'), { textAlign: 'center' }]}>
+    <Text style={[typeStyle(tokens, 'bodyMuted'), { textAlign: 'center' }]}>
       {AUTH_COPY.termsLead}{' '}
       <Text style={typeStyle(tokens, 'link')}>{AUTH_COPY.terms}</Text>
       {' and '}
@@ -410,6 +371,7 @@ function ModeSegment({
   onPress: () => void;
 }) {
   const tokens = useThemeTokens();
+  const {stack} = responsiveLayout(useWindowDimensions());
   return (
     <Pressable
       onPress={onPress}
@@ -418,14 +380,15 @@ function ModeSegment({
       accessibilityState={{ selected, disabled }}
       accessibilityLabel={label}
       style={{
-        flex: 1,
-        minHeight: 40,
+        flex: stack ? 0 : 1,
+        minHeight: MIN_TOUCH_TARGET,
         alignItems: 'center',
         justifyContent: 'center',
         borderRadius: tokens.radius.md,
-        backgroundColor: selected ? tokens.color.primaryFill : 'transparent',
+        ...(selected ? surfaceShadow(tokens, 'card') : {}),
+        backgroundColor: selected ? tokens.color.surfaceRaised : 'transparent',
         paddingVertical: tokens.space.xs,
-        paddingHorizontal: tokens.space.sm,
+        paddingHorizontal: tokens.space.xxs,
       }}
     >
       <Text
@@ -433,83 +396,13 @@ function ModeSegment({
           fontFamily: tokens.fontFamily.semibold,
           fontSize: tokens.fontSize.caption,
           lineHeight: tokens.lineHeight.caption,
-          color: selected ? tokens.color.onPrimary : tokens.color.textMuted,
+          textAlign: 'center',
+          color: selected ? tokens.color.primary : tokens.color.textMuted,
         }}
       >
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-function AuthField({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  icon,
-  trailing,
-  secureTextEntry,
-  keyboardType,
-  autoCapitalize,
-  autoComplete,
-  editable,
-  field,
-}: {
-  label: string;
-  value: string;
-  onChangeText: (value: string) => void;
-  placeholder: string;
-  icon: React.ComponentProps<typeof Ionicons>['name'];
-  trailing?: React.ReactNode;
-  secureTextEntry?: boolean;
-  keyboardType?: 'email-address' | 'default';
-  autoCapitalize?: 'none' | 'words';
-  autoComplete?: 'email' | 'password' | 'new-password' | 'name';
-  editable?: boolean;
-  field: ReturnType<typeof createFieldColors>;
-}) {
-  const tokens = useThemeTokens();
-  return (
-    <View style={{ gap: tokens.space.xs }}>
-      <Text style={typeStyle(tokens, 'tileTitle')}>{label}</Text>
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: tokens.space.sm,
-          minHeight: 48,
-          paddingHorizontal: tokens.space.md,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: field.borderColor,
-          backgroundColor: field.backgroundColor,
-          borderRadius: tokens.radius.md,
-        }}
-      >
-        <Ionicons name={icon} size={18} color={tokens.color.textMuted} />
-        <TextInput
-          value={value}
-          onChangeText={onChangeText}
-          placeholder={placeholder}
-          placeholderTextColor={tokens.color.textMuted}
-          secureTextEntry={secureTextEntry}
-          keyboardType={keyboardType}
-          autoCapitalize={autoCapitalize}
-          autoComplete={autoComplete}
-          autoCorrect={false}
-          editable={editable}
-          style={{
-            flex: 1,
-            color: tokens.color.textMuted,
-            fontFamily: tokens.fontFamily.regular,
-            fontSize: tokens.fontSize.body,
-            lineHeight: tokens.lineHeight.body,
-            paddingVertical: tokens.space.sm,
-          }}
-        />
-        {trailing}
-      </View>
-    </View>
   );
 }
 

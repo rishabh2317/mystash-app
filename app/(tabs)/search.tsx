@@ -1,6 +1,7 @@
+import { ICON } from '@/src/theme/controls';
 import { subscribeFeedReload } from '@/src/services/feedRefresh';
 import { EmptyState } from '@/components/status/EmptyState';
-import { apiFailureMessage } from '@/src/ui/apiFailure';
+import { readFailure } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
 import { usePathname, useRouter, type Href } from 'expo-router';
@@ -56,7 +57,7 @@ import { fetchVideosForSearch } from '@/src/services/supabase';
 import { shouldResetSearchSession } from '@/src/state/searchSession';
 import { emptySearchSession, mergeSearchSections, replaceSearchQuery as nextSearchSession,
   searchResponseIsCurrent, type SearchSections, type SearchTabState, type SearchSession } from '@/src/state/searchResultSession';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { METRICS, outlineCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
 import type { CollectionViewModel } from '@/src/types/collection';
@@ -174,6 +175,8 @@ function ExploreContent() {
   const [session, setSession] = useState<SearchSession>(() => emptySearchSession());
   const [storedDiscover, setDiscover] = useState<SearchDiscoverLanding>(EMPTY_DISCOVER);
   const [storedReels,setDiscoverReels] = useState<CollectionViewModel[]>([]);
+  const [discoverError, setDiscoverError] = useState<string | null>(null);
+  const [creatorError, setCreatorError] = useState<string | null>(null);
   const [discoverLoading, setDiscoverLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [suggestions, setSuggestions] = useState<AutocompleteSuggestion[]>([]);
@@ -193,13 +196,13 @@ function ExploreContent() {
 
 
 
-  const GUTTER = tokens.space.md;
-  const GRID_GAP = tokens.space.sm;
+  const GUTTER = tokens.space.screenGutter;
+  const GRID_GAP = tokens.space.gridGap;
   const { collection: postCardWidth, product: productCardWidth, columns: resultColumns } =
     exploreLayout(screenWidth, fontScale);
   const categoryCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP) / 2;
   const resultCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP * (resultColumns - 1)) / resultColumns;
-  const railGap = tokens.space.xs;
+  const railGap = tokens.space.railGap;
 
   const [visibilityRevision, setVisibilityRevision] = useState(0);
   const scope=JSON.stringify([user?.id??null,visibilityRevision]);
@@ -207,6 +210,7 @@ function ExploreContent() {
   const [loadedScope,setLoadedScope]=useState<string|null>(null);
   const discover=loadedScope===scope?storedDiscover:EMPTY_DISCOVER;
   const discoverReels=loadedScope===scope?storedReels:[];
+  const retryCreators = useRef<(() => void) | null>(null);
   const discoveryRequest = useRef<AbortController|null>(null);
   const discoverGeneration = useRef(0);
   useEffect(() => subscribeFeedReload(reason => {
@@ -218,7 +222,11 @@ function ExploreContent() {
     discoveryRequest.current?.abort();
     const request = new AbortController();
     discoveryRequest.current=request;
+    retryCreators.current = null;
     setDiscoverLoading(true);
+    setDiscoverError(null);
+    setCreatorError(null);
+    setPendingCreators(true);
     try {
       const videos = await fetchVideosForSearch(request.signal);
       if (generation !== discoverGeneration.current || scopeRef.current!==scope) return;
@@ -230,22 +238,42 @@ function ExploreContent() {
       const hydrated = await loadSearchDiscoverLanding(videos, {
         owner: user?.id,
         follows, signal:request.signal,
-        onCreators: items => {
+        onRetryReady: retry => {
+          retryCreators.current = () => {
+            if (generation !== discoverGeneration.current || scopeRef.current !== scope || request.signal.aborted) return;
+            setCreatorError(null);
+            setPendingCreators(true);
+            retry();
+          };
+        },
+        onCreators: (items, error) => {
           if (generation !== discoverGeneration.current || scopeRef.current !== scope) return;
-          setCreators(items);
+          if (error) {
+            const failure = readFailure(error, 'Couldn’t load creator suggestions.');
+            setCreatorError(failure.message);
+            if (!failure.retain) setCreators([]);
+          } else setCreators(items);
           setPendingCreators(false);
         },
       });
       if (generation === discoverGeneration.current && scopeRef.current===scope) setDiscover(hydrated);
-    } catch {
-      if (generation !== discoverGeneration.current) return;
+    } catch (error) {
+      if (generation !== discoverGeneration.current || scopeRef.current !== scope || request.signal.aborted) return;
+      const failure = readFailure(error, 'Couldn’t load Explore. Please try again.');
+      if (!failure.retain) {
+        request.abort();
+        setLoadedScope(null);
+        setCreators([]);
+        setDiscover(EMPTY_DISCOVER);
+        setDiscoverReels([]);
+      }
+      setDiscoverError(failure.message);
       setPendingCreators(false);
       setDiscoverLoading(false);
     }
   }, [scope, follows, user?.id]);
 
   useEffect(() => {
-    setPendingCreators(true);
     setCreators([]);
     setDiscover(EMPTY_DISCOVER);
     setDiscoverReels([]);
@@ -320,7 +348,7 @@ function ExploreContent() {
     const series = pageSeries.current[category], requestScope = scopeRef.current;
     busyRef.current[category] = true;
     updateTab(query, category, tab => ({ ...tab, loading: !append && !tab.loaded,
-      refreshing: !append && tab.loaded, loadingMore: append, error: null }));
+      refreshing: !append && tab.loaded, loadingMore: append, error: null, moreError: null }));
 
     try {
       const res = await searchBlended({
@@ -349,7 +377,13 @@ function ExploreContent() {
       }
     } catch (e) {
       if (!searchResponseIsCurrent(sessionRef.current, inputRef.current, query, epoch, queryEpoch.current, request, tabRequestRef.current[category])) return;
-      updateTab(query, category, tab => ({ ...tab, loaded: true, error: apiFailureMessage(e) }));
+      const failure = readFailure(e, 'Couldn’t load results. Please try again.');
+      updateTab(query, category, tab => ({
+        ...(failure.retain ? tab : emptySearchSession(query).tabs[category]),
+        loaded: true,
+        error: append && failure.retain ? null : failure.message,
+        moreError: append && failure.retain ? failure.message : null,
+      }));
     } finally {
       if (request === tabRequestRef.current[category]) busyRef.current[category] = false;
       if (epoch === queryEpoch.current && request === tabRequestRef.current[category])
@@ -533,9 +567,9 @@ function ExploreContent() {
   );
 
   const onLoadMore = useCallback(() => {
-    if (!debouncedQuery || debouncedQuery !== input.trim() || !nextCursor || loading || loadingMore) return;
+    if (activeTab.moreError || error || !debouncedQuery || debouncedQuery !== input.trim() || !nextCursor || loading || loadingMore) return;
     void runSearch(debouncedQuery, selectedCategory, { append: true });
-  }, [debouncedQuery, input, nextCursor, loading, loadingMore, selectedCategory, runSearch]);
+  }, [activeTab.moreError, error, debouncedQuery, input, nextCursor, loading, loadingMore, selectedCategory, runSearch]);
 
   const onRefresh = useCallback(() => {
     if (!input.trim()) {
@@ -552,7 +586,7 @@ function ExploreContent() {
     sections.collections.length > 0 ||
     sections.creators.length > 0 ||
     sections.products.length > 0;
-  const hasDiscover = searchDiscoverHasContent(discover);
+  const hasDiscover = searchDiscoverHasContent(discover) || (loadedScope === scope && creators.length > 0);
 
   const productCollectionRows: CreatorProductShelf[][] = [];
   for (let i = 0; i < discover.productCollections.length; i += 2) {
@@ -570,6 +604,7 @@ function ExploreContent() {
   const discoverLoad = resolveListLoadState({
     itemCount: hasDiscover ? 1 : 0,
     fetching: discoverLoading,
+    error: Boolean(discoverError),
   });
 
   const rows: ListRow[] = [];
@@ -577,17 +612,18 @@ function ExploreContent() {
     if (discoverLoad === 'skeleton') {
       rows.push({ key: 'skeleton_discover', kind: 'skeleton_discover' });
     } else {
+      if (discoverError) rows.push({key: 'discovery-error', kind: 'status', text: discoverError, action: onRefresh});
       if (discover.posts.length > 0) {
         rows.push({ key: 'discover_posts', kind: 'discover_posts' });
       }
-      if (loadedScope === scope && (creators.length || (pendingCreators && hasDiscover))) rows.push({ key: 'discover_creators', kind: 'discover_creators' });
+      if (loadedScope === scope && (creators.length || pendingCreators || creatorError)) rows.push({ key: 'discover_creators', kind: 'discover_creators' });
       if (discover.productCollections.length > 0) {
         rows.push({ key: 'discover_product_collections', kind: 'discover_product_collections' });
       }
       if (discover.products.length > 0) {
         rows.push({ key: 'discover_products', kind: 'discover_products' });
       }
-      if (discoverLoad === 'empty') {
+      if (discoverLoad === 'empty' && !pendingCreators && !creatorError) {
         rows.push({ key: 'landing_empty', kind: 'landing_empty' });
       }
     }
@@ -607,7 +643,7 @@ function ExploreContent() {
       text: `No ${selectedCategory}s for “${debouncedQuery}”`,
     });
   } else {
-    if (error) rows.push({ key: 'banner-error', kind: 'banner', text: 'Couldn’t refresh. Your results are still here.' });
+    if (error) rows.push({ key: 'banner-error', kind: 'status', text: error, action: onRefresh });
     const constraint = searchConstraintChipLabel(searchIntent, debouncedQuery);
     if (constraint && selectedCategory === 'product') {
       rows.push({ key: 'banner-constraint', kind: 'banner', text: constraint });
@@ -625,7 +661,10 @@ function ExploreContent() {
         rows.push({ key: `prod-${products.map(p => p.id).join('-')}`, kind: 'product_row', products });
       }
     }
-    if (searchLoad === 'contentPaginating') {
+    if (activeTab.moreError) {
+      rows.push({ key: 'more-error', kind: 'status', text: activeTab.moreError,
+        action: () => void runSearch(debouncedQuery, selectedCategory, {append: true}) });
+    } else if (searchLoad === 'contentPaginating') {
       rows.push({ key: 'skeleton_more', kind: 'skeleton_more' });
     } else if (nextCursor || loadingMore) {
       rows.push({ key: 'footer', kind: 'footer' });
@@ -662,14 +701,14 @@ function ExploreContent() {
         <Pressable accessibilityRole="button" accessibilityLabel={`Search for “${input.trim()}”`}
           onPress={() => submit(input)}
           style={{minHeight:48,flexDirection:'row',alignItems:'center',gap:tokens.space.sm,
-            marginHorizontal:tokens.space.md,marginTop:tokens.space.xs}}>
-          <Ionicons accessible={false} name="search-outline" size={18} color={tokens.color.primary}/>
+            marginHorizontal:GUTTER,marginTop:tokens.space.xs}}>
+          <Ionicons accessible={false} name="search-outline" size={ICON.inline} color={tokens.color.primary}/>
           <Text numberOfLines={1} style={[typeStyle(tokens,'tileTitle'),{flex:1,color:tokens.color.primary}]}>
             Search for “{input.trim()}”
           </Text>
         </Pressable>
       )}
-      {hasQuery && !suggesting && <View style={{paddingHorizontal:tokens.space.md,paddingTop:tokens.space.sm}}>
+      {hasQuery && !suggesting && <View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.searchTabsGap}}>
         <SearchResultsTabs selected={selectedCategory} onSelect={category => {
           Keyboard.dismiss();
           setShowSuggestions(false);
@@ -677,12 +716,12 @@ function ExploreContent() {
         }} />
       </View>}
       {suggesting && <ScrollView style={{flex:1}} keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{paddingHorizontal:tokens.space.md,paddingBottom:tokens.space.xs}}>
+        contentContainerStyle={{paddingHorizontal:GUTTER,paddingBottom:tokens.space.xs}}>
         {suggestions.map((s,i) => (
           <Pressable key={s.kind+'-'+i} accessibilityRole="button" onPress={() => onSuggestionPress(s)}
             style={({pressed}) => ({minHeight:48,flexDirection:'row',alignItems:'center',gap:tokens.space.sm,
               opacity:pressed ? tokens.motion.pressOpacity : 1})}>
-            <Ionicons name={suggestionIcons[s.kind]} size={18} color={tokens.color.primary}/>
+            <Ionicons name={suggestionIcons[s.kind]} size={ICON.inline} color={tokens.color.primary}/>
             <Text style={[typeStyle(tokens,'tileTitle'),{flex:1}]} numberOfLines={1}>{s.text}</Text>
             <Text style={typeStyle(tokens,'tileMeta')}>{s.kind.charAt(0).toUpperCase()+s.kind.slice(1)}</Text>
           </Pressable>
@@ -705,7 +744,7 @@ function ExploreContent() {
             paddingHorizontal: GUTTER,
             paddingTop: tokens.space.sm,
             paddingBottom: tokens.space.xxl,
-            gap: hasQuery ? tokens.space.sm : tokens.space.lg,
+            gap: hasQuery ? tokens.space.listGap : tokens.space.sectionGap,
           },
         ]}
         refreshControl={
@@ -717,7 +756,7 @@ function ExploreContent() {
         renderItem={({ item }) => {
           if (item.kind === 'discover_posts') {
             return (
-              <View style={{ gap: tokens.space.sm }}>
+              <View style={{ gap: tokens.space.headingGap }}>
                 <SectionHeader title={SEARCH_DISCOVER_COPY.collections} />
                 <ContentRail
                   gutter={GUTTER}
@@ -738,12 +777,12 @@ function ExploreContent() {
             );
           }
           if (item.kind === 'discover_creators') {
-            if (pendingCreators) return <CreatorRailSkeleton />;
-            return <DiscoverCreatorsSection explore items={creators} loading={false} />;
+            if (pendingCreators && !creators.length) return <CreatorRailSkeleton />;
+            return <DiscoverCreatorsSection explore items={creators} loading={false} error={discoverError ? null : creatorError} onRetry={retryCreators.current ?? onRefresh} />;
           }
           if (item.kind === 'discover_product_collections') {
             return (
-              <View style={{ gap: tokens.space.sm }}>
+              <View style={{ gap: tokens.space.headingGap }}>
                 <SectionHeader title={SEARCH_DISCOVER_COPY.productCollections} />
                 <View style={{ gap: GRID_GAP }}>
                   {productCollectionRows.map((row) => (
@@ -771,7 +810,7 @@ function ExploreContent() {
           }
           if (item.kind === 'discover_products') {
             return (
-              <View style={{ gap: tokens.space.sm }}>
+              <View style={{ gap: tokens.space.headingGap }}>
                 <SectionHeader title={SEARCH_DISCOVER_COPY.recentProducts} />
                 <ContentRail
                   gutter={GUTTER}
@@ -870,7 +909,7 @@ const styles = StyleSheet.create({
   statusBlock: {
     paddingTop: 40,
     alignItems: 'center',
-    gap: 12,
+    gap: METRICS.space.sm,
   },
   tileWrap: {
     width: '100%',
@@ -881,7 +920,7 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   footer: {
-    paddingVertical: 16,
+    paddingVertical: METRICS.space.md,
     alignItems: 'center',
   },
 });

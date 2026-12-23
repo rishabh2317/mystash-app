@@ -78,6 +78,12 @@ function offerVariant(expected: ProductIdentityExpectation, facts: ProductIdenti
   return { status, label: [...new Set(labels)].join(' · ') };
 }
 
+// Display only. Call after qualification against the full identity, never a family fallback.
+export function verifiedExactMerchant(evidence?: MerchantEvidence): boolean {
+  return evidence?.usable === true && evidence.state === 'PAGE_VERIFIED' && evidence.pageRead === 'READ'
+    && (!evidence.variant || evidence.variant.status === 'matching');
+}
+
 export function offerVariantRank(variant?: OfferVariant): number {
   return variant?.status === 'alternative' ? 2 : variant?.status === 'unconfirmed' ? 1 : 0;
 }

@@ -1,12 +1,14 @@
+import { MEDIA } from '@/src/theme/palettes';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import { FindTokenButton } from './FindTokenButton';
 import React, { useEffect, useRef, useState } from 'react';
-import { Image, Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import { Text } from '@/components/ui/Text';
 import { HeaderGlow } from '@/components/chrome/HeaderGlow';
-import { FIND_HEADER } from '@/src/theme/tokens';
+import { FIND_HEADER, FIND_PRISM } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useFindTabAction } from './FindTabActions';
@@ -92,15 +94,17 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
   return <View style={{ flex: 1, backgroundColor: tokens.color.canvasSoft, paddingLeft: insets.left, paddingRight: insets.right }}>
     {historyPage ? <TopBar mode="page" title="Find history" showBack
       onBack={()=>router.canGoBack()?router.back():router.replace(FIND_ROUTES.home)} /> :
-      <LinearGradient colors={FIND_HEADER.gradient} start={{x:0,y:0}} end={{x:1,y:0}}
-        style={{paddingTop:insets.top + tokens.space.xxs, paddingLeft:tokens.space.md,
+      <LinearGradient colors={FIND_PRISM[tokens.mode].base} start={{x:0,y:0}} end={{x:1,y:0}}
+        style={{paddingTop:insets.top + tokens.space.xxs, paddingLeft:tokens.space.screenGutter,
           paddingRight:tokens.space.xs, flexDirection:'row', alignItems:'center', gap:tokens.space.xs}}>
         <HeaderGlow slice="title" />
         {focused && <StatusBar style="light" />}
-        <Image accessible={false} source={require('../../public/home/media/favicon-orb.png')}
-          resizeMode="contain" style={{width:tokens.space.xl, height:tokens.space.xl}} />
-        <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit
-          style={[typeStyle(tokens,'chromeTitle'), {flex:1, fontFamily:tokens.fontFamily.semibold, color:FIND_HEADER.text}]}>Find</Text>
+        <Pressable accessibilityRole="button" accessibilityLabel="Find it."
+          accessibilityHint="Shows the paste link, gallery and camera options"
+          onPress={showCaptureActions} style={{flex:1, minWidth:0, minHeight: MIN_TOUCH_TARGET, justifyContent:'center'}}>
+          <Text numberOfLines={1} adjustsFontSizeToFit style={[typeStyle(tokens,'emptyTitle'),
+            {color:FIND_HEADER.text, lineHeight:tokens.lineHeight.headline+tokens.space.xxs}]}>Find it.</Text>
+        </Pressable>
         {user && <FindTokenButton key={user.id} owner={user.id}/>}
         <FindNotificationButton />
       </LinearGradient>}
@@ -112,7 +116,7 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
       onStash={()=>router.push('/(tabs)/stash')} onHistory={()=>router.push(FIND_ROUTES.history as Href)} onOpen={id => router.push(findDetailPath(id) as Href)}
       onShowActions={showCaptureActions} onExplore={()=>router.push('/(tabs)/search')}
       onSignIn={() => router.push(FIND_ROUTES.signIn)} onRefresh={() => { void refresh(); }} onLoadMore={() => { void history.loadMore(); }} />
-    <View style={{ gap: tokens.space.xs, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.md, paddingTop: tokens.space.xs, paddingBottom: tokens.space.sm }}>
+    <View style={{ gap: tokens.space.dockGap, width: '100%', maxWidth: 428, alignSelf: 'center', paddingHorizontal: tokens.space.screenGutter, paddingTop: tokens.space.dockGap, paddingBottom: tokens.space.sm }}>
       <ImageCaptureFeedback result={image.result?.queued ? null : image.result} openSettings={() => void image.openSettings()} />
       <View pointerEvents={actionsOpen ? 'none' : 'auto'} accessibilityElementsHidden={actionsOpen}
         importantForAccessibility={actionsOpen ? 'no-hide-descendants' : 'auto'} style={{ opacity: actionsOpen ? 0 : 1 }}>
@@ -133,13 +137,12 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
       <View accessibilityViewIsModal onAccessibilityEscape={() => setActionsOpen(false)}
         style={{ flex: 1, justifyContent: 'flex-end', paddingBottom: Math.round(windowHeight * 0.18),
           paddingLeft: insets.left + tokens.space.sm, paddingRight: insets.right + tokens.space.sm,
-          paddingTop: insets.top, backgroundColor: 'rgba(28,19,42,0.58)' }}>
+          paddingTop: insets.top, backgroundColor: MEDIA.actionScrim }}>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss capture options"
           onPress={() => setActionsOpen(false)} style={StyleSheet.absoluteFill} />
         <View style={{ width: '100%', maxWidth: 428, alignSelf: 'center',
-          marginBottom: insets.bottom, padding: tokens.space.sm, borderRadius: tokens.radius.xxl,
-          backgroundColor: tokens.color.canvasSoft, shadowColor: '#180C24', shadowOpacity: 0.24,
-          shadowRadius: 16, shadowOffset: { width: 0, height: 8 }, elevation: 10 }}>
+          marginBottom: insets.bottom, padding: tokens.space.sm, borderRadius: tokens.radius.sheet,
+          backgroundColor: tokens.color.canvasSoft }}>
           {actionRow}
         </View>
       </View>

@@ -23,7 +23,7 @@ import type { CreatorProfileTab } from '@/components/creator/CreatorProfileHeade
 import { useAuth } from '@/contexts/AuthContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { mapCreatorProductToCatalogViewModel } from '@/src/mappers/creatorProductMapper';
-import { pageCanvasGradient } from '@/src/theme/tokens';
+import { METRICS, pageCanvasGradient } from '@/src/theme/tokens';
 import { collectionTilePressPath } from '@/src/ui/collectionLayout';
 import {
   PROFILE_VIDEO_GRID_ASPECT,
@@ -401,7 +401,7 @@ export default function CreatorProfileScreen() {
             This profile may be unavailable or the username is incorrect.
           </Text>
           <Pressable onPress={() => router.back()} style={styles.retry}>
-            <Text style={{ color: text, fontWeight: '700' }}>Go back</Text>
+            <Text style={{ color: text, fontWeight: METRICS.fontWeight.bold }}>Go back</Text>
           </Pressable>
         </View>
       ) : profileError && !creator ? (
@@ -444,10 +444,10 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 28,
-    gap: 8,
+    paddingHorizontal: METRICS.space.emptyInset,
+    gap: METRICS.space.xs,
   },
-  stateTitle: { fontSize: 18, fontWeight: '800' },
-  stateBody: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
-  retry: { marginTop: 12, padding: 12 },
+  stateTitle: { fontSize: METRICS.fontSize.detail, fontWeight: METRICS.fontWeight.extraBold },
+  stateBody: { fontSize: METRICS.fontSize.supporting, textAlign: 'center', lineHeight: METRICS.lineHeight.supporting },
+  retry: { marginTop: METRICS.space.sm, padding: METRICS.space.sm },
 });

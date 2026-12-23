@@ -1,3 +1,4 @@
+import { readFailure } from '@/src/ui/apiFailure';
 import {useCallback,useRef,useState} from 'react';
 import {useFocusEffect} from 'expo-router';
 import {CartApiError,fetchCartCategories,fetchStashProductPage,type StashProductPage} from '@/src/services/cartApi';
@@ -19,7 +20,7 @@ export function pageProducts(page:StashProductPage):StashProduct[] {
 }
 
 export function useStashProductPages(owner:string|undefined,category:string|null,revision:number,query = '') {
-  type State={scope:string;rows:StashProduct[];publications:StashProductPage['publications'];cursor:string|null;error:unknown;loaded:boolean};
+  type State={scope:string;rows:StashProduct[];publications:StashProductPage['publications'];cursor:string|null;error:unknown;retryMore?:boolean;loaded:boolean};
   const scope=JSON.stringify([owner,category,query]);
   const current=useRef(scope);current.current=scope;
   const [facets,setFacets]=useState<{owner:string;keys:string[];error:unknown}|null>(null);
@@ -50,7 +51,7 @@ export function useStashProductPages(owner:string|undefined,category:string|null
         page=await fetchStashProductPage(owner,category,null,query);
       }
       if(ticket!==generation.current || scope!==current.current) return;
-      if(cursor && cursor===page.cursor) throw new Error('Product page did not advance');
+      if(append && cursor && cursor===page.cursor) throw new Error('Product page did not advance');
       const rows=new Map((append?previous?.rows:[])?.map(row=>[row.cartItemId,row]));
       for(const row of pageProducts(page)) rows.set(row.cartItemId,row);
       const publications=new Map((append?previous?.publications:[])?.map(p=>[p.membershipId,p]));
@@ -58,7 +59,11 @@ export function useStashProductPages(owner:string|undefined,category:string|null
       const next={scope,publications:[...publications.values()],rows:[...rows.values()],cursor:page.cursor,loaded:true,error:null};
       latest.current=next;setState(next);
     } catch(error) {
-      if(ticket===generation.current && current.current===scope) setState(old=>old?.scope===scope?{...old,error}:{scope,rows:[],publications:[],cursor:null,loaded:true,error});
+      if(ticket!==generation.current || current.current!==scope) return;
+      const failure = readFailure(error, 'Couldn’t load products.');
+      setState(old => old?.scope === scope && failure.retain
+        ? {...old, error: failure.message, retryMore: append}
+        : {scope, rows: [], publications: [], cursor: null, loaded: true, error: failure.message});
     } finally {if(ticket===generation.current) busy.current=false;}
   },[scope,owner,category,query]);
   useFocusEffect(useCallback(()=>{

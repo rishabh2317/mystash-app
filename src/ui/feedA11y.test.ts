@@ -6,6 +6,7 @@ import {
   feedReelAnnouncement,
   feedThumbnailFadeMs,
   hitSlopToMinTarget,
+  minimumTouchTarget,
   productChipAccessibilityLabel,
   shouldShowFeedTeach,
 } from './feedA11y';
@@ -47,9 +48,18 @@ describe('feedA11y', () => {
     assert.match(FEED_TEACH_COPY, /Shop this post/);
   });
 
+  it('provides platform-sized targets for compact controls', () => {
+    for (const [os, size] of [['android', 48], ['ios', 44]] as const) {
+      assert.equal(minimumTouchTarget(os), size);
+      for (const visual of [24, 28, 32, 40, 44, 48]) {
+        assert.equal(visual + 2 * hitSlopToMinTarget(visual, size), Math.max(size, visual));
+      }
+    }
+  });
+
   it('expands hit slop to a 44pt target and shortens reduced-motion fades', () => {
-    assert.equal(hitSlopToMinTarget(40), 2);
-    assert.equal(hitSlopToMinTarget(44), 0);
+    assert.equal(hitSlopToMinTarget(40, 44), 2);
+    assert.equal(hitSlopToMinTarget(44, 44), 0);
     assert.equal(
       feedThumbnailFadeMs({ reduceMotion: false, normalMs: 300, reducedMs: 80 }),
       300,

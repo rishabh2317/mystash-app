@@ -22,6 +22,9 @@ test('shows independently verified family listings when an observed variant is m
   const input = { url, pageRead: 'READ' as const, page: { title: 'Hawthorn Mill Briar Soap' } };
   const options = { observedName: 'Hawthorn Mill Briar Soap' };
   assert.deepEqual(qualifiedListings(expected, [input], options).map(a => a.url), [url]);
+  assert.equal(qualifiedListings(expected, [input], options)[0].verifiedExact, false);
+  const exact = { ...input, page:{title:expected.name,brand:expected.brand,attributes:expected.attributes} };
+  assert.equal(qualifiedListings(expected, [exact], {...options,includeVerifiedPages:true})[0]?.verifiedExact, true);
   const conflicting = { ...input, page: { ...input.page,
     attributes: [{ attribute: 'flavour', value: 'Peach', origin: 'source_text' as const }],
   } };

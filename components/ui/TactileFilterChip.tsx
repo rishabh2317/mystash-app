@@ -1,9 +1,10 @@
+import { BUTTON } from '@/src/theme/controls';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { FILTER_CHIP_DEPTH, stashFilterChipChrome } from '@/src/theme/tokens';
+import { insetRadius, FILTER_CHIP_DEPTH, stashFilterChipChrome } from '@/src/theme/tokens';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 
 type Props = {
@@ -32,7 +33,7 @@ export function TactileFilterChip({ selected, shape = 'pill', faceTint, onPress,
   const motion = useRef(new Animated.Value(selected ? 1 : 0)).current;
 
   const depressed = Boolean(selected || pressed || accessibilityState?.busy);
-  const radius = shape === 'rectangle' ? tokens.radius.md : shape === 'tile' ? tokens.radius.lg : tokens.radius.pill;
+  const radius = shape === 'rectangle' || shape === 'tile' ? tokens.radius.filter : tokens.radius.pill;
   useEffect(() => {
     motion.stopAnimation();
     if (reduceMotion) {
@@ -47,25 +48,29 @@ export function TactileFilterChip({ selected, shape = 'pill', faceTint, onPress,
   // A deeper top bevel makes the pressed face look inset. At rest the bevel
   // sits along the lower lip. Fixed insets keep wide chips as flat as short ones.
   const inset = (layer: number): ViewStyle => ({
-    position: 'absolute', borderRadius: radius,
+    position: 'absolute', borderRadius: insetRadius(radius, layer * 0.5),
     left: layer * 0.5, right: layer * 0.5,
     top: layer * (depressed ? 0.85 : 0.35),
     bottom: layer * (depressed ? 0.45 : 0.6),
   });
-  return <Animated.View onLayout={onLayout} style={[containerStyle, stashFilterChipChrome(tokens, depressed), {
-    borderRadius: radius, opacity: disabled ? 0.55 : 1,
-    transform: [{ translateY: motion.interpolate({ inputRange: [0, 1], outputRange: [0, 0.75] }) }],
-  }]}>
-      <Pressable disabled={disabled} onPress={onPress} accessibilityRole={accessibilityRole}
-        accessibilityHint={accessibilityHint} accessibilityLabel={accessibilityLabel} accessibilityState={{ ...accessibilityState, ...(selected === undefined ? {} : {selected}), disabled }}
-        onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
-        style={[{ flexGrow: 1, borderRadius: radius, overflow: 'hidden' }, contentStyle]}>
+  // The touch area stays stationary while only the visible face animates.
+  return <Pressable onLayout={onLayout} disabled={disabled} onPress={onPress} accessibilityRole={accessibilityRole}
+    accessibilityHint={accessibilityHint} accessibilityLabel={accessibilityLabel}
+    accessibilityState={{ ...accessibilityState, ...(selected === undefined ? {} : {selected}), disabled }}
+    onPressIn={() => setPressed(true)} onPressOut={() => setPressed(false)}
+    style={[containerStyle, { minHeight: BUTTON.touchTarget, minWidth: BUTTON.touchTarget, justifyContent: 'center' }]}>
+    <Animated.View style={[stashFilterChipChrome(tokens, depressed), {
+      borderRadius: radius, opacity: disabled ? 0.55 : 1,
+      transform: [{ translateY: motion.interpolate({ inputRange: [0, 1], outputRange: [0, 0.75] }) }],
+    }]}>
+      <View style={[{ minHeight: BUTTON.filter, borderRadius: radius, overflow: 'hidden' }, contentStyle]}>
         <View pointerEvents="none" accessible={false} importantForAccessibility="no-hide-descendants" style={StyleSheet.absoluteFill}>
           {rims.map((colors, layer) => <LinearGradient key={layer} colors={colors} style={inset(layer)} />)}
           <View style={[inset(rims.length), { backgroundColor: depressed ? depth.pressed : depth.raised }]} />
           {faceTint && <View style={[inset(rims.length), { backgroundColor: faceTint }]} />}
         </View>
         {children}
-      </Pressable>
-  </Animated.View>;
+      </View>
+    </Animated.View>
+  </Pressable>;
 }

@@ -151,7 +151,7 @@ export default function NotificationSettingsScreen() {
     borderColor: field.borderColor,
     backgroundColor: field.backgroundColor,
     borderRadius: tokens.radius.md,
-    paddingHorizontal: tokens.space.md,
+    paddingHorizontal: tokens.space.screenGutter,
     paddingVertical: tokens.space.sm,
     fontSize: tokens.fontSize.body,
     borderWidth: StyleSheet.hairlineWidth,
@@ -161,7 +161,7 @@ export default function NotificationSettingsScreen() {
   return (
     <ScrollView
       style={{ flex: 1, backgroundColor: tokens.color.canvas }}
-      contentContainerStyle={{ padding: tokens.space.lg, gap: tokens.space.sectionGap, paddingBottom: tokens.space.xxl }}
+      contentContainerStyle={{ padding: tokens.space.screenGutter, gap: tokens.space.listGap, paddingBottom: tokens.space.xxl }}
     >
       {failureNotice}
       <SettingsSection title={NOTIFICATIONS_COPY.prefsSocial}>
@@ -232,7 +232,7 @@ export default function NotificationSettingsScreen() {
           disabled={saving}
         />
         {quietOn ? (
-          <View style={{ paddingHorizontal: tokens.space.md, paddingBottom: tokens.space.md, gap: tokens.space.sm }}>
+          <View style={{ paddingHorizontal: tokens.space.screenGutter, paddingBottom: tokens.space.md, gap: tokens.space.sm }}>
             <View style={{ flexDirection: 'row', gap: tokens.space.md }}>
               <View style={{ gap: tokens.space.xxs }}>
                 <Text style={typeStyle(tokens, 'tileMeta')}>{NOTIFICATIONS_COPY.prefsQuietStart}</Text>

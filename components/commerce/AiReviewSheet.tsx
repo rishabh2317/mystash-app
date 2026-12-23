@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -142,8 +144,8 @@ export function AiReviewSheet({
               paddingBottom: Math.max(insets.bottom, tokens.space.sm),
               paddingHorizontal: tokens.space.md,
               paddingTop: tokens.space.xs,
-              borderTopLeftRadius: tokens.radius.xxl,
-              borderTopRightRadius: tokens.radius.xxl,
+              borderTopLeftRadius: tokens.radius.sheet,
+              borderTopRightRadius: tokens.radius.sheet,
               backgroundColor: tokens.color.canvas,
               gap: tokens.space.sm,
             },
@@ -204,7 +206,7 @@ export function AiReviewSheet({
                 },
               ]}
             >
-              <Ionicons name="close-outline" size={18} color={tokens.color.text} />
+              <Ionicons name="close-outline" size={ICON.toolbar} color={tokens.color.text} />
             </Pressable>
           </View>
 
@@ -273,7 +275,7 @@ export function AiReviewSheet({
                   </Text>
                   {summary.pros.map((item) => (
                     <View key={`pro-${item}`} style={[styles.bulletRow, { gap: tokens.space.xs }]}>
-                      <Ionicons name="checkmark-outline" size={16} color={tokens.color.primary} />
+                      <Ionicons name="checkmark-outline" size={ICON.compact} color={tokens.color.primary} />
                       <Text style={[bodyText, styles.bulletText]}>{item}</Text>
                     </View>
                   ))}
@@ -289,7 +291,7 @@ export function AiReviewSheet({
                     <View key={`con-${item}`} style={[styles.bulletRow, { gap: tokens.space.xs }]}>
                       <Ionicons
                         name="remove-circle-outline"
-                        size={16}
+                        size={ICON.compact}
                         color={tokens.color.textMuted}
                       />
                       <Text style={[bodyText, styles.bulletText]}>{item}</Text>
@@ -418,7 +420,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    marginBottom: 4,
+    marginBottom: METRICS.space.xxs,
   },
   headerRow: {
     flexDirection: 'row',

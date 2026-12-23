@@ -1,3 +1,5 @@
+import { ICON } from '@/src/theme/controls';
+import { SPACING } from '@/src/theme/spacing';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
@@ -7,7 +9,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { IMMERSIVE_TOKENS } from '@/src/theme/tokens';
+import { METRICS, IMMERSIVE_TOKENS } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import type { ProductPageSource } from '@/src/types/productPage';
 import {
@@ -28,7 +30,7 @@ type Props = {
 };
 
 const PLAY_SIZE = 52;
-const GUTTER = 16;
+const GUTTER = SPACING.screenGutter;
 
 /**
  * Discovery media as a quiet post: poster + play.
@@ -91,7 +93,7 @@ export function ProductSourceMedia({ source }: Props) {
           ]}
           pointerEvents="none"
         >
-          <Ionicons name="play-outline" size={22} color={IMMERSIVE_TOKENS.icon} style={{ marginLeft: 2 }} />
+          <Ionicons name="play-outline" size={ICON.toolbar} color={IMMERSIVE_TOKENS.icon} style={{ marginLeft: METRICS.space.hair }} />
         </View>
       </Pressable>
       <Pressable onPress={openSource} accessibilityRole="link" accessibilityLabel={watchLabel}>

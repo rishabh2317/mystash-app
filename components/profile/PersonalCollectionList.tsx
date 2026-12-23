@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
@@ -87,7 +88,7 @@ export function PersonalCollectionList({
       }
       ListFooterComponent={
         loadState === 'contentPaginating' ? (
-          <View style={{ marginVertical: 16 }}>
+          <View style={{ marginVertical: METRICS.space.md }}>
             <SkeletonGrid columns={PROFILE_VIDEO_GRID_COLUMNS} gap={PROFILE_VIDEO_GRID_GAP}>
               <CollectionTileSkeleton variant={variant} />
               <CollectionTileSkeleton variant={variant} />

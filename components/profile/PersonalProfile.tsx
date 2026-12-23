@@ -85,7 +85,7 @@ export function PersonalProfile({
     excludeUserId: creator.userId,
     excludeUsername: creator.username,
   });
-  const chromeGutter = tokens.space.md;
+  const chromeGutter = tokens.space.screenGutter;
   const gridGutter = PROFILE_VIDEO_GRID_GUTTER;
   const cellWidth = profileGridCellWidth(
     screenWidth,
@@ -126,7 +126,7 @@ export function PersonalProfile({
         <CreatorSetupRow title={setup.title} onPress={onCreateCollection}
           body={creator.creatorStatus === 'NONE' ? 'Publish collections and track how they perform.' : setup.subtitle} />
       ) : <Text style={typeStyle(tokens, 'bodyMuted')}>{setup.subtitle}</Text>}
-      {discoverExpanded ? <DiscoverCreatorsSection items={discover.items} loading={discover.loading} /> : null}
+      {discoverExpanded ? <DiscoverCreatorsSection items={discover.items} loading={discover.loading} error={discover.error} onRetry={discover.reload} /> : null}
       {access.creator ? (
         <ProfileContentTabs tabs={PERSONAL_PROFILE_TABS} active={activeTab} onChange={setActiveTab} />
       ) : (

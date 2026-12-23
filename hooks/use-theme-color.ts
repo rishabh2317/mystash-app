@@ -1,21 +1,14 @@
-/**
- * Learn more about light and dark modes:
- * https://docs.expo.dev/guides/color-schemes/
- */
+import { useThemeMode } from '@/contexts/ThemeContext';
 
-import { Colors } from '@/constants/theme';
-import { useColorScheme } from '@/hooks/use-color-scheme';
-
+/** Compatibility for components using the original Expo colour names. */
 export function useThemeColor(
   props: { light?: string; dark?: string },
-  colorName: keyof typeof Colors.light & keyof typeof Colors.dark
+  colorName: 'text' | 'background' | 'tint' | 'icon' | 'tabIconDefault' | 'tabIconSelected',
 ) {
-  const theme = useColorScheme() ?? 'light';
-  const colorFromProps = props[theme];
-
-  if (colorFromProps) {
-    return colorFromProps;
-  } else {
-    return Colors[theme][colorName];
-  }
+  const { isLight, tokens: { color } } = useThemeMode();
+  const override = isLight ? props.light : props.dark;
+  return override ?? {
+    text: color.text, background: color.canvas, tint: color.primary,
+    icon: color.icon, tabIconDefault: color.tabInactive, tabIconSelected: color.primary,
+  }[colorName];
 }

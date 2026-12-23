@@ -1,19 +1,22 @@
+import { BUTTON } from '@/src/theme/controls';
 import React from 'react';
+import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 import { Pressable, StyleSheet } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
+import { METRICS, PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 
 export function ProfileShareButton({ onPress, filled = false }: { onPress: () => void; filled?: boolean }) {
   const { tokens } = useThemeMode();
   const colors = PRIMARY_ACTION_COLORS[tokens.mode];
+  const hit = hitSlopToMinTarget(BUTTON.compact);
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      hitSlop={{ top: 6, bottom: 6 }}
+      hitSlop={{ top: hit, bottom: hit }}
       accessibilityLabel="Share profile"
       style={({ pressed }) => [
         styles.button,
@@ -28,11 +31,9 @@ export function ProfileShareButton({ onPress, filled = false }: { onPress: () =>
     >
       <Text
         style={[
-          typeStyle(tokens, 'tileMeta'),
+          typeStyle(tokens, 'cta'),
           {
             color: filled ? colors.onFill : tokens.color.text,
-            fontFamily: tokens.fontFamily.semibold,
-            fontSize: tokens.fontSize.caption,
           },
         ]}
       >
@@ -45,9 +46,9 @@ export function ProfileShareButton({ onPress, filled = false }: { onPress: () =>
 const styles = StyleSheet.create({
   button: {
     flex: 1,
-    minHeight: 32,
+    minHeight: BUTTON.compact,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 12,
+    paddingHorizontal: METRICS.space.sm,
   },
 });

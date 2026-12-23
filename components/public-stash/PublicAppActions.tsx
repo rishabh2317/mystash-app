@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import {Linking,Platform,Pressable,View} from 'react-native';
 import {Text} from '@/components/ui/Text';
@@ -13,5 +14,5 @@ function storeUrl(raw:string|undefined,platform:'android'|'ios'):string|null{
 export function PublicAppActions({path}:{path:string}){
  const {tokens}=useThemeMode();if(Platform.OS!=='web')return null;
  const stores=[{label:'Google Play',url:storeUrl(process.env.EXPO_PUBLIC_MYSTASH_ANDROID_STORE_URL,'android')},{label:'App Store',url:storeUrl(process.env.EXPO_PUBLIC_MYSTASH_IOS_STORE_URL,'ios')}];
- return <View style={{padding:12,flexDirection:'row',flexWrap:'wrap',gap:16}}><Pressable accessibilityRole="link" onPress={()=>void Linking.openURL(`mystash://${path.replace(/^\//,'')}`)}><Text style={typeStyle(tokens,'link')}>Open in Mystash</Text></Pressable>{stores.flatMap(store=>store.url?[<Pressable key={store.label} accessibilityRole="link" onPress={()=>void Linking.openURL(store.url!)}><Text style={typeStyle(tokens,'link')}>{store.label}</Text></Pressable>]:[])}</View>;
+ return <View style={{padding:METRICS.space.sm,flexDirection:'row',flexWrap:'wrap',gap:METRICS.space.md}}><Pressable accessibilityRole="link" onPress={()=>void Linking.openURL(`mystash://${path.replace(/^\//,'')}`)}><Text style={typeStyle(tokens,'link')}>Open in Mystash</Text></Pressable>{stores.flatMap(store=>store.url?[<Pressable key={store.label} accessibilityRole="link" onPress={()=>void Linking.openURL(store.url!)}><Text style={typeStyle(tokens,'link')}>{store.label}</Text></Pressable>]:[])}</View>;
 }

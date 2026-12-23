@@ -157,8 +157,8 @@ export function PublicStashCover({ page, other }: { page: StashPage | null; othe
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         style={{
-          borderBottomLeftRadius: tokens.radius.xxl,
-          borderBottomRightRadius: tokens.radius.xxl,
+          borderBottomLeftRadius: tokens.radius.header,
+          borderBottomRightRadius: tokens.radius.header,
           overflow: 'hidden',
         }}
       >

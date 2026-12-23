@@ -82,7 +82,7 @@ export default function AccountDeletionScreen() {
             Your account access will end and your public profile and collections will be hidden immediately.
             We aim to delete the account and associated data within 30 days, subject to legally required retention.
           </Text>
-          <ActionButton label={busy ? 'Requesting deletion…' : 'Delete account permanently'} disabled={busy} onPress={confirm} />
+          <ActionButton variant="destructive" wrapLabel label={busy ? 'Requesting deletion…' : 'Delete account permanently'} disabled={busy} onPress={confirm} />
         </>
       ) : (
         <Text style={typeStyle(tokens, 'bodyMuted')}>No deletion status is available on this device.</Text>

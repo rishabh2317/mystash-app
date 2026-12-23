@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -66,12 +67,12 @@ export function SettingsSection({ title, disclosure, children }: Props) {
               accessibilityState={{ expanded: disclosure.expanded }} onPress={disclosure.onPress}
               style={({ pressed }) => ({
                 flexDirection: 'row', alignItems: 'center', minHeight: 60, gap: tokens.space.sm,
-                paddingHorizontal: tokens.space.md, paddingVertical: tokens.space.sm,
+                paddingHorizontal: tokens.space.roomyCardPadding, paddingVertical: tokens.space.cardPadding,
                 backgroundColor: pressed ? tokens.color.surfaceSubtle : tokens.color.surface,
               })}>
-              <Ionicons accessible={false} name={disclosure.icon} size={20} color={tokens.color.text} />
+              <Ionicons accessible={false} name={disclosure.icon} size={ICON.card} color={tokens.color.text} />
               <Text style={[typeStyle(tokens, 'sectionTitle'), { flex: 1 }]}>{title}</Text>
-              <Ionicons accessible={false} name={disclosure.expanded ? 'chevron-up' : 'chevron-down'} size={16} color={tokens.color.textMuted} />
+              <Ionicons accessible={false} name={disclosure.expanded ? 'chevron-up' : 'chevron-down'} size={ICON.chevron} color={tokens.color.textMuted} />
             </Pressable>
           )}
           {(!disclosure || disclosure.expanded) && (

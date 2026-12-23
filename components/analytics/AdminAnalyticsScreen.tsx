@@ -1,3 +1,4 @@
+import { responsiveLayout } from '@/src/theme/responsive';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -13,7 +14,7 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { getAdminReport } from '@/src/services/adminReportApi';
 import { EngagementApiError } from '@/src/services/engagementApi';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { METRICS, outlineCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { ADMIN_LABELS, HEALTH_LABELS, SNAPSHOT_LABELS, adminMetricValue } from '@/src/ui/adminAnalytics';
 import { trendGeometry, utcDateLabel } from '@/src/ui/creatorReport';
@@ -25,7 +26,7 @@ const ENGAGEMENT: AdminMetric[] = ['app_sessions', 'collection_opens', 'collecti
 export default function AdminAnalyticsScreen() {
   const { tokens } = useThemeMode();
   const { user, loading } = useAuth();
-  const { width, fontScale } = useWindowDimensions();
+  const { compact } = responsiveLayout(useWindowDimensions());
   const [days, setDays] = useState<CreatorRange>(7);
   const [refresh, setRefresh] = useState(0);
   const [metric, setMetric] = useState<AdminMetric>('search_responses');
@@ -69,7 +70,7 @@ export default function AdminAnalyticsScreen() {
                 <Text style={typeStyle(tokens, 'bodyMuted')}>{report.stale ? 'Aggregation updates are delayed.' : 'Recorded measurement'} · {report.current.coveredDays}/{days} days with continuous worker coverage.</Text>
                 <Text style={typeStyle(tokens, 'tileMeta')}>Coverage samples worker availability, not every device. Optional events reflect opted-in measurement. Dashes mean unknown; partial counts are not population totals.</Text>
                 <Text style={typeStyle(tokens, 'tileMeta')}>{report.refreshedAt ? `Aggregates updated ${new Date(report.refreshedAt).toLocaleString()}` : 'Awaiting the first aggregation'}{report.provisional ? ' · Recent counts are provisional.' : ''}</Text></View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm }}>{HEADLINES.map(name => <View key={name} style={[...card, { width: width >= 340 && fontScale < 1.4 ? '48%' : '100%', flexGrow: 1 }]}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm }}>{HEADLINES.map(name => <View key={name} style={[...card, { width: !compact ? '48%' : '100%', flexGrow: 1 }]}>
                 <Text style={typeStyle(tokens, 'tileMeta')}>{ADMIN_LABELS[name]}</Text><Text style={typeStyle(tokens, 'identityTitle')}>{value(report.current.values[name])}</Text>
                 <Text style={typeStyle(tokens, 'tileMeta')}>{report.changes[name] === null ? 'Comparison unavailable' : `${report.changes[name]! > 0 ? '+' : ''}${report.changes[name]}% vs previous ${days} days`}</Text></View>)}</View>
               <View style={card}><Text style={typeStyle(tokens, 'sectionTitle')}>Discovery trends</Text><View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.xs }}>{TRENDS.map(name => <Pressable key={name} onPress={() => setMetric(name)} accessibilityRole="button" accessibilityState={{ selected: metric === name }}
@@ -99,4 +100,4 @@ export default function AdminAnalyticsScreen() {
     </ScrollView>
   </View>;
 }
-const styles = StyleSheet.create({ row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, paddingVertical: 4 } });
+const styles = StyleSheet.create({ row: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: METRICS.space.md, paddingVertical: METRICS.space.xxs } });

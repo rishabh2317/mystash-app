@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
@@ -35,7 +36,7 @@ export function CreateProductLinks({ fields, pending, disabled, onChange, onAdd,
           {fields.length > 1 ? <ActionButton label={CREATE_COPY.productLinkRemove} accessibilityLabel={`Remove product URL ${index + 1}`} variant="quiet" wrapLabel minTouchHeight={44} disabled={locked} onPress={() => onRemove(field.id)} /> : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: tokens.space.md, gap: tokens.space.xs, minHeight: Math.max(48, tokens.space.xxl), backgroundColor: colors.backgroundColor, borderColor: colors.borderColor, borderRadius: tokens.radius.lg }}>
-          <Ionicons name="link-outline" size={18} color={tokens.color.textMuted} />
+          <Ionicons name="link-outline" size={ICON.inline} color={tokens.color.textMuted} />
           <TextInput value={field.value} onChangeText={value => onChange(field.id, value)} accessibilityLabel={`Product URL ${index + 1}`} accessibilityHint={error ?? (links.duplicates.includes(field.id) ? CREATE_COPY.productLinkDuplicate : undefined)}
             placeholder={CREATE_COPY.productSourceLinkPlaceholder} placeholderTextColor={colors.placeholderTextColor} autoCapitalize="none" autoCorrect={false} keyboardType="url" editable={!locked}
             style={{ flex: 1, minWidth: 0, minHeight: 48, paddingVertical: tokens.space.xs, color: colors.color, fontFamily: tokens.fontFamily.regular, fontSize: tokens.fontSize.body, lineHeight: tokens.lineHeight.body }} />

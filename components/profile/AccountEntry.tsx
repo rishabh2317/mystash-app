@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useRouter, type Href } from 'expo-router';
-import { Text } from '@/components/ui/Text';
-import { StatusBlock } from '@/components/status/StatusBlock';
+import { ActionButton } from '@/components/ui/ActionButton';
+import { Ionicons } from '@expo/vector-icons';
+import { ICON } from '@/src/theme/controls';
+import { AuthIntro } from './AuthLayout';
 import { TopBar } from '@/components/chrome/TopBar';
 import { FailureState } from '@/components/status/FailureState';
 import { ProfileAuthForm, type ProfileAuthStep } from '@/components/profile/ProfileAuthForm';
@@ -99,26 +101,20 @@ export function AccountEntry({params, onBack}: {params: ProfileAuthIntentParams;
 
   if ((pendingConfirmationEmail && !user) || (user && !emailVerified)) {
     return (
-      <View style={styles.screen}>
+      <View style={[styles.screen, {backgroundColor: tokens.color.canvas}]}>
         <TopBar mode="page" title={direct ? (authMode === 'signin' ? AUTH_COPY.signIn : AUTH_COPY.createAccount) : 'Profile'} showBag={false} />
-        <View style={[styles.centered, { paddingHorizontal: 24 }]}>
-          <StatusBlock
-            kind="empty"
-            title={AUTH_COPY.pendingTitle}
-            message={AUTH_COPY.pendingBody}
-            actionLabel={submitting ? 'Sending…' : AUTH_COPY.resend}
-            onAction={() => void onResendConfirmation()}
-          />
-          <Pressable
+        <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 520, alignSelf: 'center',
+          padding: tokens.space.screenGutter, gap: tokens.space.md }}>
+          <AuthIntro title={AUTH_COPY.pendingTitle} body={AUTH_COPY.pendingBody}
+            artwork={<Ionicons name="mail-open-outline" size={ICON.empty} color={tokens.color.primary} />} />
+          <ActionButton label={submitting ? 'Sending…' : AUTH_COPY.resend}
+            onPress={() => void onResendConfirmation()} pending={submitting} wrapLabel />
+          <ActionButton variant="quiet" label="Use a different email" wrapLabel
             onPress={() => {
               void dismissPendingConfirmation();
               if (user) void signOut();
-            }}
-            style={{ marginTop: 16 }}
-          >
-            <Text style={{ color: tokens.color.textMuted, fontWeight: '600' }}>Use a different email</Text>
-          </Pressable>
-        </View>
+            }} />
+        </ScrollView>
       </View>
     );
   }
@@ -169,5 +165,4 @@ export function AccountEntry({params, onBack}: {params: ProfileAuthIntentParams;
 
 const styles = StyleSheet.create({
   screen: {flex: 1},
-  centered: {flex: 1, alignItems: 'center', justifyContent: 'center'},
 });

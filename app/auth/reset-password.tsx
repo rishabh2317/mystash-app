@@ -1,8 +1,11 @@
+import { METRICS } from '@/src/theme/tokens';
 import { FailureState } from '@/components/status/FailureState';
 import { useRouter } from 'expo-router';
 import React, { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { TextInput } from '@/components/ui/TextInput';
+import { Ionicons } from '@expo/vector-icons';
+import { AuthIntro, AuthField, AuthPanel } from '@/components/profile/AuthLayout';
+import { ICON } from '@/src/theme/controls';
 
 import { ActionButton } from '@/components/ui/ActionButton';
 import { Text } from '@/components/ui/Text';
@@ -10,14 +13,12 @@ import { useAuth } from '@/contexts/AuthContext';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { AUTH_COPY } from '@/src/auth/authErrors';
 import { MIN_PASSWORD_LENGTH, passwordMeetsPolicy, passwordPolicyMessage } from '@/src/auth/passwordPolicy';
-import { createFieldColors } from '@/src/ui/createChrome';
 import { typeStyle } from '@/src/theme/typography';
 
 export default function ResetPasswordScreen() {
   const router = useRouter();
   const { tokens } = useThemeMode();
   const { session, updatePassword } = useAuth();
-  const field = createFieldColors(tokens);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [pending, setPending] = useState(false);
@@ -50,7 +51,7 @@ export default function ResetPasswordScreen() {
     return (
       <View style={[styles.screen, styles.centered, { backgroundColor: tokens.color.canvas }]}>
         <Text style={typeStyle(tokens, 'sectionTitle')}>{AUTH_COPY.invalidLink}</Text>
-        <View style={{ marginTop: 16, alignSelf: 'stretch', paddingHorizontal: 24 }}>
+        <View style={{ marginTop: METRICS.space.md, alignSelf: 'stretch', paddingHorizontal: METRICS.space.lg }}>
           <ActionButton
             label={AUTH_COPY.backToSignIn}
             onPress={() => router.replace('/(tabs)/profile')}
@@ -65,54 +66,23 @@ export default function ResetPasswordScreen() {
       style={[styles.screen, { backgroundColor: tokens.color.canvas }]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-        <Text style={typeStyle(tokens, 'sectionTitle')}>{AUTH_COPY.resetTitle}</Text>
-        <Text style={[typeStyle(tokens, 'bodyMuted'), { marginTop: 8 }]}>
-          {AUTH_COPY.resetBody} {passwordPolicyMessage()}
-        </Text>
-        <TextInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder={`New password (${MIN_PASSWORD_LENGTH}+ characters)`}
-          secureTextEntry
-          autoComplete="new-password"
-          placeholderTextColor={field.placeholderTextColor}
-          style={[
-            styles.input,
-            {
-              color: field.color,
-              borderColor: field.borderColor,
-              backgroundColor: field.backgroundColor,
-            },
-          ]}
-        />
-        <TextInput
-          value={confirm}
-          onChangeText={setConfirm}
-          placeholder="Confirm password"
-          secureTextEntry
-          autoComplete="new-password"
-          placeholderTextColor={field.placeholderTextColor}
-          style={[
-            styles.input,
-            {
-              color: field.color,
-              borderColor: field.borderColor,
-              backgroundColor: field.backgroundColor,
-            },
-          ]}
-        />
-        {error ? (
-          <FailureState error={error} variant="inline" />
-        ) : null}
-        <View style={{ marginTop: 20 }}>
-          <ActionButton
-            label={AUTH_COPY.resetSubmit}
-            onPress={() => void onSubmit()}
-            pending={pending}
-            disabled={pending}
-          />
-        </View>
+      <ScrollView contentContainerStyle={{ width: '100%', maxWidth: 520, alignSelf: 'center',
+        padding: tokens.space.screenGutter, paddingBottom: tokens.space.xl, gap: tokens.space.md }}
+        keyboardShouldPersistTaps="handled">
+        <AuthIntro title="Choose a new password"
+          body={passwordPolicyMessage()}
+          artwork={<Ionicons name="lock-closed-outline" size={ICON.empty} color={tokens.color.primary} />} />
+        <AuthPanel>
+          <AuthField label="New password" value={password} onChangeText={setPassword}
+            placeholder={`New password (${MIN_PASSWORD_LENGTH}+ characters)`} icon="lock-closed-outline"
+            secureTextEntry autoComplete="new-password" />
+          <AuthField label={AUTH_COPY.confirmPassword} value={confirm} onChangeText={setConfirm}
+            placeholder={AUTH_COPY.confirmPasswordPlaceholder} icon="lock-closed-outline"
+            secureTextEntry autoComplete="new-password" />
+          {error && <FailureState error={error} variant="inline" />}
+          <ActionButton label={AUTH_COPY.resetSubmit} onPress={() => void onSubmit()}
+            pending={pending} disabled={pending} wrapLabel />
+        </AuthPanel>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -121,13 +91,4 @@ export default function ResetPasswordScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   centered: { alignItems: 'center', justifyContent: 'center' },
-  content: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 40 },
-  input: {
-    marginTop: 16,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 12,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-  },
 });

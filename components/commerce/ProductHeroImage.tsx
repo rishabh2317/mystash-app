@@ -1,10 +1,10 @@
 import { ProductPhoto } from './ProductPhoto';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { CATALOG_IMAGE_PLACEHOLDER } from '@/src/types/catalogProduct';
+import { CardMediaFallback } from '@/components/ui/CardMediaFallback';
+import { useThemeTokens } from '@/src/theme/useThemeTokens';
 
 type Props = {
-  allowPlaceholder?: boolean;
   fallback?: React.ReactNode;
   productId: string;
   uri: string | null | undefined;
@@ -14,18 +14,18 @@ type Props = {
   contentFit?: 'cover' | 'contain';
 };
 
-export function ProductHeroImage({ productId, uri, gallery, alt, style, fallback, allowPlaceholder=true, contentFit = 'cover' }: Props) {
-  const source = uri && uri.startsWith('http') ? uri : allowPlaceholder ? CATALOG_IMAGE_PLACEHOLDER : null;
+export function ProductHeroImage({ productId, uri, gallery, alt, style, fallback, contentFit = 'contain' }: Props) {
+  const tokens = useThemeTokens();
   return (
-    <View style={[styles.wrap, style]}>
-      {source || gallery?.length ? <ProductPhoto
-        uri={source} gallery={gallery} identity={productId}
+    <View style={[styles.wrap, { backgroundColor: tokens.mode === 'titanium' ? tokens.color.surfaceRaised : tokens.color.surfaceSubtle }, style]}>
+      <ProductPhoto
+        uri={uri ?? null} gallery={gallery} identity={productId}
         style={StyleSheet.absoluteFill}
         contentFit={contentFit}
         accessibilityLabel={alt}
         transition={200}
-        fallback={fallback}
-      /> : fallback}
+        fallback={fallback ?? <CardMediaFallback icon="bag-handle-outline" />}
+      />
     </View>
   );
 }
@@ -33,6 +33,5 @@ export function ProductHeroImage({ productId, uri, gallery, alt, style, fallback
 const styles = StyleSheet.create({
   wrap: {
     overflow: 'hidden',
-    backgroundColor: 'rgba(128,128,128,0.15)',
   },
 });

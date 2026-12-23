@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { Ionicons } from '@expo/vector-icons';
 import { StyleSheet, View } from 'react-native';
@@ -7,7 +8,7 @@ export function NotificationBell({ unread, color, dotColor }: { unread: number; 
   const { tokens } = useThemeMode();
   return (
     <View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={styles.icon}>
-      <Ionicons name="notifications-outline" size={23} color={color ?? tokens.color.text} />
+      <Ionicons name="notifications-outline" size={ICON.toolbar} color={color ?? tokens.color.text} />
       {unread > 0 && <View style={[styles.dot, { backgroundColor: dotColor ?? tokens.color.success }]} />}
     </View>
   );

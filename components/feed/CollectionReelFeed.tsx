@@ -1,3 +1,5 @@
+import { IMMERSIVE_TOKENS } from '@/src/theme/tokens';
+import { MEDIA } from '@/src/theme/palettes';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsFocused } from '@react-navigation/native';
 import { ActionButton } from '@/components/ui/ActionButton';
@@ -342,11 +344,11 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
                 />
               ) : (
                 <LinearGradient
-                  colors={['#05070A', '#0A0E14', '#05070A']}
+                  colors={MEDIA.reel}
                   style={StyleSheet.absoluteFill}
                 />
               )}
-              <ActivityIndicator color="#F8FAFC" />
+              <ActivityIndicator color={IMMERSIVE_TOKENS.text} />
             </View>
           )}
         </View>
@@ -423,7 +425,7 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
           });
         }}
       />
-      {moreError?<View style={styles.pageNotice}><ActionButton label="Try loading more reels" variant="secondary" wrapLabel minTouchHeight={48} onPress={()=>void loadMoreCollections(true)}/></View>:loadingMore?<View pointerEvents="none" style={styles.pageNotice}><ActivityIndicator color="#F8FAFC"/></View>:null}
+      {moreError?<View style={styles.pageNotice}><ActionButton label="Try loading more reels" variant="secondary" wrapLabel minTouchHeight={48} onPress={()=>void loadMoreCollections(true)}/></View>:loadingMore?<View pointerEvents="none" style={styles.pageNotice}><ActivityIndicator color={IMMERSIVE_TOKENS.text}/></View>:null}
       <FeedProductSheet
         visible={inspect != null}
         video={inspect?.video ?? null}
@@ -443,13 +445,13 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: '#05070A',
+    backgroundColor: IMMERSIVE_TOKENS.surface,
   },
   pageNotice: { position: 'absolute', bottom: 112, alignSelf: 'center', maxWidth: '90%' },
   placeholder: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#05070A',
+    backgroundColor: IMMERSIVE_TOKENS.surface,
   },
 });

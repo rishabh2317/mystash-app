@@ -1,3 +1,5 @@
+import { ICON } from '@/src/theme/controls';
+import { METRICS, RADII } from '@/src/theme/tokens';
 import {useFailureNotice} from '@/src/ui/useFailureNotice';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -11,7 +13,7 @@ import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import type { ImportSharePrimaryProduct } from '@/src/services/importShareMap';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { CATALOG_IMAGE_PLACEHOLDER } from '@/src/types/catalogProduct';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
@@ -106,7 +108,7 @@ export function ShareActivityCard({
       style={[
         styles.wrap,
         {
-          ...outlineCardChrome(tokens),
+          ...raisedCardChrome(tokens, 'grouped'),
           borderRadius: tokens.radius.lg,
         },
       ]}
@@ -126,7 +128,7 @@ export function ShareActivityCard({
           {item.imageUrl ? (
             <Image source={{ uri: item.imageUrl }} style={styles.thumbImage} contentFit="cover" />
           ) : (
-            <Ionicons name={platformIcon(item.kind)} size={20} color={tokens.color.textMuted} />
+            <Ionicons name={platformIcon(item.kind)} size={ICON.card} color={tokens.color.textMuted} />
           )}
         </View>
         <View style={[styles.body, refined && { gap: tokens.space.xxs }]}>
@@ -137,7 +139,7 @@ export function ShareActivityCard({
             {item.title}
           </Text>
           <Text
-            style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: 13, lineHeight: 18 }}
+            style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: METRICS.fontSize.caption, lineHeight: METRICS.lineHeight.caption }}
             numberOfLines={2}
           >
             {item.subtitle}
@@ -146,19 +148,19 @@ export function ShareActivityCard({
             {(item.hasInFlight ?? item.userState === 'processing') ? (
               <ActivityIndicator size="small" color={tokens.color.accent} />
             ) : (
-              <Text style={refined ? [typeStyle(tokens, 'tileMeta'), { fontFamily: tokens.fontFamily.semibold }] : { color: tokens.color.textMuted, fontSize: 12, fontWeight: '600' }}>
+              <Text style={refined ? [typeStyle(tokens, 'tileMeta'), { fontFamily: tokens.fontFamily.semibold }] : { color: tokens.color.textMuted, fontSize: METRICS.fontSize.metadata, fontWeight: METRICS.fontWeight.semibold }}>
                 {stateLabel}
               </Text>
             )}
             {time ? (
-              <Text style={refined ? typeStyle(tokens, 'tileMeta') : { color: tokens.color.textMuted, fontSize: 12 }}>{time}</Text>
+              <Text style={refined ? typeStyle(tokens, 'tileMeta') : { color: tokens.color.textMuted, fontSize: METRICS.fontSize.metadata }}>{time}</Text>
             ) : null}
           </View>
         </View>
         {expandable ? (
           <Ionicons
             name={expanded ? 'chevron-up-outline' : 'chevron-down-outline'}
-            size={16}
+            size={ICON.chevron}
             color={tokens.color.textMuted}
           />
         ) : null}
@@ -173,7 +175,7 @@ export function ShareActivityCard({
                 {SHARE_ACTIVITY_COPY.sourceLabel}
               </Text>
               <Text
-                style={refined ? [typeStyle(tokens, 'caption'), { color: tokens.color.text }] : { color: tokens.color.text, fontSize: 13, lineHeight: 18 }}
+                style={refined ? [typeStyle(tokens, 'caption'), { color: tokens.color.text }] : { color: tokens.color.text, fontSize: METRICS.fontSize.caption, lineHeight: METRICS.lineHeight.caption }}
                 numberOfLines={3}
                 selectable
               >
@@ -185,7 +187,7 @@ export function ShareActivityCard({
             <Text style={refined ? [typeStyle(tokens, 'tileMeta'), { fontFamily: tokens.fontFamily.semibold }] : [styles.detailLabel, { color: tokens.color.textMuted }]}>
               {SHARE_ACTIVITY_COPY.sharedAt}
             </Text>
-            <Text style={refined ? [typeStyle(tokens, 'caption'), { color: tokens.color.text }] : { color: tokens.color.text, fontSize: 13 }}>
+            <Text style={refined ? [typeStyle(tokens, 'caption'), { color: tokens.color.text }] : { color: tokens.color.text, fontSize: METRICS.fontSize.caption }}>
               {time || item.createdAt}
             </Text>
           </View>
@@ -193,7 +195,7 @@ export function ShareActivityCard({
             <Text style={refined ? [typeStyle(tokens, 'tileMeta'), { fontFamily: tokens.fontFamily.semibold }] : [styles.detailLabel, { color: tokens.color.textMuted }]}>
               {SHARE_ACTIVITY_COPY.stateLabel}
             </Text>
-            <Text style={refined ? [typeStyle(tokens, 'caption'), { color: tokens.color.text, fontFamily: tokens.fontFamily.semibold }] : { color: tokens.color.text, fontSize: 13, fontWeight: '600' }}>
+            <Text style={refined ? [typeStyle(tokens, 'caption'), { color: tokens.color.text, fontFamily: tokens.fontFamily.semibold }] : { color: tokens.color.text, fontSize: METRICS.fontSize.caption, fontWeight: METRICS.fontWeight.semibold }}>
               {stateLabel}
             </Text>
           </View>
@@ -224,15 +226,15 @@ export function ShareActivityCard({
               ))}
             </ScrollView>
           ) : item.userState === 'no_products' ? (
-            <Text style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: 13, lineHeight: 18 }}>
+            <Text style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: METRICS.fontSize.caption, lineHeight: METRICS.lineHeight.caption }}>
               {item.subtitle}
             </Text>
           ) : failed ? (
-            <Text style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: 13, lineHeight: 18 }}>
+            <Text style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: METRICS.fontSize.caption, lineHeight: METRICS.lineHeight.caption }}>
               {SHARE_ACTIVITY_COPY.failed}
             </Text>
           ) : item.userState === 'processing' ? (
-            <Text style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: 13, lineHeight: 18 }}>
+            <Text style={refined ? typeStyle(tokens, 'caption') : { color: tokens.color.textMuted, fontSize: METRICS.fontSize.caption, lineHeight: METRICS.lineHeight.caption }}>
               {item.subtitle}
             </Text>
           ) : null}
@@ -255,7 +257,7 @@ export function ShareActivityCard({
                 accessibilityRole="button"
                 accessibilityLabel={SHARE_ACTIVITY_COPY.retry}
               >
-                <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.onPrimarySurface }] : { color: tokens.color.onPrimarySurface, fontWeight: '700', fontSize: 14 }}>
+                <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.onPrimarySurface }] : { color: tokens.color.onPrimarySurface, fontWeight: METRICS.fontWeight.bold, fontSize: METRICS.fontSize.supporting }}>
                   {SHARE_ACTIVITY_COPY.retry}
                 </Text>
               </Pressable>
@@ -266,7 +268,7 @@ export function ShareActivityCard({
                 accessibilityRole="button"
                 accessibilityLabel={SHARE_ACTIVITY_COPY.delete}
               >
-                <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.danger }] : { color: tokens.color.danger, fontWeight: '700', fontSize: 14 }}>
+                <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.danger }] : { color: tokens.color.danger, fontWeight: METRICS.fontWeight.bold, fontSize: METRICS.fontSize.supporting }}>
                   {SHARE_ACTIVITY_COPY.delete}
                 </Text>
               </Pressable>
@@ -279,10 +281,10 @@ export function ShareActivityCard({
               accessibilityRole="link"
               accessibilityLabel={SHARE_ACTIVITY_COPY.viewInBag}
             >
-              <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.primary }] : { color: tokens.color.primary, fontSize: 14, fontWeight: '700' }}>
+              <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.primary }] : { color: tokens.color.primary, fontSize: METRICS.fontSize.supporting, fontWeight: METRICS.fontWeight.bold }}>
                 {SHARE_ACTIVITY_COPY.viewInBag}
               </Text>
-              <Ionicons name="bag-handle-outline" size={16} color={tokens.color.primary} />
+              <Ionicons name="bag-handle-outline" size={ICON.compact} color={tokens.color.primary} />
             </Pressable>
           ) : null}
           {(item.placeCount ?? 0) > 0 ? (
@@ -292,8 +294,8 @@ export function ShareActivityCard({
               accessibilityRole="link"
               accessibilityLabel="View places"
             >
-              <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.primary }] : { color: tokens.color.primary, fontSize: 14, fontWeight: '700' }}>View places</Text>
-              <Ionicons name="location-outline" size={16} color={tokens.color.primary} />
+              <Text style={refined ? [typeStyle(tokens, 'cta'), { color: tokens.color.primary }] : { color: tokens.color.primary, fontSize: METRICS.fontSize.supporting, fontWeight: METRICS.fontWeight.bold }}>View places</Text>
+              <Ionicons name="location-outline" size={ICON.compact} color={tokens.color.primary} />
             </Pressable>
           ) : null}
         </View>
@@ -309,53 +311,53 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
+    gap: METRICS.space.sm,
+    paddingHorizontal: METRICS.space.sm,
   },
   thumb: {
     width: 48,
     height: 48,
-    borderRadius: 10,
+    borderRadius: RADII.thumbnail,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
   },
   thumbImage: { width: '100%', height: '100%' },
-  body: { flex: 1, gap: 2 },
-  meta: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
+  body: { flex: 1, gap: METRICS.space.hair },
+  meta: { flexDirection: 'row', alignItems: 'center', gap: METRICS.space.xs, marginTop: METRICS.space.hair },
   expanded: {
     borderTopWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingTop: 12,
-    paddingBottom: 12,
-    gap: 10,
+    paddingHorizontal: METRICS.space.sm,
+    paddingTop: METRICS.space.sm,
+    paddingBottom: METRICS.space.sm,
+    gap: METRICS.space.controlInset,
   },
-  detailBlock: { gap: 4 },
+  detailBlock: { gap: METRICS.space.xxs },
   detailRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: METRICS.space.sm,
   },
-  detailLabel: { fontSize: 12, fontWeight: '600' },
-  productRail: { gap: 10, paddingVertical: 4 },
+  detailLabel: { fontSize: METRICS.fontSize.metadata, fontWeight: METRICS.fontWeight.semibold },
+  productRail: { gap: METRICS.space.controlInset, paddingVertical: METRICS.space.xxs },
   productCell: { width: 140 },
   bagLink: {
-    marginTop: 4,
+    marginTop: METRICS.space.xxs,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 8,
-    paddingVertical: 10,
-    borderRadius: 10,
+    gap: METRICS.space.xs,
+    paddingVertical: METRICS.space.controlInset,
+    borderRadius: RADII.compact,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  actionRow: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  actionRow: { flexDirection: 'row', gap: METRICS.space.controlInset, marginTop: METRICS.space.xxs },
   actionBtn: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 10,
-    borderRadius: 10,
+    paddingVertical: METRICS.space.controlInset,
+    borderRadius: RADII.compact,
     borderWidth: StyleSheet.hairlineWidth,
   },
 });

@@ -162,7 +162,7 @@ describe('ProductPageService', () => {
     assert.equal(page.canShop, true);
     assert.equal(page.offers[0]?.action, 'buy');
     assert.equal(page.specifications.Driver, '30mm');
-    assert.equal(page.compareAvailable, true);
+    assert.equal(page.compareAvailable, false);
     assert.equal(page.detailsUpdating, false);
     const json = JSON.stringify(page);
     assert.equal(/verif|confidence|completeness|discovered|catalog[_ ]product|unverified|enrichmentStatus/i.test(json), false);
@@ -179,7 +179,7 @@ describe('ProductPageService', () => {
     assert.equal(page.offers[0]?.action, 'listing');
     assert.equal(page.canShop, true);
     assert.equal(page.relatedMedia.length, 0);
-    assert.equal(page.compareAvailable, true);
+    assert.equal(page.compareAvailable, false);
     assert.equal(page.detailsUpdating, false);
     const json = JSON.stringify(page);
     assert.equal(/confidence|completeness|discovered product|unverified|enrichmentStatus/i.test(json), false);

@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -69,8 +70,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   tab: {
-    paddingVertical: 10,
-    paddingHorizontal: 2,
+    paddingVertical: METRICS.space.controlInset,
+    paddingHorizontal: METRICS.space.hair,
     minHeight: 40,
     justifyContent: 'center',
   },

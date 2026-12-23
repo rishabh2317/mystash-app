@@ -31,6 +31,12 @@ const ROOT = process.cwd();
 const FORBIDDEN = /discovered product|unverified|confidence|completeness|catalogue status|catalog status|ai status|verification/i;
 
 describe('product page presentation', () => {
+  it('only requests the private capture fallback for image Finds with an import', () => {
+    assert.equal(productPagePath('p', { userImportId: 'i', sourceType: 'image' }), '/product/p?userImportId=i&imageFind=1');
+    assert.equal(productPagePath('p', { sourceType: 'image' }), '/product/p');
+    assert.equal(productPagePath('p', { userImportId: 'i', sourceType: 'video' }), '/product/p?userImportId=i');
+  });
+
   it('hydrates detailsUpdating and drives polling gate', () => {
     const updating = hydrateProductPage({
       productId: 'p-up',
@@ -85,7 +91,7 @@ describe('product page presentation', () => {
     assert.doesNotMatch(page, /enrichmentStatus|pipeline|verification/i);
   });
 
-  it('hides empty sections and keeps Compare available', () => {
+  it('hides empty sections', () => {
     const page = hydrateProductPage({
       productId: 'p1',
       shoppingProductId: null,
@@ -114,10 +120,10 @@ describe('product page presentation', () => {
     assert.equal(sections.similar, false);
     assert.equal(sections.description, false);
     assert.equal(sections.specs, false);
-    assert.equal(sections.compare, true);
+    assert.ok(!('compare' in sections));
   });
 
-  it('hides Compare when compareAvailable is false', () => {
+  it('ignores the legacy Compare flag', () => {
     const page = hydrateProductPage({
       productId: 'p1',
       shoppingProductId: null,
@@ -135,12 +141,12 @@ describe('product page presentation', () => {
       canShop: false,
       source: null,
       relatedMedia: [],
-      compareAvailable: false,
+      compareAvailable: true,
     });
     assert.ok(page);
-    assert.equal(productPageSections(page!).compare, false);
+    assert.ok(!('compare' in productPageSections(page!)));
     const ui = readFileSync(join(ROOT, 'components/product/ProductPage.tsx'), 'utf8');
-    assert.match(ui, /sections\.compare/);
+    assert.doesNotMatch(ui, /sections\.compare/);
     assert.doesNotMatch(ui, /compareAvailable\s*\|\|/);
   });
 
@@ -181,6 +187,7 @@ describe('product page presentation', () => {
           currency: 'USD',
           availability: 'In stock',
           action: 'buy',
+          verifiedExact: true,
         },
       ],
       canShop: true,
@@ -214,7 +221,7 @@ describe('product page presentation', () => {
       relatedMedia: [],
     });
     assert.equal(discovered?.shoppingProductId, null);
-    assert.equal(productPageOfferCta(discovered!.offers[0]!), PRODUCT_PAGE_COPY.buy);
+    assert.equal(productPageOfferCta(discovered!.offers[0]!), PRODUCT_PAGE_COPY.viewListing);
   });
 
   it('does not let the client pick a merchant URL', () => {
@@ -308,7 +315,7 @@ describe('product page presentation', () => {
     assert.doesNotMatch(screen, /variant="creatorRail"/);
     assert.match(screen, /featuredCollectionPath/);
     assert.match(screen, /hideInternalStatus/);
-    assert.match(screen, /comparePath/);
+    assert.doesNotMatch(screen, /comparePath/);
     assert.doesNotMatch(screen, /ProductSourceMedia/);
     assert.doesNotMatch(screen, /VerificationBadge/);
     assert.doesNotMatch(screen, /ProductPageReviews/);

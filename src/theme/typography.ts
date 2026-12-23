@@ -2,18 +2,17 @@ import type { TextStyle } from 'react-native';
 
 import type { ThemeTokens } from '@/src/theme/tokens';
 
-/**
- * Semantic typography roles — source of truth matches the latest Stash screen
- * (Inter faces via tokens.fontFamily; no RN fontWeight on these styles).
- *
- * Stash mapping:
- * - chromeTitle → TopBar (“My Stash”)
- * - sectionTitle → “Your products” / “Recently stashed” (quiet, not display)
- * - tileTitle → category title / related product title
- * - tileMeta → category count / related brand
- * - tilePrice → related product price
- */
+// Shared by collapsible headers so their measured row and text always agree.
+export function screenTitleStyle(tokens: ThemeTokens, width: number) {
+  const fontSize = Math.max(24, Math.min(28, Math.round(width / 15)));
+  return { fontSize, lineHeight: fontSize + 6, fontFamily: tokens.fontFamily.semibold,
+    color: tokens.color.text, letterSpacing: -0.5 };
+}
+
 export type TypeRole =
+  | 'badge'
+  | 'detailTitle'
+  | 'buttonLabel'
   | 'displayTitle'
   | 'emptyTitle'
   | 'caption'
@@ -38,6 +37,15 @@ export type TypeRole =
 
 export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
   switch (role) {
+    case 'badge':
+      return { fontSize: tokens.fontSize.micro, lineHeight: tokens.lineHeight.micro,
+        fontFamily: tokens.fontFamily.semibold, color: tokens.color.text };
+    case 'detailTitle':
+      return { fontSize: tokens.fontSize.detail, lineHeight: tokens.lineHeight.detail,
+        fontFamily: tokens.fontFamily.semibold, color: tokens.color.text };
+    case 'buttonLabel':
+      return { fontSize: tokens.fontSize.bodyStrong, lineHeight: tokens.lineHeight.supporting,
+        fontFamily: tokens.fontFamily.semibold, color: tokens.color.primary };
     case 'displayTitle':
       return { fontSize: 38, lineHeight: 41, fontFamily: tokens.fontFamily.bold,
         color: tokens.color.text, letterSpacing: -1.1 };
@@ -51,7 +59,7 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
       return {
         fontSize: tokens.fontSize.title,
         lineHeight: tokens.lineHeight.title,
-        fontFamily: tokens.fontFamily.bold,
+        fontFamily: tokens.fontFamily.semibold,
         color: tokens.color.text,
       };
     case 'featuredTitle':
@@ -66,16 +74,15 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
       return {
         fontSize: tokens.fontSize.section,
         lineHeight: tokens.lineHeight.section,
-        fontFamily: tokens.fontFamily.medium,
+        fontFamily: tokens.fontFamily.semibold,
         color: tokens.color.text,
         letterSpacing: -0.2,
       };
     case 'gridCardTitle':
-      return { fontSize: 12, lineHeight: 17, fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
     case 'cardTitle':
-      return { fontSize: 12.5, lineHeight: 18, fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
+      return { fontSize: tokens.fontSize.label, lineHeight: tokens.lineHeight.label, fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
     case 'cardTitleLarge':
-      return { fontSize: tokens.fontSize.section, lineHeight: tokens.lineHeight.section,
+      return { fontSize: tokens.fontSize.supporting, lineHeight: tokens.lineHeight.supporting,
         fontFamily: tokens.fontFamily.medium, color: tokens.color.text };
     case 'tileTitle':
       return {
@@ -86,15 +93,15 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
       };
     case 'tileMeta':
       return {
-        fontSize: tokens.fontSize.micro,
-        lineHeight: tokens.lineHeight.micro,
+        fontSize: tokens.fontSize.metadata,
+        lineHeight: tokens.lineHeight.metadata,
         fontFamily: tokens.fontFamily.regular,
         color: tokens.color.textMuted,
       };
     case 'tilePrice':
       return {
-        fontSize: tokens.fontSize.caption,
-        lineHeight: tokens.lineHeight.caption,
+        fontSize: tokens.fontSize.bodyStrong,
+        lineHeight: tokens.lineHeight.supporting,
         fontFamily: tokens.fontFamily.semibold,
         color: tokens.color.primary,
       };
@@ -107,8 +114,8 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
       };
     case 'bodyMuted':
       return {
-        fontSize: tokens.fontSize.body,
-        lineHeight: tokens.lineHeight.body,
+        fontSize: tokens.fontSize.supporting,
+        lineHeight: tokens.lineHeight.supporting,
         fontFamily: tokens.fontFamily.regular,
         color: tokens.color.textMuted,
       };
@@ -138,14 +145,14 @@ export function typeStyle(tokens: ThemeTokens, role: TypeRole): TextStyle {
     case 'offerPrice':
       return {
         fontSize: tokens.fontSize.bodyStrong,
-        lineHeight: tokens.lineHeight.bodyStrong,
+        lineHeight: tokens.lineHeight.supporting,
         fontFamily: tokens.fontFamily.semibold,
         color: tokens.color.text,
       };
     case 'offerMeta':
       return {
-        fontSize: tokens.fontSize.micro,
-        lineHeight: tokens.lineHeight.micro,
+        fontSize: tokens.fontSize.metadata,
+        lineHeight: tokens.lineHeight.metadata,
         fontFamily: tokens.fontFamily.regular,
         color: tokens.color.textMuted,
       };

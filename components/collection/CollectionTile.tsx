@@ -1,3 +1,7 @@
+import { MEDIA } from '@/src/theme/palettes';
+import { PressFeedback } from '@/components/ui/PressFeedback';
+import { ICON } from '@/src/theme/controls';
+import { METRICS, RADII } from '@/src/theme/tokens';
 import { useQualifiedExposure } from '@/src/analytics/hooks';
 import React, { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
@@ -9,7 +13,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import type { CollectionViewModel } from '@/src/types/collection';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { IMMERSIVE_TOKENS, outlineCardChrome } from '@/src/theme/tokens';
+import { IMMERSIVE_TOKENS, mediaScrimGradient, outlineCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { formatEngagementCount } from '@/src/ui/formatEngagementCount';
@@ -65,7 +69,7 @@ export function CollectionTile({
   const views = Math.max(0, Math.floor(collection.counters?.views ?? 0));
   const productCount = Math.max(0, Math.floor(collection.productCount ?? 0));
   const productLabel = personalProductCountLabel(productCount);
-  const a11yLabel = `${title} by ${creatorLabel}, ${views} view${views === 1 ? '' : 's'}`;
+  const a11yLabel = `${title} by ${creatorLabel}, ${productLabel}, ${views} view${views === 1 ? '' : 's'}`;
 
   const thumbnail = showThumbnail ? (
     <Image
@@ -78,7 +82,7 @@ export function CollectionTile({
   ) : (
     <View accessibilityLabel="Preview unavailable" style={[StyleSheet.absoluteFill, {
       backgroundColor: IMMERSIVE_TOKENS.surfaceSubtle, alignItems: 'center', justifyContent: 'center',
-    }]}><Ionicons name="image-outline" size={24} color={IMMERSIVE_TOKENS.textMuted} /></View>
+    }]}><Ionicons name="image-outline" size={ICON.navigation} color={IMMERSIVE_TOKENS.textMuted} /></View>
   );
 
   if (variant === 'public') {
@@ -104,9 +108,8 @@ export function CollectionTile({
       >
         {thumbnail}
         <LinearGradient
-          colors={['transparent', 'rgba(0,0,0,0.45)']}
-          locations={[0.55, 1]}
-          style={StyleSheet.absoluteFill}
+          {...mediaScrimGradient()}
+          style={[StyleSheet.absoluteFill, { top: '24%' }]}
           pointerEvents="none"
         />
         <View style={[styles.portraitChrome, { padding: tokens.space.xs }]}>
@@ -114,15 +117,15 @@ export function CollectionTile({
             style={[
               styles.viewsBadge,
               {
-                backgroundColor: 'rgba(0,0,0,0.35)',
-                borderRadius: tokens.radius.sm,
+                backgroundColor: IMMERSIVE_TOKENS.controlStrong,
+                borderRadius: tokens.radius.pill,
                 paddingHorizontal: tokens.space.xxs,
                 paddingVertical: 1,
-                gap: 3,
+                gap: METRICS.space.badgeInset,
               },
             ]}
           >
-            <Ionicons name="eye-outline" size={10} color={IMMERSIVE_TOKENS.icon} />
+            <Ionicons name="eye-outline" size={12} color={IMMERSIVE_TOKENS.icon} />
             <Text
               style={[
                 typeStyle(tokens, 'tileMeta'),
@@ -132,50 +135,46 @@ export function CollectionTile({
               {formatEngagementCount(views)}
             </Text>
           </View>
-          <View style={[styles.portraitFooter, { gap: tokens.space.xxs }]}>
-            <Text
-              style={[
-                typeStyle(tokens, 'tileMeta'),
-                {
-                  flex: 1,
-                  color: IMMERSIVE_TOKENS.text,
-                  fontSize: tokens.fontSize.caption,
-                  lineHeight: tokens.lineHeight.caption,
-                  fontFamily: tokens.fontFamily.regular,
-                },
-              ]}
-              numberOfLines={1}
-            >
-              {productLabel}
-            </Text>
-            {onSavePress ? (
-              <Pressable
-                onPress={(e) => {
-                  e.stopPropagation?.();
-                  onSavePress();
-                }}
-                accessibilityRole="button"
-                accessibilityLabel={isSaved ? 'Unsave collection' : 'Save collection'}
-                accessibilityState={{ selected: isSaved, busy: savePending }}
-                hitSlop={8}
-                style={[
-                  styles.play,
-                  {
-                    width: PLAY_SIZE - 4,
-                    height: PLAY_SIZE - 4,
-                    borderRadius: tokens.radius.pill,
-                    backgroundColor: 'rgba(0,0,0,0.35)',
-                    opacity: savePending ? 0.7 : 1,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={isSaved ? 'bookmark' : 'bookmark-outline'}
-                  size={11}
-                  color={IMMERSIVE_TOKENS.icon}
-                />
-              </Pressable>
-            ) : null}
+          <View style={{ gap: tokens.space.xxs, minHeight: 0, flexShrink: 1 }}>
+            <Text numberOfLines={1} style={[typeStyle(tokens, 'tileTitle'), {
+              color: IMMERSIVE_TOKENS.text, flexShrink: 1,
+            }]}>{personalCollectionTitle(collection)}</Text>
+            <View style={[styles.portraitFooter, { gap: tokens.space.xxs }]}>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}
+                style={[typeStyle(tokens, 'tileMeta'), { flex: 1, color: IMMERSIVE_TOKENS.text }]}>
+                {productLabel}
+              </Text>
+              {onSavePress ? (
+                <Pressable
+                  onPress={(e) => {
+                    e.stopPropagation?.();
+                    onSavePress();
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={isSaved ? 'Unsave collection' : 'Save collection'}
+                  accessibilityState={{ selected: isSaved, busy: savePending }}
+                  hitSlop={8}
+                  style={[
+                    styles.play,
+                    {
+                      borderRadius: tokens.radius.pill,
+                      backgroundColor: IMMERSIVE_TOKENS.controlStrong,
+                      opacity: savePending ? 0.7 : 1,
+                    },
+                  ]}
+                >
+                  {({ pressed }) => (
+                    <PressFeedback pressed={pressed}>
+                      <Ionicons
+                        name={isSaved ? 'bookmark' : 'bookmark-outline'}
+                        size={ICON.metadata}
+                        color={IMMERSIVE_TOKENS.icon}
+                      />
+                    </PressFeedback>
+                  )}
+                </Pressable>
+              ) : null}
+            </View>
           </View>
         </View>
       </Pressable>
@@ -238,7 +237,7 @@ export function CollectionTile({
             </Text>
           </View>
         </View>
-        <View style={{ paddingHorizontal: tokens.space.xs, paddingVertical: tokens.space.xxs, gap: 4 }}>
+        <View style={{ paddingHorizontal: tokens.space.xs, paddingVertical: tokens.space.xxs, gap: METRICS.space.xxs }}>
           <Text
             style={typeStyle(tokens, 'cardTitleLarge')}
             numberOfLines={1}
@@ -296,15 +295,15 @@ export function CollectionTile({
               {
                 left: tokens.space.xs,
                 bottom: tokens.space.xs,
-                backgroundColor: 'rgba(0,0,0,0.35)',
-                borderRadius: tokens.radius.sm,
+                backgroundColor: IMMERSIVE_TOKENS.controlStrong,
+                borderRadius: tokens.radius.pill,
                 paddingHorizontal: tokens.space.xxs,
                 paddingVertical: 1,
-                gap: 3,
+                gap: METRICS.space.badgeInset,
               },
             ]}
           >
-            <Ionicons name="play-outline" size={9} color={IMMERSIVE_TOKENS.icon} />
+            <Ionicons name="play-outline" size={12} color={IMMERSIVE_TOKENS.icon} />
             <Text
               style={[
                 typeStyle(tokens, 'tileMeta'),
@@ -324,7 +323,6 @@ export function CollectionTile({
 
   if (variant === 'creatorRail') {
     const inset = 6;
-    const viewsLabel = `${formatEngagementCount(views)} view${views === 1 ? '' : 's'}`;
     return (
       <Pressable
         ref={exposureRef}
@@ -360,7 +358,7 @@ export function CollectionTile({
                 top: tokens.space.xs,
                 left: tokens.space.xs,
                 backgroundColor: IMMERSIVE_TOKENS.controlStrong,
-                borderRadius: tokens.radius.sm,
+                borderRadius: tokens.radius.pill,
                 paddingHorizontal: tokens.space.xxs,
                 paddingVertical: tokens.space.xxs / 2,
                 gap: tokens.space.xxs / 2,
@@ -383,23 +381,21 @@ export function CollectionTile({
         <View
           style={{
             paddingTop: tokens.space.xs,
-            paddingHorizontal: 2,
-            gap: 2,
+            paddingHorizontal: METRICS.space.hair,
+            gap: METRICS.space.hair,
           }}
         >
           <Text style={typeStyle(tokens, 'cardTitle')} numberOfLines={1}>
             {title}
           </Text>
           <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
-            {viewsLabel}
+            {productLabel}
           </Text>
         </View>
       </Pressable>
     );
   }
 
-  // `tile` is unchanged from before the Collection redesign: Search still
-  // renders it, so its geometry and colours stay exactly as they were.
   return (
     <Pressable
         ref={exposureRef}
@@ -428,22 +424,22 @@ export function CollectionTile({
           <View
             accessibilityLabel="Preview unavailable"
             style={[styles.thumb, aspectRatio != null && {aspectRatio}, { backgroundColor: tokens.color.canvasEnd, alignItems: 'center', justifyContent: 'center' }]}
-          ><Ionicons name="image-outline" size={24} color={tokens.color.textMuted} /></View>
+          ><Ionicons name="image-outline" size={ICON.navigation} color={tokens.color.textMuted} /></View>
         )}
         <View style={styles.legacyBadge} accessibilityElementsHidden>
-          <Ionicons name="eye-outline" size={12} color="#F8FAFC" />
-          <Text style={styles.viewsText}>{views}</Text>
+          <Ionicons name="eye-outline" size={12} color={MEDIA.badgeInk} />
+          <Text style={styles.viewsText}>{formatEngagementCount(views)}</Text>
         </View>
       </View>
       <View style={styles.body}>
         <Text style={typeStyle(tokens, 'cardTitleLarge')} numberOfLines={2}>
           {title}
         </Text>
-        <Text style={[styles.meta, { color: tokens.color.textMuted }]} numberOfLines={1}>
+        <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
           {creatorLabel}
         </Text>
-        <Text style={[styles.meta, { color: tokens.color.textMuted }]}>
-          {collection.productCount} product{collection.productCount === 1 ? '' : 's'}
+        <Text style={typeStyle(tokens, 'tileMeta')}>
+          {productLabel}
         </Text>
       </View>
     </Pressable>
@@ -452,16 +448,16 @@ export function CollectionTile({
 
 const styles = StyleSheet.create({
   tile: {
-    borderRadius: 14,
+    borderRadius: RADII.card,
     borderWidth: StyleSheet.hairlineWidth,
     flex: 1,
   },
   thumb: {
     width: '100%',
     aspectRatio: 9 / 12,
-    backgroundColor: '#111',
-    borderTopLeftRadius: 14,
-    borderTopRightRadius: 14,
+    backgroundColor: MEDIA.thumbnail,
+    borderTopLeftRadius: RADII.card,
+    borderTopRightRadius: RADII.card,
   },
   legacyBadge: {
     position: 'absolute',
@@ -469,23 +465,20 @@ const styles = StyleSheet.create({
     bottom: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 4,
-    paddingHorizontal: 6,
-    paddingVertical: 3,
-    borderRadius: 8,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    gap: METRICS.space.xxs,
+    paddingHorizontal: METRICS.space.compactInset,
+    paddingVertical: METRICS.space.badgeInset,
+    borderRadius: RADII.thumbnail,
+    backgroundColor: MEDIA.badge,
   },
   viewsText: {
-    color: '#F8FAFC',
-    fontSize: 11,
-    fontWeight: '700',
+    color: MEDIA.badgeInk,
+    fontSize: METRICS.fontSize.micro,
+    fontWeight: METRICS.fontWeight.bold,
   },
   body: {
-    padding: 10,
-    gap: 2,
-  },
-  meta: {
-    fontSize: 12,
+    padding: METRICS.space.controlInset,
+    gap: METRICS.space.hair,
   },
   portrait: {
     width: '100%',
@@ -514,7 +507,7 @@ const styles = StyleSheet.create({
   },
   portraitFooter: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
+    alignItems: 'center',
   },
   play: {
     width: PLAY_SIZE,
@@ -523,7 +516,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   personalCard: {
-    gap: 6,
+    gap: METRICS.space.compactInset,
   },
   personalThumb: {
     width: '100%',

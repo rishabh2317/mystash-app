@@ -81,9 +81,13 @@ it('Profile refreshes both grids on focus and fences late requests across blur/a
   const profile = readFileSync('app/(tabs)/profile.tsx', 'utf8');
   assert.match(profile, /useFocusEffect\(useCallback/);
   assert.match(profile, /profileOwner\.current !== \(user\?\.id \?\? null\)/);
-  assert.match(profile, /if \(!me \|\| gen !== loadGen\.current\) return/);
+  assert.match(profile, /if \(!me \|\| gen !== loadGen\.current \|\| me\.userId !== user\?\.id\) return/);
   assert.match(profile, /void loadCollections\(me\.userId\)/);
-  assert.match(profile, /void loadSaved\(\)/);
+  assert.match(profile, /useSavedCollections\(!loading && emailVerified && !passwordRecoveryPending\)/);
+  const saved = readFileSync('src/services/personalProfileContent.ts', 'utf8');
+  assert.match(saved, /useFocusEffect\(useCallback/);
+  assert.match(saved, /if \(!current\) return/);
+  assert.match(saved, /current = false; request\.abort\(\); more\.current = null; unsubscribe\(\)/);
   assert.match(profile, /return \(\) => \{ \+\+loadGen\.current; \}/);
   const tile = readFileSync('components/collection/CollectionTile.tsx', 'utf8');
   assert.match(tile, /onError=\{\(\) => setFailedThumbnail\(thumbnailKey\)\}/);

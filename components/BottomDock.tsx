@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Image } from 'expo-image';
@@ -149,10 +151,10 @@ export default function BottomDock({
         style={[
           styles.body,
           {
-            paddingHorizontal: tokens.space.md,
+            paddingHorizontal: tokens.space.screenGutter,
             paddingTop: tokens.space.sm,
             paddingBottom: Math.max(insets.bottom, tokens.space.sm),
-            gap: tokens.space.xs,
+            gap: tokens.space.dockGap,
           },
         ]}
       >
@@ -165,7 +167,7 @@ export default function BottomDock({
           </Text>
         </View>
 
-        <View style={[styles.identityRow, { gap: tokens.space.xs }]}>
+        <View style={[styles.identityRow, { gap: tokens.space.dockGap }]}>
           {username ? (
             <Pressable
               onPress={() => router.push(creatorPath(username) as Href)}
@@ -227,7 +229,7 @@ export default function BottomDock({
             nestedScrollEnabled
             directionalLockEnabled
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={[styles.rail, { gap: tokens.space.xs, paddingVertical: tokens.space.xxs }]}
+            contentContainerStyle={[styles.rail, { gap: tokens.space.dockGap, paddingVertical: tokens.space.xxs }]}
           >
             {products.map((product) => (
               <ProductChip
@@ -258,7 +260,7 @@ export default function BottomDock({
                     { backgroundColor: tokens.color.overlay },
                   ]}
                 >
-                  <Ionicons name="albums-outline" size={22} color={tokens.color.icon} />
+                  <Ionicons name="albums-outline" size={ICON.toolbar} color={tokens.color.icon} />
                 </View>
                 <Text
                   style={[styles.chipPrice, { color: tokens.color.text, fontSize: tokens.fontSize.caption }]}
@@ -296,7 +298,7 @@ const styles = StyleSheet.create({
   },
   title: {
     flex: 1,
-    fontWeight: '700',
+    fontWeight: METRICS.fontWeight.bold,
   },
   identityRow: {
     flexDirection: 'row',
@@ -305,7 +307,7 @@ const styles = StyleSheet.create({
   identityPress: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: METRICS.space.xs,
     flexShrink: 1,
     minWidth: 0,
     minHeight: FEED_MIN_HIT_TARGET,
@@ -313,11 +315,11 @@ const styles = StyleSheet.create({
   avatar: {
     width: 24,
     height: 24,
-    borderRadius: 12,
+    borderRadius: METRICS.radius.md,
     flexShrink: 0,
   },
   creator: {
-    fontWeight: '600',
+    fontWeight: METRICS.fontWeight.semibold,
     flexShrink: 1,
   },
   rail: {
@@ -327,22 +329,22 @@ const styles = StyleSheet.create({
   chip: {
     width: CHIP_WIDTH,
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 8,
+    padding: METRICS.space.xs,
     alignItems: 'center',
     minHeight: FEED_MIN_HIT_TARGET,
   },
   chipImage: {
     width: 48,
     height: 48,
-    borderRadius: 8,
-    marginBottom: 4,
+    borderRadius: METRICS.radius.sm,
+    marginBottom: METRICS.space.xxs,
   },
   collectionChipIcon: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   chipPrice: {
-    fontWeight: '700',
+    fontWeight: METRICS.fontWeight.bold,
     textAlign: 'center',
   },
 });

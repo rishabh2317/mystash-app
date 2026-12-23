@@ -55,7 +55,7 @@ export default function FindDetailScreen() {
       onDiscovery={url=>{ const target=safeFindUrl(url); if(target)void Linking.openURL(target).catch(()=>Alert.alert('Couldn’t open the link','Please try again.')); }}
       onRefresh={() => { void detail.refresh(); }} onOriginal={() => { const url = safeFindUrl(detail.data?.sourceUrl); if (url) void Linking.openURL(url).catch(() => Alert.alert('Couldn’t open the original link', 'Try again when your connection is available.')); }}
       onStash={segment => router.push(segment === 'places' ? '/stash?segment=places' : '/(tabs)/stash')}
-      onProduct={productId => router.push(productPagePath(productId, { contentSourceId: detail.data?.contentSourceId ?? undefined, userImportId: id }) as Href)}
+      onProduct={productId => router.push(productPagePath(productId, { contentSourceId: detail.data?.contentSourceId ?? undefined, userImportId: id, sourceType: detail.data?.sourceType }) as Href)}
       onShop={row => { if(owner && row.openProductId) setShopping({owner,id,product:{id:row.openProductId,...(row.catalogProductId?{catalog_product_id:row.catalogProductId}:{}),name:row.title,image:row.image??'',price:''}}); }}
       onPlace={row => {
         const target=safeFindUrl(row.placeSearch?.url);

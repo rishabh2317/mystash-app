@@ -1,3 +1,5 @@
+import { CHROME } from '@/src/theme/palettes';
+import { METRICS, RADII } from '@/src/theme/tokens';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -16,39 +18,7 @@ type Props = {
 };
 
 export function VerificationBadge({ status, isLight }: Props) {
-  const bg =
-    status === 'VERIFIED'
-      ? isLight
-        ? '#DCFCE7'
-        : '#14532D'
-      : status === 'UNVERIFIED'
-        ? isLight
-          ? '#FEF3C7'
-          : '#78350F'
-        : status === 'RESOLVING'
-          ? isLight
-            ? '#E0F2FE'
-            : '#0C4A6E'
-          : isLight
-            ? '#E2E8F0'
-            : '#334155';
-  const fg =
-    status === 'VERIFIED'
-      ? isLight
-        ? '#166534'
-        : '#BBF7D0'
-      : status === 'UNVERIFIED'
-        ? isLight
-          ? '#92400E'
-          : '#FDE68A'
-        : status === 'RESOLVING'
-          ? isLight
-            ? '#0369A1'
-            : '#7DD3FC'
-          : isLight
-            ? '#334155'
-            : '#E2E8F0';
-
+  const [bg, fg] = CHROME[isLight ? 'titanium' : 'nebula'].verification[status];
   return (
     <View
       style={[styles.badge, { backgroundColor: bg }]}
@@ -63,13 +33,13 @@ export function VerificationBadge({ status, isLight }: Props) {
 const styles = StyleSheet.create({
   badge: {
     alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: 6,
+    paddingHorizontal: METRICS.space.xs,
+    paddingVertical: METRICS.space.badgeInset,
+    borderRadius: RADII.badge,
   },
   text: {
-    fontSize: 11,
-    fontWeight: '800',
+    fontSize: METRICS.fontSize.micro,
+    fontWeight: METRICS.fontWeight.extraBold,
     letterSpacing: 0.3,
   },
 });

@@ -3,7 +3,7 @@ import { StyleSheet, Switch, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { METRICS, outlineCardChrome } from '@/src/theme/tokens';
 import { CREATE_COPY } from '@/src/ui/createCopy';
 import { ProductCard } from '../ProductCard';
 
@@ -56,7 +56,7 @@ export function ReviewProductCard({
             style={{
               flex: 1,
               fontSize: tokens.fontSize.caption,
-              fontWeight: '500',
+              fontWeight: METRICS.fontWeight.medium,
               color: tokens.color.textMuted,
             }}
             numberOfLines={1}
@@ -74,7 +74,7 @@ export function ReviewProductCard({
           <Text
             style={{
               color: tokens.color.text,
-              fontSize: 13,
+              fontSize: METRICS.fontSize.caption,
               fontWeight: tokens.fontWeight.semibold,
             }}
           >
@@ -100,5 +100,5 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  includeRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  includeRow: { flexDirection: 'row', alignItems: 'center', gap: METRICS.space.xs },
 });

@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { PRESS_MOTION } from '@/src/theme/controls';
 import type { BottomTabBarButtonProps } from '@react-navigation/bottom-tabs';
 import { PlatformPressable } from '@react-navigation/elements';
 import * as Haptics from 'expo-haptics';
@@ -9,15 +11,27 @@ const TabTouch = createContext<Animated.Value | null>(null);
 
 export function TabPill({ focused, tint }: { focused: boolean; tint: string }) {
   const touch = useContext(TabTouch);
-  const scaleX = touch?.interpolate({inputRange:[0,1], outputRange:[1,1.4]}) ?? 1;
-  const scaleY = touch?.interpolate({inputRange:[0,1], outputRange:[1,1.16]}) ?? 1;
+  const scaleX = touch?.interpolate({inputRange:[0,1], outputRange:[1,PRESS_MOTION.tabWidth]}) ?? 1;
+  const scaleY = touch?.interpolate({inputRange:[0,1], outputRange:[1,PRESS_MOTION.tabHeight]}) ?? 1;
   return <Animated.View pointerEvents="none" accessible={false} style={[StyleSheet.absoluteFill, {
-    borderRadius:14, backgroundColor:tint, opacity:focused ? 1 : touch ?? 0,
+    borderRadius:METRICS.radius.tabIndicator, backgroundColor:tint, opacity:focused ? 1 : touch ?? 0,
     transform:[{scaleX}, {scaleY}],
   }]}/>;
 }
 
-export function HapticTab(props: BottomTabBarButtonProps) {
+export function TabArtwork({ children, raised = false }: { children: React.ReactNode; raised?: boolean }) {
+  const touch = useContext(TabTouch);
+  const scale = touch?.interpolate({ inputRange: [0, 1], outputRange: [1, PRESS_MOTION.label] }) ?? 1;
+  return (
+    <Animated.View pointerEvents="none" style={[
+      raised && StyleSheet.absoluteFill, { alignItems: 'center', justifyContent: 'center', transform: [{ scale }] },
+    ]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+export function HapticTab({ haptics = true, ...props }: BottomTabBarButtonProps & { haptics?: boolean }) {
   const touch = useRef(new Animated.Value(0)).current;
   const reducedMotion = useReducedMotion();
   const animation = useRef<Animated.CompositeAnimation | null>(null);
@@ -29,9 +43,9 @@ export function HapticTab(props: BottomTabBarButtonProps) {
         {...props}
         android_ripple={{color:'transparent'}}
         onPressIn={event => {
-          if (Platform.OS === 'android') {
+          if (haptics && Platform.OS === 'android') {
             void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Clock_Tick).catch(() => {});
-          } else if (Platform.OS === 'ios') {
+          } else if (haptics && Platform.OS === 'ios') {
             void Haptics.selectionAsync().catch(() => {});
           }
           animation.current?.stop();
@@ -39,8 +53,8 @@ export function HapticTab(props: BottomTabBarButtonProps) {
           if (!reducedMotion) {
             const useNativeDriver = Platform.OS !== 'web';
             animation.current = Animated.sequence([
-              Animated.timing(touch, {toValue:1, duration:100, easing:Easing.out(Easing.quad), useNativeDriver, isInteraction:false}),
-              Animated.timing(touch, {toValue:0, duration:210, easing:Easing.inOut(Easing.quad), useNativeDriver, isInteraction:false}),
+              Animated.timing(touch, {toValue:1, duration:PRESS_MOTION.downMs, easing:Easing.out(Easing.quad), useNativeDriver, isInteraction:false}),
+              Animated.timing(touch, {toValue:0, duration:PRESS_MOTION.releaseMs, easing:Easing.inOut(Easing.quad), useNativeDriver, isInteraction:false}),
             ]);
             animation.current.start();
           }

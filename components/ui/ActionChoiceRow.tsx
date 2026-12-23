@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
@@ -44,7 +45,7 @@ export function ActionChoiceRow({
   const tint = appearance === 'tinted' ? PRIMARY_ACTION_COLORS[tokens.mode] : undefined;
   const studio = appearance === 'studio';
   const inert = disabled || locked || !onPress;
-  const chrome = outlineCardChrome(tokens);
+  const chrome = outlineCardChrome(tokens, 'flat');
 
   return (
     <Pressable
@@ -57,8 +58,6 @@ export function ActionChoiceRow({
         styles.row,
         {
           ...chrome,
-          shadowOpacity: 0,
-          elevation: 0,
           borderWidth: StyleSheet.hairlineWidth,
           borderRadius: tokens.radius.md,
           borderColor: selected ? tokens.color.primary : chrome.borderColor,
@@ -86,7 +85,7 @@ export function ActionChoiceRow({
       >
         <Ionicons
           name={icon}
-          size={studio ? 22 : 20}
+          size={studio ? ICON.toolbar : ICON.card}
           color={locked ? tokens.color.textMuted : studio ? tokens.color.onPrimarySurface : tint?.ink ?? tokens.color.primary}
         />
       </View>
@@ -134,9 +133,9 @@ export function ActionChoiceRow({
       {pending ? (
         <ActivityIndicator size="small" color={tokens.color.primary} />
       ) : locked ? (
-        <Ionicons name="lock-closed-outline" size={16} color={tokens.color.textMuted} />
+        <Ionicons name="lock-closed-outline" size={ICON.compact} color={tokens.color.textMuted} />
       ) : (
-        <Ionicons name="chevron-forward-outline" size={16} color={tint?.ink ?? tokens.color.textMuted} />
+        <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tint?.ink ?? tokens.color.textMuted} />
       )}
     </Pressable>
   );

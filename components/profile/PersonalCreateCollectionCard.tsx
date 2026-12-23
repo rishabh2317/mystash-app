@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -40,7 +41,7 @@ export function PersonalCreateCollectionCard({ onPress }: Props) {
           },
         ]}
       >
-        <Ionicons name="add-outline" size={20} color={tokens.color.primary} />
+        <Ionicons name="add-outline" size={ICON.card} color={tokens.color.primary} />
       </View>
       <View style={styles.copy}>
         <Text
@@ -75,7 +76,7 @@ export function PersonalCreateCollectionCard({ onPress }: Props) {
         >
           {PERSONAL_PROFILE_COPY.createAction}
         </Text>
-        <Ionicons name="chevron-forward-outline" size={14} color={tokens.color.primary} />
+        <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.color.primary} />
       </View>
     </Pressable>
   );

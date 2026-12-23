@@ -34,7 +34,7 @@ export function registerProductPageRoutes(app: Express): void {
         contentSourceId: queryString(req.query.contentSourceId),
         userImportId: queryString(req.query.userImportId),
       };
-      let actions: Array<{id:string;offerId:string;merchant:string;label:string;productId:string;country:string;
+      let actions: Array<{verifiedExact?:boolean;id:string;offerId:string;merchant:string;label:string;productId:string;country:string;
         variant?:import('./domain/types').ProductPageOffer['variant']}> = [];
       if (actor && ownedSource && importId) {
         const {data,error}=await admin.rpc('find_bound_actions',{p_user:actor,p_import:importId,p_identity:productId,p_country:query.country});
@@ -52,6 +52,9 @@ export function registerProductPageRoutes(app: Express): void {
         page.offers=actions.map(action=>{
           const offer=stored.get(action.offerId);
           return {id:action.id,merchant:action.merchant,action:offer?.action==='none'?'none':action.label==='Buy'?'buy':'listing',
+            // Only the same stored offer or the existing exact Find decision can attest to this row.
+            ...(offer?.action !== 'none' && (action.verifiedExact ?? (action.label === 'Buy' || offer?.verifiedExact))
+              ? { verifiedExact: true } : {}),
             variant:action.variant ?? undefined,price:offer?.price ?? null,currency:offer?.currency ?? null,availability:offer?.availability ?? null,
             findAction:{findId:importId,productId:action.productId,country:action.country}};
         });

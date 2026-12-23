@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { View } from 'react-native';
@@ -26,7 +27,7 @@ export function EmptyState({ fill, compact = false, title, body, icon = 'albums-
   const tokens = useThemeTokens();
   return <View onLayout={onLayout} style={{ ...(fill ? { flex: 1, justifyContent: 'center' as const } : {}), alignSelf: 'center', width: '100%', maxWidth: 480,
     alignItems: 'center', gap: compact ? tokens.space.xxs : tokens.space.sm, paddingHorizontal: tokens.space.md, paddingVertical: compact ? tokens.space.sm : tokens.space.lg }}>
-    {artwork ?? <Ionicons accessible={false} importantForAccessibility="no-hide-descendants" name={icon} size={compact ? 20 : 28} color={tokens.color.textMuted} />}
+    {artwork ?? <Ionicons accessible={false} importantForAccessibility="no-hide-descendants" name={icon} size={compact ? ICON.card : ICON.empty} color={tokens.color.textMuted} />}
     <Text accessibilityRole="header" style={[typeStyle(tokens, compact ? 'tileTitle' : 'sectionTitle'), { textAlign: 'center' }]}>{title}</Text>
     {body ? <Text style={[typeStyle(tokens, compact ? 'caption' : 'bodyMuted'), { textAlign: 'center' }]}>{body}</Text> : null}
     {action && onAction ? <ActionButton label={action} onPress={onAction} variant="filled" wrapLabel minTouchHeight={48} /> : null}

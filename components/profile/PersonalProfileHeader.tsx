@@ -88,7 +88,6 @@ export function PersonalProfileHeader({
               label={PERSONAL_PROFILE_COPY.editProfile}
               onPress={onEditPress}
               accessibilityLabel={PERSONAL_PROFILE_COPY.editProfile}
-              hitSlop={{ top: 6, bottom: 6 }}
             />
           </View>
           <ProfileShareButton onPress={onSharePress} filled />

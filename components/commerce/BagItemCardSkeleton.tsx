@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -58,5 +59,5 @@ const styles = StyleSheet.create({
   stackPress: { flexDirection: 'column', alignItems: 'stretch' },
   rowPress: { flexDirection: 'row', alignItems: 'flex-start' },
   meta: { minWidth: 0 },
-  rowMeta: { flex: 1, paddingTop: 2 },
+  rowMeta: { flex: 1, paddingTop: METRICS.space.hair },
 });

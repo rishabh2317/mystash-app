@@ -1,3 +1,6 @@
+import { METRICS } from '@/src/theme/tokens';
+import { PressFeedback } from '@/components/ui/PressFeedback';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
@@ -168,12 +171,12 @@ export function AddToCartButton({ product, variant = 'card', onAddToCart }: Prop
   // In-Stash shares the add-to-bag icon chip family; only the glyph changes.
   const inStashVisual = added && !error;
 
-  const bg = inStashVisual
+  const bg = inStashVisual || error
     ? 'transparent'
     : isQuiet
       ? tokens.color.surfaceSubtle
       : isSheet
-        ? tokens.color.cta
+        ? tokens.color.primaryFill
         : 'transparent';
   const border = error
     ? tokens.color.danger
@@ -182,7 +185,7 @@ export function AddToCartButton({ product, variant = 'card', onAddToCart }: Prop
       : isQuiet
         ? tokens.color.border
         : isSheet
-          ? tokens.color.cta
+          ? tokens.color.primaryFill
           : tokens.color.borderStrong;
   const fg = error
     ? tokens.color.danger
@@ -191,7 +194,7 @@ export function AddToCartButton({ product, variant = 'card', onAddToCart }: Prop
       : isQuiet
         ? tokens.color.text
         : isSheet
-          ? tokens.color.successOn
+          ? tokens.color.onPrimary
           : tokens.color.text;
 
   if (isIcon) {
@@ -222,11 +225,13 @@ export function AddToCartButton({ product, variant = 'card', onAddToCart }: Prop
         {pending ? (
           <ActivityIndicator size="small" color={tokens.immersive.icon} />
         ) : (
-          <Ionicons
-            name={added ? 'trash-outline' : 'bag-add-outline'}
-            size={15}
-            color={tokens.immersive.icon}
-          />
+          <PressFeedback pressed={pressed}>
+            <Ionicons
+              name={added ? 'trash-outline' : 'bag-add-outline'}
+              size={ICON.compact}
+              color={tokens.immersive.icon}
+            />
+          </PressFeedback>
         )}
       </Pressable>
     );
@@ -262,11 +267,13 @@ export function AddToCartButton({ product, variant = 'card', onAddToCart }: Prop
         {phase === 'pending' ? (
           <ActivityIndicator size="small" color={fg} />
         ) : (
-          <Ionicons
-            name={added ? 'trash-outline' : 'bag-add-outline'}
-            size={isSheet ? 18 : 15}
-            color={fg}
-          />
+          <PressFeedback pressed={pressed}>
+            <Ionicons
+              name={added ? 'trash-outline' : 'bag-add-outline'}
+              size={isSheet ? 18 : 15}
+              color={fg}
+            />
+          </PressFeedback>
         )}
         <Text style={[isSheet ? styles.sheetText : styles.cardText, { color: fg }]}>{label}</Text>
       </View>
@@ -280,20 +287,20 @@ export const AddToBagButton = AddToCartButton;
 const styles = StyleSheet.create({
   cardBtn: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: METRICS.space.controlInset,
     alignItems: 'center',
     borderWidth: 1,
   },
   sheetBtn: {
-    marginTop: 24,
-    paddingVertical: 14,
+    marginTop: METRICS.space.lg,
+    paddingVertical: METRICS.space.mediaGutter,
     alignItems: 'center',
     borderWidth: 1,
   },
   inner: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: METRICS.space.xs,
   },
   iconBtn: {
     width: ICON_BUTTON_SIZE,
@@ -302,6 +309,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     borderWidth: StyleSheet.hairlineWidth,
   },
-  cardText: { fontWeight: '800', fontSize: 13 },
-  sheetText: { fontWeight: '800', fontSize: 16 },
+  cardText: { fontWeight: METRICS.fontWeight.extraBold, fontSize: METRICS.fontSize.caption },
+  sheetText: { fontWeight: METRICS.fontWeight.extraBold, fontSize: METRICS.fontSize.title },
 });

@@ -1,10 +1,13 @@
+import { CHROME } from '@/src/theme/palettes';
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { TactileFilterChip } from '@/components/ui/TactileFilterChip';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { FIND_ACTION_INK } from '@/src/theme/tokens';
+import { METRICS, FIND_ACTION_INK } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { FEED_MIN_HIT_TARGET } from '@/src/ui/feedA11y';
 export type HistoryFilter<Id extends string> = {
@@ -25,21 +28,23 @@ export function FindFilterBar<Id extends string>({ filters, selected, onSelect, 
   onSelect(value: Id): void;
 }) {
   const { tokens } = useThemeMode();
+  const {scale} = responsiveLayout(useWindowDimensions());
+  const badgeLift = 9 + Math.ceil(tokens.lineHeight.caption * (scale - 1));
   const ink = FIND_ACTION_INK[tokens.mode];
-  const badgeColor = tokens.mode === 'titanium' ? '#EEE5F5' : '#382A43';
+  const badgeColor = CHROME[tokens.mode].count;
 
   return <View accessibilityLabel={accessibilityLabel} style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: tokens.space.xxs, paddingBottom: 2 }}>
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flex: 1 }} contentContainerStyle={{ flexGrow: 1, gap: tokens.space.xxs, paddingBottom: METRICS.space.hair }}>
       {filters.map(filter => {
         const active = selected === filter.id;
-        return <View key={filter.id} style={{ flexGrow: 1, minWidth: 48, paddingTop: filter.count === undefined ? 0 : 9 }}>
+        return <View key={filter.id} style={{ flexGrow: 1, minWidth: Math.max(48, String(filter.count ?? "").length * tokens.fontSize.caption * scale + tokens.space.lg), paddingTop: filter.count === undefined ? 0 : badgeLift }}>
           <TactileFilterChip shape="rectangle" selected={active}
             onPress={() => onSelect(filter.id)}
             accessibilityLabel={filter.count === undefined ? filter.label : `${filter.label}, ${filter.count === null ? 'loading' : `${filter.count} finds`}`}
-            contentStyle={{ minHeight: 48, paddingHorizontal: 4, paddingVertical: tokens.space.xs,
+            contentStyle={{ minHeight: 48, paddingHorizontal: METRICS.space.xxs, paddingVertical: tokens.space.xs,
               alignItems: 'center', justifyContent: 'center', gap: 1 }}>
-            <Ionicons accessible={false} name={filter.icon} size={15} color={active ? tokens.color.text : tokens.color.textMuted}/>
-            <Text style={[typeStyle(tokens, 'caption'), { fontSize: 12, lineHeight: 16, textAlign: 'center',
+            <Ionicons accessible={false} name={filter.icon} size={ICON.compact} color={active ? tokens.color.text : tokens.color.textMuted}/>
+            <Text style={[typeStyle(tokens, 'caption'), { fontSize: METRICS.fontSize.metadata, lineHeight: METRICS.lineHeight.metadata, textAlign: 'center',
               color: tokens.color.text, fontFamily: tokens.fontFamily.medium }]}>{filter.label}</Text>
           </TactileFilterChip>
           {filter.count != null && <View accessible={false} accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -56,7 +61,7 @@ export function FindFilterBar<Id extends string>({ filters, selected, onSelect, 
       accessibilityState={{ expanded: sourcesOpen }} onPress={onToggleSources}
       style={{ width: FEED_MIN_HIT_TARGET, minHeight: 48, alignItems: 'center', justifyContent: 'center' }}>
       <Ionicons accessible={false} name={sourcesOpen ? 'chevron-up-outline' : 'chevron-down-outline'}
-        size={18} color={sourceActive || sourcesOpen ? tokens.color.text : tokens.color.textMuted}/>
+        size={ICON.chevron} color={sourceActive || sourcesOpen ? tokens.color.text : tokens.color.textMuted}/>
     </Pressable>}
   </View>;
 }

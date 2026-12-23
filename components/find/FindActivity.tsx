@@ -1,7 +1,10 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, useWindowDimensions, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -33,6 +36,7 @@ export function FindActivityPreviewRows({rows,onOpen}:{rows:FindActivityPreview[
 
 export function FindActivity({item,owner,onOpen,onRetry,busy,error,historyRow=false}:{item:FindItem;owner:string|null;onOpen():void;onRetry(kind:'extraction'|'saving'):void;busy:boolean;error:string|null;historyRow?:boolean}){
   const {tokens}=useThemeMode();
+  const {compact, stack} = responsiveLayout(useWindowDimensions());
   const [choice,setChoice]=useState<{id:string;expanded:boolean}|null>(()=>({id:item.id,expanded:!historyRow && findActivityExpanded(item,null)}));
   const working=item.outcome.extractionActive||item.outcome.stashSync==='pending';
   const previousWork=useRef(working);
@@ -55,17 +59,17 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error,historyRow=fa
   const visiblePreview=preview.owner===owner&&preview.id===item.id&&preview.revision===revision;
   const title = item.title || findSourceLabel(item.sourceType);
   const providers = visiblePreview && preview.providers?.length ? preview.providers : item.merchantProviders ?? [];
-  return <View style={[raisedCardChrome(tokens), { padding: tokens.stroke.thin }]}>
+  return <View style={[raisedCardChrome(tokens, 'grouped'), { padding: tokens.stroke.thin }]}>
     <Pressable accessibilityRole="button" accessibilityLabel={`Open ${title}. ${status.label}. ${findResultLabel(item)}`}
-      onPress={onOpen} style={{padding:tokens.space.sm,gap:tokens.space.xs}}>
+      onPress={onOpen} style={{padding:tokens.space.cardPadding,gap:tokens.space.xs}}>
       <View style={{flexDirection:'row',gap:tokens.space.sm,minHeight:64}}>
-        <View style={{width:80,height:64,borderRadius:tokens.radius.md,overflow:'hidden',backgroundColor:tokens.color.surfaceSubtle}}>
+        <View style={{width:compact ? 64 : 80,height:64,borderRadius:tokens.radius.thumbnail,overflow:'hidden',backgroundColor:tokens.color.surfaceSubtle}}>
           {item.sourceType==='image'?<PrivateFindImage id={item.id} style={{width:'100%',height:'100%'}}/>:<FindImage url={item.thumbnailUrl} cacheKey={item.id} style={{width:'100%',height:'100%'}}/>}
         </View>
-        <View style={{flex:1,minWidth:0,gap:tokens.space.xxs}}>
-          <Text numberOfLines={2} style={[typeStyle(tokens,'cardTitle'),{paddingRight:expandable ? 44 : 0}]}>{title}</Text>
-          <View style={{flexDirection:'row',alignItems:'flex-end',gap:tokens.space.xs}}>
-            <View style={{flex:1,minWidth:0}}>
+        <View style={{flex:1,minWidth:0,gap:tokens.space.metadataGap}}>
+          <Text numberOfLines={2} style={[typeStyle(tokens,'cardTitle'),{paddingRight:expandable ? MIN_TOUCH_TARGET : 0}]}>{title}</Text>
+          <View style={{flexDirection:stack?'column':'row',alignItems:stack?'flex-start':'flex-end',gap:tokens.space.xs}}>
+            <View style={{flex:stack?0:1,minWidth:0}}>
               <Text style={typeStyle(tokens,'tileMeta')}>{findResultLabel(item)}</Text>
               <Text style={typeStyle(tokens,'tileMeta')}>{completed ? '' : status.label + ' · '}{shareActivityRelativeTime(item.createdAt)}</Text>
             </View>
@@ -74,9 +78,9 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error,historyRow=fa
         </View>
       </View>
     </Pressable>
-    {expanded?<Pressable accessible={false} onPress={onOpen} style={{borderTopWidth:tokens.stroke.thin,borderTopColor:tokens.color.divider,padding:tokens.space.sm,gap:tokens.space.xs}}>
+    {expanded?<Pressable accessible={false} onPress={onOpen} style={{borderTopWidth:tokens.stroke.thin,borderTopColor:tokens.color.divider,padding:tokens.space.cardPadding,gap:tokens.space.xs}}>
       <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs}}>
-        <Ionicons accessible={false} name={completed?'checkmark-circle-outline':status.icon} size={18}
+        <Ionicons accessible={false} name={completed?'checkmark-circle-outline':status.icon} size={ICON.inline}
           color={completed?tokens.color.success:status.tone==='error'?tokens.color.danger:tokens.color.accent}/>
         <Text style={[typeStyle(tokens,'tileTitle'),{flexShrink:1}]}>{completed?'Completed':status.label}</Text>
       </View>
@@ -90,15 +94,15 @@ export function FindActivity({item,owner,onOpen,onRetry,busy,error,historyRow=fa
       {hasResults&&visiblePreview?<FindActivityPreviewRows rows={preview.items} onOpen={onOpen}/>:null}
       {hasResults&&visiblePreview&&preview.error?<Text style={typeStyle(tokens,'tileMeta')}>Preview unavailable. Open this Find to see its results.</Text>:null}
       {error?<FailureState error={error} variant="inline"/>:null}
-      {item.outcome.canRetryExtraction?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>onRetry('extraction')} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start'}}><Text style={typeStyle(tokens,'link')}>{busy?'Retrying…':'Retry finding'}</Text></Pressable>:null}
-      {item.outcome.canRetrySaving && item.outcome.stashSync==='failed'?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>onRetry('saving')} style={{minHeight:44,justifyContent:'center',alignSelf:'flex-start'}}><Text style={typeStyle(tokens,'link')}>{busy?'Retrying…':'Retry saving'}</Text></Pressable>:null}
+      {item.outcome.canRetryExtraction?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>onRetry('extraction')} style={{minHeight: MIN_TOUCH_TARGET,justifyContent:'center',alignSelf:'flex-start'}}><Text style={typeStyle(tokens,'link')}>{busy?'Retrying…':'Retry finding'}</Text></Pressable>:null}
+      {item.outcome.canRetrySaving && item.outcome.stashSync==='failed'?<Pressable accessibilityRole="button" disabled={busy} onPress={()=>onRetry('saving')} style={{minHeight: MIN_TOUCH_TARGET,justifyContent:'center',alignSelf:'flex-start'}}><Text style={typeStyle(tokens,'link')}>{busy?'Retrying…':'Retry saving'}</Text></Pressable>:null}
     </Pressable>:null}
     {expandable && <Pressable accessibilityRole="button" accessibilityLabel={`${expanded?'Collapse':'Expand'} ${title}`}
       accessibilityState={{expanded}} onPress={()=>setChoice({id:item.id,expanded:!expanded})}
-      style={{position:'absolute',right:2,top:2,width:44,height:44,alignItems:'center',justifyContent:'center'}}>
+      style={{position:'absolute',right:2,top:2,width: MIN_TOUCH_TARGET,height: MIN_TOUCH_TARGET,alignItems:'center',justifyContent:'center'}}>
       <View style={{width:32,height:32,borderRadius:tokens.radius.sm,backgroundColor:tokens.color.surfaceSubtle,
         alignItems:'center',justifyContent:'center'}}>
-        <Ionicons name={expanded?'chevron-up-outline':'chevron-down-outline'} size={18} color={tokens.color.textMuted}/>
+        <Ionicons name={expanded?'chevron-up-outline':'chevron-down-outline'} size={ICON.chevron} color={tokens.color.textMuted}/>
       </View>
     </Pressable>}
   </View>;

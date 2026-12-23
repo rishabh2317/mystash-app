@@ -1,14 +1,16 @@
+import { actionStyle, ICON, type ActionVariant } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useState } from 'react';
 import { ActivityIndicator, Image, type ImageSourcePropType, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { PRIMARY_ACTION_COLORS, titaniumRaisedShadow } from '@/src/theme/tokens';
+import { informationCardShadow } from '@/src/theme/tokens';
+import { MIN_TOUCH_TARGET, hitSlopToMinTarget } from '@/src/ui/feedA11y';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { typeStyle } from '@/src/theme/typography';
 
-export type ActionButtonVariant = 'primary' | 'secondary' | 'quiet' | 'filled' | 'outlinePrimary';
+export type ActionButtonVariant = ActionVariant;
 export type ActionButtonSize = 'default' | 'compact';
 
 type Props = {
@@ -18,7 +20,7 @@ type Props = {
   variant?: ActionButtonVariant;
   /** `compact` is identity-row density; default geometry is unchanged. */
   size?: ActionButtonSize;
-  /** Override corner radius. Compact defaults to pill; default size uses `md`. */
+  /** Override corner radius. Compact defaults to pill; default size uses the button radius. */
   radius?: 'md' | 'pill';
   leadingImage?: ImageSourcePropType;
   leadingIcon?: React.ComponentProps<typeof Ionicons>['name'];
@@ -34,11 +36,6 @@ type Props = {
   hitSlop?: React.ComponentProps<typeof Pressable>['hitSlop'];
 };
 
-const ICON_SIZE = 16;
-const COMPACT_ICON_SIZE = 14;
-const COMPACT_HEIGHT = 32;
-
-/** Canonical labelled action. Variant sets emphasis, never the geometry. */
 export function ActionButton({
   label,
   onPress,
@@ -56,22 +53,21 @@ export function ActionButton({
   hitSlop,
 }: Props) {
   const { tokens } = useThemeMode();
-  const colors = PRIMARY_ACTION_COLORS[tokens.mode];
   const [pressed, setPressed] = useState(false);
   const phase = resolveControlPhase({ pressed, pending, disabled });
 
   const isCompact = size === 'compact';
-  const isOutlinePrimary = variant === 'outlinePrimary';
-  const isPrimary = variant === 'primary';
-  const isFilled = variant === 'filled';
-  const isQuiet = variant === 'quiet';
-  const iconSize = isCompact ? COMPACT_ICON_SIZE : ICON_SIZE;
-  const fg = isFilled ? colors.onFill : variant === 'secondary' ? tokens.color.text : colors.ink;
+  const appearance = actionStyle(tokens, variant, isCompact, MIN_TOUCH_TARGET, minTouchHeight, radius);
+  const iconSize = isCompact ? ICON.compact : ICON.inline;
+  const fg = appearance.ink;
+  const horizontal = isCompact ? tokens.space.sm : tokens.space.md;
+  const gap = isCompact ? tokens.space.xxs + 2 : tokens.space.iconLabelGap;
+  const extraHit = hitSlopToMinTarget(appearance.style.minHeight);
 
   return (
     <Pressable
       onPress={onPress}
-      hitSlop={hitSlop}
+      hitSlop={hitSlop ?? (extraHit ? { top: extraHit, bottom: extraHit } : undefined)}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       disabled={disabled || pending}
@@ -81,55 +77,33 @@ export function ActionButton({
       style={[
         styles.button,
         {
-          paddingVertical: isQuiet ? tokens.space.xs : isCompact ? tokens.space.xxs + 2 : tokens.space.sm,
-          paddingHorizontal: isCompact ? tokens.space.sm : tokens.space.md,
-          minHeight: minTouchHeight ?? (isCompact ? COMPACT_HEIGHT : undefined),
-          width: isCompact || isFilled || isOutlinePrimary ? '100%' : undefined,
-          borderRadius:
-            radius === 'md'
-              ? tokens.radius.md
-              : isCompact
-                ? tokens.radius.pill
-                : tokens.radius.md,
-          backgroundColor: isOutlinePrimary
-            ? 'transparent'
-            : isFilled
-              ? colors.fill
-              : isPrimary
-                ? colors.tint
-                : isQuiet
-                  ? 'transparent'
-                  : tokens.color.surfaceSubtle,
-          borderWidth: isOutlinePrimary ? 1 : isQuiet || isFilled ? 0 : StyleSheet.hairlineWidth,
-          borderColor: isOutlinePrimary
-            ? colors.ink
-            : isPrimary
-              ? colors.tint
-              : tokens.color.border,
+          paddingVertical: isCompact ? tokens.space.xxs : tokens.space.xs,
+          // Reserve both sides of a centered label when the arrow is absolutely positioned.
+          paddingHorizontal: horizontal + (trailingIcon ? iconSize + gap : 0),
+          ...appearance.style,
           opacity: controlOpacity(phase, tokens.motion.pressOpacity),
-          ...(isFilled ? titaniumRaisedShadow(tokens) : null),
+          ...(appearance.solid ? informationCardShadow(tokens) : null),
         },
       ]}
     >
-      <View style={[styles.inner, wrapLabel && { flexShrink: 1 }, { gap: isCompact ? tokens.space.xxs : tokens.space.xs }]}>
+      <View style={[styles.inner, { gap }]}>
         {pending ? <ActivityIndicator size="small" color={fg} /> : null}
         {!pending && leadingImage ? (
           <Image source={leadingImage} accessible={false} resizeMode="contain" style={{ width: 20, height: 20 }} />
         ) : !pending && leadingIcon ? (
-          <Ionicons name={leadingIcon} size={iconSize} color={fg} />
+          <Ionicons accessible={false} name={leadingIcon} size={iconSize} color={fg} />
         ) : null}
         <Text
           style={[
-            typeStyle(tokens, 'cta'),
+            typeStyle(tokens, isCompact ? 'cta' : 'buttonLabel'),
             {
               color: fg,
-              fontSize: isCompact ? tokens.fontSize.caption : tokens.fontSize.bodyStrong,
-              lineHeight: isCompact ? tokens.lineHeight.caption : tokens.lineHeight.bodyStrong,
-              fontFamily: tokens.fontFamily.semibold,
               letterSpacing: isCompact ? 0.2 : 0,
-              ...(wrapLabel ? { flexShrink: 1, textAlign: 'center' as const } : {}),
+              flexShrink: 1, textAlign: 'center',
             },
           ]}
+          adjustsFontSizeToFit={!wrapLabel}
+          minimumFontScale={0.85}
           numberOfLines={wrapLabel ? undefined : 1}
         >
           {label}
@@ -137,10 +111,10 @@ export function ActionButton({
       </View>
       {trailingIcon ? (
         <Ionicons
-          name={trailingIcon}
+          accessible={false} name={trailingIcon}
           size={iconSize}
           color={fg}
-          style={[styles.trailing, { right: isCompact ? tokens.space.sm : tokens.space.md }]}
+          style={[styles.trailing, { right: horizontal }]}
         />
       ) : null}
     </Pressable>
@@ -154,6 +128,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   inner: {
+    flexShrink: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',

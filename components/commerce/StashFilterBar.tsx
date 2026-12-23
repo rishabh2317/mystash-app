@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useCallback, useEffect, useRef } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
@@ -6,7 +7,6 @@ import { Text } from '@/components/ui/Text';
 import { TactileFilterChip } from '@/components/ui/TactileFilterChip';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { typeStyle } from '@/src/theme/typography';
-import { FEED_MIN_HIT_TARGET } from '@/src/ui/feedA11y';
 import type { StashFilterOption } from '@/src/ui/stashFilters';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 
@@ -37,10 +37,10 @@ export function StashFilterBar({ options, selected, onSelect, accessibilityLabel
         onLayout={event => { positions.current.set(option.key, event.nativeEvent.layout.x); }}
         onPress={() => onSelect(option.key)}
         containerStyle={styles.chip} contentStyle={{ flexDirection: 'row', alignItems: 'center',
-          minHeight: FEED_MIN_HIT_TARGET, gap: tokens.space.xs,
+          gap: tokens.space.xs,
           paddingHorizontal: tokens.space.sm, paddingVertical: tokens.space.xs,
         }}>
-        <Ionicons accessible={false} name={option.icon} size={tokens.fontSize.body} color={active ? tokens.color.text : tokens.color.textMuted} />
+        <Ionicons accessible={false} name={option.icon} size={ICON.compact} color={active ? tokens.color.text : tokens.color.textMuted} />
         <Text numberOfLines={1} style={[typeStyle(tokens, 'caption'), { color: tokens.color.text,
           fontFamily: active ? tokens.fontFamily.medium : tokens.fontFamily.regular }]}>{option.label}</Text>
       </TactileFilterChip>;

@@ -100,7 +100,7 @@ describe('discover creators architecture', () => {
     assert.doesNotMatch(publicProfile, /loadDiscoverCreatorSuggestions/);
 
     assert.match(section, /DISCOVER_CREATORS_COPY\.title/);
-    assert.match(section, /titleRole=\{explore \? 'sectionTitle' : 'tileTitle'\}/);
+    assert.match(section, /titleRole="sectionTitle"/);
     assert.match(section, /See more|seeMore/);
     assert.match(section, /\/profile\/discover-creators/);
     assert.match(section, /variant="compact"/);
@@ -117,7 +117,14 @@ describe('discover creators architecture', () => {
     assert.match(page, /creatorProfileHref/);
 
     assert.match(card, /useCreatorFollowHandler/);
-    assert.match(card, /FollowControl/);
+    const controls = card.match(/<FollowControl[^]*?\/>/g) ?? [];
+    assert.equal(controls.length, 3);
+    for (const control of controls) {
+      assert.match(control, /emphasis="discovery"/);
+      assert.match(control, /isFollowing=\{isFollowing\}/);
+      assert.match(control, /pending=\{followPending\}/);
+      assert.match(control, /onFollowPress\(\)/);
+    }
     assert.match(card, /radius="md"/);
     assert.match(card, /followedByLabel/);
     assert.match(card, /previewUrls/);
@@ -131,6 +138,6 @@ describe('discover creators architecture', () => {
     assert.match(publicProfile, /enabled: discoverExpanded/);
     assert.doesNotMatch(load, /isFollowingCreator/);
     assert.doesNotMatch(load, /\/search\/candidates/);
-    assert.equal(DISCOVER_CREATORS_COPY.title, "Discover Creators You'll Love");
+    assert.equal(DISCOVER_CREATORS_COPY.title, "Discover creators you'll love");
   });
 });

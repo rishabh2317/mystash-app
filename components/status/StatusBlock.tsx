@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import { EmptyState } from '@/components/status/EmptyState';
 import React from 'react';
 import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
@@ -58,7 +59,7 @@ export function StatusBlock({
         style={{
           color: tokens.color.textMuted,
           fontSize: tokens.fontSize.bodyStrong,
-          lineHeight: 20,
+          lineHeight: METRICS.lineHeight.supporting,
           textAlign: 'center',
         }}
       >
@@ -71,7 +72,7 @@ export function StatusBlock({
           style={[
             styles.action,
             {
-              backgroundColor: tokens.color.borderStrong,
+              backgroundColor: tokens.color.accent,
               borderRadius: tokens.radius.md,
               paddingHorizontal: tokens.space.md,
               paddingVertical: tokens.space.sm,
@@ -80,7 +81,7 @@ export function StatusBlock({
         >
           <Text
             style={{
-              color: tokens.mode === 'titanium' ? tokens.color.textOnAccent : tokens.color.canvas,
+              color: tokens.color.textOnAccent,
               fontWeight: tokens.fontWeight.bold,
             }}
           >
@@ -95,13 +96,13 @@ export function StatusBlock({
 const styles = StyleSheet.create({
   wrap: {
     alignItems: 'center',
-    paddingHorizontal: 24,
+    paddingHorizontal: METRICS.space.lg,
   },
   fill: {
     flex: 1,
     justifyContent: 'center',
   },
   action: {
-    marginTop: 8,
+    marginTop: METRICS.space.xs,
   },
 });

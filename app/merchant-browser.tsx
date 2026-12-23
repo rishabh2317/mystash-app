@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -131,13 +132,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 14,
-    paddingVertical: 10,
+    paddingHorizontal: METRICS.space.mediaGutter,
+    paddingVertical: METRICS.space.controlInset,
     borderBottomWidth: StyleSheet.hairlineWidth,
-    gap: 12,
+    gap: METRICS.space.sm,
   },
-  headerAction: { fontWeight: '700', fontSize: 16, minWidth: 52 },
-  headerTitle: { flex: 1, textAlign: 'center', fontWeight: '700', fontSize: 15 },
+  headerAction: { fontWeight: METRICS.fontWeight.bold, fontSize: METRICS.fontSize.title, minWidth: 52 },
+  headerTitle: { flex: 1, textAlign: 'center', fontWeight: METRICS.fontWeight.bold, fontSize: METRICS.fontSize.body },
   loadingBar: {
     position: 'absolute',
     top: 56,
@@ -145,8 +146,8 @@ const styles = StyleSheet.create({
     right: 0,
     zIndex: 2,
     alignItems: 'center',
-    paddingVertical: 6,
+    paddingVertical: METRICS.space.compactInset,
   },
   webview: { flex: 1 },
-  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: METRICS.space.lg },
 });

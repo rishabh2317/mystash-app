@@ -1,5 +1,6 @@
 import { CardActionButton } from '@/components/ui/CardActionButton';
 import { appAlerts } from '@/src/ui/appAlert';
+import { findListingOffer } from '@/src/ui/productPage';
 import { savedCardShopping } from '@/src/ui/savedCardShopping';
 import { CardMediaActions } from './CardMediaActions';
 import { ShoppingOptionsSheet } from './ShoppingOptionsSheet';
@@ -128,8 +129,8 @@ export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, 
         thumbnail={<FindImage url={finding.imageUrl} cacheKey={finding.id} style={StyleSheet.absoluteFill}
           fallback={<PrivateFindImage id={finding.id} contentFit="cover" similarImage={finding.similarImage} savedFinding style={StyleSheet.absoluteFill} />}/>}
         offers={choices.map(row => ({
-          id: row.id, merchant: row.merchant, action: 'listing', price: null, currency: null, availability: null,
-          variant: row.qualification ? { status: 'unconfirmed', label: row.qualification } : undefined, freshness: 'stored',
+          id: row.id, merchant: row.merchant, ...findListingOffer(row, finding.exact === true), price: null, currency: null, availability: null,
+          qualification: row.qualification ?? undefined, freshness: 'stored',
         }))}
         onOfferPress={id => {
           const selected = choices.find(row => row.id === id);

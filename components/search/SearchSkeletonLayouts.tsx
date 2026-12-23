@@ -1,3 +1,5 @@
+import { DiscoverCreatorSuggestionCardSkeleton } from '@/components/creator/DiscoverCreatorSuggestionCardSkeleton';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import React from 'react';
 import { EXPLORE_ASPECT, exploreLayout } from '@/src/ui/exploreLayout';
 import { useWindowDimensions, View } from 'react-native';
@@ -19,10 +21,10 @@ function useExploreLayout() {
 export function CreatorRailSkeleton() {
   const tokens = useThemeTokens();
   const { creator } = useExploreLayout();
-  return <View style={{ gap:tokens.space.sm, overflow:'hidden' }}>
-    <SkeletonBlock height={18} width={132} />
-    <View style={{flexDirection:'row',gap:tokens.space.sm}}>
-      {[0,1,2].map(id => <SkeletonBlock key={id} width={creator} height={144}/>)}
+  return <View style={{ gap:tokens.space.actionHeadingGap, overflow:'hidden' }}>
+    <View style={{height:MIN_TOUCH_TARGET,justifyContent:'center'}}><SkeletonBlock height={18} width={132} /></View>
+    <View style={{flexDirection:'row',gap:tokens.space.railGap}}>
+      {[0,1,2].map(id => <DiscoverCreatorSuggestionCardSkeleton key={id} variant="compact" exploreWidth={creator} />)}
     </View>
   </View>;
 }
@@ -31,28 +33,28 @@ export function SearchDiscoverSkeleton() {
   const tokens = useThemeTokens();
   const { collection, product } = useExploreLayout();
   return (
-    <SkeletonStack gap={tokens.space.lg}>
-      <View style={{ gap: tokens.space.sm }}>
+    <SkeletonStack gap={tokens.space.sectionGap}>
+      <View style={{ gap: tokens.space.headingGap }}>
         <SkeletonBlock height={16} width={100} />
-        <View style={{ flexDirection: 'row', gap: tokens.space.xs, overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row', gap: tokens.space.railGap, overflow: 'hidden' }}>
           {[0,1,2].map(id => <View key={id} style={{ width: collection }}>
             <CollectionTileSkeleton variant="public" aspectRatio={EXPLORE_ASPECT.collection} />
           </View>)}
         </View>
       </View>
       <CreatorRailSkeleton />
-      <View style={{ gap: tokens.space.sm }}>
+      <View style={{ gap: tokens.space.headingGap }}>
         <SkeletonBlock height={16} width={140} />
-        <SkeletonGrid columns={2} gap={12}>
+        <SkeletonGrid columns={2} gap={tokens.space.gridGap}>
           <StashCategoryCardSkeleton aspectRatio={EXPLORE_ASPECT.shelf} />
           <StashCategoryCardSkeleton aspectRatio={EXPLORE_ASPECT.shelf} />
         </SkeletonGrid>
       </View>
-      <View style={{ gap: tokens.space.sm }}>
+      <View style={{ gap: tokens.space.headingGap }}>
         <SkeletonBlock height={16} width={90} />
-        <View style={{ flexDirection: 'row', gap: tokens.space.xs, overflow: 'hidden' }}>
+        <View style={{ flexDirection: 'row', gap: tokens.space.railGap, overflow: 'hidden' }}>
           {[0,1,2].map(id => <View key={id} style={{ width: product }}>
-            <ProductCardSkeleton variant="related" mediaAspect={EXPLORE_ASPECT.featured} />
+            <ProductCardSkeleton variant="related" compactRail mediaAspect={EXPLORE_ASPECT.featured} />
           </View>)}
         </View>
       </View>
@@ -64,10 +66,10 @@ export function SearchResultsSkeleton({ entityType, rows = 2 }: { entityType?: S
   const tokens = useThemeTokens();
   const { columns } = useExploreLayout();
   if (entityType === 'creator') {
-    return <SkeletonStack gap={tokens.space.sm}>{Array.from({length: rows}, (_, id) => <CreatorCardSkeleton key={id}/>)}</SkeletonStack>;
+    return <SkeletonStack gap={tokens.space.listGap}>{Array.from({length: rows}, (_, id) => <CreatorCardSkeleton key={id}/>)}</SkeletonStack>;
   }
   return (
-    <SkeletonGrid columns={columns} gap={tokens.space.sm}>
+    <SkeletonGrid columns={columns} gap={tokens.space.gridGap}>
       {Array.from({length: columns * rows}, (_, id) => entityType === 'product'
         ? <ProductCardSkeleton key={id} variant="related" mediaAspect={EXPLORE_ASPECT.product} />
         : <CollectionTileSkeleton key={id} aspectRatio={EXPLORE_ASPECT.collectionResult} />)}

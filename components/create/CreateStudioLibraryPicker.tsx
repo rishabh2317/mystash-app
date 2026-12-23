@@ -1,14 +1,16 @@
+import { CreatorThumbnail } from '@/components/creator/CreatorPanel';
+import { ICON } from '@/src/theme/controls';
 import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useCallback, useState } from 'react';
-import { ActivityIndicator, Image, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { PRIMARY_ACTION_COLORS, raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import {
@@ -61,7 +63,15 @@ export function CreateStudioLibraryPicker({ selectedUrl, onSelect, appearance = 
       {!snapshot && !error && <ActivityIndicator accessibilityLabel="Loading synced videos" color={tokens.color.primary} />}
       {error ? <FailureState error={error} variant="inline" onRetry={()=>void load()} /> : null}
       {items.length === 0 ? (
-        snapshot && !error ? <EmptyState compact icon="videocam-outline" title={CREATE_COPY.libraryEmpty} body={CREATE_COPY.libraryEmptyHint} /> : null
+        snapshot && !error ? (
+          <View style={appearance === 'studio' && [raisedCardChrome(tokens), { paddingVertical: tokens.space.sm }]}>
+            <EmptyState compact title={CREATE_COPY.libraryEmpty} body={CREATE_COPY.libraryEmptyHint}
+              artwork={<View style={{ padding: tokens.space.sm, borderRadius: tokens.radius.card,
+                backgroundColor: PRIMARY_ACTION_COLORS[tokens.mode].tint }}>
+                <Ionicons name="videocam-outline" size={ICON.navigation} color={tokens.color.primary} />
+              </View>} />
+          </View>
+        ) : null
       ) : (
         items.slice(0, 12).map((item) => (
           <LibraryRow
@@ -87,7 +97,7 @@ function LibraryRow({
 }) {
   const { tokens } = useThemeMode();
   const unavailable = item.availability === 'unavailable';
-  const chrome = outlineCardChrome(tokens);
+  const chrome = raisedCardChrome(tokens);
 
   return (
     <Pressable
@@ -109,9 +119,9 @@ function LibraryRow({
         styles.row,
         {
           ...chrome,
-          borderWidth: StyleSheet.hairlineWidth,
-          borderColor: selected ? tokens.color.primary : chrome.borderColor,
-          backgroundColor: selected ? tokens.color.primarySurface : chrome.backgroundColor,
+          borderWidth: tokens.stroke.thin,
+          borderColor: selected ? tokens.color.primary : 'transparent',
+          backgroundColor: selected ? PRIMARY_ACTION_COLORS[tokens.mode].tint : chrome.backgroundColor,
           borderRadius: tokens.radius.md,
           paddingVertical: tokens.space.xs,
           paddingHorizontal: tokens.space.xs,
@@ -123,11 +133,7 @@ function LibraryRow({
         },
       ]}
     >
-      {item.thumbnailUrl ? (
-        <Image source={{ uri: item.thumbnailUrl }} style={[styles.thumb, { borderRadius: tokens.radius.sm }]} />
-      ) : (
-        <View style={[styles.thumb, { backgroundColor: tokens.color.canvasEnd, borderRadius: tokens.radius.sm }]} />
-      )}
+      <CreatorThumbnail uri={item.thumbnailUrl} />
       <View style={{ flex: 1, gap: tokens.space.xxs }}>
         <Text numberOfLines={1} style={typeStyle(tokens, 'tileTitle')}>
           {item.title || item.externalId}
@@ -143,9 +149,9 @@ function LibraryRow({
         ) : null}
       </View>
       {selected ? (
-        <Text style={typeStyle(tokens, 'tilePrice')}>{CREATE_COPY.videoSelectedBadge}</Text>
+        <Text style={[typeStyle(tokens, 'tileTitle'), { maxWidth: '30%', color: tokens.color.primary }]}>{CREATE_COPY.videoSelectedBadge}</Text>
       ) : unavailable ? null : (
-        <Ionicons name="chevron-forward-outline" size={16} color={tokens.color.textMuted} />
+        <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.color.textMuted} />
       )}
     </Pressable>
   );
@@ -153,5 +159,4 @@ function LibraryRow({
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center' },
-  thumb: { width: 44, height: 58 },
 });

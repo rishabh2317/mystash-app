@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -46,9 +47,9 @@ export function MerchantSection({ product, isLight, hideInternalStatus = false }
       <Text style={[styles.heading, text]}>Merchant</Text>
       <Text style={[styles.label, muted]}>Sold by</Text>
       <Text style={[styles.value, text]}>{product.merchant || 'Unknown merchant'}</Text>
-      <Text style={[styles.label, muted, { marginTop: 10 }]}>Last verified</Text>
+      <Text style={[styles.label, muted, { marginTop: METRICS.space.controlInset }]}>Last verified</Text>
       <Text style={[styles.value, text]}>{formatVerifiedAt(product.lastVerifiedAt)}</Text>
-      <View style={{ marginTop: 10 }}>
+      <View style={{ marginTop: METRICS.space.controlInset }}>
         <VerificationBadge status={product.verificationStatus} isLight={isLight} />
       </View>
     </View>
@@ -56,8 +57,8 @@ export function MerchantSection({ product, isLight, hideInternalStatus = false }
 }
 
 const styles = StyleSheet.create({
-  wrap: { marginTop: 20 },
-  heading: { fontSize: 16, fontWeight: '800', marginBottom: 10 },
-  label: { fontSize: 12, fontWeight: '600', textTransform: 'uppercase', letterSpacing: 0.4 },
-  value: { fontSize: 15, fontWeight: '600', marginTop: 2 },
+  wrap: { marginTop: METRICS.space.sectionGap },
+  heading: { fontSize: METRICS.fontSize.title, fontWeight: METRICS.fontWeight.extraBold, marginBottom: METRICS.space.controlInset },
+  label: { fontSize: METRICS.fontSize.metadata, fontWeight: METRICS.fontWeight.semibold, textTransform: 'uppercase', letterSpacing: 0.4 },
+  value: { fontSize: METRICS.fontSize.body, fontWeight: METRICS.fontWeight.semibold, marginTop: METRICS.space.hair },
 });

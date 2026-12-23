@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { ICON } from '@/src/theme/controls';
 import { typeStyle } from '@/src/theme/typography';
 import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { Ionicons } from '@expo/vector-icons';
@@ -97,7 +99,7 @@ export function BagItemCard({
               },
             ]}
           >
-            <Ionicons name="close-outline" size={14} color={tokens.color.textMuted} />
+            <Ionicons name="close-outline" size={ICON.metadata} color={tokens.color.textMuted} />
           </Pressable>
         </View>
 
@@ -212,7 +214,7 @@ const styles = StyleSheet.create({
   },
   rowMeta: {
     flex: 1,
-    paddingTop: 2,
+    paddingTop: METRICS.space.hair,
   },
   removeHit: {
     position: 'absolute',

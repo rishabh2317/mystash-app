@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -52,7 +53,7 @@ export function SettingsIdentityHeader({displayName, username, email, avatarUrl,
         </View>
         <View style={{width:layout.trailing,height:layout.trailing,borderRadius:t.radius.md,backgroundColor:t.color.surfaceRaised,
           alignItems:'center',justifyContent:'center'}}>
-          <Ionicons name="pencil-outline" size={18} color={ink}/>
+          <Ionicons name="pencil-outline" size={ICON.inline} color={ink}/>
         </View>
       </Pressable>
       {children}

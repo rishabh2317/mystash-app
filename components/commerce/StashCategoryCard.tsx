@@ -1,6 +1,6 @@
+import { CardMediaFallback } from '@/components/ui/CardMediaFallback';
 import { Image } from 'expo-image';
 import React, { useState } from 'react';
-import { Ionicons } from '@expo/vector-icons';
 import { CARD_NAME_PROPS, PRODUCT_CARD_LAYOUT, gridCardLayout } from '@/src/ui/productCardLayout';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -39,8 +39,8 @@ export function StashCategoryCard<T extends CategorySummary>({ category, onPress
   const countLabel = category.count === 1 ? '1 product' : `${category.count} products`;
   const metaLabel = metaOverride ?? countLabel;
   const layout = gridCardLayout(tokens);
-  const collageRadius = tokens.radius.lg;
-  const innerRadius = Math.max(4, Math.round(collageRadius * 0.55));
+  const collageRadius = tokens.radius.card;
+  const innerRadius = tokens.radius.thumbnail;
 
   const cellStyle = (index: number) => {
     switch (index) {
@@ -77,7 +77,7 @@ export function StashCategoryCard<T extends CategorySummary>({ category, onPress
 
   const renderCell = (index: number) => {
     const candidate = slots[index];
-    const uri = candidate && !failedImages.includes(candidate) ? candidate : null;
+    const uri = candidate && /^https?:\/\//i.test(candidate) && candidate !== CATALOG_IMAGE_PLACEHOLDER && !failedImages.includes(candidate) ? candidate : null;
     return (
       <View
         key={`${category.key}-${index}`}
@@ -89,16 +89,15 @@ export function StashCategoryCard<T extends CategorySummary>({ category, onPress
           },
         ]}
       >
-        {!uri && (adaptivePreview || placeholder === 'place') ? (
-          <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons accessible={false} name={placeholder === 'place' ? 'location-outline' : 'bag-handle-outline'} size={18} color={tokens.color.textMuted} />
-          </View>
+        {!uri ? (
+          <CardMediaFallback icon={placeholder === 'place' ? 'location-outline' : 'bag-handle-outline'} />
         ) : <Image
-          source={{ uri: uri && uri.startsWith('http') ? uri : CATALOG_IMAGE_PLACEHOLDER }}
+          source={{ uri }}
           style={StyleSheet.absoluteFill}
-          contentFit={adaptivePreview ? 'contain' : 'cover'}
-          {...(adaptivePreview || placeholder === 'place' ? { accessible: false, cachePolicy: 'memory-disk' as const,
-            onError: () => { if (uri) setFailedImages(previous => [...previous, uri]); } } : {})}
+          contentFit={placeholder === 'place' ? 'cover' : 'contain'}
+          accessible={false}
+          cachePolicy="memory-disk"
+          onError={() => setFailedImages(previous => previous.includes(uri) ? previous : [...previous, uri])}
         />}
       </View>
     );

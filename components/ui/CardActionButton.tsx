@@ -1,3 +1,5 @@
+import { BUTTON, ICON } from '@/src/theme/controls';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import React, { useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, View, type GestureResponderEvent, type ViewStyle } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -47,7 +49,7 @@ export function CardActionButton({label,icon,onPress,accessibilityLabel,sources 
     onPress: (event: GestureResponderEvent) => {event.stopPropagation();void activate();},
   };
   const contentStyle: ViewStyle = {
-    width: compact ? undefined : '100%', minHeight: 44, paddingHorizontal: tokens.space.xs,
+    width: compact ? undefined : '100%', minHeight: MIN_TOUCH_TARGET, paddingHorizontal: tokens.space.xs,
     paddingVertical: compact ? 3 : tokens.space.xs, flexDirection: 'row',
     alignItems: 'center', justifyContent: 'center', gap: tokens.space.xxs,
   };
@@ -58,7 +60,7 @@ export function CardActionButton({label,icon,onPress,accessibilityLabel,sources 
     <MerchantBadgeStack providers={providers} compact badgeSize={smallFooter ? 17 : footer ? 22 : undefined}
       countColor={footer ? ink : undefined} />
   ) : (
-    <Ionicons accessible={false} name={icon} size={smallFooter ? 15 : footer ? 18 : 16} color={ink} />
+    <Ionicons accessible={false} name={icon} size={smallFooter ? ICON.metadata : footer ? ICON.inline : ICON.compact} color={ink} />
   );
 
   if (footer) {
@@ -71,7 +73,7 @@ export function CardActionButton({label,icon,onPress,accessibilityLabel,sources 
         opacity: action.disabled ? 0.55 : pressed ? tokens.motion.pressOpacity : 1,
       })}>
         <View style={{
-          minHeight: 44,
+          minHeight: BUTTON.footer,
           borderTopWidth: 1,
           borderTopColor: tokens.color.divider,
           flexDirection: 'row',
@@ -85,7 +87,7 @@ export function CardActionButton({label,icon,onPress,accessibilityLabel,sources 
               { color: ink, fontFamily: tokens.fontFamily.semibold, flexGrow: 1, flexShrink: 1 }]}>
             {label}
           </Text>
-          <Ionicons accessible={false} name="arrow-up-outline" size={compact ? 14 : 16}
+          <Ionicons accessible={false} name="arrow-up-outline" size={compact ? ICON.metadata : ICON.compact}
             color={ink} style={{ transform: [{ rotate: '45deg' }] }} />
         </View>
       </Pressable>

@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { analyticsHeaders } from '@/src/analytics/client';
 import { newEventId } from '@/src/services/newEventId';
@@ -5,7 +6,17 @@ import { publicStashRequest, type StashItem } from '@/src/services/publicStashAp
 import { shoppableProductOffers, feedShopPresentation } from '@/src/ui/feedShop';
 import type { ProductPageView } from '@/src/types/productPage';
 export async function publicShoppingCountry(visitor: string) {
-  const stored = await AsyncStorage.getItem(`mystash.publicStash.country.${visitor}`).catch(() => null);
+  // Mobile uses the same account-scoped snapshot as ProductPage. If the
+  // account is still loading, let the server apply profile/locale precedence.
+  let stored: string | null = null;
+  if (Platform.OS === 'web') {
+    stored = await AsyncStorage.getItem(`mystash.publicStash.country.${visitor}`).catch(() => null);
+  } else if (visitor !== 'guest') {
+    const service =
+      require('@/src/services/commerceCountry') as typeof import('@/src/services/commerceCountry');
+    if (service.getCommerceCountryOwner() === visitor)
+      stored = service.getCachedCommerceCountry()?.country ?? null;
+  }
   const country = stored && /^[A-Z]{2}$/.test(stored) ? stored : '',
     locale = Intl.DateTimeFormat().resolvedOptions().locale;
   return { country, locale, query: `country=${country}&locale=${encodeURIComponent(locale)}` };

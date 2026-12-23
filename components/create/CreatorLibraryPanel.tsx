@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import { EmptyState } from '@/components/status/EmptyState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { FailureState } from '@/components/status/FailureState';
@@ -183,7 +184,7 @@ export function CreatorLibraryPanel(props: { connectedAccountId: string }) {
         snapshot && !error ? <EmptyState compact icon="videocam-outline" title={CREATE_COPY.libraryEmpty} body={CREATE_COPY.libraryEmptyHint} /> : null
       ) : (
         items.slice(0, 8).map((item) => (
-          <View key={item.membershipId} style={{ gap: 6 }}>
+          <View key={item.membershipId} style={{ gap: METRICS.space.compactInset }}>
             <Pressable onPress={() => onOpen(item.contentSourceId)} style={styles.row} accessibilityRole="button">
               {item.thumbnailUrl ? (
                 <Image source={{ uri: item.thumbnailUrl }} style={styles.thumb} />
@@ -194,33 +195,33 @@ export function CreatorLibraryPanel(props: { connectedAccountId: string }) {
                 <Text numberOfLines={1} style={{ color: tokens.color.text, fontSize: tokens.fontSize.caption }}>
                   {item.title || item.externalId}
                 </Text>
-                <Text style={{ color: tokens.color.textMuted, fontSize: 11 }}>{CREATE_COPY.libraryProducts}</Text>
+                <Text style={{ color: tokens.color.textMuted, fontSize: METRICS.fontSize.micro }}>{CREATE_COPY.libraryProducts}</Text>
                 {item.availability === 'unavailable' ? (
-                  <Text style={{ color: tokens.color.textMuted, fontSize: 11 }}>{CREATE_COPY.libraryUnavailable}</Text>
+                  <Text style={{ color: tokens.color.textMuted, fontSize: METRICS.fontSize.micro }}>{CREATE_COPY.libraryUnavailable}</Text>
                 ) : null}
               </View>
             </Pressable>
             {openId === item.contentSourceId ? (
-              <View style={{ gap: 6, paddingLeft: 50 }}>
-                <Text style={{ color: tokens.color.textMuted, fontSize: 11, lineHeight: 16 }}>
+              <View style={{ gap: METRICS.space.compactInset, paddingLeft: 50 }}>
+                <Text style={{ color: tokens.color.textMuted, fontSize: METRICS.fontSize.micro, lineHeight: METRICS.lineHeight.metadata }}>
                   {CREATE_COPY.libraryProductHint}
                 </Text>
                 {products.map((product) => (
                   <View key={product.id} style={styles.row}>
-                    <Text numberOfLines={1} style={{ color: tokens.color.text, fontSize: 12, flex: 1 }}>
+                    <Text numberOfLines={1} style={{ color: tokens.color.text, fontSize: METRICS.fontSize.metadata, flex: 1 }}>
                       {product.name}
                     </Text>
                     {product.attachmentSource === 'CREATOR_MANUAL' ||
                     product.attachmentSource === 'CAMPAIGN' ||
                     product.attachmentSource === 'BRAND_FEED' ? (
                       <Pressable onPress={() => void onRemove(product.id)} disabled={busy}>
-                        <Text style={{ color: tokens.color.danger, fontSize: 12 }}>{CREATE_COPY.libraryRemoveProduct}</Text>
+                        <Text style={{ color: tokens.color.danger, fontSize: METRICS.fontSize.metadata }}>{CREATE_COPY.libraryRemoveProduct}</Text>
                       </Pressable>
                     ) : null}
                   </View>
                 ))}
                 {campaignProducts.length > 0 ? (
-                  <Text style={{ color: tokens.color.textMuted, fontSize: 11 }}>
+                  <Text style={{ color: tokens.color.textMuted, fontSize: METRICS.fontSize.micro }}>
                     {CREATE_COPY.libraryCampaignProducts}
                   </Text>
                 ) : null}
@@ -240,7 +241,7 @@ export function CreatorLibraryPanel(props: { connectedAccountId: string }) {
                         .finally(() => setBusy(false));
                     }}
                   >
-                    <Text numberOfLines={1} style={{ color: tokens.color.text, fontSize: 12 }}>
+                    <Text numberOfLines={1} style={{ color: tokens.color.text, fontSize: METRICS.fontSize.metadata }}>
                       {offering.brandName}: {offering.name}
                     </Text>
                   </Pressable>
@@ -256,21 +257,21 @@ export function CreatorLibraryPanel(props: { connectedAccountId: string }) {
                     color: tokens.color.text,
                     borderColor: tokens.color.border,
                     borderWidth: StyleSheet.hairlineWidth,
-                    borderRadius: 8,
-                    paddingHorizontal: 10,
-                    paddingVertical: 8,
-                    fontSize: 13,
+                    borderRadius: METRICS.radius.sm,
+                    paddingHorizontal: METRICS.space.controlInset,
+                    paddingVertical: METRICS.space.xs,
+                    fontSize: METRICS.fontSize.caption,
                   }}
                 />
                 <View style={styles.header}>
                   <Pressable onPress={() => void onAddToCollection()} disabled={busy}>
-                    <Text style={{ color: tokens.color.primary, fontSize: 12, fontWeight: tokens.fontWeight.bold }}>
+                    <Text style={{ color: tokens.color.primary, fontSize: METRICS.fontSize.metadata, fontWeight: tokens.fontWeight.bold }}>
                       {CREATE_COPY.libraryNewCollection}
                     </Text>
                   </Pressable>
                   {collectionId ? (
                     <Pressable onPress={() => void onPublish()} disabled={busy}>
-                      <Text style={{ color: tokens.color.primary, fontSize: 12, fontWeight: tokens.fontWeight.bold }}>
+                      <Text style={{ color: tokens.color.primary, fontSize: METRICS.fontSize.metadata, fontWeight: tokens.fontWeight.bold }}>
                         {CREATE_COPY.libraryPublish}
                       </Text>
                     </Pressable>
@@ -278,19 +279,19 @@ export function CreatorLibraryPanel(props: { connectedAccountId: string }) {
                 </View>
                 {collections.slice(0, 4).map((collection) => (
                   <Pressable key={collection.id} onPress={() => void onAddToCollection(collection.id)} disabled={busy}>
-                    <Text numberOfLines={1} style={{ color: tokens.color.text, fontSize: 12 }}>
+                    <Text numberOfLines={1} style={{ color: tokens.color.text, fontSize: METRICS.fontSize.metadata }}>
                       {CREATE_COPY.libraryAddCollection}: {collection.title || 'Untitled'}
                     </Text>
                   </Pressable>
                 ))}
                 <View style={styles.header}>
                   <Pressable onPress={() => void onAttach('catalog')} disabled={busy}>
-                    <Text style={{ color: tokens.color.primary, fontSize: 12, fontWeight: tokens.fontWeight.bold }}>
+                    <Text style={{ color: tokens.color.primary, fontSize: METRICS.fontSize.metadata, fontWeight: tokens.fontWeight.bold }}>
                       {CREATE_COPY.libraryAttachCatalog}
                     </Text>
                   </Pressable>
                   <Pressable onPress={() => void onAttach('discovered')} disabled={busy}>
-                    <Text style={{ color: tokens.color.primary, fontSize: 12, fontWeight: tokens.fontWeight.bold }}>
+                    <Text style={{ color: tokens.color.primary, fontSize: METRICS.fontSize.metadata, fontWeight: tokens.fontWeight.bold }}>
                       {CREATE_COPY.libraryAttachDiscovered}
                     </Text>
                   </Pressable>
@@ -305,7 +306,7 @@ export function CreatorLibraryPanel(props: { connectedAccountId: string }) {
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  thumb: { width: 42, height: 42, borderRadius: 8 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: METRICS.space.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: METRICS.space.xs },
+  thumb: { width: 42, height: 42, borderRadius: METRICS.radius.sm },
 });

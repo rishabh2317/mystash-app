@@ -1,3 +1,4 @@
+import { responsiveLayout } from '../theme/responsive';
 import type { NotificationItem, UnreadCount } from '@/src/services/notificationsApi';
 
 export const NOTIFICATIONS_COPY = {
@@ -171,7 +172,9 @@ export function notificationIcon(type: string): IconName {
       return 'checkmark-circle-outline';
     case 'collection.publish_failed':
     case 'ingest.failed':
+    case 'find.failed':
       return 'alert-circle-outline';
+    case 'find.completed':
     case 'ingest.ready_for_review':
       return 'sparkles-outline';
     case 'creator_library.sync_failed':
@@ -191,4 +194,25 @@ export function notificationIcon(type: string): IconName {
 export function notificationAvatarUrl(item: NotificationItem): string | null {
   if (item.category !== 'social') return null;
   return item.actors.find((a) => a.profilePhotoUrl)?.profilePhotoUrl ?? null;
+}
+
+/** Keep the timestamp out of the title's way at narrow widths and large text sizes. */
+export function inboxLayout(width: number, fontScale: number) {
+  const {textWidth: available} = responsiveLayout({width, fontScale});
+  return { stackTime: available < 360, stackAction: available < 340 };
+}
+
+export function notificationTone(type: string) {
+  switch (type) {
+    case 'find.failed':
+    case 'collection.publish_failed':
+    case 'ingest.failed':
+    case 'creator_library.sync_failed':
+    case 'connected_account.needs_reauth':
+      return 'attention';
+    case 'collection.publish_succeeded':
+      return 'success';
+    default:
+      return 'standard';
+  }
 }

@@ -1,3 +1,4 @@
+import { readFailure } from '../ui/apiFailure';
 import type { createFindClient, FindCounts, FindItem, FindSourceFilter } from '@/src/services/findClient';
 import { findNeedsRefresh } from '@/src/services/findClient';
 import { findHistoryMerge, type FindViewFilter } from '@/src/ui/find';
@@ -21,6 +22,17 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
   const publish = (patch: Partial<FindHistoryState>) => { state = { ...state, ...patch }; listeners.forEach(fn => fn()); };
   const clear = () => { if (timer !== null) timers.cancel(timer); timer = null; };
   const current = (token: number) => active && token === epoch && Boolean(state.owner);
+  function failedRead(error: unknown, more = false) {
+    const failure = readFailure(error, more ? 'Couldn’t load more Finds.' : 'Couldn’t refresh your Finds.');
+    if (!failure.retain) {
+      windows.clear();
+      expanded = false;
+      visibleIds = [];
+      offset = 0;
+      publish({ ...empty(state.owner, state.filter, state.source), loaded: true, error: failure.message });
+    } else if (more) publish({ moreError: failure.message });
+    else publish({ loaded: true, error: failure.message });
+  }
   const arm = () => {
     clear();
     if (!active || !state.owner) return;
@@ -50,8 +62,8 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
       if (head.ownerId !== owner) throw new Error('History owner changed');
       const items = expanded ? findHistoryMerge(updated, head.items, gone.filter(id => !head.items.some(item => item.id === id)), state.filter) : head.items;
       publish({ items, counts: head.counts, cursor: expanded ? state.cursor : head.nextCursor, loaded: true, error: null });
-    } catch {
-      if (current(token)) publish({ loaded: true, error: 'Couldn’t refresh your Finds. Check your connection and try again.' });
+    } catch (error) {
+      if (current(token)) failedRead(error);
     } finally {
       if (current(token)) {
         busy = false;
@@ -128,7 +140,7 @@ export function createFindHistoryController(api: Api, timers: { schedule(fn: () 
         if (page.ownerId !== owner) throw new Error('History owner changed');
         expanded = true;
         publish({ items: findHistoryMerge(state.items, page.items, [], state.filter), counts: page.counts, cursor: page.nextCursor });
-      } catch { if (current(token) && read === revision) publish({ moreError: 'Couldn’t load more Finds. Your loaded history is still here.' }); }
+      } catch (error) { if (current(token) && read === revision) failedRead(error, true); }
       finally { if (current(token) && read === revision) { pageBusy = false; publish({ loadingMore: false }); arm(); } }
     },
   };

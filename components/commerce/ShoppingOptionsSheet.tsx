@@ -1,3 +1,6 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { CardMediaFallback } from '@/components/ui/CardMediaFallback';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useState } from 'react';
@@ -12,10 +15,10 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HeaderGlow } from '@/components/chrome/HeaderGlow';
+import { ShoppingHeaderArt } from '@/components/commerce/ShoppingHeaderArt';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { FIND_HEADER, PRIMARY_ACTION_COLORS, raisedCardChrome } from '@/src/theme/tokens';
+import { PRIMARY_ACTION_COLORS, raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { CATALOG_IMAGE_PLACEHOLDER } from '@/src/types/catalogProduct';
 import type { ProductPageOffer } from '@/src/types/productPage';
@@ -31,7 +34,10 @@ import {
 import { MerchantBadgeStack } from './MerchantBadges';
 import { ProductPhoto } from './ProductPhoto';
 
+const logoSize = 40;
+
 export type OfferDisplay = ProductPageOffer & {
+  qualification?: string;
   freshness: 'loading' | 'live' | 'stale' | 'stored';
 };
 
@@ -47,13 +53,27 @@ type Props = {
   onOfferPress(id: string): void;
 };
 
-function MerchantOption({
+export function MerchantGroup({children}:React.PropsWithChildren) {
+  const {tokens}=useThemeMode();
+  return <View style={[raisedCardChrome(tokens, 'grouped'),{paddingHorizontal:tokens.space.sm}]}>
+    {React.Children.map(children,(child,index)=><>
+      {index>0 && <View style={{height:StyleSheet.hairlineWidth,backgroundColor:tokens.color.divider,marginHorizontal:tokens.space.sm}}/>}
+      {child}
+    </>)}
+  </View>;
+}
+
+export function MerchantOption({
   offer,
+  grouped = false,
+  qualification,
   pending,
   disabled,
   onPress,
 }: {
-  offer: OfferDisplay;
+  grouped?: boolean;
+  qualification?: string;
+  offer: OfferDisplay & { checkedAt?: string | null };
   pending: boolean;
   disabled: boolean;
   onPress(): void;
@@ -61,29 +81,35 @@ function MerchantOption({
   const { tokens } = useThemeMode();
   const { space, radius } = tokens;
   const accent = PRIMARY_ACTION_COLORS[tokens.mode];
-  const name = offer.merchant?.trim() || offer.merchantDomain?.trim() || 'Merchant';
+  const { compact, stack } = responsiveLayout(useWindowDimensions());
+  const name = (offer.merchant?.trim() || offer.merchantDomain?.trim() || 'Merchant').replace(/^www\./i, '');
   const providers = merchantProviders([offer.merchantDomain, name]).slice(0, 1);
   const price = productPagePriceLabel(offer);
   const cta = productPageOfferCta(offer);
   const availability = productPageAvailabilityLabel(offer);
   const freshness =
     offer.freshness === 'stale' && !price ? null : productPagePriceFreshnessLabel(offer.freshness);
-  const meta = [availability, freshness].filter(Boolean).join(' · ');
+  const checked =
+    offer.checkedAt && Number.isFinite(Date.parse(offer.checkedAt)) && !freshness
+      ? 'Checked ' + new Date(offer.checkedAt).toLocaleString()
+      : null;
+  const meta = [availability, freshness, checked].filter(Boolean).join(' · ');
 
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled, busy: pending }}
-      accessibilityLabel={[name, offer.variant?.label, price, meta, cta].filter(Boolean).join(', ')}
-      disabled={disabled}
+      accessibilityState={{ disabled: disabled || !cta, busy: pending }}
+      accessibilityLabel={[name, qualification, offer.variant?.label, price, meta, cta].filter(Boolean).join(', ')}
+      disabled={disabled || !cta}
       onPress={onPress}
       style={({ pressed }) => [
-        raisedCardChrome(tokens),
         styles.row,
         {
-          padding: space.sm,
-          gap: space.sm,
-          minHeight: 72,
+          flexWrap: stack ? 'wrap' : 'nowrap',
+          paddingHorizontal: grouped ? space.cardPadding : 0,
+          paddingVertical: grouped ? space.cardPadding : space.md,
+          gap: compact ? space.xs : space.sm,
+          minHeight: grouped ? 60 : 68,
           opacity: pressed ? tokens.motion.pressOpacity : disabled && !pending ? 0.6 : 1,
         },
       ]}
@@ -94,67 +120,72 @@ function MerchantOption({
         style={[
           styles.center,
           {
-            width: 40,
-            height: 40,
+            width: logoSize,
+            height: logoSize,
             borderRadius: radius.md,
             backgroundColor: tokens.color.surfaceSubtle,
           },
         ]}
       >
         {providers.length ? (
-          <MerchantBadgeStack providers={providers} badgeSize={34} />
+          <MerchantBadgeStack providers={providers} badgeSize={grouped ? 34 : 36} />
         ) : (
-          <Ionicons name="storefront-outline" size={21} color={accent.ink} />
+          <Ionicons name="storefront-outline" size={ICON.card} color={accent.ink} />
         )}
       </View>
-      <View style={[styles.copy, { gap: space.xxs }]}>
+      <View style={[styles.copy, { gap: space.metadataGap }, stack && {flexBasis: '70%'}]}>
         <Text
           style={[typeStyle(tokens, 'offerMerchant'), { fontFamily: tokens.fontFamily.semibold }]}
           numberOfLines={2}
         >
           {name}
         </Text>
+        {qualification ? <Text style={typeStyle(tokens, 'caption')}>{qualification}</Text> : null}
         {offer.variant?.label ? (
           <Text style={typeStyle(tokens, 'caption')}>{offer.variant.label}</Text>
         ) : null}
         {price && <Text style={[typeStyle(tokens, 'offerPrice'), { color: accent.ink }]}>{price}</Text>}
         {!!meta && (
-          <View style={[styles.row, { gap: space.xxs }]}>
+          <View style={[styles.row, { gap: space.metadataGap }]}>
             {offer.freshness === 'loading' && <ActivityIndicator size="small" color={accent.ink} />}
             {offer.freshness === 'live' && (
-              <Ionicons name="checkmark-circle" size={13} color={tokens.color.success} />
+              <Ionicons name="checkmark-circle" size={ICON.metadata} color={tokens.color.success} />
             )}
             <Text style={[typeStyle(tokens, 'offerMeta'), { flexShrink: 1 }]}>{meta}</Text>
           </View>
         )}
       </View>
-      {cta ? (
+      {cta && (
         <View
           style={[
             styles.row,
             styles.center,
-            {
+            { gap: space.xs },
+            stack && {marginLeft: 'auto', maxWidth: '100%'},
+            !grouped && {
               minWidth: 72,
-              minHeight: 36,
+              minHeight: 32,
               paddingHorizontal: space.sm,
               paddingVertical: space.xs,
-              gap: space.xxs,
-              borderRadius: radius.sm,
-              backgroundColor: accent.fill,
+              borderRadius: radius.pill,
+              backgroundColor: accent.tint,
             },
           ]}
         >
           {pending ? (
-            <ActivityIndicator size="small" color={accent.onFill} />
+            <ActivityIndicator size="small" color={accent.ink} />
           ) : (
             <>
-              <Text style={[typeStyle(tokens, 'tileTitle'), { color: accent.onFill }]}>{cta}</Text>
-              <Ionicons name="arrow-forward" size={15} color={accent.onFill} />
+              <Text style={[typeStyle(tokens, 'tileTitle'), { color: accent.ink, flexShrink: 1 }]}>{cta}</Text>
+              <Ionicons
+                name="arrow-up-outline"
+                size={grouped ? ICON.compact : ICON.metadata}
+                color={accent.ink}
+                style={{ transform: [{ rotate: '45deg' }] }}
+              />
             </>
           )}
         </View>
-      ) : (
-        <Ionicons name="chevron-forward" size={16} color={tokens.color.textMuted} />
       )}
     </Pressable>
   );
@@ -174,10 +205,11 @@ export function ShoppingOptionsSheet({
   const insets = useSafeAreaInsets();
   const { tokens } = useThemeMode();
   const { space, radius } = tokens;
-  const { height, fontScale } = useWindowDimensions();
+  const { short, stack } = responsiveLayout(useWindowDimensions());
   const [selected, setSelected] = useState<string>();
-  const compact = height / fontScale < 480;
-  const thumbSize = compact ? 40 : 56;
+  const compact = short || stack;
+  const thumbSize = compact ? logoSize : 52;
+  const accent = PRIMARY_ACTION_COLORS[tokens.mode];
   return (
     <Modal
       visible
@@ -187,7 +219,7 @@ export function ShoppingOptionsSheet({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
-      <View style={[styles.backdrop, { backgroundColor: tokens.overlay.scrim }]}>
+      <View style={[styles.backdrop, { paddingTop: insets.top, backgroundColor: tokens.overlay.scrim }]}>
         <Pressable
           style={StyleSheet.absoluteFill}
           onPress={onClose}
@@ -200,32 +232,29 @@ export function ShoppingOptionsSheet({
             maxHeight: compact ? '92%' : '76%',
             overflow: 'hidden',
             backgroundColor: tokens.color.canvasSoft,
-            borderTopLeftRadius: radius.xxl,
-            borderTopRightRadius: radius.xxl,
+            borderTopLeftRadius: radius.sheet,
+            borderTopRightRadius: radius.sheet,
           }}
         >
           <LinearGradient
-            colors={FIND_HEADER.gradient}
+            colors={[accent.tint, tokens.color.canvasSoft]}
             start={{ x: 0, y: 0 }}
-            end={{ x: 1, y: 0 }}
-            style={{
-              paddingHorizontal: space.md,
-              paddingTop: space.xs,
-              paddingBottom: compact ? space.xs : space.md,
-            }}
+            end={{ x: 0, y: 1 }}
+            style={{ paddingHorizontal: space.sheetGutter, paddingTop: space.xs }}
           >
-            <HeaderGlow />
+            <ShoppingHeaderArt />
             <View
               style={{
                 width: 36,
                 height: 4,
                 alignSelf: 'center',
                 borderRadius: radius.pill,
-                backgroundColor: tokens.immersive.ring,
-                marginBottom: compact ? space.xxs : space.sm,
+                backgroundColor: tokens.color.textMuted,
+                opacity: 0.28,
+                marginBottom: space.xxs,
               }}
             />
-            <View style={[styles.row, { gap: space.sm }]}>
+            <View style={[styles.row, { gap: space.sm, paddingVertical: compact ? space.xs : space.sm }]}>
               <View
                 style={[
                   styles.center,
@@ -234,7 +263,7 @@ export function ShoppingOptionsSheet({
                     width: thumbSize,
                     height: thumbSize,
                     borderRadius: radius.md,
-                    backgroundColor: FIND_HEADER.glass,
+                    backgroundColor: tokens.color.surfaceRaised,
                   },
                 ]}
               >
@@ -244,21 +273,21 @@ export function ShoppingOptionsSheet({
                     uri={imageUrl && imageUrl !== CATALOG_IMAGE_PLACEHOLDER ? imageUrl : null}
                     style={StyleSheet.absoluteFill}
                     accessible={false}
-                    contentFit="cover"
-                    fallback={<Ionicons name="bag-handle-outline" size={24} color={FIND_HEADER.accent} />}
+                    contentFit="contain"
+                    fallback={<CardMediaFallback icon="bag-handle-outline" />}
                   />
                 )}
               </View>
-              <View style={[styles.copy, { gap: space.xxs }]}>
-                <Text
-                  accessibilityRole="header"
-                  style={[typeStyle(tokens, 'chromeTitle'), { color: FIND_HEADER.text }]}
-                >
-                  {FEED_SHOP_COPY.sheetTitle}
-                </Text>
+              <View style={[styles.copy, { gap: space.metadataGap }]}>
+                <View style={[styles.row, { gap: space.metadataGap }]}>
+                  <Ionicons name="bag-handle-outline" size={ICON.compact} color={accent.ink} accessible={false} />
+                  <Text accessibilityRole="header" style={[typeStyle(tokens, title ? 'link' : 'chromeTitle'), {flexShrink: 1}]}>
+                    {FEED_SHOP_COPY.sheetTitle}
+                  </Text>
+                </View>
                 {!!title && (
                   <Text
-                    style={[typeStyle(tokens, 'caption'), { color: FIND_HEADER.muted }]}
+                    style={typeStyle(tokens, 'cardTitleLarge')}
                     numberOfLines={compact ? 1 : 2}
                   >
                     {title}
@@ -276,14 +305,12 @@ export function ShoppingOptionsSheet({
                     width: 36,
                     height: 36,
                     borderRadius: radius.pill,
-                    backgroundColor: FIND_HEADER.glass,
-                    borderWidth: tokens.stroke.hairline,
-                    borderColor: FIND_HEADER.outline,
+                    backgroundColor: tokens.color.surfaceRaised,
                     opacity: pressed ? tokens.motion.pressOpacity : 1,
                   },
                 ]}
               >
-                <Ionicons name="close" size={20} color={FIND_HEADER.text} />
+                <Ionicons name="close" size={ICON.toolbar} color={tokens.color.textMuted} />
               </Pressable>
             </View>
           </LinearGradient>
@@ -291,34 +318,39 @@ export function ShoppingOptionsSheet({
             style={{ flexShrink: 1 }}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{
-              gap: space.sm,
-              padding: space.md,
+              paddingHorizontal: space.sheetGutter,
+              paddingTop: space.xs,
               paddingBottom: Math.max(insets.bottom, space.md),
             }}
           >
-            {!loading && !offers.length && emptyAction ? emptyAction : loading || !offers.length ? (
+            {!loading && !offers.length && emptyAction ? (
+              <View style={{ paddingTop: space.md }}>{emptyAction}</View>
+            ) : loading || !offers.length ? (
               <View
                 accessibilityLiveRegion="polite"
                 style={[styles.row, styles.center, { gap: space.sm, paddingVertical: space.md }]}
               >
                 {loading && <ActivityIndicator color={PRIMARY_ACTION_COLORS[tokens.mode].ink} />}
-                <Text style={typeStyle(tokens, 'bodyMuted')}>
+                <Text style={[typeStyle(tokens, 'bodyMuted'), {flexShrink: 1}]}>
                   {loading ? FEED_SHOP_COPY.loadingMerchants : FEED_SHOP_COPY.noMerchants}
                 </Text>
               </View>
             ) : (
-              offers.map((offer) => (
-                <MerchantOption
-                  key={offer.id}
-                  offer={offer}
-                  disabled={disabled}
-                  pending={disabled && selected === offer.id}
-                  onPress={() => {
-                    setSelected(offer.id);
-                    onOfferPress(offer.id);
-                  }}
-                />
-              ))
+              <MerchantGroup>
+                {offers.map((offer) => (
+                  <MerchantOption
+                    key={offer.id}
+                    offer={offer}
+                    qualification={offer.qualification}
+                    disabled={disabled}
+                    pending={disabled && selected === offer.id}
+                    onPress={() => {
+                      setSelected(offer.id);
+                      onOfferPress(offer.id);
+                    }}
+                  />
+                ))}
+              </MerchantGroup>
             )}
           </ScrollView>
         </View>

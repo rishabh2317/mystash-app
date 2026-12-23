@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { DiscoverCreatorsToggle } from '@/components/profile/DiscoverCreatorsToggle';
 import { StyleSheet, View } from 'react-native';
@@ -148,7 +149,7 @@ export function CreatorProfileHeader({
 }
 
 const styles = StyleSheet.create({
-  wrap: { paddingTop: 4 },
+  wrap: { paddingTop: METRICS.space.xxs },
   actions: {
     flexDirection: 'row',
     alignItems: 'stretch',

@@ -90,7 +90,7 @@ describe('collection product card actions', () => {
     assert.match(related, /numberOfLines=\{1\}/);
     assert.match(related, /'gridCardTitle'\)\} \{\.\.\.CARD_NAME_PROPS\}/);
     assert.match(related, /<CardActionButton footer /);
-    assert.match(related, /gridCardLayout\(tokens\)/);
+    assert.match(related, /gridCardLayout\(tokens, compactRail\)/);
   });
 
   it('collection ProductCard uses shared typeStyle and single-line titles', () => {

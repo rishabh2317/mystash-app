@@ -1,3 +1,5 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { PUBLIC_STASH_NOTICE } from '@/src/public-stash/privacy';
 import React, { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -7,7 +9,7 @@ import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { typeStyle } from '@/src/theme/typography';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { METRICS, myStashChrome, outlineCardChrome } from '@/src/theme/tokens';
 import { productPagePath } from '@/src/ui/productPage';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
@@ -35,10 +37,13 @@ export function PublicStashControls({ owner, products }: { owner: PublicStashOwn
 
 function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products: BagItemView[] }) {
   const { colors, tokens } = useManagementTheme();
+  const { ink: pillInk, edge, base, button } = myStashChrome(tokens);
   const router = useRouter();
   const focused = useIsFocused();
-  const { width, fontScale } = useWindowDimensions();
-  const stack = width < 350 || fontScale > 1.25;
+  const viewport = useWindowDimensions();
+  const { fontScale } = viewport;
+  const layout = responsiveLayout(viewport);
+  const stack = layout.compact || fontScale > 1.25;
   const [screen, setScreen] = useState<'closed' | 'status' | 'items'>('closed');
   const open = screen !== 'closed';
   const [draft, setDraft] = useState<PublicationDraft>({});
@@ -130,7 +135,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
   }
 
   const headline = { ...typeStyle(tokens, 'sectionTitle'), color: colors.ink };
-  const buttonWidth = Math.max(120, Math.min(144, width / 3));
+  const visibility = owner.error ? 'unavailable' : settings?.visibility ?? 'loading';
   const strong = { ...typeStyle(tokens, 'tileTitle'), color: colors.ink };
   const muted = { ...typeStyle(tokens, 'caption'), color: colors.muted };
   const panel = { borderRadius: tokens.radius.xxl };
@@ -160,7 +165,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
                 ...(fontScale > 1.35 ? { borderTopWidth: StyleSheet.hairlineWidth } : { borderLeftWidth: StyleSheet.hairlineWidth }),
               }]}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs }}>
-              <Ionicons accessible={false} name={key === 'views' ? 'eye-outline' : 'bookmark-outline'} size={15} color={colors.muted} />
+              <Ionicons accessible={false} name={key === 'views' ? 'eye-outline' : 'bookmark-outline'} size={ICON.compact} color={colors.muted} />
               <Text style={[typeStyle(tokens, 'tileMeta'), { color: colors.muted }]}>{label}</Text>
             </View>
             <Text style={[headline, { fontVariant: ['tabular-nums'] }]}>{value}</Text>
@@ -173,16 +178,27 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
   }
 
   return <>
-    <Pressable accessibilityRole="button" accessibilityLabel={`Public Stash settings, ${settings?.visibility ?? 'loading'}`}
+    <Pressable accessibilityRole="button" accessibilityLabel={`Public Stash settings, ${visibility}`}
       onPress={() => { setError(null); setScreen('status'); void refresh(); }}
       hitSlop={{top:6,bottom:6,left:2,right:2}}
-      style={[styles.pill, { width: buttonWidth, minHeight: buttonWidth * 0.267, gap: tokens.space.xxs,
-        paddingHorizontal: tokens.space.xs, borderRadius: tokens.radius.md,
-        borderColor: tokens.immersive.borderStrong, backgroundColor: tokens.immersive.border }]}>
-      <Ionicons accessible={false} name="globe-outline" size={buttonWidth / 9} color={tokens.immersive.text} />
-      <Text numberOfLines={1} adjustsFontSizeToFit style={[strong, {flexShrink:1,
-        fontSize: buttonWidth / 11, color: tokens.immersive.text }]}>Public Stash</Text>
-      <Ionicons accessible={false} name="chevron-forward" size={buttonWidth / 9} color={tokens.immersive.text} />
+      style={({pressed}) => [styles.pill, {
+        maxWidth: layout.stack ? '100%' : '49%', minHeight: 36, gap: layout.compact ? tokens.space.xxs : tokens.space.xs,
+        paddingHorizontal: layout.compact ? tokens.space.xs : tokens.space.sm, borderRadius: tokens.radius.pill,
+        borderColor: edge, backgroundColor: button, opacity: pressed ? 0.84 : 1,
+      }]}>
+      <View accessible={false}>
+        <Ionicons accessible={false} name={visibility === 'private' ? 'lock-closed-outline' : 'globe-outline'}
+          size={ICON.inline} color={pillInk} />
+        {visibility === 'public' && <View style={{
+          position: 'absolute', top: -2, right: -3, width: 10, height: 10,
+          borderRadius: tokens.radius.pill, borderWidth: 1.5, borderColor: base,
+          backgroundColor: tokens.color.success,
+        }} />}
+      </View>
+      <Text numberOfLines={1} adjustsFontSizeToFit style={[strong, {
+        flexShrink: 1, fontSize: tokens.fontSize.caption, fontFamily: tokens.fontFamily.bold, color: pillInk,
+      }]}>Public Stash</Text>
+      <Ionicons accessible={false} name="chevron-forward" size={ICON.chevron} color={pillInk} />
     </Pressable>
     {open ? <Modal visible={focused} onRequestClose={back} presentationStyle="fullScreen">
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.canvas }}>
@@ -199,7 +215,7 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
               <View style={[styles.hero, panel, { backgroundColor: live ? colors.cream : colors.locked, padding: tokens.space.md, gap: tokens.space.sm }]}>
                 <HeroArtwork live={live} />
                 {live ? <View style={[styles.badge, { backgroundColor: colors.sageTint, borderRadius: tokens.radius.pill }]}>
-                  <Ionicons accessible={false} name="globe-outline" size={19} color={colors.sageText} />
+                  <Ionicons accessible={false} name="globe-outline" size={ICON.card} color={colors.sageText} />
                   <Text style={[strong, { color: colors.sageText, flexShrink: 1 }]}>Your Public Stash is Live</Text>
                 </View> : <Text accessibilityRole="header" style={[headline, styles.center]}>Your Public Stash is Off</Text>}
                 <Text style={[muted, styles.center]}>{live ? PUBLIC_STASH_NOTICE : 'Your saved Products and Places are private and not visible to others.'}</Text>
@@ -211,28 +227,28 @@ function ManagementFlow({ owner, products }: { owner: PublicStashOwner; products
                     <View style={stack ? undefined : { flex: 1 }}><ManagementButton label="Share Link" icon="share-outline" disabled={saving}
                       onPress={() => { void sharePublicStash(settings.publicId); }} /></View>
                   </View>
-                </> : <View style={{ width: '100%', marginTop: 10, gap: 16 }}><ManagementButton label={saving ? 'Enabling…' : 'Go Live'} icon="globe-outline"
+                </> : <View style={{ width: '100%', marginTop: METRICS.space.controlInset, gap: METRICS.space.md }}><ManagementButton label={saving ? 'Enabling…' : 'Go Live'} icon="globe-outline"
                   onPress={changeVisibility} busy={saving} /><ManagementButton label="Preview" icon="play-outline" outline disabled={saving} onPress={() => openPreview(settings.publicId)} /></View>}
               </View>
               {error ? <Text accessibilityRole="alert" style={{ color: tokens.color.danger }}>{error}</Text> : null}
               <Pressable accessibilityRole="button" disabled={saving} onPress={() => { setError(null); setScreen('items'); }} style={[card, styles.row, { padding: tokens.space.sm, gap: tokens.space.sm }]}>
-                <Ionicons accessible={false} name="layers-outline" size={20} color={colors.ink} />
+                <Ionicons accessible={false} name="layers-outline" size={ICON.card} color={colors.ink} />
                 <View style={styles.rowText}>
                   <Text style={strong}>Manage Published Items</Text>
                   <Text style={muted}>{selection} {live ? 'published' : 'selected'}</Text>
                 </View>
-                <Ionicons accessible={false} name="chevron-forward" size={18} color={colors.muted} />
+                <Ionicons accessible={false} name="chevron-forward" size={ICON.chevron} color={colors.muted} />
               </Pressable>
               {live ? <View style={[card, styles.row, { padding: tokens.space.sm, gap: tokens.space.sm }]}>
-                <Ionicons accessible={false} name="lock-closed-outline" size={20} color={colors.ink} />
+                <Ionicons accessible={false} name="lock-closed-outline" size={ICON.card} color={colors.ink} />
                 <View style={styles.rowText}>
                   <Text style={strong}>Make it Private</Text>
                   <Text style={muted}>Hide your Public Stash and keep your saves private</Text>
                 </View>
                 <ManagementSwitch label="Make it Private" value={false} disabled={saving} onChange={changeVisibility} />
               </View> : <View style={[panel, styles.history, { backgroundColor: colors.locked }]}>
-                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
-                  <Ionicons accessible={false} name="stats-chart-outline" size={20} color={colors.muted} />
+                <View style={{ flexDirection: 'row', gap: METRICS.space.controlInset, alignItems: 'center' }}>
+                  <Ionicons accessible={false} name="stats-chart-outline" size={ICON.card} color={colors.muted} />
                   <Text style={[strong, { flexShrink: 1 }]}>Previous Public Performance</Text>
                 </View>
                 {performance()}
@@ -269,15 +285,15 @@ const styles = StyleSheet.create({
   page: { maxWidth: 600, width: '100%', alignSelf: 'center' },
   pill: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: 1 },
   hero: { alignItems: 'center' },
-  badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, paddingVertical: 8, gap: 8 },
+  badge: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 13, paddingVertical: METRICS.space.xs, gap: METRICS.space.xs },
   center: { textAlign: 'center', alignSelf: 'stretch' },
-  actions: { flexDirection: 'row', gap: 16, width: '100%' },
+  actions: { flexDirection: 'row', gap: METRICS.space.md, width: '100%' },
   stacked: { flexDirection: 'column' },
   metrics: { flexDirection: 'row', borderWidth: StyleSheet.hairlineWidth },
   metric: { flex: 1, minWidth: 0, alignItems: 'center', justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 56 },
-  rowText: { flex: 1, gap: 4 },
-  history: { padding: 14, gap: 10 },
+  rowText: { flex: 1, gap: METRICS.space.xxs },
+  history: { padding: METRICS.space.mediaGutter, gap: METRICS.space.controlInset },
   artwork: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', width: '100%' },
   lockTile: { alignItems: 'center', justifyContent: 'center' },
 });

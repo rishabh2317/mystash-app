@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -86,7 +87,7 @@ export function CreatorSampleHero({ onSelect }: { onSelect(tag: SampleTag | null
               justifyContent: 'center',
             }}
           >
-            <Ionicons name="add" size={18} color={c.ink} />
+            <Ionicons name="add" size={ICON.inline} color={c.ink} />
           </View>
         </Pressable>
       ))}
@@ -115,7 +116,7 @@ export function CreatorSampleHero({ onSelect }: { onSelect(tag: SampleTag | null
           alignItems: 'center',
         }}
       >
-        <Ionicons name="pricetag-outline" size={16} color={c.onFill} />
+        <Ionicons name="pricetag-outline" size={ICON.compact} color={c.onFill} />
         <Text style={[typeStyle(t, 'tileTitle'), { color: c.onFill }]}>2 tagged items</Text>
       </Pressable>
     </View>

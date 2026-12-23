@@ -1,3 +1,6 @@
+import { METRICS } from '@/src/theme/tokens';
+import { ICON } from '@/src/theme/controls';
+import { typeStyle } from '@/src/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React from 'react';
@@ -49,15 +52,15 @@ export function BagButton({ mode = 'page' }: Props) {
         },
       ]}
     >
-      <Ionicons name="bag-handle-outline" size={22} color={iconColor} />
+      <Ionicons name="bag-handle-outline" size={ICON.toolbar} color={iconColor} />
       {count > 0 ? (
         <View
           style={[
             styles.badge,
-            { backgroundColor: tokens.color.danger, borderRadius: tokens.radius.pill },
+            { backgroundColor: tokens.color.dangerFill, borderRadius: tokens.radius.pill },
           ]}
         >
-          <Text style={[styles.badgeText, { color: tokens.color.dangerOn }]}>
+          <Text style={[typeStyle(tokens, 'badge'), { color: tokens.color.dangerOn }]}>
             {formatBagBadgeText(count)}
           </Text>
         </View>
@@ -77,14 +80,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -2,
     right: -2,
-    minWidth: 16,
-    height: 16,
+    minWidth: 18,
+    minHeight: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  badgeText: {
-    fontSize: 9,
-    fontWeight: '800',
+    paddingHorizontal: METRICS.space.badgeInset,
   },
 });

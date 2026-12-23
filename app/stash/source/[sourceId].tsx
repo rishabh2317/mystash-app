@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import {fetchCartLines,type CartLine} from '@/src/services/cartApi';
 import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
@@ -115,7 +116,7 @@ export default function StashSourceScreen() {
     const finding = privateSourceId(row);
     if (finding) { router.push({pathname:'/stash/private-product/[productId]',params:{productId:finding}}); return; }
     const productId = sourceProductId(row);
-    router.push((productId ? productPagePath(productId, { contentSourceId: visible.source?.contentSourceId, userImportId: id }) : findDetailPath(id)) as Href);
+    router.push((productId ? productPagePath(productId, { contentSourceId: visible.source?.contentSourceId, userImportId: id, sourceType: visible.source?.sourceType }) : findDetailPath(id)) as Href);
   };
   const onPlaceSearch = (url: string) => { const safe = safeFindUrl(url); if (safe) void Linking.openURL(safe).catch(() => Alert.alert('Place unavailable', 'Couldn’t open this place right now.')); };
   const candidateTitle = visible.source?.title?.trim();
@@ -163,7 +164,7 @@ export default function StashSourceScreen() {
             <Text numberOfLines={2} style={typeStyle(tokens, 'tileTitle')}>{sourceTitle}</Text>
             {sourceUrl ? <Text numberOfLines={1} style={typeStyle(tokens, 'tileMeta')}>{sourceUrl}</Text> : null}
           </View>
-          {sourceUrl ? <Ionicons accessible={false} name={sourceVideo ? 'play-circle-outline' : 'open-outline'} size={24} color={tokens.color.textMuted} /> : null}
+          {sourceUrl ? <Ionicons accessible={false} name={sourceVideo ? 'play-circle-outline' : 'open-outline'} size={ICON.navigation} color={tokens.color.textMuted} /> : null}
         </Pressable>}
         {visible.error && visible.items.length ? <View accessibilityRole='alert' style={{ gap: tokens.space.xs }}><Text style={typeStyle(tokens, 'bodyMuted')}>Couldn’t refresh. Your saved results are still here.</Text><ActionButton label='Try refreshing' variant='quiet' onPress={() => void load()} /></View> : null}
       </View>}

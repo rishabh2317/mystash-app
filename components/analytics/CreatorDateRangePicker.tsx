@@ -1,6 +1,8 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, View } from 'react-native';
+import { Modal, Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { ActionButton } from '@/components/ui/ActionButton';
@@ -18,6 +20,7 @@ const monthOffset = (month: string, offset: number) => {
 
 export function CreatorDateRangePicker({ visible, value, onApply, onCancel }: Props) {
   const { tokens } = useThemeMode(), insets = useSafeAreaInsets();
+  const {compact, stack, short} = responsiveLayout(useWindowDimensions());
   const lastDay = lastCompleteUtcDay();
   const [month, setMonth] = useState(monthKey(value?.start ?? lastDay));
   const [start, setStart] = useState<string | null>(value?.start ?? null);
@@ -47,22 +50,22 @@ export function CreatorDateRangePicker({ visible, value, onApply, onCancel }: Pr
     onApply({ start, end });
   };
   return <Modal visible={visible} animationType="slide" transparent onRequestClose={onCancel}>
-    <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.45)' }}>
-      <View style={{ maxHeight: '85%', backgroundColor: tokens.color.canvas, borderTopLeftRadius: tokens.radius.lg,
+    <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: tokens.overlay.scrim }}>
+      <View style={{ maxHeight: short ? '92%' : '85%', backgroundColor: tokens.color.canvas, borderTopLeftRadius: tokens.radius.lg,
         borderTopRightRadius: tokens.radius.lg, paddingBottom: insets.bottom + tokens.space.md }}>
-        <ScrollView contentContainerStyle={{ padding: tokens.space.lg, gap: tokens.space.md }}>
+        <ScrollView contentContainerStyle={{ padding: compact ? tokens.space.sm : tokens.space.lg, gap: tokens.space.md }}>
           <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>Choose dates</Text>
           <Text style={typeStyle(tokens, 'bodyMuted')}>Select a start day, then an end day. Choose up to 90 completed UTC days.</Text>
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
             <Pressable accessibilityRole="button" accessibilityLabel="Previous month" onPress={() => setMonth(monthOffset(month, -1))}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
-              <Ionicons name="chevron-back" size={20} color={tokens.color.text} />
+              <Ionicons name="chevron-back" size={ICON.navigation} color={tokens.color.text} />
             </Pressable>
-            <Text style={typeStyle(tokens, 'tileTitle')}>{label}</Text>
+            <Text style={[typeStyle(tokens, 'tileTitle'), {flexShrink: 1, textAlign: 'center'}]}>{label}</Text>
             <Pressable accessibilityRole="button" accessibilityLabel="Next month" disabled={month >= monthKey(lastDay)}
               onPress={() => setMonth(monthOffset(month, 1))}
               style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center', opacity: month >= monthKey(lastDay) ? 0.4 : 1 }}>
-              <Ionicons name="chevron-forward" size={20} color={tokens.color.text} />
+              <Ionicons name="chevron-forward" size={ICON.chevron} color={tokens.color.text} />
             </Pressable>
           </View>
           <View style={{ flexDirection: 'row' }}>{['S','M','T','W','T','F','S'].map((name, i) =>
@@ -78,15 +81,15 @@ export function CreatorDateRangePicker({ visible, value, onApply, onCancel }: Pr
                 style={{ width: `${100 / 7}%`, minHeight: 44, alignItems: 'center', justifyContent: 'center',
                   borderRadius: tokens.radius.md, backgroundColor: selected ? tokens.color.primarySurface : within ? tokens.color.surfaceSubtle : 'transparent',
                   opacity: disabled ? 0.35 : 1 }}>
-                <Text style={[typeStyle(tokens, 'body'), { color: selected ? tokens.color.onPrimarySurface : tokens.color.text }]}>{i + 1}</Text>
+                <Text numberOfLines={1} adjustsFontSizeToFit style={[typeStyle(tokens, stack ? 'caption' : 'body'), { color: selected ? tokens.color.onPrimarySurface : tokens.color.text }]}>{i + 1}</Text>
               </Pressable>;
             })}
           </View>
           <Text style={typeStyle(tokens, 'tileMeta')}>Start: {start ?? 'Choose a date'} · End: {end ?? 'Choose a date'}</Text>
           {error ? <Text accessibilityRole="alert" style={[typeStyle(tokens, 'body'), { color: tokens.color.danger }]}>{error}</Text> : null}
-          <View style={{ flexDirection: 'row', gap: tokens.space.sm }}>
-            <View style={{ flex: 1 }}><ActionButton label="Cancel" variant="secondary" onPress={onCancel} /></View>
-            <View style={{ flex: 1 }}><ActionButton label="Apply" disabled={!start || !end} onPress={apply} /></View>
+          <View style={{ flexDirection: stack ? 'column' : 'row', gap: tokens.space.sm }}>
+            <View style={!stack && { flex: 1 }}><ActionButton wrapLabel label="Cancel" variant="secondary" onPress={onCancel} /></View>
+            <View style={!stack && { flex: 1 }}><ActionButton wrapLabel label="Apply" disabled={!start || !end} onPress={apply} /></View>
           </View>
         </ScrollView>
       </View>

@@ -1,10 +1,11 @@
+import { responsiveLayout } from '@/src/theme/responsive';
 import { ACCOUNT_PORTRAIT } from './AccountHeader';
-import { FIND_HEADER } from '@/src/theme/tokens';
+import { METRICS, FIND_HEADER } from '@/src/theme/tokens';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import React, { useCallback, useState } from 'react';
 import { useFocusEffect } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { ExpandableText } from '@/components/ui/ExpandableText';
 import { Text } from '@/components/ui/Text';
@@ -41,14 +42,16 @@ export function ProfileIdentityHeader({
   statsSlot,
 }: Props) {
   const { tokens } = useThemeMode();
+  const {compact, stack} = responsiveLayout(useWindowDimensions());
   const name = creator.displayName?.trim() || `@${creator.username}`;
   const bio = creator.bio?.trim() ?? '';
   const [failedAvatar, setFailedAvatar] = useState<string | null>(null);
   useFocusEffect(useCallback(() => { setFailedAvatar(null); }, []));
   const avatarKey = `${creator.userId}:${creator.avatarUrl ?? ''}`;
 
+  const size = compact ? tokens.space.xxl + tokens.space.xs : ACCOUNT_PORTRAIT;
   const portrait = account ? {
-    width: ACCOUNT_PORTRAIT, height: ACCOUNT_PORTRAIT, borderRadius: tokens.radius.xxl,
+    width: size, height: size, borderRadius: tokens.radius.xxl,
     borderColor: FIND_HEADER.muted, borderWidth: tokens.stroke.strong,
   } : undefined;
   const avatar = creator.avatarUrl && failedAvatar !== avatarKey ? (
@@ -76,9 +79,9 @@ export function ProfileIdentityHeader({
   if (statsSlot || fullWidthAction) {
     return (
       <View style={{ gap: tokens.space.md }}>
-        <View style={[styles.heroRow, { gap: account ? tokens.space.sm : tokens.space.md }]}>
+        <View style={[styles.heroRow, stack && {flexDirection: 'column', alignItems: 'flex-start'}, { gap: account ? tokens.space.sm : tokens.space.md }]}>
           {avatar}
-          <View style={[styles.statsFlex, { gap: account ? tokens.space.xxs : 6 }]}>
+          <View style={[styles.statsFlex, stack && {flex: 0, width: '100%'}, { gap: account ? tokens.space.xxs : 6 }]}>
             <Text style={[typeStyle(tokens, account ? 'emptyTitle' : 'tileTitle'), styles.nameAlign,
               account && { color: FIND_HEADER.text }]} numberOfLines={2}>
               {name}
@@ -162,7 +165,7 @@ const styles = StyleSheet.create({
   },
   action: {
     alignSelf: 'flex-start',
-    marginTop: 2,
+    marginTop: METRICS.space.hair,
   },
   actionRow: {
     width: '100%',

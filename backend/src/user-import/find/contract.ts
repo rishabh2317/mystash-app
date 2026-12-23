@@ -34,7 +34,7 @@ export type FindItem = { merchantProviders?: string[]; id: string; createdAt: st
   contentSourceId: string | null; title: string | null; thumbnailUrl: string | null; outcome: FindOutcome;
   intent: { kind: 'product' | 'place' | 'both' | null; note: string | null; revision: number } };
 export type FindCounts = { all: number; processing: number; completed: number; attention: number; saved: number };
-export type FindProduct = { distinctInstance?:boolean|null; similarImage?:string; offersPending?:boolean; listingActions?:{id:string;country:string;merchant:string;label:string;qualification:string}[]; privateFinding?:boolean; privateSaved?:boolean; observation?:import('../../product-observation/contract').ProductObservation|null; identityKey: string | null; id: string; title: string; imageUrl: string | null; catalogProductId: string | null; discoveredProductId: string | null;
+export type FindProduct = { distinctInstance?:boolean|null; similarImage?:string; offersPending?:boolean; listingActions?:{verifiedExact?:boolean;variant?:import('../../product-page/domain/types').ProductPageOffer['variant'];id:string;country:string;merchant:string;label:string;qualification:string}[]; privateFinding?:boolean; privateSaved?:boolean; observation?:import('../../product-observation/contract').ProductObservation|null; identityKey: string | null; id: string; title: string; imageUrl: string | null; catalogProductId: string | null; discoveredProductId: string | null;
   discovery?: import('../../shopping/discoveryContract').DiscoveryDestination | null;
   matchKind: 'exact' | 'possible' | 'similar' | 'unable_to_identify'; saved: boolean; removed: boolean };
 export type FindPlace = { mapsUrl?:string|null; id: string; name: string; placeId: string | null; resolution: string; locality: string | null; city: string | null; saved: boolean; removed: boolean };
@@ -60,5 +60,5 @@ export function readFindCounts(value: unknown): FindCounts {
 
 export type PrivateFinding={exact?:boolean;similarImage?:string;merchantProviders?:string[];id:string;addedAt?:string;importId:string|null;title:string;brand:string|null;imageUrl:string|null;sourceType:string;observation:import('../../product-observation/contract').ProductObservation|null};
 
-export type SavedMerchantListing = { id: string; merchant: string; url: string; qualification: string | null };
+export type SavedMerchantListing = { verifiedExact?: boolean; id: string; merchant: string; url: string; qualification: string | null };
 export type SavedFindingDestinations = { url: string; listings: SavedMerchantListing[] };

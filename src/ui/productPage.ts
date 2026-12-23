@@ -13,8 +13,8 @@ import { formatProductPrice } from '@/src/ui/collectionSections';
 import { getYouTubeThumbnailUrl, getVideoUrlInfo } from '@/src/utils/videoUtils';
 
 export const PRODUCT_PAGE_COPY = {
-  buy: 'Buy',
-  viewListing: 'Buy',
+  buy: 'Buy now',
+  viewListing: 'View',
   foundFrom: 'Found from',
   discovery: 'Your discovery',
   discoveryHint: 'You discovered this',
@@ -29,11 +29,9 @@ export const PRODUCT_PAGE_COPY = {
   seeReviewSources: 'See review sources',
   viewSource: 'View source',
   similar: 'You might also like',
-  compare: 'Compare',
-  compareHint: 'See how this product differs from others.',
   details: 'Details',
   specs: 'Specifications',
-  offers: 'Where to get it',
+  offers: 'Where to buy',
   pricesFrom: 'Prices from',
   bestPrice: 'Lowest listed item price',
   pricesCheckedNow: 'Prices checked just now',
@@ -62,12 +60,13 @@ export function shouldPollProductPageDetails(
 
 export function productPagePath(
   productId: string,
-  attrs?: { contentSourceId?: string | null; userImportId?: string | null; fromPublishedItems?: boolean },
+  attrs?: { contentSourceId?: string | null; userImportId?: string | null; sourceType?: string | null; fromPublishedItems?: boolean },
 ): string {
   const id = productId.trim();
   const query = new URLSearchParams();
   if (attrs?.contentSourceId?.trim()) query.set('contentSourceId', attrs.contentSourceId.trim());
   if (attrs?.userImportId?.trim()) query.set('userImportId', attrs.userImportId.trim());
+  if (attrs?.userImportId?.trim() && attrs.sourceType === 'image') query.set('imageFind', '1');
   if (attrs?.fromPublishedItems) query.set('fromPublishedItems', '1');
   const suffix = query.toString();
   return `/product/${encodeURIComponent(id)}${suffix ? `?${suffix}` : ''}`;
@@ -94,9 +93,26 @@ export function productPagePriceLabel(page: Pick<ProductPageView, 'price' | 'cur
   });
 }
 
-export function productPageOfferCta(offer: ProductPageOffer): string | null {
-  if (offer.action === 'buy' || offer.action === 'listing') return PRODUCT_PAGE_COPY.buy;
-  return null;
+// Keep display confidence independent of action eligibility, price and product storage type.
+export function productPageOfferCta(
+  offer: Pick<ProductPageOffer, 'action' | 'verifiedExact' | 'variant'> & { availability?: string | null },
+): string | null {
+  if (offer.action !== 'buy' && offer.action !== 'listing') return null;
+  // Live stock can change after the server issued the eligible action.
+  if (/out\s*of\s*stock|unavailable|sold\s*out|not\s*available/i.test(offer.availability ?? ''))
+    return PRODUCT_PAGE_COPY.viewListing;
+  return offer.verifiedExact === true && (!offer.variant || offer.variant.status === 'matching')
+    ? PRODUCT_PAGE_COPY.buy
+    : PRODUCT_PAGE_COPY.viewListing;
+}
+
+export function findListingOffer(listing: { label?: string; verifiedExact?: boolean; variant?: ProductPageOffer['variant'] }, exact: boolean) {
+  return {
+    action: 'listing' as const,
+    // Find rows already display the variant in their qualification.
+    verifiedExact: exact && (listing.verifiedExact ?? listing.label === 'Buy')
+      && (!listing.variant || listing.variant.status === 'matching'),
+  };
 }
 
 export function productPageAvailabilityLabel(offer: ProductPageOffer): string | null {
@@ -120,7 +136,6 @@ export function productPageSections(page: ProductPageView): {
   featured: boolean;
   reviews: boolean;
   similar: boolean;
-  compare: boolean;
   description: boolean;
   specs: boolean;
 } {
@@ -133,7 +148,6 @@ export function productPageSections(page: ProductPageView): {
     featured: hasSource || hasRelated,
     reviews: Boolean(page.reviews),
     similar: Boolean(page.shoppingProductId),
-    compare: page.compareAvailable === true,
     description: Boolean(page.description?.trim()),
     specs: Object.keys(page.specifications).length > 0,
   };

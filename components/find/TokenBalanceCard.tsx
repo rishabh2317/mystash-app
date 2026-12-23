@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { Pressable, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -48,7 +49,7 @@ export function TokenBalanceCard({balance, onPress, onRetry}: {
           <View style={{flex:1,paddingVertical:t.space.sm,gap:t.space.xxs}}>
             <View style={row}>
               <Text style={[typeStyle(t,'tileTitle'),{color:ink.muted,flexShrink:1}]}>Available balance</Text>
-              {onPress && <Ionicons name="chevron-forward" size={14} color={ink.muted}/>}
+              {onPress && <Ionicons name="chevron-forward" size={ICON.chevron} color={ink.muted}/>}
             </View>
             {loading ? <WalletPlaceholder variant="emptyTitle" width={128}/> :
             <Text adjustsFontSizeToFit numberOfLines={1} minimumFontScale={0.72}
@@ -61,7 +62,7 @@ export function TokenBalanceCard({balance, onPress, onRetry}: {
             <View key={label} style={{flex:1,gap:t.space.xxs,borderLeftWidth:i?t.stroke.thin:0,
               borderColor:ink.markEdge,paddingLeft:i?t.space.md:0}}>
               <View style={row}>
-                <Ionicons name={icon} size={15} color={ink.accent}/>
+                <Ionicons name={icon} size={ICON.compact} color={ink.accent}/>
                 <Text style={[typeStyle(t,'caption'),{color:ink.muted,flexShrink:1}]}>{label}</Text>
               </View>
               {loading ? <WalletPlaceholder variant="chromeTitle" width={i ? 44 : 72}/> :
@@ -71,7 +72,7 @@ export function TokenBalanceCard({balance, onPress, onRetry}: {
         </View>
       </LinearGradient>
       <View style={[row,{paddingVertical:t.space.sm,paddingHorizontal:t.space.xs,gap:t.space.xs,flexWrap:'wrap'}]}>
-        <Ionicons name={onRetry ? 'refresh-outline' : 'time-outline'} size={16} color={colors.ink}/>
+        <Ionicons name={onRetry ? 'refresh-outline' : 'time-outline'} size={ICON.compact} color={colors.ink}/>
         <Text style={[typeStyle(t,'caption'),{flexGrow:1}]}>{onRetry ? 'Balance unavailable' : 'Next recharge'}</Text>
         {loading ? <WalletPlaceholder variant="tileTitle" width={144}/> :
           <Text style={[typeStyle(t,'tileTitle'),{color:colors.ink}]}>{onRetry ? 'Retry' : recharge}</Text>}

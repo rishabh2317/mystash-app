@@ -1,3 +1,5 @@
+import { CreatorPanel } from '@/components/creator/CreatorPanel';
+import { ICON } from '@/src/theme/controls';
 import { Image } from 'expo-image';
 import React from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -6,7 +8,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { ActionButton } from '@/components/ui/ActionButton';
 import { Text as AppText } from '@/components/ui/Text';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { FIND_HEADER, raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { CREATE_COPY } from '@/src/ui/createCopy';
@@ -37,7 +39,7 @@ export function PublishSuccessScreen({
   coverUrl,
 }: Props) {
   const tokens = useThemeTokens();
-  const chrome = outlineCardChrome(tokens);
+  const chrome = raisedCardChrome(tokens);
 
   return (
     <Modal visible={visible} animationType="fade" onRequestClose={onViewFeed}>
@@ -49,22 +51,13 @@ export function PublishSuccessScreen({
       >
         <ScrollView contentContainerStyle={{ gap: tokens.space.md, paddingVertical: tokens.space.md }}>
           <AppText style={typeStyle(tokens, 'chromeTitle')}>Creator Studio</AppText>
-          <View
-            style={{
-              padding: tokens.space.md,
-              gap: tokens.space.sm,
-              borderRadius: tokens.radius.lg,
-              backgroundColor: tokens.color.success + '12',
-              borderColor: tokens.color.success + '50',
-              borderWidth: StyleSheet.hairlineWidth,
-            }}
-          >
-            <Ionicons name="checkmark-circle-outline" size={28} color={tokens.color.success} />
-            <AppText accessibilityRole="header" style={typeStyle(tokens, 'emptyTitle')}>
+          <CreatorPanel>
+            <Ionicons name="checkmark-circle-outline" size={ICON.empty} color={FIND_HEADER.unread} />
+            <AppText accessibilityRole="header" style={[typeStyle(tokens, 'featuredTitle'), { color: FIND_HEADER.text }]}>
               Collection published
             </AppText>
-            <AppText style={typeStyle(tokens, 'bodyMuted')}>{CREATE_COPY.publishSuccessBody}</AppText>
-          </View>
+            <AppText style={[typeStyle(tokens, 'bodyMuted'), { color: FIND_HEADER.muted }]}>{CREATE_COPY.publishSuccessBody}</AppText>
+          </CreatorPanel>
           <Pressable
             disabled={!canViewCollection}
             accessibilityRole={canViewCollection ? 'button' : undefined}
@@ -90,7 +83,7 @@ export function PublishSuccessScreen({
               <AppText style={typeStyle(tokens, 'sectionTitle')}>{title}</AppText>
               <AppText style={typeStyle(tokens, 'tileMeta')}>{productCountLabel}</AppText>
             </View>
-            {canViewCollection && <Ionicons name="chevron-forward" size={18} color={tokens.color.textMuted} />}
+            {canViewCollection && <Ionicons name="chevron-forward" size={ICON.chevron} color={tokens.color.textMuted} />}
           </Pressable>
         </ScrollView>
         <View style={{ gap: tokens.space.xs, paddingVertical: tokens.space.xs }}>

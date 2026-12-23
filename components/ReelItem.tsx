@@ -1,6 +1,7 @@
+import { MEDIA } from '@/src/theme/palettes';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import type { Product, Video } from '@/src/mocks/videos';
-import { IMMERSIVE_TOKENS } from '@/src/theme/tokens';
+import { METRICS, IMMERSIVE_TOKENS } from '@/src/theme/tokens';
 import { feedThumbnailFadeMs } from '@/src/ui/feedA11y';
 import { setFeedMuted, useFeedMuted } from '@/src/ui/feedAudioPreference';
 import {
@@ -426,10 +427,10 @@ function YouTubeReelStage({
 }
 
 const styles = StyleSheet.create({
-  recovery: { position: 'absolute', top: '38%', alignSelf: 'center', zIndex: 10, alignItems: 'center', gap: 10 },
-  recoveryActions: { flexDirection: 'row', gap: 12 },
-  recoveryButton: { minHeight: 44, minWidth: 96, alignItems: 'center', justifyContent: 'center', borderRadius: 20, backgroundColor: 'rgba(0,0,0,0.65)' },
-  recoveryText: { color: '#fff', fontWeight: '700', textAlign: 'center' },
+  recovery: { position: 'absolute', top: '38%', alignSelf: 'center', zIndex: 10, alignItems: 'center', gap: METRICS.space.controlInset },
+  recoveryActions: { flexDirection: 'row', gap: METRICS.space.sm },
+  recoveryButton: { minHeight: 44, minWidth: 96, alignItems: 'center', justifyContent: 'center', borderRadius: METRICS.radius.feature, backgroundColor: MEDIA.recovery },
+  recoveryText: { color: IMMERSIVE_TOKENS.text, fontWeight: METRICS.fontWeight.bold, textAlign: 'center' },
   stage: {
     flex: 1,
     width: '100%',

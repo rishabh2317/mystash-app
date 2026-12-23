@@ -108,7 +108,7 @@ export function CollectionScreen({
   const [shopping, setShopping] = useState<CatalogProductViewModel | null>(null);
 
   const gutter = COLLECTION_SCROLL_HORIZONTAL_PADDING;
-  const railGap = tokens.space.sm;
+  const railGap = tokens.space.gridGap;
   const media = useMemo(() => collectionMediaReference(collection), [collection]);
   const products = collection.products;
   const compactProducts = products.length > 1;
@@ -293,7 +293,7 @@ export function CollectionScreen({
   useEffect(() => {
     if (!isFocused) setShopping(null);
   }, [isFocused]);
-  const sectionGap = { gap: tokens.space.sm };
+  const sectionGap = { gap: tokens.space.headingGap };
   const caption = collection.caption?.trim();
   const mutedStyle = typeStyle(tokens, 'bodyMuted');
 
@@ -327,7 +327,7 @@ export function CollectionScreen({
           {
             paddingHorizontal: gutter,
             paddingBottom: tabBarHeight + tokens.space.xl,
-            gap: tokens.space.lg,
+            gap: tokens.space.sectionGap,
           },
         ]}
         showsVerticalScrollIndicator={false}
@@ -361,7 +361,7 @@ export function CollectionScreen({
           {products.length === 0 ? (
             <EmptyState icon="bag-outline" title="No products in this collection yet" />
           ) : (
-            <View style={{ gap: tokens.space.sm }}>
+            <View style={{ gap: tokens.space.listGap }}>
               {products.map((product) => {
                 const key = (product.catalogProductId ?? product.id).trim();
                 const offers = offersByProduct[key] ?? [];

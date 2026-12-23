@@ -1,3 +1,4 @@
+import { BRAND_ART } from '@/src/theme/palettes';
 import { LinearGradient } from 'expo-linear-gradient';
 import React, { useEffect } from 'react';
 import { Image, StyleSheet } from 'react-native';
@@ -11,10 +12,10 @@ const sphereArtwork = require('@/components/find/mystash-find-sphere.png');
 export function FindOrb() {
   const { tokens } = useThemeMode();
   const reducedMotion = useReducedMotion();
-  const scale = useSharedValue(reducedMotion ? 1 : 0.55);
+  const scale = useSharedValue(reducedMotion ? 1 : 0.83);
   const entranceStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   useEffect(() => {
-    scale.value = withTiming(1, { duration: 220, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
+    scale.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.cubic), reduceMotion: ReduceMotion.System });
   }, [scale]);
   return (
     <Animated.View pointerEvents="none" accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
@@ -22,7 +23,7 @@ export function FindOrb() {
       <Image accessible={false} resizeMode="contain" source={sphereArtwork} style={styles.artwork} />
       {/* Cover the small wordmark in the PNG so there is one readable label. */}
       <LinearGradient start={{ x: 0, y: 0.5 }} end={{ x: 1, y: 0.5 }}
-        colors={['#251A4000', '#251A40', '#171E3F', '#171E3F00']}
+        colors={BRAND_ART.orb}
         locations={[0, 0.2, 0.8, 1]} style={styles.wordmarkCover} />
       <Text accessible={false} numberOfLines={1} maxFontSizeMultiplier={1.25}
         style={[typeStyle(tokens, 'tileTitle'), styles.wordmark, {
@@ -36,9 +37,9 @@ export function FindOrb() {
 const styles = StyleSheet.create({
   frame: {
     position: 'absolute',
-    bottom: -9,
-    width: '140%',
-    maxWidth: 106,
+    bottom: -6,
+    width: '134%',
+    maxWidth: 96,
     aspectRatio: 1,
   },
   artwork: { width: '100%', height: '100%' },
@@ -54,7 +55,7 @@ const styles = StyleSheet.create({
     top: '52%',
     width: '100%',
     textAlign: 'center',
-    textShadowColor: '#140D28',
+    textShadowColor: BRAND_ART.orbShadow,
     textShadowOffset: { width: 0, height: 1 },
     textShadowRadius: 3,
   },

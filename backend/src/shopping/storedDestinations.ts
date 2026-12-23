@@ -12,11 +12,13 @@ import { resolveShoppingSelectionForProduct } from './ShoppingConfiguration';
 import { classifyShoppingProvider } from './shoppingPriorityConfig';
 import { validHttpUrl } from './urlValidation';
 import {countrySuitability,countryAvailability,type CountryAvailability,rankCountryOffers} from './countrySuitability';
-import {offerVariantRank, qualifyMerchantEvidenceSet,type MerchantEvidence,type MerchantEvidenceInput,type OfferVariant} from '../product-intelligence/verification/merchantEvidence';
+import {verifiedExactMerchant, offerVariantRank, qualifyMerchantEvidenceSet,type MerchantEvidence,type MerchantEvidenceInput,type OfferVariant} from '../product-intelligence/verification/merchantEvidence';
 
 export type StoredDestinationType = 'configured' | 'affiliate' | 'preferred' | 'merchant';
 
 export type StoredShoppingDestination = {
+  /** Display evidence only. Never authorizes a merchant redirect. */
+  verifiedExact?: boolean;
   variant?: OfferVariant;
   countryAvailability?: CountryAvailability;
   offerId: string;
@@ -245,6 +247,7 @@ export function listStoredShoppingDestinations(source: StoredShoppingSource, cou
     const variant = evidence?.variant;
     const listing = variant?.status === 'unconfirmed';
     out.push({
+      ...(verifiedExactMerchant(evidence) ? { verifiedExact: true } : {}),
       ...(variant ? { variant } : {}),
       offerId: shoppingOfferId(url),
       url,

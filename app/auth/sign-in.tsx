@@ -1,3 +1,5 @@
+import { AccountSkeleton } from '@/components/status/AccountSkeleton';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import React from 'react';
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { AccountEntry } from '@/components/profile/AccountEntry';
@@ -10,7 +12,7 @@ export default function SignInScreen() {
   const router = useRouter();
   const {user, loading, emailVerified, passwordRecoveryPending} = useAuth();
   const origin = params.from === 'stash' ? '/(tabs)/stash' : FIND_ROUTES.home;
-  if (loading) return null;
+  if (loading) return <SafeAreaView style={{flex: 1}}><AccountSkeleton form label="Preparing sign in" /></SafeAreaView>;
   if (user && passwordRecoveryPending) return <Redirect href="/auth/reset-password" />;
   if (user && emailVerified) {
     const intent = parseAuthIntent(params)?.intent;

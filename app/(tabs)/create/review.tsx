@@ -1,3 +1,7 @@
+import { METRICS, IMMERSIVE_TOKENS } from '@/src/theme/tokens';
+import { StudioIntro } from '@/components/creator/CreatorPanel';
+import { StatusBar } from 'expo-status-bar';
+import { ICON } from '@/src/theme/controls';
 import { FailureState } from '@/components/status/FailureState';
 import { useAuth } from '@/contexts/AuthContext';
 import { useIsFocused } from '@react-navigation/native';
@@ -44,7 +48,7 @@ import {
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { CREATE_COPY } from '@/src/ui/createCopy';
 import { createFieldColors } from '@/src/ui/createChrome';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import {
   buildEditorReadiness,
@@ -128,7 +132,7 @@ export default function CreateReviewScreen() {
   const tokens = useThemeTokens();
   const { showToast } = useAppToast();
   const field = createFieldColors(tokens);
-  const objectChrome = outlineCardChrome(tokens);
+  const objectChrome = raisedCardChrome(tokens);
 
   const memoryDraft = ingestIdParam ? getCurationDraft(ingestIdParam) : undefined;
   const [draft, setDraft] = useState<IngestDraftPayload | undefined>(memoryDraft);
@@ -367,7 +371,7 @@ export default function CreateReviewScreen() {
               disabled={publishHeaderDisabled}
               accessibilityRole="button"
               accessibilityLabel={CREATE_COPY.editorPublish}
-              style={{ opacity: publishHeaderDisabled ? 0.4 : 1, paddingVertical: 6, paddingHorizontal: 4 }}
+              style={{ opacity: publishHeaderDisabled ? 0.4 : 1, paddingVertical: METRICS.space.compactInset, paddingHorizontal: METRICS.space.xxs }}
             >
               <Text style={typeStyle(tokens, 'link')} numberOfLines={1}>
                 {CREATE_COPY.editorPublish}
@@ -816,8 +820,7 @@ export default function CreateReviewScreen() {
   const headerNote = (
     <View style={{ gap: tokens.space.lg, marginBottom: tokens.space.md }}>
       <View style={{ gap: tokens.space.sm }}>
-        <Text style={typeStyle(tokens, 'sectionTitle')}>{collectionTitle}</Text>
-        <Text style={typeStyle(tokens, 'tileMeta')}>{collectionMeta}</Text>
+        <StudioIntro step="drafts" title={collectionTitle} body={collectionMeta} />
         {reviewVideoWebSource ? (
           <View
             style={[
@@ -899,7 +902,6 @@ export default function CreateReviewScreen() {
             style={[
               objectChrome,
               {
-                borderWidth: StyleSheet.hairlineWidth,
                 borderRadius: tokens.radius.md,
                 padding: tokens.space.md,
                 gap: tokens.space.sm,
@@ -948,7 +950,7 @@ export default function CreateReviewScreen() {
                     accessibilityLabel="Remove link"
                     style={({ pressed }) => ({ opacity: pressed ? tokens.motion.pressOpacity : 1 })}
                   >
-                    <Ionicons name="close-outline" size={22} color={tokens.color.danger} />
+                    <Ionicons name="close-outline" size={ICON.toolbar} color={tokens.color.danger} />
                   </Pressable>
                 ) : null}
               </View>
@@ -1037,7 +1039,7 @@ export default function CreateReviewScreen() {
             { opacity: pressed ? tokens.motion.pressOpacity : 1 },
           ]}
         >
-          <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flex: 1, gap: METRICS.space.hair }}>
             <Text style={typeStyle(tokens, 'sectionTitle')}>{CREATE_COPY.editorSectionStory}</Text>
             <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
               {storyOpen
@@ -1047,7 +1049,7 @@ export default function CreateReviewScreen() {
           </View>
           <Ionicons
             name={storyOpen ? 'chevron-down-outline' : 'chevron-forward-outline'}
-            size={16}
+            size={ICON.chevron}
             color={tokens.color.textMuted}
           />
         </Pressable>
@@ -1150,11 +1152,13 @@ export default function CreateReviewScreen() {
 
   return (
     <CreateScreenShell>
+      {focused && <StatusBar style={tokens.mode === 'titanium' ? 'dark' : 'light'} />}
       <FlatList
         data={draft.products}
         keyExtractor={(p) => p.id}
         renderItem={renderItem}
-        contentContainerStyle={styles.list}
+        contentContainerStyle={{ paddingHorizontal: tokens.space.screenGutter, paddingTop: tokens.space.sm,
+          paddingBottom: tokens.space.xxl, gap: tokens.space.listGap }}
         ListHeaderComponent={headerNote}
         ListFooterComponent={storyFooter}
       />
@@ -1194,14 +1198,13 @@ export default function CreateReviewScreen() {
 }
 
 const styles = StyleSheet.create({
-  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: 24 },
-  list: { paddingHorizontal: 24, paddingTop: 12, paddingBottom: 40, gap: 12 },
+  center: { flex: 1, justifyContent: 'center', alignItems: 'center', padding: METRICS.space.lg },
   embedWrap: {
     width: '100%',
     height: 220,
     borderWidth: StyleSheet.hairlineWidth,
   },
-  embedWeb: { flex: 1, backgroundColor: '#000' },
+  embedWeb: { flex: 1, backgroundColor: IMMERSIVE_TOKENS.stage },
   coverWrap: {
     width: '100%',
     height: 180,
@@ -1211,28 +1214,28 @@ const styles = StyleSheet.create({
   discloseRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingVertical: 4,
+    gap: METRICS.space.sm,
+    paddingVertical: METRICS.space.xxs,
   },
   fieldRow: {
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
+    paddingHorizontal: METRICS.space.sm,
     minHeight: 44,
   },
   fieldRowMultiline: {
     alignItems: 'flex-start',
     minHeight: 80,
-    paddingVertical: 8,
+    paddingVertical: METRICS.space.xs,
   },
   fieldInput: {
     flex: 1,
-    paddingVertical: 10,
+    paddingVertical: METRICS.space.controlInset,
   },
   manualRowWrap: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: METRICS.space.xs,
   },
 });

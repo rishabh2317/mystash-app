@@ -1,3 +1,4 @@
+import { readFailure } from '../ui/apiFailure';
 import type { createFindClient, FindScreenDetail } from '@/src/services/findClient';
 import { FindApiError, findNeedsRefresh } from '@/src/services/findClient';
 type Api = Pick<ReturnType<typeof createFindClient>, 'detail'>;
@@ -22,8 +23,10 @@ export function createFindDetailController(api: Api, timers: { schedule(fn: () =
         if (notify && previous && (previous.outcome.savedProducts !== data.outcome.savedProducts || previous.outcome.savedPlaces !== data.outcome.savedPlaces)) onChanged();
       }
     } catch (error) {
-      if (current(token)) publish({ loaded: true, ...(error instanceof FindApiError && error.status === 404 ? { data: null, notFound: true } : {}),
-        error: error instanceof FindApiError && error.status === 404 ? 'This find is no longer available.' : 'Couldn’t refresh this find. Check your connection and try again.' });
+      const failure = readFailure(error, 'Couldn’t refresh this find.');
+      const missing = error instanceof FindApiError && error.status === 404;
+      if (current(token)) publish({ loaded: true, ...(!failure.retain ? { data: null } : {}),
+        notFound: missing, error: missing ? 'This find is no longer available.' : failure.message });
     } finally { if (current(token)) { busy = false; publish({ refreshing: false }); arm(); } }
   }
   return {

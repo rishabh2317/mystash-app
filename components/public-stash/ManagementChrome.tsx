@@ -1,9 +1,10 @@
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
-import { publicStashManagementColors } from '@/src/theme/tokens';
+import { METRICS, publicStashManagementColors } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 
 export type ManagementIcon = React.ComponentProps<typeof Ionicons>['name'];
@@ -24,7 +25,7 @@ export function ManagementButton({ label, icon, onPress, outline, disabled, busy
       backgroundColor: outline ? 'transparent' : colors.action,
       opacity: disabled ? 0.45 : pressed ? tokens.motion.pressOpacity : 1,
     }]}>
-    {busy ? <ActivityIndicator color={foreground} /> : icon ? <Ionicons accessible={false} name={icon} size={17} color={foreground} /> : null}
+    {busy ? <ActivityIndicator color={foreground} /> : icon ? <Ionicons accessible={false} name={icon} size={ICON.inline} color={foreground} /> : null}
     <Text style={[typeStyle(tokens, 'cta'), { color: foreground, textAlign: 'center', flexShrink: 1 }]}>{label}</Text>
   </Pressable>;
 }
@@ -35,11 +36,11 @@ export function ManagementHeader({ title, onBack, onHelp, disabled }: {
   const { colors, tokens } = useManagementTheme();
   return <View style={[styles.header, { gap: tokens.space.xxs, paddingHorizontal: tokens.space.xs, paddingVertical: tokens.space.xxs }]}>
     <Pressable accessibilityRole="button" accessibilityLabel="Back" disabled={disabled} onPress={onBack} style={styles.iconButton}>
-      <Ionicons name="chevron-back" size={20} color={colors.ink} />
+      <Ionicons name="chevron-back" size={ICON.navigation} color={colors.ink} />
     </Pressable>
     <Text accessibilityRole="header" style={[typeStyle(tokens, 'chromeTitle'), { flex: 1, color: colors.ink }]}>{title}</Text>
     {onHelp ? <Pressable accessibilityRole="button" accessibilityLabel="Publication help" onPress={onHelp} style={styles.iconButton}>
-      <Ionicons name="help-circle-outline" size={20} color={colors.ink} />
+      <Ionicons name="help-circle-outline" size={ICON.card} color={colors.ink} />
     </Pressable> : null}
   </View>;
 }
@@ -64,6 +65,6 @@ const styles = StyleSheet.create({
   button: { minHeight: 44, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', borderWidth: StyleSheet.hairlineWidth },
   header: { flexDirection: 'row', alignItems: 'center' },
   iconButton: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  track: { width: 38, height: 23, borderRadius: 12, padding: 2, justifyContent: 'center' },
-  thumb: { width: 19, height: 19, borderRadius: 10 },
+  track: { width: 38, height: 23, borderRadius: METRICS.radius.md, padding: METRICS.space.hair, justifyContent: 'center' },
+  thumb: { width: 19, height: 19, borderRadius: METRICS.radius.preview },
 });

@@ -8,7 +8,7 @@ export const SEARCH_DEBOUNCE_MS = 300;
 
 export type SearchSections = { collections: CollectionViewModel[]; creators: CreatorViewModel[]; products: CatalogProductViewModel[] };
 export type SearchTabState = { sections: SearchSections; loaded: boolean; loading: boolean; loadingMore: boolean; refreshing: boolean;
-  error: string | null; zeroResult: boolean; nextCursor: string | null; intent: string | null };
+  error: string | null; moreError?: string | null; zeroResult: boolean; nextCursor: string | null; intent: string | null };
 export type SearchSession = { query: string; tabs: Record<SearchEntityType, SearchTabState> };
 export const EMPTY_SECTIONS: SearchSections = { collections: [], creators: [], products: [] };
 

@@ -1,3 +1,7 @@
+import { readFailure } from '@/src/ui/apiFailure';
+import { responsiveLayout, shopColumns, tileWidthFor } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
+import { SPACING } from '@/src/theme/spacing';
 import {useStashProductPages,type StashProduct} from '@/src/hooks/useStashProductPages';
 import { Ionicons } from '@expo/vector-icons';
 import { StashScrollFrame, StashScrollList, StashStaticContent } from '@/components/commerce/StashScrollFrame';
@@ -23,7 +27,7 @@ import { ActivityIndicator,
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 import { FIND_ROUTES } from '@/src/ui/find';
-import { STASH_HEADER, FIND_ACTION_INK } from '@/src/theme/tokens';
+import { METRICS, myStashChrome, STASH_HEADER, FIND_ACTION_INK } from '@/src/theme/tokens';
 import { TopBar } from '@/components/chrome/TopBar';
 import { collectionReelPath } from '@/src/ui/collectionLayout';
 import { PrivateFindImage, PrivateOriginalModal } from '@/components/find/PrivateFindImage';
@@ -46,7 +50,7 @@ import { useImportSharesPoll } from '@/src/hooks/useImportSharesPoll';
 import { findApi } from '@/src/services/findApi';
 import type { FindItem } from '@/src/services/findClient';
 import { PlacesApiError, fetchPlaces, removePlaceSave } from '@/src/services/placesApi';
-import { typeStyle } from '@/src/theme/typography';
+import { screenTitleStyle, typeStyle } from '@/src/theme/typography';
 import type { PlaceSourceVideo, PlaceStashItem,PlaceStashPage } from '@/src/types/placeStash';
 import type { Product } from '@/src/mocks/videos';
 import {
@@ -72,15 +76,24 @@ import { CartApiError, fetchStashSearch } from '@/src/services/cartApi';
 import { hydratePlaceStashPage } from '@/src/ui/stashPlaces';
 
 const searchEnabled = process.env.EXPO_PUBLIC_STASH_SEARCH_ENABLED === 'true';
-const GUTTER = 16;
-const GRID_GAP = 12;
+const GUTTER = SPACING.screenGutter;
+const GRID_GAP = SPACING.gridGap;
+
+function GridSeparator() {
+  return <View style={{height: GRID_GAP}} />;
+}
 
 export default function StashScreen() {
   const router = useRouter();
   const { segment } = useLocalSearchParams<{ segment?: string }>();
   const { tokens } = useThemeMode();
   const tabBarHeight = useBottomTabBarHeight();
-  const { width: screenWidth } = useWindowDimensions();
+  const dimensions = useWindowDimensions();
+  const { width: screenWidth, fontScale } = dimensions;
+  const [listWidth, setListWidth] = useState(screenWidth);
+  const gridWidth = Math.min(screenWidth, listWidth);
+  const columns = shopColumns(gridWidth, fontScale);
+  const { stack } = responsiveLayout(dimensions);
   const { user, loading: authLoading } = useAuth();
   const {
     revision,
@@ -125,6 +138,7 @@ export default function StashScreen() {
   const placesLatest=useRef(placesData);placesLatest.current=placesData;
   const [placeSummary,setPlaceSummary]=useState<{owner:string;page:PlaceStashPage}|null>(null);
   const summaryRequest=useRef(0);
+  const retryPlacePage = useRef(false);
   const refreshPlaceSummary=useCallback(async()=>{
     if(!user) return;
     const owner=user.id,ticket=++summaryRequest.current;
@@ -132,7 +146,7 @@ export default function StashScreen() {
       const page=await fetchPlaces({limit:1,view:'summary'},owner);
       if(summaryRequest.current===ticket && accountRef.current===owner) setPlaceSummary({owner,page});
     } catch(error) {
-      if(summaryRequest.current===ticket && accountRef.current===owner){setPlacesError(error);setPlacesStatus('error');}
+      if(summaryRequest.current===ticket && accountRef.current===owner){retryPlacePage.current=false;setPlacesError(error);setPlacesStatus('error');}
     }
   },[user]);
   const placesBusy=useRef(false);
@@ -180,6 +194,12 @@ export default function StashScreen() {
       else if(!append && !query) void refreshPlaceSummary();
     } catch (error) {
       if (!current()) return;
+      retryPlacePage.current = append;
+      if (!readFailure(error, 'Couldn’t load places.').retain) {
+        placesLatest.current = null;
+        setPlacesData(null);
+        retryPlacePage.current = false;
+      }
       setPlacesError(error);
       setPlacesStatus('error');
     } finally {
@@ -250,11 +270,12 @@ export default function StashScreen() {
   }, [awaitingConfirmationProductId, bagItems, confirmationTitle]);
 
   const onOpenProduct = useCallback(
-    (item: BagItemView) => {
+    (item: BagItemView, sourceType?: string | null) => {
       router.push(
         productPagePath(item.productId, {
           contentSourceId: item.contentSourceId,
           userImportId: item.userImportId,
+          sourceType,
         }) as Href,
       );
     },
@@ -362,13 +383,19 @@ export default function StashScreen() {
 
   /** Product and place cards share the same independent media actions. */
   const renderRelatedGrid = (list: StashProduct[], header: React.ReactNode) => {
-    const gridCardWidth = (screenWidth - GUTTER * 2 - GRID_GAP) / 2;
-    return <StashScrollList data={list} numColumns={2} keyExtractor={item => item.cartItemId}
+    const gridCardWidth = tileWidthFor(gridWidth - GUTTER * 2, columns, GRID_GAP);
+    return <StashScrollList key={columns} data={list} numColumns={columns}
+      onLayout={({nativeEvent: {layout}}) => { if (layout.width > 0) setListWidth(layout.width); }} keyExtractor={item => item.cartItemId}
       onEndReached={()=>{if(!pages.state?.error) void pages.more();}} onEndReachedThreshold={0.4}
-      ListFooterComponent={pages.facetError ? <FailureState error={pages.facetError} onRetry={pages.retryFacets} /> : pages.state?.error ? <FailureState error={pages.state.error} onRetry={()=>void (pages.state?.cursor?pages.more():pages.refresh())} /> : null}
+      ListFooterComponent={pages.state?.error
+        ? <FailureState variant="inline" error={pages.state.error} onRetry={()=>void (pages.state?.retryMore ? pages.more() : pages.refresh())} />
+        : pages.facetError ? <FailureState variant="inline" error={pages.facetError} onRetry={pages.retryFacets} /> : null}
       initialNumToRender={8} maxToRenderPerBatch={8} windowSize={5}
-      contentContainerStyle={{...scrollPad, paddingHorizontal: GUTTER, gap: GRID_GAP}}
-      columnWrapperStyle={{gap: GRID_GAP}} ListHeaderComponent={<>{header}</>}
+      contentContainerStyle={{...scrollPad, paddingHorizontal: GUTTER}}
+      ItemSeparatorComponent={GridSeparator}
+      ListHeaderComponentStyle={{paddingBottom: tokens.space.actionHeadingGap}}
+      ListFooterComponentStyle={{paddingTop: tokens.space.listGap}}
+      columnWrapperStyle={columns > 1 ? {gap: GRID_GAP} : undefined} ListHeaderComponent={<>{header}</>}
       showsVerticalScrollIndicator={false}
       renderItem={({item}) => {
           if ('finding' in item) {
@@ -391,7 +418,7 @@ export default function StashScreen() {
           const source = url && placeSourcePreview({ url, thumbnailUrl: item.imageUrl })
             ? { url, thumbnailUrl: item.imageUrl } : null;
           return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
-            <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item)}
+            <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item, ownedSource?.sourceType)}
               relatedImage={previewId ? <PrivateFindImage id={previewId} contentFit="cover" style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
               mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicationMap.get(item.cartItemId)} />}
               onRemove={() => onRemove(item)} sourceImage={ownedSource?.sourceType === 'image'}
@@ -405,24 +432,22 @@ export default function StashScreen() {
 
   const topTitle = BAG_COPY.yourStash;
   const scrollPad = {
-    paddingTop: 8,
+    paddingTop: SPACING.xs,
     paddingBottom: tabBarHeight + tokens.space.lg,
   };
 
   const findInk = FIND_ACTION_INK[tokens.mode];
   const findMore = <Pressable accessibilityRole="link" accessibilityLabel="Find more" onPress={()=>router.navigate(FIND_ROUTES.home)}
     style={{minHeight:44,alignSelf:'flex-end',flexDirection:'row',alignItems:'center',gap:tokens.space.xxs}}>
-    <Ionicons accessible={false} name="sparkles-outline" size={14} color={findInk}/>
+    <Ionicons accessible={false} name="sparkles-outline" size={ICON.metadata} color={findInk}/>
     <Text style={[typeStyle(tokens,'caption'),{color:findInk,fontFamily:tokens.fontFamily.medium}]}>Find more</Text>
-    <Ionicons accessible={false} name="arrow-forward-outline" size={14} color={findInk}/>
+    <Ionicons accessible={false} name="arrow-forward-outline" size={ICON.metadata} color={findInk}/>
   </Pressable>;
 
   const body = (() => {
     if (authLoading) {
       return (
-        <View style={styles.center}>
-          <ActivityIndicator color={tokens.color.primary} />
-        </View>
+        <StashHomeSkeleton columns={columns} />
       );
     }
 
@@ -445,7 +470,7 @@ export default function StashScreen() {
           refreshing={placesRefreshing}
           bottomInset={tabBarHeight}
           onRefresh={() => { void loadPlaces('refresh'); void refreshShares(); setSourceRevision(n => n + 1); }}
-          onRetry={() => void loadPlaces(placeItems.length ? 'refresh' : 'initial')}
+          onRetry={() => void loadPlaces(retryPlacePage.current && visiblePlaces?.nextCursor ? 'more' : placeItems.length ? 'refresh' : 'initial')}
           onSearch={onPlaceSearch}
           sourceImageFor={item => {
             for (const origin of [...(item.source ? [item.source] : []), ...(item.sources ?? [])]) {
@@ -463,10 +488,10 @@ export default function StashScreen() {
     const productsLoad = resolveListLoadState({
       itemCount: stashProducts.length,
       fetching: (privateFindingsLoading || (status === 'loading' && !looking) || !sharesLoaded) && stashProducts.length === 0,
-      error: status === 'error',
+      error: Boolean(pages.state?.error) || status === 'error',
     });
     if (productsLoad === 'skeleton') {
-      return <StashStaticContent><StashHomeSkeleton /></StashStaticContent>;
+      return <StashStaticContent><StashHomeSkeleton columns={columns} /></StashStaticContent>;
     }
 
     if ((pages.state?.error || status === 'error') && stashProducts.length === 0) {
@@ -499,7 +524,6 @@ export default function StashScreen() {
   })();
 
   const palette = STASH_HEADER[tokens.mode];
-  const titleSize = Math.max(tokens.fontSize.headline, Math.min(28, Math.round(screenWidth / 15)));
   const titleBar = <TopBar
         mode="page" includeTopInset={!user || authLoading}
         title={topTitle}
@@ -510,27 +534,26 @@ export default function StashScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: tokens.color.canvasSoft }]}>
       {user && !authLoading ? <StashScrollFrame key={user.id} header={
-        <View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.sm,paddingBottom:tokens.space.xs,flexDirection:'row',alignItems:'center',justifyContent:'space-between',gap:tokens.space.xs}}>
+        <View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.sm,paddingBottom:tokens.space.xs,flexDirection:stack?'column':'row',alignItems:stack?'flex-start':'center',justifyContent:'space-between',gap:tokens.space.xs}}>
           <Text accessibilityRole="header" numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.78}
-            style={[typeStyle(tokens,'chromeTitle'), {flexShrink:1, color:tokens.immersive.text,
-              fontFamily:tokens.fontFamily.semibold, fontSize:titleSize, lineHeight:titleSize + tokens.space.xs, letterSpacing:-0.5}]}>{topTitle}</Text>
+            style={[screenTitleStyle(tokens, screenWidth), {flexShrink:1, color:myStashChrome(tokens).ink}]}>{topTitle}</Text>
           <PublicStashControls owner={publicOwner} products={bagItems}/>
         </View>
       } saved={<View style={{paddingTop:tokens.space.xs,paddingBottom:tokens.space.md}}>
         <SavedFindsCard key={user.id} owner={user.id} revision={`${revision}:${sourceRevision}`} onOpen={()=>router.push('/stash/saved-finds' as Href)}/>
       </View>} search={<View style={{paddingHorizontal:GUTTER,paddingVertical:tokens.space.xs}}>
           <View style={{flexDirection:'row',alignItems:'center',gap:tokens.space.xs,minHeight:44,
-              paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.md,backgroundColor:palette.search}}>
-            <Ionicons accessible={false} name="search-outline" size={18} color={palette.hint}/>
+              paddingHorizontal:tokens.space.sm,borderRadius:tokens.radius.input,backgroundColor:palette.search}}>
+            <Ionicons accessible={false} name="search-outline" size={ICON.inline} color={palette.hint}/>
             {searchEnabled ? <TextInput accessibilityLabel="Search your Stash" value={input} placeholder="Search your Stash"
               returnKeyType="search" maxLength={160} autoCorrect={false} placeholderTextColor={palette.hint}
               style={[typeStyle(tokens,'body'),{flex:1,minHeight:44,color:palette.searchInk}]} onChangeText={text=>setDraft({owner:user.id,text})}/>
-              : <Text accessibilityState={{disabled:true}} style={[typeStyle(tokens,'bodyMuted'),{color:palette.hint}]}>Search your Stash</Text>}
+              : <Text accessibilityState={{disabled:true}} style={[typeStyle(tokens,'bodyMuted'),{color:palette.hint,flexShrink:1}]}>Search your Stash</Text>}
             {!!input && <Pressable accessibilityRole="button" accessibilityLabel="Clear Stash search" onPress={()=>setDraft({owner:user.id,text:''})}
               style={{minWidth:44,minHeight:44,alignItems:'center',justifyContent:'center'}}>
-              <Ionicons name="close-circle" size={18} color={palette.hint}/></Pressable>}
+              <Ionicons name="close-circle" size={ICON.toolbar} color={palette.hint}/></Pressable>}
           </View>
-        </View>} controls={<View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.xxs,paddingBottom:tokens.space.xxs}}>
+        </View>} controls={<View style={{paddingHorizontal:GUTTER,paddingTop:tokens.space.searchTabsGap - tokens.space.xs,paddingBottom:tokens.space.xxs}}>
           <StashTabs active={stashTab} onChange={onStashTabChange}>
             <StashFilters key={user.id+':'+stashTab} places={stashTab===STASH_SEGMENT.places}
               categories={stashTab===STASH_SEGMENT.places?(placeSummary?.owner===user.id?placeSummary.page.facets??[]:[]):categories}
@@ -564,18 +587,18 @@ export default function StashScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  banners: { gap: 10, marginBottom: 16 },
+  banners: { gap: SPACING.listGap, marginBottom: SPACING.md },
   banner: { flexDirection: 'row', alignItems: 'center' },
-  section: { marginBottom: 28 },
+  section: { marginBottom: SPACING.sectionGap },
   center: {
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
     padding: 28,
-    gap: 12,
+    gap: METRICS.space.sm,
   },
   cta: {
-    marginTop: 10,
+    marginTop: METRICS.space.controlInset,
     paddingHorizontal: 22,
     paddingVertical: 13,
   },

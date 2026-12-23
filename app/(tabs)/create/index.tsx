@@ -1,3 +1,7 @@
+import { StatusBar } from 'expo-status-bar';
+import { CreatorThumbnail, StudioIntro } from '@/components/creator/CreatorPanel';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { ICON } from '@/src/theme/controls';
 import { EmptyState } from '@/components/status/EmptyState';
 import { useAuth } from '@/contexts/AuthContext';
 import { CreateInlineNotice } from '@/components/create/CreateInlineNotice';
@@ -29,7 +33,7 @@ import {
   type UserDraftIngestSummary,
 } from '@/src/services/curation';
 import { ensureMe, type UserSettingsViewModel } from '@/src/services/userApi';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { PRIMARY_ACTION_COLORS, raisedCardChrome } from '@/src/theme/tokens';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { typeStyle } from '@/src/theme/typography';
 import { CREATE_COPY, draftResumeStatusLabel } from '@/src/ui/createCopy';
@@ -526,10 +530,11 @@ export default function CreateSubmitScreen() {
     return <Redirect href={{ pathname: '/settings/creator-onboarding', params: { from: 'studio' } }} />;
   }
 
+  const accent = PRIMARY_ACTION_COLORS[tokens.mode];
   const draftGroups = [
-    { segment: 'continue', rows: segmentedDrafts.continueCreating },
-    { segment: 'processing', rows: segmentedDrafts.processing },
-    { segment: 'attention', rows: segmentedDrafts.needsAttention },
+    { segment: 'continue', title: CREATE_COPY.continueSectionTitle, rows: segmentedDrafts.continueCreating },
+    { segment: 'processing', title: CREATE_COPY.processingSectionTitle, rows: segmentedDrafts.processing },
+    { segment: 'attention', title: CREATE_COPY.attentionSectionTitle, rows: segmentedDrafts.needsAttention },
   ] as const;
   const resumeDraft = (row: UserDraftIngestSummary) =>
     router.push(`/(tabs)/create/review?ingestId=${encodeURIComponent(row.id)}`);
@@ -541,6 +546,7 @@ export default function CreateSubmitScreen() {
     products: 'Find items in your video or add links you already have.',
     publish: 'Check what shoppers will see before you publish.',
   };
+  const stepReady = activeStep === 'video' ? hasVideo : activeStep === 'products' ? hasProducts : canPublish;
   const hint =
     activeStep === 'video'
       ? hasVideo
@@ -564,13 +570,18 @@ export default function CreateSubmitScreen() {
       }}
       style={[styles.draftShortcut, { gap: tokens.space.xs }]}
     >
-      <Ionicons name="document-text-outline" size={16} color={tokens.color.primary} />
-      <Text style={typeStyle(tokens, 'link')}>Drafts</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs,
+        borderRadius: tokens.radius.pill, paddingVertical: tokens.space.xs, paddingHorizontal: tokens.space.sm,
+        backgroundColor: accent.tint }}>
+        <Ionicons name="document-text-outline" size={ICON.compact} color={accent.ink} />
+        <Text style={[typeStyle(tokens, 'tileTitle'), { color: accent.ink }]}>Drafts</Text>
+      </View>
     </Pressable>
   );
 
   return (
     <CreateScreenShell>
+      {focused && <StatusBar style={tokens.mode === 'titanium' ? 'dark' : 'light'} />}
       <Stack.Screen
         options={{
           header: ({ back, navigation }) => (
@@ -594,19 +605,19 @@ export default function CreateSubmitScreen() {
       {showDrafts ? (
         <>
           <ScrollView contentContainerStyle={{ gap: tokens.space.sm, padding: tokens.space.md }}>
-            <Text accessibilityRole="header" style={typeStyle(tokens, 'emptyTitle')}>
-              {CREATE_COPY.studioDraftsTitle}
-            </Text>
-            <Text style={typeStyle(tokens, 'bodyMuted')}>{CREATE_COPY.draftsHubSub}</Text>
+            <StudioIntro step="drafts" title={CREATE_COPY.studioDraftsTitle} body={CREATE_COPY.draftsHubSub} />
             {draftsLoading ? (
               <ActivityIndicator color={tokens.color.primary} />
             ) : segmentedDrafts.isEmpty ? (
               <EmptyState title={CREATE_COPY.continueEmpty} />
             ) : (
               <>
-                {draftGroups.map((group) =>
-                  group.rows.map((row) => renderDraftRow(row, group.segment, tokens, () => resumeDraft(row))),
-                )}
+                {draftGroups.map(group => group.rows.length > 0 && (
+                  <View key={group.segment} style={{ gap: tokens.space.listGap, paddingTop: tokens.space.xs }}>
+                    <SectionHeader title={group.title} />
+                    {group.rows.map(row => renderDraftRow(row, group.segment, tokens, () => resumeDraft(row)))}
+                  </View>
+                ))}
               </>
             )}
           </ScrollView>
@@ -632,50 +643,47 @@ export default function CreateSubmitScreen() {
             style={styles.scroll}
             contentContainerStyle={{ padding: tokens.space.md, gap: tokens.space.md }}
           >
-            <View style={{ gap: tokens.space.xs }}>
-              <Text accessibilityRole="header" style={typeStyle(tokens, 'emptyTitle')}>
-                {stageTitle[activeStep]}
-              </Text>
-              <Text style={typeStyle(tokens, 'bodyMuted')}>{stageBody[activeStep]}</Text>
-            </View>
+            <StudioIntro step={activeStep} title={stageTitle[activeStep]} body={stageBody[activeStep]} />
             {activeStep === 'video' && (
               <>
                 {!selectedVideo && (
                   <>
-                    <Text style={typeStyle(tokens, 'tileTitle')}>Video link</Text>
-                    <View
-                      style={[
-                        styles.fieldRow,
-                        {
-                          backgroundColor: pasteField.backgroundColor,
-                          borderColor: pasteField.borderColor,
-                          borderRadius: tokens.radius.lg,
-                        },
-                      ]}
-                    >
-                      <Ionicons name="link-outline" size={18} color={tokens.color.textMuted} />
-                      <TextInput
-                        value={pasteUrl}
-                        onChangeText={(value) => {
-                          setPasteUrl(value);
-                          setFormError(null);
-                        }}
-                        accessibilityLabel={CREATE_COPY.pasteUrlTitle}
-                        placeholder={CREATE_COPY.pasteUrlTitle}
-                        placeholderTextColor={pasteField.placeholderTextColor}
-                        autoCapitalize="none"
-                        autoCorrect={false}
-                        keyboardType="url"
+                    <View style={{ gap: tokens.space.xs }}>
+                      <Text style={typeStyle(tokens, 'tileTitle')}>Video link</Text>
+                      <View
                         style={[
-                          styles.fieldInput,
+                          styles.fieldRow,
                           {
-                            color: pasteField.color,
-                            fontFamily: tokens.fontFamily.regular,
-                            fontSize: tokens.fontSize.body,
-                            lineHeight: tokens.lineHeight.body,
+                            backgroundColor: pasteField.backgroundColor,
+                            borderColor: pasteField.borderColor,
+                            borderRadius: tokens.radius.input,
                           },
                         ]}
-                      />
+                      >
+                        <Ionicons name="link-outline" size={ICON.inline} color={tokens.color.textMuted} />
+                        <TextInput
+                          value={pasteUrl}
+                          onChangeText={(value) => {
+                            setPasteUrl(value);
+                            setFormError(null);
+                          }}
+                          accessibilityLabel={CREATE_COPY.pasteUrlTitle}
+                          placeholder={CREATE_COPY.pasteUrlTitle}
+                          placeholderTextColor={pasteField.placeholderTextColor}
+                          autoCapitalize="none"
+                          autoCorrect={false}
+                          keyboardType="url"
+                          style={[
+                            styles.fieldInput,
+                            {
+                              color: pasteField.color,
+                              fontFamily: tokens.fontFamily.regular,
+                              fontSize: tokens.fontSize.body,
+                              lineHeight: tokens.lineHeight.body,
+                            },
+                          ]}
+                        />
+                      </View>
                     </View>
                     {urlFieldError ? (
                       <CreateInlineNotice
@@ -690,27 +698,11 @@ export default function CreateSubmitScreen() {
                   <View
                     style={[
                       styles.previewRow,
-                      objectSurface(tokens),
+                      raisedCardChrome(tokens),
                       { gap: tokens.space.sm, padding: tokens.space.sm },
                     ]}
                   >
-                    {selectedVideo.thumbnail ? (
-                      <Image
-                        source={{ uri: selectedVideo.thumbnail }}
-                        style={styles.previewThumb}
-                        contentFit="cover"
-                      />
-                    ) : (
-                      <View
-                        style={[
-                          styles.previewThumb,
-                          styles.thumbPlaceholder,
-                          { backgroundColor: tokens.color.surfaceSubtle },
-                        ]}
-                      >
-                        <Ionicons name="videocam-outline" size={24} color={tokens.color.textMuted} />
-                      </View>
-                    )}
+                    <CreatorThumbnail uri={selectedVideo.thumbnail} />
                     <View style={{ flex: 1, gap: tokens.space.xxs }}>
                       <Text style={typeStyle(tokens, 'tilePrice')}>{CREATE_COPY.videoSelectedBadge}</Text>
                       <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
@@ -747,7 +739,7 @@ export default function CreateSubmitScreen() {
                   </View>
                 ) : null}
 
-                <Text style={typeStyle(tokens, 'sectionTitle')}>{CREATE_COPY.libraryStepTitle}</Text>
+                <SectionHeader title={CREATE_COPY.libraryStepTitle} />
                 <CreateStudioLibraryPicker
                   appearance="studio"
                   selectedUrl={selectedVideo?.sourceUrl}
@@ -758,8 +750,10 @@ export default function CreateSubmitScreen() {
             {activeStep === 'products' && (
               <>
                 {draft && processing && (
-                  <StagedProgressIndicator appearance="studio" stages={mapVideoExtractionStages(draft)}
-                    hint={CREATE_COPY.editorProcessingHint} />
+                  <View style={[raisedCardChrome(tokens), { padding: tokens.space.cardPadding }]}>
+                    <StagedProgressIndicator appearance="studio" stages={mapVideoExtractionStages(draft)}
+                      hint={CREATE_COPY.editorProcessingHint} />
+                  </View>
                 )}
                 {(addingLink || (extracting && !processing)) && (
                   <View
@@ -787,17 +781,9 @@ export default function CreateSubmitScreen() {
                     {includedProducts.map((product) => (
                       <View
                         key={product.id}
-                        style={[styles.previewRow, objectSurface(tokens), { padding: tokens.space.sm }]}
+                        style={[styles.previewRow, raisedCardChrome(tokens), { padding: tokens.space.sm }]}
                       >
-                        {product.image ? (
-                          <Image
-                            source={{ uri: product.image }}
-                            style={styles.productThumb}
-                            contentFit="cover"
-                          />
-                        ) : (
-                          <View style={[styles.productThumb, { backgroundColor: tokens.color.canvasEnd }]} />
-                        )}
+                        <CreatorThumbnail uri={product.image} product />
                         <View style={{ flex: 1, gap: tokens.space.xxs }}>
                           <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
                             {product.name}
@@ -895,7 +881,7 @@ export default function CreateSubmitScreen() {
                   onPress={() => setPreviewOpen(true)}
                   style={[
                     styles.previewRow,
-                    objectSurface(tokens),
+                    raisedCardChrome(tokens),
                     { alignItems: 'flex-start', padding: tokens.space.sm },
                   ]}
                 >
@@ -913,11 +899,14 @@ export default function CreateSubmitScreen() {
                         { backgroundColor: tokens.color.surfaceSubtle },
                       ]}
                     >
-                      <Ionicons name="videocam-outline" size={24} color={tokens.color.textMuted} />
+                      <Ionicons name="videocam-outline" size={ICON.navigation} color={tokens.color.textMuted} />
                     </View>
                   )}
                   <View style={{ flex: 1, gap: tokens.space.xs }}>
-                    <Text style={typeStyle(tokens, 'caption')}>{CREATE_COPY.collectionPreviewLabel}</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs }}>
+                      <Ionicons name="eye-outline" size={ICON.compact} color={accent.ink} />
+                      <Text style={[typeStyle(tokens, 'tileTitle'), { flexShrink: 1, color: accent.ink }]}>{CREATE_COPY.collectionPreviewLabel}</Text>
+                    </View>
                     <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
                       {storyTitle || selectedVideo?.title || selectedVideo?.sourceUrl}
                     </Text>
@@ -1040,9 +1029,11 @@ export default function CreateSubmitScreen() {
             }}
           >
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm }}>
+              <Ionicons accessible={false} name={stepReady
+                ? 'checkmark-circle-outline' : 'lock-closed-outline'} size={ICON.metadata} color={tokens.color.textMuted} />
               <Text style={[typeStyle(tokens, 'caption'), { flex: 1 }]}>{hint}</Text>
               {!!draft?.ingestId && (
-                <Text style={[typeStyle(tokens, 'caption'), { color: tokens.color.success }]}>
+                <Text style={[typeStyle(tokens, 'tileMeta'), { color: tokens.color.successText, maxWidth: '38%' }]}>
                   Draft created
                 </Text>
               )}
@@ -1130,15 +1121,6 @@ export default function CreateSubmitScreen() {
   );
 }
 
-function objectSurface(tokens: ReturnType<typeof useThemeTokens>) {
-  const chrome = outlineCardChrome(tokens);
-  return {
-    ...chrome,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: tokens.radius.lg,
-  };
-}
-
 function renderDraftRow(
   row: UserDraftIngestSummary,
   segment: CreateDraftSegment,
@@ -1159,24 +1141,20 @@ function renderDraftRow(
       onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${action} ${row.videoTitle || row.sourceUrl}`}
-      style={({ pressed }) => [styles.draftRow, objectSurface(tokens), { padding: tokens.space.sm, opacity: pressed ? tokens.motion.pressOpacity : 1 }]}
+      style={({ pressed }) => [styles.draftRow, raisedCardChrome(tokens), { padding: tokens.space.sm, opacity: pressed ? tokens.motion.pressOpacity : 1 }]}
     >
-      {row.thumbnail ? (
-        <Image source={{ uri: row.thumbnail }} style={styles.draftThumb} contentFit="cover" />
-      ) : (
-        <View style={[styles.draftThumb, { backgroundColor: tokens.color.canvasEnd }]} />
-      )}
+      <CreatorThumbnail uri={row.thumbnail} />
       <View style={{ flex: 1, gap: tokens.space.xxs }}>
         <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
           {row.videoTitle || row.sourceUrl}
         </Text>
-        <Text numberOfLines={1} style={typeStyle(tokens, 'tileMeta')}>
+        <Text style={[typeStyle(tokens, 'tileMeta'), segment === 'attention' && { color: tokens.color.warning }]}>
           {[draftResumeStatusLabel(row.status), updated].filter(Boolean).join(' · ')}
         </Text>
       </View>
-      <View style={{ flexShrink: 0, flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs }}>
-        <Text style={typeStyle(tokens, 'link')}>{action}</Text>
-        <Ionicons name="chevron-forward-outline" size={14} color={tokens.color.primary} />
+      <View style={{ maxWidth: '34%', flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs }}>
+        <Text style={[typeStyle(tokens, 'link'), { flexShrink: 1 }]}>{action}</Text>
+        <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.color.primary} />
       </View>
     </Pressable>
   );
@@ -1207,14 +1185,11 @@ function createStudioStyles(tokens: ReturnType<typeof useThemeTokens>) { return 
     alignItems: 'center',
     gap: tokens.space.sm,
   },
-  previewThumb: { width: 56, height: 64, borderRadius: tokens.radius.sm },
   publishThumb: { width: 88, height: 104, borderRadius: tokens.radius.md },
-  productThumb: { width: 64, height: 64, borderRadius: tokens.radius.md },
   miniThumb: { width: 36, height: 36, borderRadius: tokens.radius.sm },
   thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
-  rowAction: { minHeight: 44, justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, paddingLeft: tokens.space.sm },
-  productAction: { minHeight: 44, justifyContent: 'center', paddingHorizontal: tokens.space.xxs },
-  previewThumbs: { flexDirection: 'row', gap: tokens.space.xs },
+  rowAction: { maxWidth: '32%', minHeight: 44, justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, paddingLeft: tokens.space.sm },
+  productAction: { maxWidth: '32%', minHeight: 44, justifyContent: 'center', paddingHorizontal: tokens.space.xxs },
+  previewThumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.xs },
   draftRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm },
-  draftThumb: { width: 44, height: 52, borderRadius: tokens.radius.sm },
 }); }

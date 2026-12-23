@@ -1,3 +1,5 @@
+import { ICON } from '@/src/theme/controls';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import React from 'react';
 import {
   KeyboardAvoidingView,
@@ -38,10 +40,10 @@ export function FormSheet({
           accessibilityViewIsModal
           style={{
             backgroundColor: t.color.canvas,
-            borderTopLeftRadius: t.radius.xxl,
-            borderTopRightRadius: t.radius.xxl,
+            borderTopLeftRadius: t.radius.sheet,
+            borderTopRightRadius: t.radius.sheet,
             maxHeight: '90%',
-            paddingHorizontal: t.space.lg,
+            paddingHorizontal: t.space.sheetGutter,
             paddingTop: t.space.xs,
             paddingBottom: Math.max(inset.bottom, t.space.md),
           }}
@@ -63,14 +65,14 @@ export function FormSheet({
               accessibilityLabel="Close dialog"
               accessibilityRole="button"
               onPress={onClose}
-              style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}
+              style={{ width: MIN_TOUCH_TARGET, height: MIN_TOUCH_TARGET, alignItems: 'center', justifyContent: 'center' }}
             >
-              <Ionicons name="close-outline" size={24} color={t.color.icon} />
+              <Ionicons name="close-outline" size={ICON.toolbar} color={t.color.icon} />
             </Pressable>
           </View>
           <ScrollView
             keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ gap: t.space.md, paddingBottom: t.space.xs }}
+            contentContainerStyle={{ gap: t.space.sheetSectionGap, paddingBottom: t.space.xs }}
           >
             {children}
           </ScrollView>

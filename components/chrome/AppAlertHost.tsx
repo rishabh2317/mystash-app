@@ -1,3 +1,4 @@
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import React, {useSyncExternalStore} from 'react';
 import {Modal, Platform, Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {FullWindowOverlay} from 'react-native-screens';
@@ -26,7 +27,7 @@ export function AppAlertHost() {
           const cancel = button.style === 'cancel', destructive = button.style === 'destructive';
           const primary = !cancel && index === dialog.buttons.length-1;
           return <Pressable key={index} accessibilityRole="button" onPress={()=>appAlerts.finish(dialog,button.onPress)}
-            style={({pressed})=>({minHeight:44,justifyContent:'center',alignItems:'center',padding:tokens.space.xs,
+            style={({pressed})=>({minHeight: MIN_TOUCH_TARGET,justifyContent:'center',alignItems:'center',padding:tokens.space.xs,
               borderRadius:tokens.radius.md, opacity:pressed?tokens.motion.pressOpacity:1,
               backgroundColor:primary&&!destructive?tokens.color.primaryFill:tokens.color.surfaceSubtle})}>
             <Text style={[typeStyle(tokens,'cta'),{textAlign:'center',color:destructive?tokens.color.danger:primary?tokens.color.onPrimary:tokens.color.text}]}>{button.text}</Text>

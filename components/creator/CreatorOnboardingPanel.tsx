@@ -1,3 +1,5 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { CreatorCardRings } from './CreatorCardRings';
 import { MerchantBadges } from '@/components/commerce/MerchantBadges';
 import { Ionicons } from '@expo/vector-icons';
@@ -24,7 +26,7 @@ import { Text } from '@/components/ui/Text';
 import { TextInput } from '@/components/ui/TextInput';
 import { StatusBlock } from '@/components/status/StatusBlock';
 import { useCreatorOnboarding } from '@/src/hooks/useCreatorOnboarding';
-import { CREATOR_PAGE_COLORS, PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
+import { METRICS, CREATOR_PAGE_COLORS, PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { pickProviderAccount, providerStatusLabel } from '@/src/ui/connectedAccounts';
@@ -48,8 +50,9 @@ type Sheet = keyof typeof titles;
 
 export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void; onExit(): void }) {
   const t = useThemeTokens();
-  const { width, fontScale } = useWindowDimensions();
-  const narrowCard = width / fontScale < 390;
+  const viewport = useWindowDimensions();
+  const {textWidth, wide} = responsiveLayout(viewport);
+  const narrowCard = textWidth < 390;
   const avatarSize = narrowCard ? 36 : 48;
   const c = PRIMARY_ACTION_COLORS[t.mode];
   const flow = useCreatorOnboarding(onStudio);
@@ -167,7 +170,7 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
       onPress={act}
       style={styles.icon}
     >
-      <Ionicons name={name} size={24} color={t.color.icon} />
+      <Ionicons name={name} size={ICON.navigation} color={t.color.icon} />
     </Pressable>
   );
   const avatar = draft.photo ? (
@@ -184,7 +187,7 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
       style={[
         box,
         row,
-        { overflow: 'hidden', borderRadius: 15, padding: narrowCard ? t.space.xs : t.space.sm, gap: narrowCard ? t.space.xxs : t.space.xs, backgroundColor: colors.pass },
+        { overflow: 'hidden', borderRadius: t.radius.card, padding: narrowCard ? t.space.xs : t.space.sm, gap: narrowCard ? t.space.xxs : t.space.xs, backgroundColor: colors.pass },
       ]}
     >
       <CreatorCardRings color={colors.passRing} />
@@ -218,7 +221,7 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
           paddingHorizontal: narrowCard ? t.space.xs : t.space.sm,
         }}
       >
-        <Ionicons name="cloud-upload-outline" size={16} color={colors.name} accessible={false} />
+        <Ionicons name="cloud-upload-outline" size={ICON.compact} color={colors.name} accessible={false} />
         <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85} style={[narrowCard ? typeStyle(t, 'caption') : label, { flexShrink: 1, color: colors.name, textAlign: 'center' }]}>
           {flow.uploadingPhoto ? 'Uploading…' : draft.photo ? 'Change Photo' : 'Profile photo'}
         </Text>
@@ -275,7 +278,7 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
                 Turn videos into collections of products and places. Share them on socials.
               </Text>
               <View style={row}>
-                <Ionicons name="link-outline" size={16} color={c.ink} />
+                <Ionicons name="link-outline" size={ICON.compact} color={c.ink} />
                 <Text style={[typeStyle(t, 'caption'), { color: c.ink, flex: 1 }]}>
                   Earn commissions with your own affiliate links.
                 </Text>
@@ -337,11 +340,11 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
                   box,
                   {
                     overflow: 'hidden',
-                    borderRadius: 19,
+                    borderRadius: t.radius.feature,
                     gap: 0,
                     backgroundColor: colors.ready,
-                    paddingVertical: width >= 410 ? 22 : 19,
-                    paddingHorizontal: width >= 410 ? 19 : 16,
+                    paddingVertical: wide ? 22 : 19,
+                    paddingHorizontal: wide ? 19 : 16,
                   },
                 ]}
               >
@@ -350,22 +353,22 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
                   style={{
                     width: 39,
                     height: 39,
-                    borderRadius: 12,
+                    borderRadius: t.radius.compact,
                     backgroundColor: colors.mark,
                     alignItems: 'center',
                     justifyContent: 'center',
                     marginBottom: 17,
                   }}
                 >
-                  <Ionicons name="checkmark" size={18} color={colors.check} />
+                  <Ionicons name="checkmark" size={ICON.inline} color={colors.check} />
                 </View>
                 <Text
                   accessibilityRole="header"
-                  style={[heading, { fontSize: 44, lineHeight: 46, color: colors.readyInk }]}
+                  style={[heading, { fontSize: METRICS.fontSize.hero, lineHeight: METRICS.lineHeight.hero, color: colors.readyInk }]}
                 >
                   {'Your Studio\nis open.'}
                 </Text>
-                <Text style={[body, { marginTop: 10, color: colors.readyBody }]}>
+                <Text style={[body, { marginTop: METRICS.space.controlInset, color: colors.readyBody }]}>
                   {handle} is ready to start a collection.
                 </Text>
               </View>
@@ -379,7 +382,7 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
               >
                 <Image
                   source={COFFEE_RUN}
-                  style={{ height: width >= 410 ? 155 : 132, width: '100%' }}
+                  style={{ height: wide ? 155 : 132, width: '100%' }}
                   contentFit="cover"
                   contentPosition={{ top: '35%', left: '50%' }}
                 />
@@ -416,7 +419,7 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
           ) : (
             <>
               <View style={[row, { paddingVertical: t.space.xs }]}>
-                <Ionicons name="lock-closed-outline" size={16} color={c.ink} />
+                <Ionicons name="lock-closed-outline" size={ICON.compact} color={c.ink} />
                 <Text style={[typeStyle(t, 'caption'), { flex: 1 }]}>
                   Your creator page will be public. Your private Stash stays private.
                 </Text>
@@ -467,7 +470,7 @@ export function CreatorOnboardingPanel({ onStudio, onExit }: { onStudio(): void;
                   </View>
                   <Ionicons
                     name={selected === item.id ? 'checkmark' : 'pricetag-outline'}
-                    size={18}
+                    size={ICON.inline}
                     color={c.ink}
                   />
                 </Pressable>

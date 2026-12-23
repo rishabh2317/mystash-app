@@ -1,6 +1,8 @@
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -26,6 +28,7 @@ type Props = {
 export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
   const { tokens } = useThemeMode();
 
+  const {compact, stack} = responsiveLayout(useWindowDimensions());
   const brand = PRIMARY_ACTION_COLORS[tokens.mode];
   return (
     <View
@@ -68,7 +71,9 @@ export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
               style={({ pressed }) => [
                 styles.step,
                 {
-                  gap: tokens.space.xs,
+                  flexDirection: stack ? 'column' : 'row',
+                  paddingVertical: stack ? tokens.space.xs : 0,
+                  gap: compact ? tokens.space.xxs : tokens.space.xs,
                   borderRadius: tokens.radius.md,
                   backgroundColor: isCurrent ? brand.tint : 'transparent',
                   opacity: pressed ? tokens.motion.pressOpacity : 1,
@@ -85,9 +90,9 @@ export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
                 ]}
               >
                 {isComplete ? (
-                  <Ionicons name="checkmark" size={16} color={tokens.color.success} />
+                  <Ionicons name="checkmark" size={ICON.compact} color={tokens.color.success} />
                 ) : !unlocked ? (
-                  <Ionicons name="lock-closed-outline" size={14} color={color} />
+                  <Ionicons name="lock-closed-outline" size={ICON.metadata} color={color} />
                 ) : (
                   <Text
                     style={[
@@ -106,7 +111,7 @@ export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
                     color,
                     fontSize: tokens.fontSize.caption,
                     lineHeight: tokens.lineHeight.caption,
-                    flexShrink: 1,
+                    textAlign: 'center', flexShrink: 1,
                   },
                 ]}
               >
@@ -135,5 +140,5 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: 'center',
   },
-  badge: { width: 21, height: 21, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  badge: { minWidth: 21, minHeight: 21, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
 });

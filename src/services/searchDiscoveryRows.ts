@@ -1,3 +1,4 @@
+import { readFailure } from '../ui/apiFailure';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { FEED_VIDEO_COLUMNS } from '../ui/feedQuery';
 
@@ -13,7 +14,10 @@ export async function searchDiscoveryRows(db: SupabaseClient, signal?: AbortSign
     .order('sort_order', { referencedTable: 'video_products' })
     .order('id', { referencedTable: 'video_products' })
     .limit(12, { referencedTable: 'video_products' });
-  const { data, error } = await (signal ? query.abortSignal(signal) : query);
-  if (error) throw Error('Discovery unavailable');
+  const { data, error, status } = await (signal ? query.abortSignal(signal) : query);
+  if (error) {
+    const failure = readFailure(status ? {status} : error, 'Discovery unavailable');
+    throw Object.assign(new Error(failure.message), {status});
+  }
   return data ?? [];
 }

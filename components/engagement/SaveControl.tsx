@@ -1,3 +1,6 @@
+import { METRICS } from '@/src/theme/tokens';
+import { PressFeedback } from '@/components/ui/PressFeedback';
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -7,7 +10,10 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 
+import { ReelReaction, reelStyles } from './ReelReaction';
+
 type Props = {
+  reelCount?: number;
   isSaved: boolean;
   pending?: boolean;
   disabled?: boolean;
@@ -26,6 +32,7 @@ export function SaveControl({
   pending = false,
   disabled = false,
   iconOnly = false,
+  reelCount,
   immersive = false,
   onPress,
 }: Props) {
@@ -52,11 +59,12 @@ export function SaveControl({
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ disabled, busy: pending, selected: isSaved }}
-      hitSlop={hitSlopToMinTarget(40)}
+      accessibilityValue={reelCount == null ? undefined : { text: String(reelCount) }}
+      hitSlop={reelCount == null ? hitSlopToMinTarget(40) : undefined}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[
-        iconOnly ? styles.iconBtn : styles.btn,
+        reelCount != null ? reelStyles.target : iconOnly ? styles.iconBtn : styles.btn,
         {
           backgroundColor: immersive
             ? 'transparent'
@@ -68,16 +76,22 @@ export function SaveControl({
         },
       ]}
     >
-      <>
-          <Ionicons
-            name={isSaved ? 'bookmark' : 'bookmark-outline'}
-            size={iconOnly ? 20 : 18}
-            color={iconOnly ? iconColor : color}
-          />
+      {reelCount != null ? (
+        <ReelReaction pressed={pressed} icon={isSaved ? 'bookmark' : 'bookmark-outline'} count={reelCount} />
+      ) : (
+        <>
+          <PressFeedback pressed={pressed}>
+            <Ionicons
+              name={isSaved ? 'bookmark' : 'bookmark-outline'}
+              size={iconOnly ? ICON.card : ICON.inline}
+              color={iconOnly ? iconColor : color}
+            />
+          </PressFeedback>
           {iconOnly ? null : (
-            <Text style={[styles.label, { color, fontSize: tokens.fontSize.bodyStrong }]}>{label}</Text>
-          )}
-      </>
+              <Text style={[styles.label, { color, fontSize: tokens.fontSize.bodyStrong }]}>{label}</Text>
+            )}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -85,11 +99,11 @@ export function SaveControl({
 const styles = StyleSheet.create({
   btn: {
     minHeight: 40,
-    paddingHorizontal: 12,
+    paddingHorizontal: METRICS.space.sm,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 6,
+    gap: METRICS.space.compactInset,
   },
   iconBtn: {
     width: 40,
@@ -98,6 +112,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   label: {
-    fontWeight: '700',
+    fontWeight: METRICS.fontWeight.bold,
   },
 });

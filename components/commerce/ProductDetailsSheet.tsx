@@ -1,3 +1,4 @@
+import { METRICS, RADII } from '@/src/theme/tokens';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Dimensions, Modal, Pressable, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -185,7 +186,7 @@ export function ProductDetailsSheet({
                   </Text>
                   {needsReadMore ? (
                     <TouchableOpacity onPress={() => setDescExpanded((v) => !v)}>
-                      <Text style={{ color: tokens.color.accent, fontWeight: '700' }}>
+                      <Text style={{ color: tokens.color.accent, fontWeight: METRICS.fontWeight.bold }}>
                         {descExpanded ? 'Show less' : 'Read more'}
                       </Text>
                     </TouchableOpacity>
@@ -286,11 +287,10 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.45)',
   },
   sheet: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
+    borderTopLeftRadius: RADII.sheet,
+    borderTopRightRadius: RADII.sheet,
     overflow: 'hidden',
   },
   handle: {
@@ -298,38 +298,37 @@ const styles = StyleSheet.create({
     width: 40,
     height: 4,
     borderRadius: 2,
-    marginTop: 10,
-    marginBottom: 6,
+    marginTop: METRICS.space.controlInset,
+    marginBottom: METRICS.space.compactInset,
   },
-  scroll: { paddingBottom: 24 },
+  scroll: { paddingBottom: METRICS.space.lg },
   carousel: { maxHeight: 280 },
   hero: {
     width: Dimensions.get('window').width,
     height: 280,
-    backgroundColor: 'rgba(128,128,128,0.2)',
   },
-  dots: { textAlign: 'center', fontSize: 12, marginTop: 6, fontWeight: '600' },
-  content: { paddingHorizontal: 16, paddingTop: 12 },
-  brand: { fontSize: 12, fontWeight: '800', textTransform: 'uppercase', letterSpacing: 0.5 },
-  title: { fontSize: 22, fontWeight: '900', marginTop: 4, lineHeight: 28 },
-  badgeRow: { marginTop: 8 },
-  merchantLine: { marginTop: 8, fontSize: 14, fontWeight: '600' },
-  price: { marginTop: 8, fontSize: 20, fontWeight: '800' },
-  availability: { marginTop: 4, fontSize: 13 },
-  descBlock: { marginTop: 18, gap: 6 },
-  sectionTitle: { fontSize: 16, fontWeight: '800' },
-  desc: { fontSize: 14, lineHeight: 21 },
+  dots: { textAlign: 'center', fontSize: METRICS.fontSize.metadata, marginTop: METRICS.space.compactInset, fontWeight: METRICS.fontWeight.semibold },
+  content: { paddingHorizontal: METRICS.space.md, paddingTop: METRICS.space.sm },
+  brand: { fontSize: METRICS.fontSize.metadata, fontWeight: METRICS.fontWeight.extraBold, textTransform: 'uppercase', letterSpacing: 0.5 },
+  title: { fontSize: METRICS.fontSize.headline, fontWeight: METRICS.fontWeight.black, marginTop: METRICS.space.xxs, lineHeight: METRICS.lineHeight.headline },
+  badgeRow: { marginTop: METRICS.space.xs },
+  merchantLine: { marginTop: METRICS.space.xs, fontSize: METRICS.fontSize.supporting, fontWeight: METRICS.fontWeight.semibold },
+  price: { marginTop: METRICS.space.xs, fontSize: METRICS.fontSize.display, fontWeight: METRICS.fontWeight.extraBold },
+  availability: { marginTop: METRICS.space.xxs, fontSize: METRICS.fontSize.caption },
+  descBlock: { marginTop: 18, gap: METRICS.space.compactInset },
+  sectionTitle: { fontSize: METRICS.fontSize.title, fontWeight: METRICS.fontWeight.extraBold },
+  desc: { fontSize: METRICS.fontSize.supporting, lineHeight: METRICS.lineHeight.description },
   secondaryCta: {
-    marginTop: 10,
-    paddingVertical: 14,
+    marginTop: METRICS.space.controlInset,
+    paddingVertical: METRICS.space.mediaGutter,
     alignItems: 'center',
     borderWidth: 1,
   },
-  secondaryCtaText: { fontWeight: '800', fontSize: 16 },
-  secondaryRow: { marginTop: 14, gap: 8 },
+  secondaryCtaText: { fontWeight: METRICS.fontWeight.extraBold, fontSize: METRICS.fontSize.title },
+  secondaryRow: { marginTop: METRICS.space.mediaGutter, gap: METRICS.space.xs },
   secondaryBtn: {
-    paddingVertical: 10,
+    paddingVertical: METRICS.space.controlInset,
     alignItems: 'center',
   },
-  secondaryText: { fontSize: 14, fontWeight: '700' },
+  secondaryText: { fontSize: METRICS.fontSize.supporting, fontWeight: METRICS.fontWeight.bold },
 });

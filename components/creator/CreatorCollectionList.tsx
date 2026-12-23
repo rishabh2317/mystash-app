@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { useThemeTokens } from '@/src/theme/useThemeTokens';
 import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React from 'react';
@@ -37,8 +39,7 @@ export function CreatorCollectionList({
   onRetry,
   ListHeaderComponent,
 }: Props) {
-  const muted = isLight ? '#4E5257' : '#AEB8C5';
-  const text = isLight ? '#1A1A1B' : '#F8FAFC';
+  const { color: { text } } = useThemeTokens();
   const { width: screenWidth } = useWindowDimensions();
   const cellWidth = profileGridCellWidth(
     screenWidth,
@@ -51,7 +52,7 @@ export function CreatorCollectionList({
     return (
       <View style={styles.centered}>
         {ListHeaderComponent}
-        <ActivityIndicator style={{ marginTop: 24 }} color={text} />
+        <ActivityIndicator style={{ marginTop: METRICS.space.lg }} color={text} />
       </View>
     );
   }
@@ -77,7 +78,7 @@ export function CreatorCollectionList({
         <EmptyState title={emptyMessage} />
       }
       ListFooterComponent={
-        loadingMore ? <ActivityIndicator style={{ marginVertical: 16 }} color={text} /> : null
+        loadingMore ? <ActivityIndicator style={{ marginVertical: METRICS.space.md }} color={text} /> : null
       }
       renderItem={({ item }) => (
         <View style={{ width: cellWidth }}>
@@ -93,7 +94,7 @@ export function CreatorCollectionList({
 const styles = StyleSheet.create({
   content: {
     paddingHorizontal: PROFILE_VIDEO_GRID_GUTTER,
-    paddingBottom: 40,
+    paddingBottom: METRICS.space.listEnd,
   },
   row: {
     gap: PROFILE_VIDEO_GRID_GAP,
@@ -101,17 +102,17 @@ const styles = StyleSheet.create({
   },
   centered: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: METRICS.space.panelInset,
   },
   message: {
     textAlign: 'center',
-    fontSize: 14,
-    marginTop: 12,
+    fontSize: METRICS.fontSize.supporting,
+    marginTop: METRICS.space.sm,
   },
   retry: {
     alignSelf: 'center',
-    marginTop: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    marginTop: METRICS.space.sm,
+    paddingHorizontal: METRICS.space.md,
+    paddingVertical: METRICS.space.controlInset,
   },
 });

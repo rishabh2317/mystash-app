@@ -80,6 +80,13 @@ function load(file) {
   mod.require = (id) => {
     if (id === 'react') return reactAdapter;
     if (id === 'react-native') return nativeAdapters;
+    // Static rendering has no native animation clock. Evaluate the reduced-motion end state.
+    if (id === 'react-native-reanimated') return {
+      __esModule: true, default: { View: nativeAdapters.View },
+      useReducedMotion: () => true, ReduceMotion: { System: 'system' },
+      useAnimatedStyle: compute => compute(), withTiming: target => target,
+      Easing: { out: curve => curve, cubic: x => x ** 3 },
+    };
     if (id === '@/contexts/ThemeContext' || id === '@/src/theme/useThemeTokens') {
       return { useThemeMode: () => ({ tokens }), useThemeTokens: () => tokens };
     }
@@ -210,24 +217,32 @@ try {
           React.createElement(PlaceCard, { item, onSearch: (url) => searched.push(url), onOpenSource: (source) => opened.push(source), onRemove: () => removed.push(item.id) })));
         const styles = captured.views.map((p) => nativeWeb.StyleSheet.flatten(p.style) ?? {});
         assert.ok(styles.some((s) => s.aspectRatio === PRODUCT_CARD_LAYOUT.relatedMediaAspect));
-        assert.ok(styles.some((s) => s.boxShadow && s.backgroundColor === tokens.color.surfaceRaised && s.borderRadius === tokens.radius.lg && !s.borderWidth));
-        const search = captured.actions.find((p) => p.accessibilityLabel === 'Search Google, Potato Head Beach Club');
+        const card = styles.find(s => s.backgroundColor === tokens.color.surfaceRaised &&
+          s.borderRadius === tokens.radius.card && !s.borderWidth);
+        assert.ok(card, 'Place card must retain its raised surface and borderless corners');
+        assert.deepEqual(card.boxShadow, theme === 'titanium'
+          ? [{offsetX: 0, offsetY: 2, blurRadius: 8, color: '#1D152B14'}] : undefined);
+        const search = captured.actions.find((p) => p.accessibilityLabel === 'Search places, Potato Head Beach Club');
         const source = captured.actions.find((p) => p.accessibilityLabel === 'Source video, Potato Head Beach Club');
         const remove = captured.actions.find(p => p.accessibilityLabel === 'Remove Potato Head Beach Club from My Stash');
-        assert.ok(search && source && remove);
+        assert.ok(search, 'Place card must expose the Search places footer');
+        assert.ok(source, 'Source video must be available');
+        assert.ok(remove, 'Remove must be available');
         assert.ok(!renderToStaticMarkup(React.createElement(React.Fragment, null, source.children)).includes('Source video'));
         const sourceStyle = nativeWeb.StyleSheet.flatten(source.style({ pressed: false }));
         assert.ok(sourceStyle.width + 2 * source.hitSlop >= 44);
         assert.ok(sourceStyle.height + 2 * source.hitSlop >= 44);
-        for (const action of [search]) {
-          const style = nativeWeb.StyleSheet.flatten(typeof action.style === 'function' ? action.style({ pressed: false }) : action.style);
-          assert.ok(style.minHeight >= 44); assert.equal(style.alignSelf, 'stretch');
-        }
+        const footer = nativeWeb.StyleSheet.flatten(search.style({ pressed: false }));
+        assert.equal(footer.alignSelf, 'stretch');
+        // The pressable wraps the full-height footer row and its top padding.
+        const row = React.Children.only(search.children);
+        assert.ok(nativeWeb.StyleSheet.flatten(row.props.style).minHeight >= 44);
+        assert.ok(renderToStaticMarkup(row).includes('Search places'));
         assert.ok(html.includes('Seminyak') && html.includes('Place photo, Potato Head Beach Club'));
         assert.equal(observations.length, 0, 'render does not send an event');
         allowObservations = true;
-        search.onPress({ stopPropagation() {} }); let stopped=0; source.onPress({ stopPropagation() { stopped++; } }); remove.onPress({ stopPropagation() { stopped++; } });
-        assert.equal(stopped,2); assert.deepEqual(removed,[item.id]);
+        let stopped=0; search.onPress({ stopPropagation() { stopped++; } }); source.onPress({ stopPropagation() { stopped++; } }); remove.onPress({ stopPropagation() { stopped++; } });
+        assert.equal(stopped,3); assert.deepEqual(removed,[item.id]);
         allowObservations = false;
         assert.deepEqual(searched, [destination.url]); assert.deepEqual(opened, [item.sourceVideo]);
         assert.deepEqual(observations.splice(0), [['place.outbound_requested', 'place', 'a', 'stash', { destination_kind: 'search' }]]);
@@ -267,6 +282,51 @@ try {
       captured = null; checks++;
     }
   }
+  // Inside My Stash the same card routes secondary actions through a modal.
+  const { StashCardMenus } = load(path.join(root, 'components/commerce/CardMediaActions'));
+  const originalPlatform = nativeAdapters.Platform;
+  for (const theme of ['titanium', 'nebula']) for (const os of ['android', 'ios']) {
+    tokens = getThemeTokens(theme);
+    nativeAdapters.Platform = { ...nativeWeb.Platform, OS: os };
+    const item = fixtures[0];
+    const calls = [];
+    const props = {
+      item, onPress: () => calls.push('details'), onSearch: url => calls.push(url),
+      onOpenSource: source => calls.push(source), onRemove: () => calls.push('remove'),
+    };
+    const renderCard = () => renderControlled(StashCardMenus.Provider, {
+      value: true, children: React.createElement(PlaceCard, props),
+    });
+    const press = label => {
+      const action = captured.actions.find(a => a.accessibilityLabel === label);
+      assert.ok(action && !action.disabled, label);
+      let stopped = false;
+      action.onPress({ stopPropagation() { stopped = true; } });
+      assert.ok(stopped, label + ' must not open details');
+    };
+    controlled = { count: Infinity, values: new Map() };
+    renderCard();
+    allowObservations = true;
+    press('Search places, ' + item.name);
+    allowObservations = false;
+    assert.deepEqual(calls.splice(0), [destination.url]);
+    assert.deepEqual(observations.splice(0), [['place.outbound_requested', 'place', item.id, 'stash', { destination_kind: 'search' }]]);
+    for (const [label, result] of [['Source video', item.sourceVideo], ['Remove', 'remove']]) {
+      assert.equal(captured.nativeModal.visible, false);
+      press('More actions for ' + item.name);
+      renderCard();
+      assert.equal(captured.nativeModal.visible, true);
+      press(label);
+      if (os === 'ios') assert.deepEqual(calls, [], 'wait for native menu dismissal');
+      else assert.deepEqual(calls, [result]);
+      captured.nativeModal.onDismiss();
+      assert.deepEqual(calls.splice(0), [result]);
+      renderCard();
+      assert.equal(captured.nativeModal.visible, false);
+    }
+    controlled = null; captured = null; checks++;
+  }
+  nativeAdapters.Platform = originalPlatform;
   // Exercise the real shelf state setters and rerender, without a browser/server.
   // Only root-owned state is controlled; all nested/native hooks remain real SSR.
   for (const theme of ['titanium', 'nebula']) {
@@ -416,11 +476,20 @@ try {
       isMuted: false, onVolumeToggle() {}, bottomOffset: 120,
       like: { isLiked: true, pending: true, count: 7, onPress() {} },
       save: { isSaved: true, pending: true, count: 3, onPress() {} },
+      share: { count: 1200, onPress() {} },
     });
     assert.ok(html.includes('Mute'));
     assert.ok(html.includes('7') && html.includes('3'));
     assert.ok(captured.actions.some(action => action.accessibilityLabel === 'Unlike Reel' && !action.disabled));
     assert.ok(captured.actions.some(action => action.accessibilityLabel === 'Saved' && !action.disabled));
+    assert.equal(captured.actions.length, 4);
+    for (const [label, count, visible] of [['Unlike Reel', 7, '7'], ['Saved', 3, '3'], ['Share', 1200, '1.2K']]) {
+      const action = captured.actions.find(item => item.accessibilityLabel === label);
+      assert.equal(action.accessibilityValue.text, String(count));
+      assert.ok(renderToStaticMarkup(action.children).includes('>' + visible + '<'));
+      const target = nativeWeb.StyleSheet.flatten(action.style);
+      assert.ok(target.minWidth >= 48 && target.minHeight >= 48);
+    }
     checks++;
     renderControlled(FollowControl, { isFollowing: true, pending: true, immersive: true, onPress() {} });
     assert.ok(captured.actions.some(action => action.accessibilityLabel === 'Following' && !action.disabled));

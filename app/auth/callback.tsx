@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { type Href, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
@@ -108,11 +109,11 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    gap: METRICS.space.sm,
   },
   text: {
-    fontSize: 14,
-    paddingHorizontal: 24,
+    fontSize: METRICS.fontSize.supporting,
+    paddingHorizontal: METRICS.space.lg,
     textAlign: 'center',
   },
 });

@@ -14,7 +14,7 @@ import {
   type CreatorAnalyticsSummary,
 } from '@/src/services/engagementApi';
 import { ensureMe } from '@/src/services/userApi';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { METRICS, outlineCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import {
   ANALYTICS_COPY,
@@ -116,19 +116,19 @@ export default function AnalyticsScreen() {
             </View>
 
             <View style={{ flexDirection: 'row', gap: tokens.space.md }}>
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: METRICS.space.hair }}>
                 <Text style={typeStyle(tokens, 'tileTitle')}>
                   {formatAnalyticsCount(analytics.totals.followers)}
                 </Text>
                 <Text style={typeStyle(tokens, 'tileMeta')}>{ANALYTICS_COPY.followers}</Text>
               </View>
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: METRICS.space.hair }}>
                 <Text style={typeStyle(tokens, 'tileTitle')}>
                   {formatAnalyticsCount(analytics.totals.saves)}
                 </Text>
                 <Text style={typeStyle(tokens, 'tileMeta')}>{ANALYTICS_COPY.saves}</Text>
               </View>
-              <View style={{ flex: 1, gap: 2 }}>
+              <View style={{ flex: 1, gap: METRICS.space.hair }}>
                 <Text style={typeStyle(tokens, 'tileTitle')}>
                   {formatAnalyticsCount(analytics.totals.productRedirects)}
                 </Text>
@@ -162,7 +162,7 @@ export default function AnalyticsScreen() {
                       ) : (
                         <View style={[styles.thumb, { backgroundColor: tokens.color.canvasEnd }]} />
                       )}
-                      <View style={{ flex: 1, gap: 2 }}>
+                      <View style={{ flex: 1, gap: METRICS.space.hair }}>
                         <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
                           {c.title?.trim() || 'Collection'}
                         </Text>
@@ -187,5 +187,5 @@ export default function AnalyticsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   row: { flexDirection: 'row', alignItems: 'center' },
-  thumb: { width: 56, height: 72, borderRadius: 8 },
+  thumb: { width: 56, height: 72, borderRadius: METRICS.radius.sm },
 });

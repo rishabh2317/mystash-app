@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { View } from 'react-native';
@@ -44,7 +45,7 @@ export function CollectionHero({ collection, media }: Props) {
       <View style={{ gap: tokens.space.xs }}>
         {metaItems.map((item) => (
           <View key={item.id} style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xs }}>
-            <Ionicons name={item.icon} size={15} color={FIND_HEADER.accent} />
+            <Ionicons name={item.icon} size={ICON.compact} color={FIND_HEADER.accent} />
             <Text style={[typeStyle(tokens, 'caption'), { flexShrink: 1, color: FIND_HEADER.muted }]}>
               {item.label}
             </Text>

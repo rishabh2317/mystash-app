@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { CHROME } from '@/src/theme/palettes';
 import { useAuth } from '@/contexts/AuthContext';
 import { CreateInlineNotice } from '@/components/create/CreateInlineNotice';
 import { CreateScreenShell } from '@/components/create/CreateScreenShell';
@@ -235,7 +237,7 @@ export default function ManualProductsScreen() {
           style={{
             color: tokens.color.textMuted,
             fontSize: tokens.fontSize.bodyStrong,
-            lineHeight: 20,
+            lineHeight: METRICS.lineHeight.supporting,
           }}
         >
           {CREATE_COPY.manualSubhead}
@@ -244,7 +246,7 @@ export default function ManualProductsScreen() {
         <Text
           style={{
             color: tokens.color.textMuted,
-            fontSize: 13,
+            fontSize: METRICS.fontSize.caption,
             fontWeight: tokens.fontWeight.semibold,
           }}
         >
@@ -283,7 +285,7 @@ export default function ManualProductsScreen() {
         <Text
           style={{
             color: tokens.color.textMuted,
-            fontSize: 13,
+            fontSize: METRICS.fontSize.caption,
             fontWeight: tokens.fontWeight.semibold,
           }}
         >
@@ -311,7 +313,7 @@ export default function ManualProductsScreen() {
         <Text
           style={{
             color: tokens.color.textMuted,
-            fontSize: 13,
+            fontSize: METRICS.fontSize.caption,
             fontWeight: tokens.fontWeight.semibold,
             marginTop: tokens.space.xs,
           }}
@@ -347,12 +349,12 @@ export default function ManualProductsScreen() {
                   styles.removeBtn,
                   {
                     backgroundColor:
-                      tokens.mode === 'titanium' ? 'rgba(185,28,28,0.14)' : 'rgba(252,165,165,0.2)',
+                      CHROME[tokens.mode].dangerTint,
                     borderRadius: tokens.radius.sm + 2,
                   },
                 ]}
               >
-                <Text style={{ color: tokens.color.danger, fontSize: 16, fontWeight: tokens.fontWeight.bold }}>
+                <Text style={{ color: tokens.color.danger, fontSize: METRICS.fontSize.title, fontWeight: tokens.fontWeight.bold }}>
                   ✕
                 </Text>
               </TouchableOpacity>
@@ -391,7 +393,7 @@ export default function ManualProductsScreen() {
         ) : null}
 
         <TouchableOpacity
-          style={[styles.primary, primary, { marginTop: tokens.space.sm, paddingVertical: 14 }]}
+          style={[styles.primary, primary, { marginTop: tokens.space.sm, paddingVertical: METRICS.space.mediaGutter }]}
           disabled={!canSubmit}
           onPress={onFetchDetails}
           accessibilityState={{ busy }}
@@ -442,7 +444,7 @@ export default function ManualProductsScreen() {
                     ]}
                   />
                 )}
-                <View style={{ flex: 1, gap: 4 }}>
+                <View style={{ flex: 1, gap: METRICS.space.xxs }}>
                   <Text
                     style={{
                       color: tokens.color.text,
@@ -463,7 +465,7 @@ export default function ManualProductsScreen() {
               style={[
                 styles.secondaryFull,
                 {
-                  backgroundColor: tokens.color.cta,
+                  backgroundColor: tokens.color.primaryFill,
                   borderRadius: tokens.radius.md,
                   marginTop: tokens.space.xxs,
                 },
@@ -472,7 +474,7 @@ export default function ManualProductsScreen() {
             >
               <Text
                 style={{
-                  color: tokens.color.successOn,
+                  color: tokens.color.onPrimary,
                   fontWeight: tokens.fontWeight.extraBold,
                   fontSize: tokens.fontSize.body,
                 }}
@@ -490,13 +492,13 @@ export default function ManualProductsScreen() {
 const styles = StyleSheet.create({
   scroll: { flex: 1 },
   centered: { justifyContent: 'center', alignItems: 'center' },
-  inner: { flexGrow: 1, padding: 20, paddingTop: 12, gap: 10, paddingBottom: 40 },
+  inner: { flexGrow: 1, padding: METRICS.space.panelInset, paddingTop: METRICS.space.sm, gap: METRICS.space.controlInset, paddingBottom: METRICS.space.listEnd },
   input: {
     borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: METRICS.space.mediaGutter,
+    paddingVertical: METRICS.space.sm,
   },
-  rowWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  rowWrap: { flexDirection: 'row', alignItems: 'center', gap: METRICS.space.xs },
   rowInput: { flex: 1 },
   removeBtn: {
     width: 36,
@@ -507,17 +509,17 @@ const styles = StyleSheet.create({
   primary: {
     alignItems: 'center',
   },
-  outlineBtn: { alignSelf: 'flex-start', paddingVertical: 8 },
+  outlineBtn: { alignSelf: 'flex-start', paddingVertical: METRICS.space.xs },
   previewCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    padding: 10,
+    gap: METRICS.space.sm,
+    padding: METRICS.space.controlInset,
     borderWidth: 1,
   },
-  previewThumb: { width: 64, height: 64, borderRadius: 10 },
+  previewThumb: { width: 64, height: 64, borderRadius: METRICS.radius.preview },
   secondaryFull: {
-    paddingVertical: 14,
+    paddingVertical: METRICS.space.mediaGutter,
     alignItems: 'center',
   },
 });

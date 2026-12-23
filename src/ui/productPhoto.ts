@@ -1,3 +1,4 @@
+import { CATALOG_IMAGE_PLACEHOLDER } from '../types/catalogProduct';
 import { originalPhotoUrl, productPhotoUrl } from '../../backend/src/product-observation/productPhoto';
 import { publicImageUrl } from '../../backend/src/public-stash/publicMedia';
 
@@ -5,7 +6,7 @@ import { publicImageUrl } from '../../backend/src/public-stash/publicMedia';
 export function photoSources(primary?: string | null, gallery: readonly string[] = []) {
   const urls = new Set<string>();
   function add(raw?: string | null) {
-    if (!raw || !/^https?:\/\//i.test(raw)) return;
+    if (!raw || raw === CATALOG_IMAGE_PLACEHOLDER || !/^https?:\/\//i.test(raw)) return;
     const uri = productPhotoUrl(raw);
     urls.add(uri);
     const original = originalPhotoUrl(uri);

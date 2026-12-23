@@ -15,9 +15,10 @@ export const PRODUCT_CARD_LAYOUT = {
 export const CARD_NAME_PROPS = { numberOfLines: 1, ellipsizeMode: 'tail' } as const;
 
 /** Full-width product and place media shares the card's upper corners. Only the copy is inset. */
-export function gridCardLayout(tokens: ThemeTokens) {
+export function gridCardLayout(tokens: ThemeTokens, compactRail = false) {
   return {
-    media: { borderTopLeftRadius: tokens.radius.lg, borderTopRightRadius: tokens.radius.lg, overflow: 'hidden' as const },
-    body: { paddingHorizontal: tokens.space.sm, paddingTop: tokens.space.sm, gap: tokens.space.xxs },
+    media: { borderTopLeftRadius: tokens.radius.card, borderTopRightRadius: tokens.radius.card, overflow: 'hidden' as const },
+    body: compactRail ? { paddingHorizontal: tokens.space.xs, paddingTop: tokens.space.xs, gap: 0 }
+      : { paddingHorizontal: tokens.space.cardPadding, paddingTop: tokens.space.imageLabelGap, gap: tokens.space.metadataGap },
   };
 }

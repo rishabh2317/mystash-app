@@ -19,7 +19,7 @@ import { formatEngagementCount } from '@/src/ui/formatEngagementCount';
 export const SEARCH_DISCOVER_COPY = {
   latestPosts: 'Latest posts',
   collections: 'Collections',
-  creators: 'Discover Creators',
+  creators: 'Discover creators',
   productCollections: 'Products by creator',
   recentProducts: 'Recently tagged products',
   emptyHint: 'Search for products, creators or collections.',

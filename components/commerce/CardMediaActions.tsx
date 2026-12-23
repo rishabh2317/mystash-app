@@ -1,4 +1,6 @@
+import { ICON } from '@/src/theme/controls';
 import React, {createContext, useContext} from 'react';
+import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
 import { OverflowMenu, type OverflowMenuItem } from '@/components/chrome/OverflowMenu';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -25,18 +27,18 @@ export function CardMediaActions({ title, onPlay, onRemove, sourceImage }: { tit
       <OverflowMenu items={items} accessibilityLabel={`More actions for ${title}`} deferUntilDismiss
         trigger={<View style={{width:32,height:32,borderRadius:tokens.radius.md,alignItems:'center',justifyContent:'center',
           backgroundColor:tokens.color.canvasSoft}}>
-          <Ionicons accessible={false} name="ellipsis-horizontal" size={18} color={tokens.color.text}/>
+          <Ionicons accessible={false} name="ellipsis-horizontal" size={ICON.inline} color={tokens.color.text}/>
         </View>}/>
     </View>;
   }
   return <View pointerEvents="box-none" style={StyleSheet.absoluteFill}>
     {items.map(({ id, icon, label, onPress }) => <Pressable key={id} accessibilityRole="button"
-        accessibilityLabel={label} hitSlop={6} onPress={event => { event.stopPropagation(); onPress(); }}
+        accessibilityLabel={label} hitSlop={hitSlopToMinTarget(32)} onPress={event => { event.stopPropagation(); onPress(); }}
         style={({ pressed }) => ({ position: 'absolute', bottom: tokens.space.xs, [id === 'source' ? 'left' : 'right']: tokens.space.xs,
           width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderRadius: tokens.radius.pill,
           borderWidth: StyleSheet.hairlineWidth, borderColor: tokens.immersive.border,
           backgroundColor: tokens.immersive.controlStrong, opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
-        <Ionicons accessible={false} name={icon} size={15} color={tokens.immersive.icon} />
+        <Ionicons accessible={false} name={icon} size={ICON.compact} color={tokens.immersive.icon} />
       </Pressable>)}
   </View>;
 }

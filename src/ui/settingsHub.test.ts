@@ -28,6 +28,9 @@ describe('settings hub', () => {
     assert.match(src, /settings\/data-preferences/);
     const data = readFileSync(join(ROOT, 'app/settings/data-preferences.tsx'), 'utf8');
     assert.match(data, /AnalyticsPrivacyControls/);
+    const preferences = src.slice(src.indexOf('title={SETTINGS_COPY.preferences}'), src.indexOf('title={SETTINGS_COPY.creator}'));
+    assert.match(preferences, /SETTINGS_COPY.shoppingCountry/);
+    assert.doesNotMatch(preferences, /AnalyticsPrivacyControls/);
     assert.match(data, /settings\/blocked-accounts/);
     assert.match(src, /SETTINGS_COPY\.shoppingCountry/);
     assert.match(src, /toggleTheme/);

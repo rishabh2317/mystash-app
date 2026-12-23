@@ -3,6 +3,8 @@ export type ProductPageOfferAction = 'buy' | 'listing' | 'none';
 export type ProductPageOffer = {
   merchantDomain?: string;
   findAction?: {findId:string;productId:string;country:string};
+  /** Display evidence only. Never authorizes a merchant redirect. */
+  verifiedExact?: boolean;
   variant?: { status: 'matching' | 'unconfirmed' | 'alternative'; label: string };
   id: string;
   merchant: string | null;
@@ -82,7 +84,6 @@ export type ProductPageView = {
   source: ProductPageSource | null;
   relatedMedia: ProductPageRelatedMedia[];
   reviews: ProductPageReviews | null;
-  compareAvailable: boolean;
   /** True while imported product details are still being filled in. */
   detailsUpdating: boolean;
 };

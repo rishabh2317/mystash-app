@@ -1,3 +1,6 @@
+import { readFailure } from '@/src/ui/apiFailure';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { FailureState } from '@/components/status/FailureState';
 import { useAuth } from '@/contexts/AuthContext';
 import { CollectionExposure } from '@/src/analytics/CollectionExposure';
 import { TopBar } from '@/components/chrome/TopBar';
@@ -52,6 +55,8 @@ function WatchFeed() {
   const [videos, setVideos] = useState<Video[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const insets = useSafeAreaInsets();
+  const [issue, setIssue] = useState<{ more: boolean; message: string } | null>(null);
   const [failureKind, setFailureKind] = useState<FeedFailureKind | null>(null);
   const [viewportHeight, setViewportHeight] = useState(0);
   const [teachDismissed, setTeachDismissed] = useState<boolean | null>(null);
@@ -108,6 +113,7 @@ function WatchFeed() {
       const { showFullScreenSpinner, isCancelled } = opts;
       const requestGeneration = ++requestGenerationRef.current;
       refreshingPageRef.current = true;
+      setIssue(null);
       try {
         if (showFullScreenSpinner) setLoading(true);
         productsLoadedRef.current.clear();
@@ -120,7 +126,9 @@ function WatchFeed() {
       } catch (error) {
         if (isCancelled?.() || requestGeneration !== requestGenerationRef.current) return;
         const kind = classifyFeedLoadFailure(error);
-        if (hasLoadedOnce.current && videosRef.current.length > 0) {
+        const failure = readFailure(error, 'Couldn’t refresh Watch.');
+        if (failure.retain && hasLoadedOnce.current && videosRef.current.length > 0) {
+          setIssue({ more: false, message: failure.message });
           setFailureKind(null);
         } else {
           setFailureKind(kind);
@@ -261,6 +269,7 @@ function WatchFeed() {
   const loadMore = useCallback(() => {
     if (!isFocused || !hasMoreRef.current || loadingMoreRef.current || refreshingPageRef.current || !hasLoadedOnce.current) return;
     loadingMoreRef.current = true;
+    setIssue(null);
     const generation = requestGenerationRef.current;
     void fetchFeedPage(cursorRef.current)
       .then((page) => {
@@ -278,7 +287,15 @@ function WatchFeed() {
         }
       })
       .catch((error) => {
-        console.error('Feed page failed:', error);
+        if (generation !== requestGenerationRef.current) return;
+        const failure = readFailure(error, 'Couldn’t load more videos.');
+        if (!failure.retain) {
+          setFailureKind(classifyFeedLoadFailure(error));
+          videosRef.current = [];
+          setVideos([]);
+          return;
+        }
+        setIssue({ more: true, message: failure.message });
       })
       .finally(() => {
         loadingMoreRef.current = false;
@@ -455,7 +472,7 @@ function WatchFeed() {
         maxToRenderPerBatch={2}
         windowSize={3}
         initialNumToRender={2}
-        onEndReached={loadMore}
+        onEndReached={issue ? undefined : loadMore}
         onEndReachedThreshold={0.8}
         extraData={`${activeIndex}:${itemHeight}:${engagement.showFollow}:${engagement.isFollowing}:${engagement.followPending}:${engagement.showLike}:${engagement.likePending}:${engagement.savePending}:${engagement.isLiked}:${engagement.likeCount}:${engagement.isSaved}:${engagement.savesCount}:${engagement.sharesCount}:${engagement.moreFromCreator?.collectionId ?? ''}`}
         refreshControl={
@@ -490,6 +507,12 @@ function WatchFeed() {
       ) : null}
       <FeedTeachHint visible={showTeach} onDismiss={persistTeachDismiss} />
       {chrome}
+      {issue && (!issue.more || activeIndex === videos.length - 1) && (
+        <View style={{ position: 'absolute', top: insets.top + tokens.space.sm,
+          left: tokens.space.screenGutter, right: tokens.space.screenGutter }}>
+          <FailureState variant="inline" error={issue.message} onRetry={issue.more ? loadMore : onRefresh} />
+        </View>
+      )}
     </View>
   );
 }

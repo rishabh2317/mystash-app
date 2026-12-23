@@ -126,7 +126,9 @@ describe('import share poll lifecycle', () => {
     assert.match(hook, /finishFetch/);
     assert.match(hook, /bagHasInFlightShares/);
     assert.doesNotMatch(search, /useImportSharesPoll/);
-    const find=readFileSync(join(process.cwd(),'app/(tabs)/find/index.tsx'),'utf8');
+    const route = readFileSync(join(process.cwd(), 'app/(tabs)/find/index.tsx'), 'utf8');
+    assert.match(route, /<FindScreen\s*\/>/);
+    const find = readFileSync(join(process.cwd(), 'components/find/FindScreen.tsx'), 'utf8');
     assert.match(find,/useFindActivity/);
     assert.match(find,/activityReader\.refresh\(\)/);
     assert.doesNotMatch(hook, /supabase\.channel|WebSocket|new QueryClient|zustand/i);

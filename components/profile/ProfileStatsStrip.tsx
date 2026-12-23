@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -108,9 +109,9 @@ const styles = StyleSheet.create({
   cell: {
     flex: 1,
     alignItems: 'center',
-    gap: 2,
+    gap: METRICS.space.hair,
     minWidth: 0,
-    paddingVertical: 2,
+    paddingVertical: METRICS.space.hair,
   },
   cellCompact: {
     flex: 0,

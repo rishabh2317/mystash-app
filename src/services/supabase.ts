@@ -152,11 +152,10 @@ export async function fetchFeedPage(cursor: FeedCursor | null): Promise<{ videos
   if (cursor) {
     query = query.or(`created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`);
   }
-  const { data, error } = await query;
+  const { data, error, status } = await query;
 
   if (error) {
-    console.error('Supabase feed page error:', error.code, error.message);
-    throw new Error(error.message || 'Could not load videos from Supabase');
+    throw Object.assign(new Error(error.message || 'Could not load videos from Supabase'), {status, code: error.code});
   }
 
   const rows = (data ?? []) as DatabaseVideo[];

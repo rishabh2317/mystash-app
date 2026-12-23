@@ -33,3 +33,16 @@ test('finds without accessible history still distinguish saved merchant links fr
   }
   await assert.rejects(savedFindShopping({ ...saved, importId: null }, { detail: async () => detail, findingShopping: async () => ({ url: 'javascript:alert(1)', listings: [] }) }));
 });
+
+test('uses only matching history for the source card without another request',async()=>{
+  let reads=0;
+  const sources:string[]=[];
+  for(const current of [detail,{...detail,id:'other'}, {...detail,products:[]}]) {
+    await savedFindShopping(saved,{
+      detail:async()=>{reads++;return current;},
+      findingShopping:async()=>({url:discovery.url,listings:[]}),
+    },source=>sources.push(source.id));
+  }
+  assert.equal(reads,3);
+  assert.deepEqual(sources,[detail.id]);
+});

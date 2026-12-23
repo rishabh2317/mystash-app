@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -33,15 +34,13 @@ export function ListRowGroup({ rows }: Props) {
   if (rows.length === 0) return null;
 
   return (
-    <View style={{ ...informationCardShadow(tokens), borderRadius: tokens.radius.xl }}>
+    <View style={{ ...informationCardShadow(tokens), borderRadius: tokens.radius.card }}>
       <View
         style={[
           styles.group,
           {
-            ...outlineCardChrome(tokens),
-            borderRadius: tokens.radius.xl,
-            shadowOpacity: 0,
-            elevation: 0,
+            ...outlineCardChrome(tokens, 'flat'),
+            borderRadius: tokens.radius.card,
           },
         ]}
       >
@@ -95,7 +94,7 @@ export function ListRowGroup({ rows }: Props) {
               </Text>
             ) : null}
           </View>
-          <Ionicons name="chevron-forward-outline" size={16} color={tokens.color.textMuted} />
+          <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.color.textMuted} />
         </Pressable>
         ))}
       </View>

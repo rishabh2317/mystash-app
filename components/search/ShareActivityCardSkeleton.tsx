@@ -3,7 +3,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { SkeletonBlock } from '@/components/status/SkeletonBlock';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { outlineCardChrome } from '@/src/theme/tokens';
+import { METRICS, raisedCardChrome } from '@/src/theme/tokens';
 
 export function ShareActivityCardSkeleton() {
   const tokens = useThemeTokens();
@@ -12,13 +12,13 @@ export function ShareActivityCardSkeleton() {
       style={[
         styles.wrap,
         {
-          ...outlineCardChrome(tokens),
+          ...raisedCardChrome(tokens, 'grouped'),
           borderRadius: tokens.radius.lg,
         },
       ]}
     >
       <View style={styles.card}>
-        <SkeletonBlock width={48} height={48} radius={tokens.radius.md} />
+        <SkeletonBlock width={48} height={48} radius={tokens.radius.thumbnail} />
         <View style={styles.body}>
           <SkeletonBlock height={14} width="60%" />
           <SkeletonBlock height={13} />
@@ -37,12 +37,12 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 12,
+    gap: METRICS.space.sm,
+    paddingHorizontal: METRICS.space.sm,
+    paddingVertical: METRICS.space.sm,
   },
   body: {
     flex: 1,
-    gap: 6,
+    gap: METRICS.space.compactInset,
   },
 });

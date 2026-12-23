@@ -1,3 +1,4 @@
+import { METRICS, RADII } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import React from 'react';
 import { Image } from 'expo-image';
@@ -34,7 +35,7 @@ export function CreatorCard({ creator, onPress }: Props) {
         <Image source={{ uri: creator.avatarUrl }} style={styles.avatar} contentFit="cover" />
       ) : (
         <View style={[styles.avatar, styles.avatarFallback, { backgroundColor: tokens.color.canvasEnd }]}>
-          <Text style={{ color: tokens.color.text, fontWeight: '700' }}>
+          <Text style={{ color: tokens.color.text, fontWeight: METRICS.fontWeight.bold }}>
             {(name[0] ?? '?').toUpperCase()}
           </Text>
         </View>
@@ -58,21 +59,21 @@ const styles = StyleSheet.create({
   card: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    padding: 8,
-    borderRadius: 14,
+    gap: METRICS.space.controlInset,
+    padding: METRICS.space.xs,
+    borderRadius: RADII.card,
     borderWidth: StyleSheet.hairlineWidth,
   },
   avatar: {
     width: 44,
     height: 44,
-    borderRadius: 22,
+    borderRadius: METRICS.radius.xxl,
   },
   avatarFallback: {
     alignItems: 'center',
     justifyContent: 'center',
   },
   body: { flex: 1 },
-  handle: { fontSize: 13 },
-  stats: { fontSize: 12, marginTop: 2 },
+  handle: { fontSize: METRICS.fontSize.caption },
+  stats: { fontSize: METRICS.fontSize.metadata, marginTop: METRICS.space.hair },
 });

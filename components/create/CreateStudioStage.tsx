@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { LayoutAnimation, Platform, Pressable, StyleSheet, UIManager, View } from 'react-native';
@@ -96,7 +97,7 @@ export function CreateStudioStage({
           ]}
         >
           {complete && !expanded ? (
-            <Ionicons name="checkmark" size={18} color={tokens.color.onPrimarySurface} />
+            <Ionicons name="checkmark" size={ICON.inline} color={tokens.color.onPrimarySurface} />
           ) : (
             <Text
               style={[
@@ -128,10 +129,10 @@ export function CreateStudioStage({
           </Text>
         </View>
         <View style={[styles.accessories, { gap: tokens.space.xs, paddingTop: tokens.space.xs }]}>
-          {locked ? <Ionicons name="lock-closed-outline" size={16} color={tokens.color.textMuted} /> : null}
+          {locked ? <Ionicons name="lock-closed-outline" size={ICON.compact} color={tokens.color.textMuted} /> : null}
           <Ionicons
             name={expanded ? 'chevron-up-outline' : 'chevron-down-outline'}
-            size={18}
+            size={ICON.chevron}
             color={tokens.color.textMuted}
           />
         </View>

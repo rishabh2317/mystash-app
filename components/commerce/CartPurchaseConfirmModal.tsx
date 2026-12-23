@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -51,7 +52,7 @@ export function CartPurchaseConfirmModal({
               accessibilityRole="button"
               accessibilityLabel={BAG_COPY.keepInBagAction}
             >
-              <Text style={{ color: tokens.color.text, fontWeight: '700' }}>
+              <Text style={{ color: tokens.color.text, fontWeight: METRICS.fontWeight.bold }}>
                 {BAG_COPY.keepInBagAction}
               </Text>
             </Pressable>
@@ -60,12 +61,12 @@ export function CartPurchaseConfirmModal({
               style={[
                 styles.btn,
                 styles.yesBtn,
-                { backgroundColor: tokens.color.cta, borderRadius: tokens.radius.md },
+                { backgroundColor: tokens.color.dangerFill, borderRadius: tokens.radius.md },
               ]}
               accessibilityRole="button"
               accessibilityLabel={BAG_COPY.removeFromBag}
             >
-              <Text style={{ color: tokens.color.successOn, fontWeight: '800' }}>Remove</Text>
+              <Text style={{ color: tokens.color.dangerOn, fontWeight: METRICS.fontWeight.extraBold }}>Remove</Text>
             </Pressable>
           </View>
         </View>
@@ -78,21 +79,21 @@ const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
     justifyContent: 'center',
-    padding: 24,
+    padding: METRICS.space.lg,
   },
   card: {
-    padding: 20,
-    gap: 12,
+    padding: METRICS.space.panelInset,
+    gap: METRICS.space.sm,
   },
-  title: { fontSize: 18, fontWeight: '800' },
-  subtitle: { fontSize: 14, lineHeight: 20 },
-  row: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  title: { fontSize: METRICS.fontSize.detail, fontWeight: METRICS.fontWeight.extraBold },
+  subtitle: { fontSize: METRICS.fontSize.supporting, lineHeight: METRICS.lineHeight.supporting },
+  row: { flexDirection: 'row', gap: METRICS.space.controlInset, marginTop: METRICS.space.xs },
   btn: {
     flex: 1,
     alignItems: 'center',
-    paddingVertical: 12,
+    paddingVertical: METRICS.space.sm,
     borderWidth: 1,
-    paddingHorizontal: 8,
+    paddingHorizontal: METRICS.space.xs,
   },
   yesBtn: { borderWidth: 0 },
 });

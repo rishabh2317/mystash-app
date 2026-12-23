@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { shopColumns } from '@/src/theme/responsive';
 import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import React, { useState } from 'react';
@@ -101,7 +103,8 @@ export function CreatorProfile({
     });
     setDiscoverExpanded(value => !value);
   };
-  const { width: screenWidth } = useWindowDimensions();
+  const { width: screenWidth, fontScale } = useWindowDimensions();
+  const productColumns = shopColumns(screenWidth, fontScale);
   const gutter = tokens.space.md;
   const gap = tokens.space.sm;
   const videoCellWidth = profileGridCellWidth(
@@ -110,7 +113,7 @@ export function CreatorProfile({
     PROFILE_VIDEO_GRID_GAP,
     PROFILE_VIDEO_GRID_COLUMNS,
   );
-  const productCellWidth = profileGridCellWidth(screenWidth, gutter, gap);
+  const productCellWidth = profileGridCellWidth(screenWidth, gutter, gap, productColumns);
   const discover = useDiscoverCreators({
     enabled: discoverExpanded,
     excludeUserId: creator.userId,
@@ -130,7 +133,7 @@ export function CreatorProfile({
         onTabChange={onTabChange}
         discoverExpanded={discoverExpanded}
         onToggleDiscover={toggleDiscover}
-        afterIdentity={discoverExpanded ? <DiscoverCreatorsSection items={discover.items} loading={discover.loading} /> : null}
+        afterIdentity={discoverExpanded ? <DiscoverCreatorsSection items={discover.items} loading={discover.loading} error={discover.error} onRetry={discover.reload} /> : null}
       />
     </View>
   );
@@ -234,7 +237,7 @@ export function CreatorProfile({
       <View style={[styles.centered, { paddingHorizontal: gutter }]}>
         {header}
         <View style={{ marginTop: tokens.space.md }}>
-          <SkeletonGrid columns={2} gap={gap}>
+          <SkeletonGrid columns={productColumns} gap={gap}>
             <ProductCardSkeleton variant="related" />
             <ProductCardSkeleton variant="related" />
             <ProductCardSkeleton variant="related" />
@@ -255,18 +258,18 @@ export function CreatorProfile({
 
   return (
     <FlatList
-      key={CREATOR_PROFILE_FLATLIST_KEYS.products}
+      key={`${CREATOR_PROFILE_FLATLIST_KEYS.products}-${productColumns}`}
       data={products}
       keyExtractor={(item) => item.catalogProductId ?? item.id}
-      numColumns={2}
-      columnWrapperStyle={productRowStyle}
+      numColumns={productColumns}
+      columnWrapperStyle={productColumns > 1 ? productRowStyle : undefined}
       contentContainerStyle={productContentStyle}
       ListHeaderComponent={<>{header}{productsError ? <FailureState error={productsError} variant="inline" onRetry={onRetry} /> : null}</>}
       ListEmptyComponent={empty('No products yet')}
       ListFooterComponent={
         productLoad === 'contentPaginating' ? (
           <View style={{ marginVertical: tokens.space.md }}>
-            <SkeletonGrid columns={2} gap={gap}>
+            <SkeletonGrid columns={productColumns} gap={gap}>
               <ProductCardSkeleton variant="related" />
               <ProductCardSkeleton variant="related" />
             </SkeletonGrid>
@@ -274,7 +277,7 @@ export function CreatorProfile({
         ) : null
       }
       renderItem={({ item }) => (
-        <View style={{ width: productCellWidth }}>
+        <View style={{ width: productCellWidth, marginBottom: productColumns === 1 ? gap : 0 }}>
           <ProductCard
             product={item}
             variant="related"
@@ -292,7 +295,7 @@ export function CreatorProfile({
 
 const styles = StyleSheet.create({
   content: {
-    paddingBottom: 40,
+    paddingBottom: METRICS.space.listEnd,
   },
   row: {
     alignItems: 'flex-start',
@@ -302,13 +305,13 @@ const styles = StyleSheet.create({
   },
   message: {
     textAlign: 'center',
-    fontSize: 14,
-    marginTop: 12,
+    fontSize: METRICS.fontSize.supporting,
+    marginTop: METRICS.space.sm,
   },
   retry: {
     alignSelf: 'center',
-    marginTop: 12,
-    paddingHorizontal: 16,
-    paddingVertical: 10,
+    marginTop: METRICS.space.sm,
+    paddingHorizontal: METRICS.space.md,
+    paddingVertical: METRICS.space.controlInset,
   },
 });

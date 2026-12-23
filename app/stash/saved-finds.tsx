@@ -1,3 +1,6 @@
+import { SkeletonGrid } from '@/components/status/SkeletonStack';
+import { SkeletonBlock } from '@/components/status/SkeletonBlock';
+import { tileWidthFor } from '@/src/theme/responsive';
 import React,{useRef,useState} from 'react';
 import {ActivityIndicator,FlatList,View,useWindowDimensions,type ViewToken} from 'react-native';
 import {useRouter,type Href} from 'expo-router';
@@ -37,9 +40,9 @@ function SavedFindsGrid(){
   const onVisible=useRef(({viewableItems}:{viewableItems:ViewToken[]})=>{
     viewport.current(null,viewableItems.map(token=>token.item.id));
   }).current;
-  const available=width-insets.left-insets.right-2*t.space.md;
-  const columns=Math.max(2,Math.min(5,Math.floor((available+t.space.xs)/(96*Math.max(1,fontScale)+t.space.xs))));
-  const tileWidth=Math.floor((available-(columns-1)*t.space.xs)/columns);
+  const available=width-insets.left-insets.right-2*t.space.screenGutter;
+  const columns=Math.max(1,Math.min(5,Math.floor((available+t.space.gridGap)/(96*Math.max(1,fontScale)+t.space.gridGap))));
+  const tileWidth=tileWidthFor(available,columns,t.space.gridGap);
   return <View style={{flex:1,backgroundColor:t.color.canvasSoft,paddingLeft:insets.left,paddingRight:insets.right}}>
     <TopBar mode="page" title="Saved from your Finds" showBack onBack={()=>router.canGoBack()?router.back():router.replace('/(tabs)/stash')}/>
     <View style={{paddingHorizontal:t.space.sm}}>
@@ -47,16 +50,24 @@ function SavedFindsGrid(){
         onSelect={key=>setSource(sources.find(option=>option.key===key)?.key ?? 'all')}/>
     </View>
     <FlatList key={columns+source} data={history.items} numColumns={columns} keyExtractor={item=>item.id}
-      contentContainerStyle={{padding:t.space.md,paddingBottom:t.space.lg+insets.bottom,gap:t.space.md}}
-      columnWrapperStyle={{gap:t.space.xs}} scrollEventThrottle={32}
+      contentContainerStyle={{padding:t.space.screenGutter,paddingBottom:t.space.lg+insets.bottom,gap:t.space.gridGap}}
+      columnWrapperStyle={columns>1?{gap:t.space.gridGap}:undefined} scrollEventThrottle={32}
       onViewableItemsChanged={onVisible} onScroll={e=>history.trackViewport(e.nativeEvent.contentOffset.y)}
       renderItem={({item})=><StashSourceCard source={savedFindSource(item)} width={tileWidth} onPress={()=>router.push(`/stash/source/${item.id}` as Href)}/>}
       onEndReached={()=>{if(!history.moreError)void history.loadMore()}} onEndReachedThreshold={0.4}
       refreshing={history.refreshing} onRefresh={()=>void history.refresh()}
       ListHeaderComponent={history.error?<FailureState variant="inline" error={history.error} onRetry={()=>void history.refresh()}/>:null}
-      ListEmptyComponent={history.error?null:!history.loaded?<ActivityIndicator color={t.color.primary}/>:
+      ListEmptyComponent={history.error?null:!history.loaded?<View accessible accessibilityState={{busy:true}} accessibilityLabel="Loading saved Finds">
+          <SkeletonGrid columns={columns} gap={t.space.gridGap}>
+            {Array.from({length:columns*2},(_,i)=><View key={i} style={{gap:t.space.xs}}>
+              <SkeletonBlock height={tileWidth} radius={t.radius.md}/>
+              <SkeletonBlock height={t.lineHeight.caption} width="80%"/>
+              <SkeletonBlock height={t.lineHeight.micro} width="45%"/>
+            </View>)}
+          </SkeletonGrid>
+        </View>:
         <EmptyState icon="albums-outline" title="No saved Finds" body={source==='all'?'Finds with saved products or places will appear here.':'There are no saved Finds from this source.'}/>}
       ListFooterComponent={history.moreError?<FailureState variant="inline" error={history.moreError} onRetry={()=>void history.loadMore()}/>:
-        history.loadingMore?<ActivityIndicator color={t.color.primary}/>:null}/>
+        history.loadingMore?<ActivityIndicator accessibilityLabel="Loading more saved Finds" color={t.color.primary}/>:null}/>
   </View>;
 }

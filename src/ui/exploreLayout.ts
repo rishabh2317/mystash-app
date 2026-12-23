@@ -1,3 +1,4 @@
+import { shopColumns } from '../theme/responsive';
 /** Shared Explore geometry for content, snapping and loading states. */
 export const EXPLORE_ASPECT = {
   collection: 3 / 4,
@@ -14,6 +15,6 @@ export function exploreLayout(width: number, fontScale: number) {
     collection: Math.max(116, Math.min(132, Math.round(width * 0.31))) + extra,
     creator: Math.max(112, Math.min(120, Math.round(width * 0.28))) + extra,
     product: Math.max(134, Math.min(140, Math.round(width * 0.35))) + extra,
-    columns: width < 340 || fontScale >= 1.6 ? 1 : 2,
+    columns: width < 340 ? 1 : shopColumns(width, fontScale),
   };
 }

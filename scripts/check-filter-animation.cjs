@@ -87,8 +87,8 @@ function loadComponent(file) {
     if (id === '@/contexts/ThemeContext') return { useThemeMode: () => ({ tokens }) };
     if (id === '@/src/ui/usePrefersReducedMotion') return { usePrefersReducedMotion: () => reducedMotion };
     if (id === '@/src/theme/tokens') return theme;
-    if (id.startsWith('@/')) {
-      const source = path.join(root, id.slice(2));
+    if (id.startsWith('@/') || id.startsWith('./') || id.startsWith('../')) {
+      const source = id.startsWith('@/') ? path.join(root, id.slice(2)) : path.resolve(path.dirname(file), id);
       return loadComponent(['.ts', '.tsx'].map(ext => source + ext).find(fs.existsSync) ?? source);
     }
     return require(id);
@@ -125,6 +125,9 @@ for (const mode of ['titanium', 'nebula']) for (const reduce of [false, true]) {
   refs = []; states = []; animations.length = 0;
   let button = render(false);
   assert.deepEqual(renderedGradients, theme.FILTER_CHIP_DEPTH[mode].raisedRims);
+  const target = web.StyleSheet.flatten(button.style);
+  assert.ok(target.minHeight >= 48 && target.minWidth >= 48, 'Keep the full filter touch target');
+  assert.equal(target.transform, undefined, 'The hit area must not move when pressed');
   button.onPressIn(); button = render(false);
   assert.deepEqual(renderedGradients, theme.FILTER_CHIP_DEPTH[mode].pressedRims);
   button.onPressOut(); render(false);

@@ -1,3 +1,4 @@
+import { SPACING } from '@/src/theme/spacing';
 import type { Video } from '@/src/mocks/videos';
 import { createCollectionReelSession, type CollectionReelContext } from '@/src/state/collectionReelSession';
 import type {
@@ -8,7 +9,7 @@ import type {
 export const ORIGINAL_REEL_LABEL = 'Original Reel';
 
 /** Horizontal padding on Collection scroll content. */
-export const COLLECTION_SCROLL_HORIZONTAL_PADDING = 16;
+export const COLLECTION_SCROLL_HORIZONTAL_PADDING = SPACING.screenGutter;
 
 /** Source Reels are portrait; Collection never crops them to landscape. */
 export const COLLECTION_MEDIA_ASPECT = 9 / 16;

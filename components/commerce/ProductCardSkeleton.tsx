@@ -1,18 +1,20 @@
+import { GridCardSkeleton } from './GridCardSkeleton';
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { SkeletonBlock } from '@/components/status/SkeletonBlock';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { raisedCardChrome } from '@/src/theme/tokens';
+import { METRICS, raisedCardChrome } from '@/src/theme/tokens';
 
 import { PRODUCT_CARD_LAYOUT, type ProductCardVariant } from './ProductCard';
 
 type Props = {
   variant?: ProductCardVariant;
   mediaAspect?: number;
+  compactRail?: boolean;
 };
 
-export function ProductCardSkeleton({ variant = 'standard', mediaAspect }: Props) {
+export function ProductCardSkeleton({ variant = 'standard', mediaAspect, compactRail }: Props) {
   const tokens = useThemeTokens();
 
   if (variant === 'collection') {
@@ -30,7 +32,7 @@ export function ProductCardSkeleton({ variant = 'standard', mediaAspect }: Props
           <SkeletonBlock
             width={PRODUCT_CARD_LAYOUT.collectionThumbSize}
             height={PRODUCT_CARD_LAYOUT.collectionThumbSize}
-            radius={tokens.radius.md}
+            radius={tokens.radius.thumbnail}
           />
           <View style={[styles.body, { gap: tokens.space.xxs }]}>
             <SkeletonBlock width="40%" height={12} />
@@ -45,33 +47,15 @@ export function ProductCardSkeleton({ variant = 'standard', mediaAspect }: Props
     );
   }
 
-  if (variant === 'related' || variant === 'mini') {
-    const aspect =
-      variant === 'mini'
-        ? PRODUCT_CARD_LAYOUT.miniMediaAspect
-        : mediaAspect ?? PRODUCT_CARD_LAYOUT.relatedMediaAspect;
+  if (variant === 'related') {
+    return <GridCardSkeleton mediaAspect={mediaAspect} compactRail={compactRail} />;
+  }
+
+  if (variant === 'mini') {
     return (
-      <View
-        style={[
-          styles.relatedCard,
-          raisedCardChrome(tokens),
-          {
-            overflow: 'hidden',
-          },
-        ]}
-      >
-        <SkeletonBlock radius={0} style={{ width: '100%', aspectRatio: aspect, height: undefined }} />
-        {variant === 'related' ? (
-          <View style={{ padding: tokens.space.xs, gap: tokens.space.xxs }}>
-            <SkeletonBlock width="50%" height={11} />
-            <SkeletonBlock height={14} />
-            <SkeletonBlock width="40%" height={13} />
-          </View>
-        ) : (
-          <View style={{ padding: tokens.space.xs }}>
-            <SkeletonBlock height={14} />
-          </View>
-        )}
+      <View style={{ padding: 5, borderWidth: 1, borderColor: tokens.immersive.ring, borderRadius: tokens.radius.md, gap: tokens.space.xxs }}>
+        <SkeletonBlock radius={tokens.radius.sm} style={{ aspectRatio: PRODUCT_CARD_LAYOUT.miniMediaAspect }} />
+        <SkeletonBlock height={tokens.lineHeight.caption} />
       </View>
     );
   }
@@ -97,9 +81,9 @@ export function ProductCardSkeleton({ variant = 'standard', mediaAspect }: Props
         },
       ]}
     >
-      <View style={[styles.row, { gap: 12 }]}>
-        <SkeletonBlock width={thumb} height={thumb} radius={variant === 'compact' ? 8 : 10} />
-        <View style={[styles.body, { gap: 6 }]}>
+      <View style={[styles.row, { gap: METRICS.space.sm }]}>
+        <SkeletonBlock width={thumb} height={thumb} radius={tokens.radius.thumbnail} />
+        <View style={[styles.body, { gap: METRICS.space.compactInset }]}>
           <SkeletonBlock width="40%" height={12} />
           <SkeletonBlock height={16} />
           <SkeletonBlock width="55%" height={14} />
@@ -121,9 +105,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     justifyContent: 'center',
-  },
-  relatedCard: {
-    alignSelf: 'stretch',
   },
   publicPortrait: {
     width: '100%',

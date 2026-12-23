@@ -1,3 +1,4 @@
+import { readFailure } from '@/src/ui/apiFailure';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { subscribeFeedReload } from '../services/feedRefresh';
@@ -32,6 +33,7 @@ export function useDiscoverCreators({ enabled, excludeUserId, excludeUsername }:
     (follows?.owner ?? 'guest') + ':' + discoverCreatorsIdentityKey(excludeUserId, excludeUsername);
   const [items, setItems] = useState<DiscoverCreatorSuggestion[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failure, setFailure] = useState<{identity: string; message: string} | null>(null);
   const requestIdRef = useRef(0);
   const loadedKeyRef = useRef<string | null>(null);
 
@@ -44,6 +46,7 @@ export function useDiscoverCreators({ enabled, excludeUserId, excludeUsername }:
       active.current?.abort();
       const request = new AbortController();
       active.current = request;
+      setFailure(null);
       setLoading(true);
       try {
         const next = await loadDiscoverCreatorSuggestions({
@@ -56,9 +59,14 @@ export function useDiscoverCreators({ enabled, excludeUserId, excludeUsername }:
         if (requestId !== requestIdRef.current) return;
         setItems(discoverCreatorsProfileSlice(next.items));
         loadedKeyRef.current = identity;
-      } catch {
-        if (requestId !== requestIdRef.current) return;
-        setItems([]);
+      } catch (error) {
+        if (requestId !== requestIdRef.current || request.signal.aborted) return;
+        const issue = readFailure(error, 'Couldn’t load creator suggestions.');
+        if (!issue.retain) {
+          loadedKeyRef.current = null;
+          setItems([]);
+        }
+        setFailure({identity, message: issue.message});
       } finally {
         if (requestId === requestIdRef.current) setLoading(false);
       }
@@ -85,5 +93,5 @@ export function useDiscoverCreators({ enabled, excludeUserId, excludeUsername }:
     void load(true);
   }, [load]);
 
-  return { items: loadedKeyRef.current === identity ? items : [], loading, reload };
+  return { items: loadedKeyRef.current === identity ? items : [], loading, reload, error: failure?.identity === identity ? failure.message : null };
 }

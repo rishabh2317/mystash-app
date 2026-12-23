@@ -7,7 +7,7 @@ import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { useCreatorFollowHandler } from '@/src/services/creatorFollowOrchestration';
 import type { FollowedCreator } from '@/src/ui/followingCreators';
-import { outlineCardChrome, raisedCardChrome } from '@/src/theme/tokens';
+import { METRICS, outlineCardChrome, raisedCardChrome } from '@/src/theme/tokens';
 import { typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import type { DiscoverCreatorSuggestion } from '@/src/ui/discoverCreators';
@@ -33,7 +33,7 @@ export function DiscoverCreatorSuggestionCard({
   isSelf: ownCard = false,
   onPressCreator,
 }: Props) {
-  const { tokens, isLight } = useThemeMode();
+  const { tokens } = useThemeMode();
   const { creator } = suggestion;
   const handle = creator.username.replace(/^@/, '');
   const name = creator.displayName?.trim() || `@${handle}`;
@@ -73,7 +73,7 @@ export function DiscoverCreatorSuggestionCard({
             {showHandle && <Text numberOfLines={1} style={typeStyle(tokens, 'tileMeta')}>@{handle}</Text>}
           </View>
         </Pressable>
-        <FollowControl isFollowing={isFollowing} pending={followPending} slim radius="md" emphasis="brand"
+        <FollowControl isFollowing={isFollowing} pending={followPending} slim radius="md" emphasis="discovery"
           onPress={() => void onFollowPress()} />
       </View>
     );
@@ -116,8 +116,7 @@ export function DiscoverCreatorSuggestionCard({
             <FollowControl
               isFollowing={isFollowing}
               pending={followPending}
-              isLight={isLight}
-              emphasis="brand"
+              emphasis="discovery"
               slim
               fullWidth
               radius="md"
@@ -157,8 +156,7 @@ export function DiscoverCreatorSuggestionCard({
           <FollowControl
             isFollowing={isFollowing}
             pending={followPending}
-            isLight={isLight}
-            emphasis="brand"
+            emphasis="discovery"
             slim
             radius="md"
             onPress={() => void onFollowPress()}
@@ -212,15 +210,15 @@ const styles = StyleSheet.create({
   compactCard: {
     width: 132,
     borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 10,
-    paddingTop: 12,
-    paddingBottom: 10,
+    paddingHorizontal: METRICS.space.controlInset,
+    paddingTop: METRICS.space.sm,
+    paddingBottom: METRICS.space.controlInset,
     alignItems: 'center',
-    gap: 6,
+    gap: METRICS.space.compactInset,
   },
   compactFollow: {
     width: '100%',
-    marginTop: 2,
+    marginTop: METRICS.space.hair,
   },
   avatar: {
     width: 56,
@@ -234,8 +232,8 @@ const styles = StyleSheet.create({
   },
   detailCard: {
     borderWidth: StyleSheet.hairlineWidth,
-    padding: 12,
-    gap: 10,
+    padding: METRICS.space.sm,
+    gap: METRICS.space.controlInset,
   },
   detailHeader: {
     flexDirection: 'row',
@@ -244,7 +242,7 @@ const styles = StyleSheet.create({
   detailIdentity: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: METRICS.space.hair,
   },
   mediaRow: {
     flexDirection: 'row',

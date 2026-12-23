@@ -5,7 +5,7 @@ import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { type TypeRole, typeStyle } from '@/src/theme/typography';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
-import { hitSlopToMinTarget } from '@/src/ui/feedA11y';
+import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 
 type Props = {
   title: string;
@@ -37,7 +37,7 @@ export function SectionHeader({
   return (
     <View style={[styles.row, { gap: tokens.space.sm }]}>
       <View style={styles.copy}>
-        <Text style={typeStyle(tokens, titleRole)}>{title}</Text>
+        <Text accessibilityRole="header" style={typeStyle(tokens, titleRole)}>{title}</Text>
         {subtitle ? (
           <Text
             style={[
@@ -45,7 +45,7 @@ export function SectionHeader({
               {
                 fontSize: tokens.fontSize.label,
                 lineHeight: tokens.lineHeight.label,
-                marginTop: tokens.space.xxs / 2,
+                marginTop: tokens.space.metadataGap,
               },
             ]}
           >
@@ -58,8 +58,11 @@ export function SectionHeader({
           onPress={onActionPress}
           accessibilityRole="button"
           accessibilityLabel={actionAccessibilityLabel ?? actionLabel}
-          hitSlop={hitSlopToMinTarget(24)}
           style={({ pressed }) => ({
+            minHeight: MIN_TOUCH_TARGET,
+            minWidth: MIN_TOUCH_TARGET,
+            justifyContent: 'center',
+            alignItems: 'flex-end',
             ...(titleRole === 'chromeTitle' && {
               minWidth: tokens.space.xxl + tokens.space.xs,
               alignItems: 'flex-end' as const,

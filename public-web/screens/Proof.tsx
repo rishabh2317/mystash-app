@@ -17,7 +17,7 @@ const page: ProductPageView = {
   heroImage: null, galleryImages: [], price: '120', currency: 'INR', merchant: 'Fixture merchant',
   description: 'An offline fixture for the existing Product Page. Buying options use stored data only.',
   specifications: { Material: 'Ceramic' }, offers: [{ id: 'fixture-offer', merchant: 'Fixture merchant', price: '120', currency: 'INR', availability: 'in_stock', action: 'buy' }],
-  canShop: true, source: null, relatedMedia: [], reviews: null, compareAvailable: false, detailsUpdating: false,
+  canShop: true, source: null, relatedMedia: [], reviews: null, detailsUpdating: false,
 };
 const place: PlaceStashResolved = {
   kind: 'resolved', id: productId, name: 'Place compatibility fixture', category: 'Cafe', localityLabel: 'Mumbai, India',

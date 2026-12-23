@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import React, { useRef, useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -42,14 +43,14 @@ export function ProfileReportSheet({ target, username, onClose, onSent }: {
   return <Modal visible transparent animationType="slide" onRequestClose={() => { if (!pending) onClose(); }}>
     <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: tokens.overlay.scrim }}>
       <ScrollView style={{ flexGrow: 0, maxHeight: '90%', backgroundColor: tokens.color.canvas,
-        borderTopLeftRadius: tokens.radius.xl, borderTopRightRadius: tokens.radius.xl }}
+        borderTopLeftRadius: tokens.radius.sheet, borderTopRightRadius: tokens.radius.sheet }}
         contentContainerStyle={{ padding: tokens.space.lg, paddingBottom: Math.max(insets.bottom, tokens.space.lg), gap: tokens.space.sm }}>
         <Text accessibilityRole="header" style={typeStyle(tokens, 'sectionTitle')}>Report @{username}</Text>
         <Text style={typeStyle(tokens, 'bodyMuted')}>Choose a reason. Your report is private.</Text>
         {Object.entries(reasons).map(([key, label]) =>
           <Pressable key={key} accessibilityRole="radio" accessibilityState={{ checked: reason === key }}
             disabled={pending} onPress={() => setReason(key)} style={{ flexDirection: 'row', alignItems: 'center', minHeight: 46, gap: tokens.space.sm }}>
-            <Ionicons name={key === reason ? 'radio-button-on' : 'radio-button-off'} size={22} color={tokens.color.text} />
+            <Ionicons name={key === reason ? 'radio-button-on' : 'radio-button-off'} size={ICON.toolbar} color={tokens.color.text} />
             <Text style={typeStyle(tokens, 'tileTitle')}>{label}</Text>
           </Pressable>)}
         {failed && <Text accessibilityRole="alert">Couldn’t send your report. Please try again.</Text>}

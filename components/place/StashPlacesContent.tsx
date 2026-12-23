@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { EmptyState } from '@/components/status/EmptyState';
 import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
@@ -96,7 +97,7 @@ export function StashPlacesContent({ searching=false,page,findMore,sourceImageFo
   const header = category ? <View style={{ paddingBottom: tokens.space.sm, gap: tokens.space.xs }}>
     <Pressable accessibilityRole="button" accessibilityLabel="Back to all places"
       onPress={() => setSelectedCategory(null)} style={{ minHeight: FEED_MIN_HIT_TARGET, flexDirection: 'row', alignItems: 'center', gap: tokens.space.xs }}>
-      <Ionicons name="chevron-back-outline" size={16} color={tokens.color.primary} />
+      <Ionicons name="chevron-back-outline" size={ICON.navigation} color={tokens.color.primary} />
       <Text style={typeStyle(tokens, 'link')}>All places</Text>
     </Pressable>
     <View style={styles.titleRow}>
@@ -106,7 +107,7 @@ export function StashPlacesContent({ searching=false,page,findMore,sourceImageFo
     {failed && home.count > 0 ? notice(true) : null}
   </View> : failed && home.count > 0 ? notice(true) : null;
   const empty = initialLoading ? <View accessible accessibilityLabel="Loading places" accessibilityRole="progressbar"
-    accessibilityState={{ busy: true }} style={{ flexDirection: 'row', gap: tokens.space.sm }}>
+    accessibilityState={{ busy: true }} style={{ flexDirection: 'row', gap: tokens.space.gridGap }}>
     {Array.from({ length: columns }, (_, index) => <View key={index} style={styles.cell}><PlaceCardSkeleton /></View>)}
   </View> : failed ? notice(false) : <EmptyState icon="location-outline" title={searching?'No matching places':STASH_PLACES_COPY.empty} body={searching?'Try another name or locality.':STASH_PLACES_COPY.emptyHint} />;
 
@@ -118,14 +119,14 @@ export function StashPlacesContent({ searching=false,page,findMore,sourceImageFo
       data={rows} onEndReached={page?.more} onEndReachedThreshold={0.4}
       keyExtractor={row => row.key}
       renderItem={({ item: row }) => row.kind === 'heading'
-        ? <View style={[styles.titleRow, { marginTop: tokens.space.xs, gap: tokens.space.sm }]}>
+        ? <View style={[styles.titleRow, { marginTop: tokens.space.xs, gap: tokens.space.gridGap }]}>
           <Text accessibilityRole="header" style={[typeStyle(tokens, 'sectionTitle'), { flexShrink: 1 }]}>{row.title}</Text>
           {!searching && <Text style={[typeStyle(tokens, 'tileMeta'), { flexShrink: 0 }]}>{countLabel}</Text>}
           {findMore}
         </View>
         : row.kind === 'filters'
           ? <StashFilterBar options={filters} selected={activeFilter} onSelect={page?.setFilter??setRecentFilter} accessibilityLabel={STASH_FILTER_COPY.places} />
-        : <View style={{ flexDirection: 'row', alignItems: row.kind === 'categories' ? 'flex-start' : 'stretch', gap: tokens.space.sm }}>
+        : <View style={{ flexDirection: 'row', alignItems: row.kind === 'categories' ? 'flex-start' : 'stretch', gap: tokens.space.gridGap }}>
           {row.kind === 'categories' ? row.items.map(shelf => <StashCategoryCard key={shelf.key} category={shelf}
             placeholder="place" metaLabel={shelf.count === 1 ? '1 place' : `${shelf.count} places`}
             onPress={next => setSelectedCategory(next.key)} />)
@@ -135,10 +136,13 @@ export function StashPlacesContent({ searching=false,page,findMore,sourceImageFo
             </View>)}
           {row.items.length < columns ? <View style={styles.cell} /> : null}
         </View>}
-      ItemSeparatorComponent={() => <View style={{ height: tokens.space.sm }} />}
+      ItemSeparatorComponent={({leadingItem}: {leadingItem?: ShelfRow}) => (
+        <View style={{height: leadingItem?.kind === 'heading' && findMore
+          ? tokens.space.actionHeadingGap : tokens.space.gridGap}} />
+      )}
       ListHeaderComponent={<>{header}{!rows.length && findMore}</>}
       ListEmptyComponent={empty}
-      contentContainerStyle={[styles.content, { paddingHorizontal: tokens.space.md, paddingBottom: bottomInset + tokens.space.lg }]}
+      contentContainerStyle={[styles.content, { paddingHorizontal: tokens.space.screenGutter, paddingBottom: bottomInset + tokens.space.lg }]}
       showsVerticalScrollIndicator={false} alwaysBounceVertical overScrollMode="always"
       initialNumToRender={8} maxToRenderPerBatch={4} windowSize={5}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={tokens.color.primary} colors={[tokens.color.primary]} />}

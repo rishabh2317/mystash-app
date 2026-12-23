@@ -1,6 +1,9 @@
+import { useThemeTokens } from '@/src/theme/useThemeTokens';
+import { typeStyle } from '@/src/theme/typography';
+import { BUTTON } from '@/src/theme/controls';
 import { useRouter } from 'expo-router';
 import React, { useEffect } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
 
 /**
@@ -11,6 +14,7 @@ import { Text } from '@/components/ui/Text';
  */
 export default function ConnectedAccountCallbackScreen() {
   const router = useRouter();
+  const t = useThemeTokens();
 
   useEffect(() => {
     if (Platform.OS === 'web') return;
@@ -18,27 +22,13 @@ export default function ConnectedAccountCallbackScreen() {
   }, [router]);
 
   return (
-    <View style={styles.screen}>
-      <Text style={styles.title}>YouTube linking finished</Text>
-      <Text style={styles.body}>You can return to Mystash.</Text>
-      <Pressable onPress={() => router.replace('/settings')} style={styles.button}>
-        <Text style={styles.buttonText}>Back to Settings</Text>
+    <View style={{ flex: 1, backgroundColor: t.color.canvas, alignItems: 'center',
+      justifyContent: 'center', padding: t.space.lg, gap: t.space.sm }}>
+      <Text style={typeStyle(t, 'sectionTitle')}>YouTube linking finished</Text>
+      <Text style={[typeStyle(t, 'bodyMuted'), { textAlign: 'center' }]}>You can return to Mystash.</Text>
+      <Pressable onPress={() => router.replace('/settings')} accessibilityRole="button" style={{marginTop: t.space.xs, paddingHorizontal: t.space.md, minHeight: BUTTON.primary, justifyContent: 'center'}}>
+        <Text style={typeStyle(t, 'link')}>Back to Settings</Text>
       </Pressable>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-    backgroundColor: '#000',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: 24,
-    gap: 12,
-  },
-  title: { color: '#fff', fontSize: 18, fontWeight: '700' },
-  body: { color: '#ccc', fontSize: 14, textAlign: 'center' },
-  button: { marginTop: 8, paddingHorizontal: 16, paddingVertical: 10 },
-  buttonText: { color: '#fff', fontSize: 15, fontWeight: '600' },
-});

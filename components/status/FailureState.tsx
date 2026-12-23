@@ -1,3 +1,5 @@
+import { CHROME } from '@/src/theme/palettes';
+import { ICON } from '@/src/theme/controls';
 import React from 'react';
 import { View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -26,9 +28,7 @@ export function FailureState({ error, title, message, onRetry, actionLabel = 'Tr
   const standardTitle = ['connection', 'timeout', 'service', 'rateLimit'].includes(failure.kind);
   const text = immersive ? tokens.immersive.text : tokens.color.text;
   const muted = immersive ? tokens.immersive.textMuted : tokens.color.textMuted;
-  const notice = tokens.mode === 'nebula'
-    ? {surface:'#29221F', edge:'#665043', badge:'#3D3029'}
-    : {surface:'#FFF9F4', edge:'#E5CCB9', badge:'#F8EBDD'};
+  const notice = CHROME[tokens.mode].notice;
   const icon = failure.kind === 'connection' ? 'cloud-offline-outline' : failure.kind === 'session' || failure.kind === 'permission' ? 'lock-closed-outline' : failure.kind === 'timeout' || failure.kind === 'rateLimit' ? 'time-outline' : 'alert-circle-outline';
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{
@@ -41,7 +41,7 @@ export function FailureState({ error, title, message, onRetry, actionLabel = 'Tr
         <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants" style={{
           padding: tokens.space.xxs, borderRadius: tokens.radius.pill, backgroundColor: immersive ? tokens.immersive.control : notice.badge,
         }}>
-          <Ionicons name={icon} size={inline ? 18 : 24} color={immersive ? muted : tokens.color.warning} />
+          <Ionicons name={icon} size={inline ? ICON.inline : ICON.navigation} color={immersive ? muted : tokens.color.warning} />
         </View>
         <View style={{ flex: inline ? 1 : undefined, width: inline ? undefined : '100%', minWidth: 0,
           alignItems: inline ? 'flex-start' : 'center', gap: tokens.space.xxs }}>
@@ -51,7 +51,7 @@ export function FailureState({ error, title, message, onRetry, actionLabel = 'Tr
           <Text style={[typeStyle(tokens, 'caption'), { color: muted, textAlign: inline ? 'left' : 'center' }]}>
             {known || !message ? failure.message : apiFailure(message).message}
           </Text>
-          {onRetry && <View style={{ maxWidth: '100%' }}><CompactActionButton label={actionLabel} onPress={onRetry} pending={pending} /></View>}
+          {onRetry && <View style={{ maxWidth: '100%' }}><CompactActionButton roomy label={actionLabel} onPress={onRetry} pending={pending} /></View>}
         </View>
       </View>
     </View>

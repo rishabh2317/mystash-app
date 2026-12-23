@@ -1,3 +1,4 @@
+import {projectPageOffers} from '../product-page/domain/offers';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
@@ -24,6 +25,26 @@ function source(partial: Partial<StoredShoppingSource> = {}): StoredShoppingSour
 }
 
 describe('stored shopping destinations', () => {
+  it('projects verification for both product types without changing destination, tracking or eligibility', () => {
+    const url = 'https://www.sony.com/headphones?affiliate=mystash';
+    for (const state of ['PAGE_VERIFIED','DISCOVERY_VERIFIED'] as const) {
+      for (const status of ['matching','alternative','unconfirmed',undefined] as const) {
+        const evidence = {url, usable:true, state, pageRead:state === 'PAGE_VERIFIED' ? 'READ':'UNAVAILABLE',
+          variant: status && {status,label:'Size'}};
+        const rows = listStoredShoppingDestinations(source({merchantUrl:url,metadata:{merchant_evidence:[evidence]}}));
+        assert.equal(rows[0].url,url);
+        for(const action of ['buy','listing'] as const) {
+          const [offer] = projectPageOffers(rows,action);
+          assert.equal(offer.id,shoppingOfferId(url));
+          assert.equal(offer.action,status==='unconfirmed'?'listing':action);
+          assert.equal(!!offer.verifiedExact,state==='PAGE_VERIFIED' && (!status||status==='matching'));
+          const [blocked] = projectPageOffers([{...rows[0],availability:'out of stock'}],action);
+          assert.equal(blocked.action,'none');
+          assert.equal(blocked.verifiedExact,undefined);
+        }
+      }
+    }
+  });
   it('projects one stored merchant without inventing extras', () => {
     const rows = listStoredShoppingDestinations(source());
     assert.equal(rows.length, 1);

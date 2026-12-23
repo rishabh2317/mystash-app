@@ -1,90 +1,47 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
-
+import { useWindowDimensions, View } from 'react-native';
 import { SkeletonBlock } from '@/components/status/SkeletonBlock';
 import { SkeletonStack } from '@/components/status/SkeletonStack';
 import { useThemeTokens } from '@/src/theme/useThemeTokens';
-import { outlineCardChrome } from '@/src/theme/tokens';
-
-const IDENTITY_IMAGE = 128;
-const GUTTER = 16;
+import { productPhotoHeight } from '@/src/ui/productFacts';
 
 export function ProductPageSkeleton() {
   const tokens = useThemeTokens();
+  const { width, height, fontScale } = useWindowDimensions();
   return (
-    <SkeletonStack
-      gap={tokens.space.xl}
-      style={{
-        paddingHorizontal: GUTTER,
-        paddingTop: tokens.space.md,
-        paddingBottom: tokens.space.xxl,
-      }}
-    >
-      <View style={[styles.identity, { gap: tokens.space.md }]}>
-        <View
-          style={[
-            styles.identityImageWrap,
-            {
-              padding: 4,
-              borderRadius: tokens.radius.lg,
-              ...outlineCardChrome(tokens),
-            },
-          ]}
-        >
-          <SkeletonBlock width={IDENTITY_IMAGE} height={IDENTITY_IMAGE} radius={tokens.radius.md} />
-        </View>
-        <View style={[styles.identityCopy, { gap: tokens.space.xs }]}>
-          <SkeletonBlock height={12} width="35%" />
-          <SkeletonBlock height={22} />
-          <SkeletonBlock height={22} width="80%" />
-          <SkeletonBlock height={16} width="40%" />
-        </View>
-      </View>
-      <View style={{ gap: tokens.space.sm }}>
-        <SkeletonBlock height={16} width="45%" />
-        <OfferRowSkeleton />
-        <OfferRowSkeleton />
-        <OfferRowSkeleton />
+    <SkeletonStack gap={0} style={{ flex: 1, overflow: 'hidden' }}>
+      <SkeletonBlock height={productPhotoHeight(width, height, fontScale)} radius={0} />
+      <View
+        style={{
+          marginTop: -tokens.radius.sheet,
+          padding: tokens.space.md,
+          gap: tokens.space.sm,
+          backgroundColor: tokens.color.canvasSoft,
+          borderTopLeftRadius: tokens.radius.sheet,
+          borderTopRightRadius: tokens.radius.sheet,
+        }}
+      >
+        <SkeletonBlock height={12} width="28%" />
+        <SkeletonBlock height={20} width="85%" />
+        <SkeletonBlock height={16} width="42%" />
+        {[0, 1, 2].map((index) => (
+          <View
+            key={index}
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              gap: tokens.space.sm,
+              paddingVertical: tokens.space.xs,
+            }}
+          >
+            <SkeletonBlock width={40} height={40} />
+            <View style={{ flex: 1 }}>
+              <SkeletonBlock width="65%" height={14} />
+            </View>
+            <SkeletonBlock width={56} height={16} />
+          </View>
+        ))}
       </View>
     </SkeletonStack>
   );
 }
-
-function OfferRowSkeleton() {
-  const tokens = useThemeTokens();
-  return (
-    <View
-      style={[
-        styles.offer,
-        {
-          ...outlineCardChrome(tokens),
-          borderRadius: tokens.radius.lg,
-          padding: tokens.space.md,
-          gap: tokens.space.xs,
-        },
-      ]}
-    >
-      <SkeletonBlock height={14} width="40%" />
-      <SkeletonBlock height={18} width="30%" />
-      <SkeletonBlock height={36} radius={tokens.radius.md} />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  identity: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-  },
-  identityImageWrap: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-  identityCopy: {
-    flex: 1,
-    minWidth: 0,
-    paddingTop: 4,
-  },
-  offer: {
-    borderWidth: StyleSheet.hairlineWidth,
-  },
-});

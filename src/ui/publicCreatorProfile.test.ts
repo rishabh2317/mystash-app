@@ -62,7 +62,10 @@ describe('public creator profile architecture', () => {
     assert.match(profile, /PROFILE_VIDEO_GRID_ASPECT/);
     assert.match(profile, /PROFILE_VIDEO_GRID_GAP/);
     assert.match(profile, /flush/);
-    assert.match(profile, /numColumns=\{2\}/);
+    assert.match(profile, /productColumns = shopColumns\(screenWidth, fontScale\)/);
+    assert.match(profile, /numColumns=\{productColumns\}/);
+    assert.match(profile, /columnWrapperStyle=\{productColumns > 1 \? productRowStyle : undefined\}/);
+    assert.match(profile, /SkeletonGrid columns=\{productColumns\}/);
     assert.match(profile, /variant="related"/);
     assert.doesNotMatch(profile, /variant="publicProfile"/);
     assert.match(tile, /'public'/);

@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { ICON } from '@/src/theme/controls';
 import { FailureState } from '@/components/status/FailureState';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
 import { Ionicons } from '@expo/vector-icons';
@@ -103,7 +105,7 @@ export default function ImportScreen() {
 
       {phase === 'acknowledged' ? (
         <>
-          <Ionicons name="checkmark-circle-outline" size={48} color={tokens.color.success} />
+          <Ionicons name="checkmark-circle-outline" size={ICON.hero} color={tokens.color.success} />
           <Text
             style={[styles.title, { color: tokens.color.text, fontSize: tokens.fontSize.title }]}
           >
@@ -123,7 +125,7 @@ export default function ImportScreen() {
 
       {phase === 'signed_out' ? (
         <>
-          <Ionicons name="person-circle-outline" size={48} color={tokens.color.textMuted} />
+          <Ionicons name="person-circle-outline" size={ICON.hero} color={tokens.color.textMuted} />
           <Text
             style={[styles.title, { color: tokens.color.text, fontSize: tokens.fontSize.body }]}
           >
@@ -159,11 +161,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   title: {
-    fontWeight: '800',
+    fontWeight: METRICS.fontWeight.extraBold,
     textAlign: 'center',
   },
   body: {
-    fontWeight: '600',
+    fontWeight: METRICS.fontWeight.semibold,
     textAlign: 'center',
   },
   actions: {

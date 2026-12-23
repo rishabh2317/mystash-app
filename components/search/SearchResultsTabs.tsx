@@ -19,7 +19,7 @@ export function SearchResultsTabs({ selected, onSelect }: { selected: SearchEnti
       const active = tab.id === selected;
       return <TactileFilterChip key={tab.id} selected={active} accessibilityRole="tab" accessibilityLabel={tab.label}
         accessibilityState={{ selected: active }} onPress={() => onSelect(tab.id)}
-        containerStyle={{ flex: 1, minWidth: 0 }} contentStyle={{ minHeight: 48, alignItems: 'center', justifyContent: 'center',
+        containerStyle={{ flex: 1, minWidth: 0 }} contentStyle={{ alignItems: 'center', justifyContent: 'center',
           paddingHorizontal: tokens.space.xxs, paddingVertical: tokens.space.xs }}>
         <Text numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.8}
           style={[typeStyle(tokens, 'caption'), { color: tokens.color.text, textAlign: 'center',

@@ -1,3 +1,7 @@
+import { ProductSourceCard } from '@/components/product/ProductSourceCard';
+import { usePrivateProductImage } from '@/components/product/usePrivateProductImage';
+import { PrivateOriginalModal } from '@/components/find/PrivateFindImage';
+import { useProductScrollTitle } from '@/components/product/useProductScrollTitle';
 import {useAuth} from '@/contexts/AuthContext';
 import {useCommerceCountry} from '@/contexts/CommerceCountryContext';
 import { apiFailureMessage } from '@/src/ui/apiFailure';
@@ -12,7 +16,7 @@ import { ProductPage } from '@/components/product/ProductPage';
 import { ProductPageSkeleton } from '@/components/product/ProductPageSkeleton';
 import { useThemeMode } from '@/contexts/ThemeContext';
 import { fetchProductPage } from '@/src/services/productPageApi';
-import { softCanvasGradient } from '@/src/theme/tokens';
+import { METRICS, softCanvasGradient } from '@/src/theme/tokens';
 import type { ProductPageView } from '@/src/types/productPage';
 import {
   hasDetailContent,
@@ -37,6 +41,7 @@ export default function ProductPageScreen() {
   const params = useLocalSearchParams<{
     productId?: string | string[];
     contentSourceId?: string | string[];
+    imageFind?: string | string[];
     userImportId?: string | string[];
   }>();
   const productId = firstParam(params.productId);
@@ -125,16 +130,21 @@ export default function ProductPageScreen() {
     error: status === 'error',
   });
 
+  const [original,setOriginal]=useState<string|null>(null);
+  const {capture,retry}=usePrivateProductImage(user && firstParam(params.imageFind)==='1' ? userImportId ?? undefined : undefined);
+  const {titleContent,onCollapse}=useProductScrollTitle(page, capture);
   return (
     <View style={styles.screen}>
       <LinearGradient colors={[...softCanvasGradient(tokens)]} style={StyleSheet.absoluteFill} />
-      <TopBar mode="page" title={page?.title ?? 'Product'} showBack />
+      <TopBar mode="page" title="Product" titleContent={titleContent} showBack />
       {loadState === 'skeleton' ? <ProductPageSkeleton /> : null}
       {loadState === 'error' ? <FailureState error={error} title={PRODUCT_PAGE_COPY.loadError} onRetry={()=>void load()} fill /> : null}
       {page && error ? <FailureState error={error} variant="inline" onRetry={()=>void load()} /> : null}
       {(loadState === 'content' || loadState === 'contentRefreshing') && page ? (
-        <ProductPage page={page} measurementSurface={userImportId&&process.env.EXPO_PUBLIC_FIND_MEASUREMENT_ENABLED==='true'?'find':'product'} />
+        <ProductPage photoRetry={retry} photoSource={capture && <ProductSourceCard photo label="Photo" title="View original photo" onPress={()=>setOriginal(requestIdentity)}/>}
+          capture={capture} onCollapse={onCollapse} page={page} measurementSurface={userImportId&&process.env.EXPO_PUBLIC_FIND_MEASUREMENT_ENABLED==='true'?'find':'product'} />
       ) : null}
+      {capture && userImportId && original===requestIdentity && <PrivateOriginalModal id={userImportId} onClose={()=>setOriginal(null)}/>}
     </View>
   );
 }
@@ -145,13 +155,13 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: 24,
-    gap: 10,
+    padding: METRICS.space.lg,
+    gap: METRICS.space.controlInset,
   },
   retry: {
-    marginTop: 8,
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    borderRadius: 12,
+    marginTop: METRICS.space.xs,
+    paddingHorizontal: METRICS.space.panelInset,
+    paddingVertical: METRICS.space.sm,
+    borderRadius: METRICS.radius.md,
   },
 });

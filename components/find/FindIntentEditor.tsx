@@ -28,7 +28,7 @@ export function FindIntentEditor({ intent, busy, onSave }: { intent: FindItem['i
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.sm }}>
       {(['product','place','both'] as const).map(kind => <TactileFilterChip key={kind} selected={draft.kind === kind} accessibilityRole="button" accessibilityState={{ selected: draft.kind === kind, disabled: busy }} disabled={busy}
         onPress={() => setDraft({ ...draft, kind: draft.kind === kind ? null : kind })}
-        contentStyle={{ minHeight: 48, justifyContent: 'center', paddingHorizontal: tokens.space.sm, paddingVertical: tokens.space.xs }}>
+        contentStyle={{ justifyContent: 'center', paddingHorizontal: tokens.space.sm, paddingVertical: tokens.space.xs }}>
         <Text style={[typeStyle(tokens,'caption'), { color: tokens.color.text, fontFamily: draft.kind === kind ? tokens.fontFamily.medium : tokens.fontFamily.regular }]}>{kind === 'product' ? 'Products' : kind === 'place' ? 'Places' : 'Both'}</Text>
       </TactileFilterChip>)}
     </View>

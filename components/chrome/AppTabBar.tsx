@@ -1,5 +1,7 @@
+import { CHROME } from '@/src/theme/palettes';
+import { METRICS, IMMERSIVE_TOKENS } from '@/src/theme/tokens';
+import { typeStyle } from '@/src/theme/typography';
 import { Ionicons } from '@expo/vector-icons';
-import { PlatformPressable } from '@react-navigation/elements';
 import { Tabs } from 'expo-router';
 import React, { useMemo } from 'react';
 import { Image, Platform, StyleSheet, View } from 'react-native';
@@ -7,7 +9,7 @@ import { Text } from '@/components/ui/Text';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { FIND_ACTION_INK } from '@/src/theme/tokens';
-import { HapticTab, TabPill } from '@/components/haptic-tab';
+import { HapticTab, TabArtwork, TabPill } from '@/components/haptic-tab';
 import { useFindTabAction } from '@/components/find/FindTabActions';
 import { FindOrb } from '@/components/chrome/FindOrb';
 import { useAuth } from '@/contexts/AuthContext';
@@ -21,13 +23,13 @@ import {
 } from '@/src/ui/chrome';
 
 /** Solid black Watch footer — always, regardless of theme mode. */
-const WATCH_TAB_BAR_BG = '#000000';
+const WATCH_TAB_BAR_BG = IMMERSIVE_TOKENS.stage;
 /** Content row above safe-area — slightly taller for premium spacing. */
 const TAB_BAR_CONTENT_HEIGHT = 56;
 const FIND_TAB_CONTENT_HEIGHT = 84;
-const SELECTED_ICON_SURFACE = { titanium: '#EEE8F7', nebula: '#332A41' } as const;
 
-function StashTabIcon({ color }: { color: string }) {
+
+function StashTabIcon({ color, focused }: { color: string; focused: boolean }) {
   const { tokens } = useThemeMode();
   const { user } = useAuth();
   const cart = useCartOptional();
@@ -35,18 +37,18 @@ function StashTabIcon({ color }: { color: string }) {
 
   return (
     <View style={styles.stashIconWrap}>
-      <Ionicons name={APP_TAB_ITEMS[3].icon} size={APP_TAB_ICON_SIZE} color={color} />
+      <Ionicons name={focused ? APP_TAB_ITEMS[3].activeIcon : APP_TAB_ITEMS[3].icon} size={APP_TAB_ICON_SIZE} color={color} />
       {count > 0 ? (
         <View
           style={[
             styles.stashBadge,
             {
-              backgroundColor: tokens.color.danger,
+              backgroundColor: tokens.color.dangerFill,
               borderRadius: tokens.radius.pill,
             },
           ]}
         >
-          <Text style={[styles.stashBadgeText, { color: tokens.color.dangerOn }]}>
+          <Text style={[typeStyle(tokens, 'badge'), { color: tokens.color.dangerOn }]}>
             {formatBagBadgeText(count)}
           </Text>
         </View>
@@ -77,10 +79,10 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
         lineHeight: tokens.lineHeight.micro,
         fontFamily: tokens.fontFamily.medium,
         fontWeight: tokens.fontWeight.regular,
-        marginTop: 2,
+        marginTop: METRICS.space.hair,
       },
       tabBarIconStyle: {
-        marginTop: 2,
+        marginTop: METRICS.space.hair,
       },
       tabBarStyle: {
         backgroundColor: pageChrome,
@@ -122,11 +124,11 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
     const color = focused ? FIND_ACTION_INK[footerMode] : tint;
     return (
       <View style={styles.iconCapsule}>
-        <TabPill focused={focused} tint={SELECTED_ICON_SURFACE[footerMode]}/>
+        <TabPill focused={focused} tint={CHROME[footerMode].activeTab}/>
         {index === 3 ? (
-          <StashTabIcon color={color} />
+          <StashTabIcon color={color} focused={focused} />
         ) : (
-          <Ionicons name={APP_TAB_ITEMS[index].icon} size={APP_TAB_ICON_SIZE} color={color} />
+          <Ionicons name={focused ? APP_TAB_ITEMS[index].activeIcon : APP_TAB_ITEMS[index].icon} size={APP_TAB_ICON_SIZE} color={color} />
         )}
       </View>
     );
@@ -165,13 +167,16 @@ export function AppTabBar({ hideWatchBar = false }: { hideWatchBar?: boolean }) 
           title: APP_TAB_ITEMS[2].title,
           // Reserve the raised sphere's full touch area inside the native tab bar.
           tabBarStyle: [screenOptions.tabBarStyle, { height: FIND_TAB_CONTENT_HEIGHT + bottomInset, paddingTop: 0 }],
-          tabBarButton: (props) => props['aria-selected'] ? (
-            <PlatformPressable {...props} android_ripple={{color:'transparent'}} style={[props.style, styles.findTabButton]}>
-              <FindOrb />
-            </PlatformPressable>
-          ) : <PlatformPressable {...props} android_ripple={{color:'transparent'}} />,
+          tabBarButton: props => props['aria-selected'] ? (
+            <HapticTab {...props} haptics={false} style={[props.style, styles.findTabButton]}>
+              <TabArtwork raised><FindOrb /></TabArtwork>
+            </HapticTab>
+          ) : <HapticTab {...props} haptics={false} />,
           tabBarIcon: () => (
-            <Image accessible={false} source={require('../../public/home/media/favicon-orb.png')} resizeMode="contain" style={{width: 36, height: 36}} />
+            <TabArtwork>
+              <Image accessible={false} source={require('../../public/home/media/favicon-orb.png')}
+                resizeMode="contain" style={{ width: 32, height: 32 }} />
+            </TabArtwork>
           ),
         }}
       />
@@ -201,7 +206,7 @@ const styles = StyleSheet.create({
   iconCapsule: {
     width: 42,
     height: 28,
-    borderRadius: 14,
+    borderRadius: METRICS.radius.tabIndicator,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -216,14 +221,10 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: -4,
     right: -6,
-    minWidth: 16,
-    height: 16,
+    minWidth: 18,
+    minHeight: 18,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  stashBadgeText: {
-    fontSize: 9,
-    fontWeight: '800',
+    paddingHorizontal: METRICS.space.badgeInset,
   },
 });

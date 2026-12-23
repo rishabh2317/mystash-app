@@ -1,3 +1,7 @@
+import { METRICS } from '@/src/theme/tokens';
+import { responsiveLayout } from '@/src/theme/responsive';
+import { ICON } from '@/src/theme/controls';
+import { SPACING } from '@/src/theme/spacing';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter, type Href } from 'expo-router';
 import React, { useMemo } from 'react';
@@ -16,7 +20,7 @@ import { FEED_MIN_HIT_TARGET } from '@/src/ui/feedA11y';
 import { railCardWidth } from '@/src/ui/rail';
 
 /** Matches FeedReelOverlay MEDIA_GUTTER for card pitch math. */
-const MEDIA_GUTTER = 14;
+const MEDIA_GUTTER = SPACING.mediaGutter;
 /** Compact carousel so the Shop pill + rail fit the media overlay. */
 const RAIL = { visible: 3.1, peek: 22, minWidth: 88, maxWidth: 108 };
 
@@ -34,7 +38,9 @@ type Props = {
 export function FeedProductShelf({ actionWidth, products, collectionId, onProductPress }: Props) {
   const router = useRouter();
   const { tokens } = useThemeMode();
-  const { width: screenWidth } = useWindowDimensions();
+  const viewport = useWindowDimensions();
+  const { width: screenWidth } = viewport;
+  const {stack, short} = responsiveLayout(viewport);
   const onAddToCart = useProductAddToCartHandler();
   const gap = tokens.space.xs;
   const collectionHref = collectionId?.trim() || null;
@@ -75,7 +81,7 @@ export function FeedProductShelf({ actionWidth, products, collectionId, onProduc
               backgroundColor: tokens.immersive.surfaceRaised,
               borderColor: tokens.immersive.border,
               borderRadius: tokens.radius.pill,
-              paddingVertical: tokens.space.xs,
+              paddingVertical: short ? tokens.space.xxs : tokens.space.xs,
               paddingLeft: tokens.space.sm,
               paddingRight: tokens.space.xs,
               gap: tokens.space.xs,
@@ -94,11 +100,11 @@ export function FeedProductShelf({ actionWidth, products, collectionId, onProduc
               lineHeight: tokens.lineHeight.label,
               fontWeight: tokens.fontWeight.bold,
             }}
-            numberOfLines={1}
+            numberOfLines={stack ? 2 : 1}
           >
             {FEED_SHOP_COPY.shopThisPost}
           </Text>
-          <Ionicons name="chevron-forward-outline" size={18} color={tokens.immersive.iconMuted} />
+          <Ionicons name="chevron-forward-outline" size={ICON.chevron} color={tokens.immersive.iconMuted} />
         </Pressable>
       ) : null}
 
@@ -144,6 +150,6 @@ const styles = StyleSheet.create({
   rail: {
     flexDirection: 'row',
     alignItems: 'stretch',
-    paddingVertical: 2,
+    paddingVertical: METRICS.space.hair,
   },
 });

@@ -1,3 +1,4 @@
+import { ICON } from '@/src/theme/controls';
 import { useIsFocused } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { CollectionBanner } from './CollectionBanner';
@@ -70,7 +71,7 @@ function CollectionTitle({ summary, heading }: { summary: Summary; heading: stri
               onError={() => setFailed(poster)}
             />
           ) : (
-            <Ionicons name="play" size={16} color={FIND_HEADER.text} />
+            <Ionicons name="play" size={ICON.compact} color={FIND_HEADER.text} />
           )}
         </View>
         <View style={{ flex: 1, minWidth: 0 }}>

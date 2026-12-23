@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React,{useEffect,useState} from 'react';
 import { View, Pressable, ScrollView } from 'react-native';
 import { TextInput } from '@/components/ui/TextInput';
@@ -18,8 +19,8 @@ export default function PublicStashSignIn(){
   }catch(e){if(current)setError(e instanceof Error?e.message:'Couldn’t save this item.');}finally{if(current)setBusy(false);}})();return()=>{current=false;};
  },[auth.user?.id,auth.emailVerified,p.publicId,p.kind,p.namespace,p.itemId,router]);
  const submit=async()=>{setBusy(true);setError('');try{if(signup){const result=await auth.signUpWithEmail({email,password,fullName:name,username});if(result.error)setError(result.error);else if(result.needsEmailConfirmation)setError('Check your email to confirm your account, then return here and sign in.');}else{const result=await auth.signInWithEmail(email,password);if(result.error)setError(result.error);}}finally{setBusy(false);}};
- const field={color:tokens.color.text,borderColor:tokens.color.divider,borderWidth:1,padding:12,borderRadius:tokens.radius.md,minHeight:44};
- return <View style={{flex:1,backgroundColor:tokens.color.canvas}}><TopBar mode="page" title="Save to My Stash" showBack showBag={false}/><ScrollView contentContainerStyle={{padding:20,gap:16,maxWidth:500,width:'100%',alignSelf:'center'}}><Text style={typeStyle(tokens,'sectionTitle')}>{signup?'Create your account':'Sign in to save'}</Text>
+ const field={color:tokens.color.text,borderColor:tokens.color.divider,borderWidth:1,padding:METRICS.space.sm,borderRadius:tokens.radius.md,minHeight:44};
+ return <View style={{flex:1,backgroundColor:tokens.color.canvas}}><TopBar mode="page" title="Save to My Stash" showBack showBag={false}/><ScrollView contentContainerStyle={{padding:METRICS.space.panelInset,gap:METRICS.space.md,maxWidth:500,width:'100%',alignSelf:'center'}}><Text style={typeStyle(tokens,'sectionTitle')}>{signup?'Create your account':'Sign in to save'}</Text>
   {signup?<><TextInput accessibilityLabel="Name" placeholder="Name" placeholderTextColor={tokens.color.textMuted} value={name} onChangeText={setName} style={field}/><TextInput accessibilityLabel="Username" placeholder="Username" placeholderTextColor={tokens.color.textMuted} value={username} onChangeText={setUsername} autoCapitalize="none" style={field}/></>:null}
   <TextInput accessibilityLabel="Email" placeholder="Email" placeholderTextColor={tokens.color.textMuted} value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" style={field}/><TextInput accessibilityLabel="Password" placeholder="Password" placeholderTextColor={tokens.color.textMuted} value={password} onChangeText={setPassword} secureTextEntry style={field}/>
   {error?<Text accessibilityRole="alert" style={typeStyle(tokens,'bodyMuted')}>{error}</Text>:null}

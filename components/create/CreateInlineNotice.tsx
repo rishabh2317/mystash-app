@@ -82,7 +82,7 @@ export function CreateInlineNotice({
 
 function noticePalette(tone: CreateInlineNoticeTone, tokens: ReturnType<typeof useThemeTokens>) {
   const foreground = tone === 'error' ? tokens.color.danger : tone === 'warning' ? tokens.color.warning
-    : tone === 'success' ? tokens.color.success : tokens.color.text;
+    : tone === 'success' ? tokens.color.successText : tokens.color.text;
   return { border: tokens.color.border, bg: tokens.color.surfaceSubtle,
     title: foreground, body: tokens.color.text, action: tokens.color.primary };
 }

@@ -1,3 +1,4 @@
+import { readFailure } from '../ui/apiFailure';
 import type { createFindClient, FindCounts, FindItem } from '../services/findClient';
 import { receivedFindItem, type FindReceipt } from '../services/findActivityEvents';
 
@@ -80,8 +81,12 @@ export function createFindActivityController(api: Api, timers: Timers) {
         items,
         counts: completed.counts, loaded: true, error: null,
       });
-    } catch {
-      if (current(token)) publish({loaded: true, error: 'Couldn’t refresh your activity. Pull to refresh or try again.'});
+    } catch (error) {
+      if (!current(token)) return;
+      const failure = readFailure(error, 'Couldn’t refresh your activity. Pull to refresh or try again.');
+      // The processing page can already be confirmed even if completed items failed.
+      if (failure.accessLost) unconfirmed.clear();
+      publish({...(failure.accessLost ? empty(owner) : {}), loaded: true, error: failure.message});
     } finally {
       if (current(token)) {
         busy = false;

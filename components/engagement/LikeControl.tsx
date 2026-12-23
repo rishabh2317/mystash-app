@@ -1,3 +1,5 @@
+import { PressFeedback } from '@/components/ui/PressFeedback';
+import { ICON } from '@/src/theme/controls';
 import { Ionicons } from '@expo/vector-icons';
 import React from 'react';
 import { Pressable, StyleSheet } from 'react-native';
@@ -6,7 +8,10 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import { controlOpacity, resolveControlPhase } from '@/src/ui/contracts';
 import { FEED_MIN_HIT_TARGET, hitSlopToMinTarget } from '@/src/ui/feedA11y';
 
+import { ReelReaction, reelStyles } from './ReelReaction';
+
 type Props = {
+  reelCount?: number;
   isLiked: boolean;
   pending?: boolean;
   disabled?: boolean;
@@ -19,6 +24,7 @@ export function LikeControl({
   isLiked,
   pending = false,
   disabled = false,
+  reelCount,
   immersive = false,
   onPress,
 }: Props) {
@@ -39,11 +45,12 @@ export function LikeControl({
       accessibilityRole="button"
       accessibilityLabel={isLiked ? 'Unlike Reel' : 'Like Reel'}
       accessibilityState={{ disabled, busy: pending, selected: isLiked }}
-      hitSlop={hitSlopToMinTarget(40)}
+      accessibilityValue={reelCount == null ? undefined : { text: String(reelCount) }}
+      hitSlop={reelCount == null ? hitSlopToMinTarget(40) : undefined}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       style={[
-        styles.button,
+        reelCount != null ? reelStyles.target : styles.button,
         {
           backgroundColor: immersive ? 'transparent' : tokens.color.overlay,
           borderRadius: tokens.radius.pill,
@@ -51,7 +58,13 @@ export function LikeControl({
         },
       ]}
     >
-      <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={22} color={color} />
+      {reelCount != null ? (
+        <ReelReaction pressed={pressed} icon={isLiked ? 'heart' : 'heart-outline'} count={reelCount} />
+      ) : (
+        <PressFeedback pressed={pressed}>
+          <Ionicons name={isLiked ? 'heart' : 'heart-outline'} size={ICON.toolbar} color={color} />
+        </PressFeedback>
+      )}
     </Pressable>
   );
 }

@@ -13,6 +13,8 @@ import {
   refreshNotificationWindow,
   notificationAvatarUrl,
   notificationIcon,
+  notificationTone,
+  inboxLayout,
   sectionNotifications,
   unreadBadgeLabel,
 } from './notificationsInbox';
@@ -156,4 +158,27 @@ it('acknowledges only the notification revision that the user opened', () => {
   assert.equal(ack.read,true);
   assert.equal(ack.seen,true);
   assert.equal(untouched,other);
+});
+
+describe('Inbox visual hierarchy', () => {
+  it('distinguishes completed, failed and unknown tasks without implying a successful match', () => {
+    assert.equal(notificationIcon('find.completed'), 'sparkles-outline');
+    assert.equal(notificationTone('find.completed'), 'standard');
+    assert.equal(notificationIcon('find.failed'), 'alert-circle-outline');
+    assert.equal(notificationTone('collection.publish_succeeded'), 'success');
+    for (const event of ['find.failed', 'collection.publish_failed', 'ingest.failed',
+      'creator_library.sync_failed', 'connected_account.needs_reauth']) {
+      assert.equal(notificationTone(event), 'attention');
+    }
+    assert.equal(notificationTone('unknown'), 'standard');
+  });
+
+  it('moves metadata and actions below the text when horizontal room is limited', () => {
+    for (const width of [360, 432]) {
+      assert.deepEqual(inboxLayout(width, 1), { stackTime: false, stackAction: false });
+      assert.deepEqual(inboxLayout(width, 2), { stackTime: true, stackAction: true });
+    }
+    assert.deepEqual(inboxLayout(320, 1), { stackTime: true, stackAction: true });
+    assert.deepEqual(inboxLayout(350, 1), { stackTime: true, stackAction: false });
+  });
 });

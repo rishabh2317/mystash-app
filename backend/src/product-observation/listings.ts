@@ -4,7 +4,7 @@ import type { ProductIdentityExpectation } from '../product-intelligence/search/
 import { normalizeProductIdentityTokens } from '../product-intelligence/normalizer/ProductIdentityCanonicalizer';
 import { isIdentityFillerToken } from '../product-intelligence/search/productIdentityCompatibility';
 import {countrySuitability} from '../shopping/countrySuitability';
-import {offerVariantRank} from '../product-intelligence/verification/merchantEvidence';
+import {offerVariantRank, verifiedExactMerchant} from '../product-intelligence/verification/merchantEvidence';
 import { meaningfulDiscoveryDescription } from '../shopping/discoveryDestination';
 
 function confirmsExactPackage(expected: ProductIdentityExpectation, item: MerchantEvidence): boolean {
@@ -56,6 +56,7 @@ export function qualifiedListings(
     url: item.url,
     merchant: new URL(item.url).hostname.replace(/^www\./, ''),
     label: 'View listing',
+    verifiedExact: !family.includes(item) && verifiedExactMerchant(item),
     qualification: 'Check variant and delivery at the store',
     evidence: item,
   }));

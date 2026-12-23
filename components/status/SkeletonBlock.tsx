@@ -1,6 +1,7 @@
 import React, { useEffect } from 'react';
 import { type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
+  cancelAnimation,
   Easing,
   useAnimatedStyle,
   useSharedValue,
@@ -39,6 +40,7 @@ export function SkeletonBlock({ width, height, radius, style }: Props) {
       -1,
       true,
     );
+    return () => cancelAnimation(pulse);
   }, [pulse, reduceMotion]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -54,7 +56,8 @@ export function SkeletonBlock({ width, height, radius, style }: Props) {
           width: width ?? '100%',
           height,
           borderRadius: radius ?? tokens.radius.md,
-          backgroundColor: tokens.color.surfaceSubtle,
+          // A translucent black fill disappears on dark cards and black canvases.
+          backgroundColor: tokens.mode === 'nebula' ? tokens.color.border : tokens.color.surfaceSubtle,
         },
         animatedStyle,
         style,

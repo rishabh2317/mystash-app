@@ -95,7 +95,15 @@ describe('Google OAuth client diagnostics', () => {
     assert.match(form, /leadingImage=\{require\('@\/assets\/merchants\/google\.png'\)\}/);
     assert.match(form, /typeStyle\(tokens, 'link'\)/);
     assert.match(form, /typeStyle\(tokens, 'bodyMuted'\)/);
-    assert.match(form, /fontFamily\.extraBold/);
+    assert.match(form, /<AuthIntro/);
+    const layout = readFileSync(join(ROOT, 'components/profile/AuthLayout.tsx'), 'utf8');
+    assert.match(layout, /fontFamily\.extraBold/);
+    assert.match(layout, /accessibilityLabel=\{label\}/);
+    for (const page of ['forgot-password', 'reset-password']) {
+      const recovery = readFileSync(join(ROOT, 'app/auth', page + '.tsx'), 'utf8');
+      assert.match(recovery, /<AuthField/);
+      assert.match(recovery, /<AuthIntro/);
+    }
     assert.doesNotMatch(form, /tokens\.color\.cta/);
     assert.doesNotMatch(form, /createPrimaryButtonStyle/);
     assert.doesNotMatch(form, /signInWithEmail/);

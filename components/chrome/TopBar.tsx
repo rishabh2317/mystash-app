@@ -1,5 +1,9 @@
+import { METRICS } from '@/src/theme/tokens';
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import { responsiveLayout } from '@/src/theme/responsive';
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/ui/Text';
@@ -45,6 +49,8 @@ export function TopBar({
 }: Props) {
   const insets = useSafeAreaInsets();
   const { tokens } = useThemeMode();
+  const {stack} = responsiveLayout(useWindowDimensions());
+  const focused = useIsFocused();
   const immersive = mode === 'immersive';
   const textColor = immersive ? tokens.immersive.text : tokens.color.text;
 
@@ -55,7 +61,7 @@ export function TopBar({
         styles.row,
         {
           paddingTop: (includeTopInset ? insets.top : 0) + tokens.space.xs,
-          paddingHorizontal: tokens.space.md,
+          paddingHorizontal: tokens.space.screenGutter,
           paddingBottom: tokens.space.sm,
           gap: tokens.space.xs,
         },
@@ -68,7 +74,7 @@ export function TopBar({
         <Text
           pointerEvents="none"
           style={[styles.title, typeStyle(tokens, 'chromeTitle'), { color: textColor }]}
-          numberOfLines={1}
+          numberOfLines={!immersive && stack ? 2 : 1}
         >
           {title ?? ''}
         </Text>
@@ -83,6 +89,7 @@ export function TopBar({
   if (immersive) {
     return (
       <View pointerEvents="box-none" style={styles.immersiveWrap}>
+        {focused && <StatusBar style="light" />}
         {row}
       </View>
     );
@@ -117,7 +124,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'flex-end',
-    gap: 6,
+    gap: METRICS.space.compactInset,
     flexShrink: 0,
     minHeight: 40,
   },

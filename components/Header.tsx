@@ -1,3 +1,5 @@
+import { METRICS } from '@/src/theme/tokens';
+import { HEADER_ART } from '@/src/theme/artwork';
 import { APP_FONT } from '@/src/theme/appFont';
 import React from 'react';
 import { Dimensions, StyleSheet, View } from 'react-native';
@@ -47,11 +49,11 @@ function LedFlowTrack({
       <View style={styles.ledBase} pointerEvents="none" />
 
       <Animated.View
-        style={[styles.fullLengthLed, titaniumShineStyle, { shadowColor: '#00F2FF', shadowRadius: 8, shadowOpacity: 0.6 }]}
+        style={[styles.fullLengthLed, titaniumShineStyle, { shadowColor: HEADER_ART.lightBeam[0], shadowRadius: 8, shadowOpacity: 0.6 }]}
         pointerEvents="none"
       >
         <LinearGradient
-          colors={['#00F2FF', '#22D3EE', '#60A5FA', '#00F2FF']}
+          colors={HEADER_ART.lightBeam}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={StyleSheet.absoluteFill}
@@ -59,11 +61,11 @@ function LedFlowTrack({
       </Animated.View>
 
       <Animated.View
-        style={[styles.fullLengthLed, nebulaShineStyle, { shadowColor: '#A855F7', shadowRadius: 15, shadowOpacity: 0.65 }]}
+        style={[styles.fullLengthLed, nebulaShineStyle, { shadowColor: HEADER_ART.darkBeam[0], shadowRadius: 15, shadowOpacity: 0.65 }]}
         pointerEvents="none"
       >
         <LinearGradient
-          colors={['#A855F7', '#7C3AED', '#22D3EE', '#A855F7']}
+          colors={HEADER_ART.darkBeam}
           start={{ x: 0, y: 0.5 }}
           end={{ x: 1, y: 0.5 }}
           style={StyleSheet.absoluteFill}
@@ -77,11 +79,11 @@ export default function Header({ title = 'MYSTASH' }: { title?: string }) {
   const { lightOpacity, darkOpacity } = useThemeMode();
 
   const brandStyle = useAnimatedStyle(() => {
-    const color = interpolateColor(lightOpacity.value, [0, 1], ['#F8FAFC', '#1A1A1B']);
+    const color = interpolateColor(lightOpacity.value, [0, 1], [HEADER_ART.darkText, HEADER_ART.lightText]);
     const shadowColor = interpolateColor(
       lightOpacity.value,
       [0, 1],
-      ['rgba(168,85,247,0.55)', 'rgba(0,0,0,0.0)'],
+      [HEADER_ART.glow, HEADER_ART.clear],
     );
     return {
       color,
@@ -96,7 +98,7 @@ export default function Header({ title = 'MYSTASH' }: { title?: string }) {
       {/* Background crossfade */}
       <Animated.View style={[styles.titaniumBg, { opacity: lightOpacity }]} pointerEvents="none">
         <LinearGradient
-          colors={['#FDFDFD', '#E8E8E8', '#D1D1D1']}
+          colors={HEADER_ART.light}
           style={StyleSheet.absoluteFill}
           start={{ x: 0, y: 0 }}
           end={{ x: 0, y: 1 }}
@@ -105,13 +107,13 @@ export default function Header({ title = 'MYSTASH' }: { title?: string }) {
 
       <Animated.View style={[styles.nebulaBg, { opacity: darkOpacity }]} pointerEvents="none">
         <LinearGradient
-          colors={['#0D111F', '#020408']}
+          colors={HEADER_ART.dark}
           style={StyleSheet.absoluteFill}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
         />
         <LinearGradient
-          colors={['rgba(45,58,104,0.55)', 'rgba(13,17,31,0.0)']}
+          colors={HEADER_ART.highlight}
           style={StyleSheet.absoluteFill}
           start={{ x: 0.5, y: 0 }}
           end={{ x: 0.5, y: 1 }}
@@ -148,13 +150,13 @@ const styles = StyleSheet.create({
   },
   content: {
     flex: 1,
-    paddingHorizontal: 20,
+    paddingHorizontal: METRICS.space.panelInset,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
   },
   brand: {
-    fontSize: 20,
+    fontSize: METRICS.fontSize.display,
     fontFamily: APP_FONT.bold,
     letterSpacing: 2,
   },
@@ -170,7 +172,7 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     height: 1,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: HEADER_ART.base,
     opacity: 0.9,
   },
   bottomEdge: {
@@ -190,7 +192,7 @@ const styles = StyleSheet.create({
     right: 0,
     height: 2,
     borderRadius: 1,
-    backgroundColor: 'rgba(176,181,187,0.85)',
+    backgroundColor: HEADER_ART.edge,
     opacity: 0.7,
   },
   fullLengthLed: {

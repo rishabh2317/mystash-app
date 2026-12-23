@@ -1,3 +1,4 @@
+import { shopColumns } from '../theme/responsive';
 import { normalizedPlaceCategory, type PlaceCategoryKey } from './placeCategories';
 import type {
   PlaceStashAttribution,
@@ -372,7 +373,7 @@ export function buildPlacesHome(raw: readonly PlaceStashItem[], preserveOrder = 
 
 /** Product shelf density, with an accessible single-column layout at large text. */
 export function placesColumnCount(width: number, fontScale = 1): 1 | 2 {
-  return width < 320 || fontScale >= 1.6 ? 1 : 2;
+  return shopColumns(width, fontScale);
 }
 
 

@@ -9,7 +9,7 @@ const { renderToStaticMarkup, renderToString } = require('react-dom/server');
 const web = require('react-native-web');
 const ts = require('typescript');
 const root = path.dirname(require.resolve('../package.json')), modules = new Map();
-let tokens, fontScale = 1, stateIndex = 0, refIndex = 0, actions = [], inputs = [];
+let viewport = 320, tokens, fontScale = 1, stateIndex = 0, refIndex = 0, actions = [], inputs = [];
 let values = new Map(), refs = new Map(), calls = [], response, failure, release;
 const react = { ...React,
   useState(initial) {
@@ -26,6 +26,7 @@ const react = { ...React,
 };
 const scaled = style => { const flat = web.StyleSheet.flatten(style) ?? {}; return [style, { fontSize: flat.fontSize ? flat.fontSize * fontScale : undefined, lineHeight: flat.lineHeight ? flat.lineHeight * fontScale : undefined }]; };
 const native = { ...web,
+  useWindowDimensions: () => ({ width: viewport, height: 800, fontScale, scale: 1 }),
   Text: props => React.createElement(web.Text, { ...props, style: scaled(props.style) }),
   TextInput: props => { inputs.push(props); return React.createElement(web.TextInput, { ...props, style: scaled(props.style) }); },
   Pressable: props => { actions.push(props); return React.createElement(web.Pressable, props); },
@@ -45,10 +46,12 @@ function load(file) {
   mod.require = id => {
     if (id === 'react') return react;
     if (id === 'react-native') return native;
+    if (id === 'react-native-safe-area-context') return { SafeAreaView: web.View, useSafeAreaInsets: () => ({ top: 24, bottom: 24, left: 0, right: 0 }) };
     if (id === '@/contexts/ThemeContext' || id === '@/src/theme/useThemeTokens') return { useThemeMode: () => ({ tokens }), useThemeTokens: () => tokens };
     if (id === '@/contexts/AuthContext') return { useAuth: () => ({ user: { id: 'fixture-owner' }, loading: false }) };
     if (id === '@react-navigation/native') return { useIsFocused: () => true, useFocusEffect() {} };
-    if (id === 'expo-router') return { useRouter: () => ({ push() {}, replace() {} }) };
+    if (id === '@react-navigation/elements') return { useHeaderHeight: () => 64 };
+    if (id === 'expo-router') return { Stack: { Screen: () => null }, useRouter: () => ({ push() {}, replace() {} }) };
     if (id === '@/src/services/curation') return api;
     if (id === '@/src/services/userApi') return { ensureMe: async () => ({ creatorStatus: 'ACTIVE' }) };
     if (id === '@/src/ui/usePrefersReducedMotion') return { usePrefersReducedMotion: () => true };
@@ -63,6 +66,8 @@ function load(file) {
     if (id === '@/components/create/PublishConfirmSheet') return { PublishConfirmSheet: () => null };
     if (id === '@/components/create/PublishSuccessScreen') return { PublishSuccessScreen: () => null };
     if (id === '@expo/vector-icons') return { Ionicons: ({ name }) => React.createElement('span', { 'aria-hidden': true }, name === 'add-outline' ? '+' : '↗') };
+    if (id === 'expo-status-bar') return { StatusBar: () => null };
+    if (id === 'expo-linear-gradient') return { LinearGradient: ({ children, style }) => React.createElement(web.View, { style }, children) };
     if (id === 'expo-image') return { Image: () => null };
     if (id.startsWith('@/')) return load(path.join(root, id.slice(2)));
     if (id.startsWith('.')) return load(path.resolve(path.dirname(filename), id));
@@ -78,7 +83,7 @@ function reset(existing = false) {
   refs = new Map(); calls = []; failure = null; release = null; response = { ingestId: draft.ingestId, draft: { ...draft }, failedProductUrls: [] };
 }
 function render(width = 320, asDocument = false) {
-  stateIndex = 0; refIndex = 0; actions = []; inputs = [];
+  viewport = width; stateIndex = 0; refIndex = 0; actions = []; inputs = [];
   const element = React.createElement(web.View, { style: { width, backgroundColor: tokens.color.canvasSoft } }, React.createElement(Screen));
   if (!asDocument) return renderToStaticMarkup(element);
   const sheet = web.AppRegistry.getApplication('CreateLinksFixture', { initialProps: { element } }).getStyleElement();
@@ -95,6 +100,17 @@ let checks = 0;
 (async () => { try {
   for (const theme of ['titanium', 'nebula']) {
     tokens = getThemeTokens(theme);
+    for (const width of [320, 360, 432]) for (fontScale of [1, 2]) {
+      reset(); values.set(5,null); values.set(17,'video');
+      assert.ok(render(width).includes('Start with a video'));
+      assert.equal(action('02 Products').disabled,true);
+      assert.equal(action('03 Publish').disabled,true);
+      reset(true); values.set(17,'publish');
+      assert.ok(render(width).includes('Review &amp; publish'));
+      assert.ok(action('Preview collection'));
+      checks+=5;
+    }
+    fontScale=1;
     for (const existing of [false, true]) for (const count of [1, 2, 5]) {
       reset(existing); render(); assert.equal(fieldInputs().length, 1); assert.ok(!action('Remove product URL 1'));
       for (let i = 1; i < count; i++) { action('Add another link').onPress(); render(); }
@@ -145,5 +161,5 @@ let checks = 0;
     }
     fontScale = 1;
   }
-  console.log(JSON.stringify({ passed: true, checks, themes: 2, widths: [320, 390], fontScales: [1, 2], counts: [1, 2, 5], nativeExecution: false }));
+  console.log(JSON.stringify({ passed: true, checks, themes: 2, widths: [320, 360, 390, 432], fontScales: [1, 2], counts: [1, 2, 5], nativeExecution: false }));
 } finally { global.fetch = originalFetch; } })().catch(error => { console.error(error); process.exitCode = 1; });

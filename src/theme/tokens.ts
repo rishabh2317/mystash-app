@@ -1,3 +1,5 @@
+import type { ViewStyle } from 'react-native';
+import { SPACING, type ThemeSpacing } from './spacing';
 import { APP_FONT } from '@/src/theme/appFont';
 
 /**
@@ -5,8 +7,7 @@ import { APP_FONT } from '@/src/theme/appFont';
  * Titanium / Nebula are the only theme modes. Values match the current app
  * so wiring the system does not redesign Home or restyle screens from scratch.
  *
- * Type: Inter (LTK-adjacent geometric sans) — sizes/lineHeights tuned to the
- * editorial reference rhythm (quiet section titles, calm muted body).
+ * Typography uses registered faces from appFont and semantic roles in typography.ts.
  */
 
 export type ThemeModeName = 'titanium' | 'nebula';
@@ -64,6 +65,7 @@ export type ThemeColorTokens = {
   canvasSoftEnd: string;
   surface: string;
   surfaceRaised: string;
+  surfaceGrouped: string;
   /** Recessed surface for rows/tiles nested inside a `surface` card. */
   surfaceSubtle: string;
   /**
@@ -89,13 +91,14 @@ export type ThemeColorTokens = {
   onPrimarySurface: string;
   /** Mode-specific accent. Screens still on the pre-redesign palette use this. */
   accent: string;
-  /** Existing Buy CTA (titanium sky / nebula violet). */
-  cta: string;
+  /** Keep indicator colors separate from readable text and solid backgrounds. */
+  successText: string;
+  successFill: string;
   success: string;
   successOn: string;
   warning: string;
   danger: string;
-  /** Content laid on a `danger` fill (badges, destructive chips). */
+  dangerFill: string;
   dangerOn: string;
   tabBar: string;
   tabInactive: string;
@@ -149,6 +152,9 @@ export type ThemeTokens = {
   immersive: ThemeImmersiveTokens;
   fontSize: {
     micro: number;
+    metadata: number;
+    supporting: number;
+    detail: number;
     caption: number;
     /** Dense label (product shelf name/price). */
     label: number;
@@ -163,6 +169,9 @@ export type ThemeTokens = {
   /** Paired with `fontSize`; same keys so a type step is chosen once. */
   lineHeight: {
     micro: number;
+    metadata: number;
+    supporting: number;
+    detail: number;
     caption: number;
     label: number;
     body: number;
@@ -186,25 +195,8 @@ export type ThemeTokens = {
     bold: string;
     extraBold: string;
   };
-  space: {
-    sectionGap: number;
-    xxs: number;
-    xs: number;
-    sm: number;
-    md: number;
-    lg: number;
-    xl: number;
-    xxl: number;
-  };
-  radius: {
-    sm: number;
-    md: number;
-    lg: number;
-    xl: number;
-    /** Docks / sheets pinned to an edge. */
-    xxl: number;
-    pill: number;
-  };
+  space: ThemeSpacing;
+  radius: typeof RADII;
   stroke: {
     hairline: number;
     thin: number;
@@ -228,26 +220,43 @@ export type ThemeTokens = {
   };
 };
 
+// Static StyleSheets and themed components share the same geometry.
+export const RADII = {
+  sm: 8, md: 12, lg: 16, xl: 16, xxl: 22, pill: 999,
+  preview: 10, tabIndicator: 14, badge: 6, thumbnail: 8, input: 12, filter: 12, compact: 12,
+  card: 16, button: 16, feature: 20, header: 22, sheet: 24,
+} as const;
+
+export function insetRadius(outer: number, inset: number) {
+  return Math.max(0, outer - inset);
+}
+
 const SHARED_TYPE = {
   fontSize: {
     micro: 11,
+    metadata: 12,
+    supporting: 14,
+    detail: 18,
     caption: 13,
     label: 13,
     body: 15,
     bodyStrong: 15,
     title: 16,
-    section: 14,
+    section: 16,
     display: 20,
     headline: 22,
   },
   lineHeight: {
     micro: 14,
+    metadata: 16,
+    supporting: 20,
+    detail: 24,
     caption: 18,
     label: 18,
     body: 22,
     bodyStrong: 22,
     title: 22,
-    section: 20,
+    section: 22,
     display: 26,
     headline: 28,
   },
@@ -264,24 +273,8 @@ const SHARED_TYPE = {
     bold: APP_FONT.bold,
     extraBold: APP_FONT.extraBold,
   },
-  space: {
-    sectionGap: 12,
-    xxs: 4,
-    xs: 8,
-    sm: 12,
-    md: 16,
-    lg: 24,
-    xl: 32,
-    xxl: 48,
-  },
-  radius: {
-    sm: 8,
-    md: 12,
-    lg: 16,
-    xl: 16,
-    xxl: 22,
-    pill: 999,
-  },
+  space: SPACING,
+  radius: RADII,
   stroke: {
     hairline: 1,
     thin: 1,
@@ -289,7 +282,7 @@ const SHARED_TYPE = {
   },
   elevation: {
     none: 0,
-    /** Information cards are outline-only — no drop shadow. */
+    /** Keep native z-order flat. Surface shadows are drawn with boxShadow. */
     card: 0,
   },
   overlay: {
@@ -305,8 +298,18 @@ const SHARED_TYPE = {
   },
 };
 
+// Static StyleSheet entries use the same scales as live theme consumers.
+export const METRICS = {
+  space: SPACING,
+  radius: RADII,
+  fontSize: { ...SHARED_TYPE.fontSize, illustration: 28, page: 32, wordmark: 34, hero: 44 },
+  lineHeight: { ...SHARED_TYPE.lineHeight, description: 21, link: 30, page: 32, hero: 46 },
+  fontWeight: { ...SHARED_TYPE.fontWeight, medium: '500', black: '900' },
+} as const;
+
 const PRIMARY = '#492B78';
 const DEEP_VIOLET = '#1D152B';
+const NEBULA_CANVAS = '#100C18';
 const ON_PRIMARY = '#FFFFFF';
 
 /**
@@ -348,22 +351,6 @@ export const TITANIUM_EXPERIMENT = {
 
   /** Matches Titanium crisp hairline — edit here without changing Nebula. */
   cardBorder: 'rgba(0,0,0,0.08)',
-  /** Soft information-card lift on Titanium, independent of card fill. */
-  cardShadow: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.035,
-    shadowRadius: 4,
-    elevation: 1,
-  },
-  /** Keep filled-button chrome on its previous path and values. */
-  buttonShadow: {
-    shadowColor: '#000000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.06,
-    shadowRadius: 8,
-    elevation: 3,
-  },
 } as const;
 
 function buildSemantic(color: ThemeColorTokens): ThemeSemanticTokens {
@@ -425,6 +412,7 @@ const TITANIUM_COLOR: ThemeColorTokens = {
   canvasSoftEnd: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.canvasSoftEnd : '#F5F5F5',
   surface: '#FFFFFF',
   surfaceRaised: '#FFFFFF',
+  surfaceGrouped: '#FFFFFF',
   surfaceSubtle: '#F5F5F5',
   outlineCard: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.card : 'transparent',
   border: OUTLINE_BORDER.titanium[OUTLINE_BORDER_VARIANT],
@@ -438,11 +426,13 @@ const TITANIUM_COLOR: ThemeColorTokens = {
   primarySurface: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.primarySurface : '#E8F5F4',
   onPrimarySurface: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.onPrimarySurface : '#18504F',
   accent: TITANIUM_RAISED ? TITANIUM_EXPERIMENT.accent : PRIMARY,
-  cta: '#0EA5E9',
+  successText: '#047857',
+  successFill: '#047857',
   success: '#059669',
   successOn: '#FFFFFF',
   warning: '#B45309',
   danger: '#B91C1C',
+  dangerFill: '#B91C1C',
   dangerOn: '#FFFFFF',
   tabBar: 'rgba(255, 255, 255, 0.85)',
   tabInactive: '#666666',
@@ -450,9 +440,8 @@ const TITANIUM_COLOR: ThemeColorTokens = {
 };
 
 /**
- * Dark mode is neutral near-black, matching the redesigned Home. Every surface
- * here is white-alpha, so these few opaque values decide the whole theme's hue:
- * when they were navy every card layered over them read navy too.
+ * Nebula pages and navigation share a near-black violet. Translucent
+ * cards pick up the canvas colour, while immersive playback keeps its own stage.
  *
  * Information cards must use `outlineCard` via `outlineCardChrome`,
  * not `surface` — `surface` stays as a lightly raised chrome fill for docks/sheets only.
@@ -462,14 +451,13 @@ const NEBULA_COLOR: ThemeColorTokens = {
   text: '#FFFFFF',
   textMuted: '#A0A0A6',
   textOnAccent: '#000000',
-  canvas: '#000000',
-  canvasEnd: '#111111',
-  // Chrome sits a hair above the canvas and fades into it, so the top bar
-  // reads as raised without leaving a visible band across the page.
-  canvasSoft: '#000000',
-  canvasSoftEnd: '#000000',
+  canvas: NEBULA_CANVAS,
+  canvasEnd: NEBULA_CANVAS,
+  canvasSoft: NEBULA_CANVAS,
+  canvasSoftEnd: NEBULA_CANVAS,
   surface: 'rgba(255,255,255,0.08)',
   surfaceRaised: 'rgba(255,255,255,0.12)',
+  surfaceGrouped: 'rgba(255,255,255,0.15)',
   surfaceSubtle: 'rgba(255,255,255,0.04)',
   outlineCard: 'rgba(255,255,255,0.09)',
   border: 'rgba(255,255,255,0.15)',
@@ -483,13 +471,15 @@ const NEBULA_COLOR: ThemeColorTokens = {
   primarySurface: 'rgba(255,255,255,0.15)',
   onPrimarySurface: '#FFFFFF',
   accent: '#FFFFFF',
-  cta: '#FFFFFF',
+  successText: '#34D399',
+  successFill: '#065F46',
   success: '#10B981',
   successOn: '#FFFFFF',
   warning: '#FBBF24',
   danger: '#FCA5A5',
+  dangerFill: '#B91C1C',
   dangerOn: '#FFFFFF',
-  tabBar: '#000000',
+  tabBar: NEBULA_CANVAS,
   tabInactive: '#A0A0A6',
   icon: '#FFFFFF',
 };
@@ -505,57 +495,42 @@ export function getThemeTokens(mode: ThemeModeName): ThemeTokens {
   };
 }
 
-/**
- * Information / multi-data card chrome — `outlineCard` fill + quiet outline
- * border. Only opaque Titanium raised cards receive a shared shadow.
- * Use for creator suggestion, category, merchant/info, profile info cards.
- * Do not use on media-first cards.
- */
-export function outlineCardChrome(tokens: ThemeTokens): {
-  backgroundColor: string;
-  borderColor: string;
-  shadowColor?: string;
-  shadowOffset?: { width: number; height: number };
-  shadowOpacity?: number;
-  shadowRadius?: number;
-  elevation?: number;
-} {
+// E0 is flat. E4 uses the modal scrim so sheets never need a second shadow.
+const SHADOWS = {
+  card: { boxShadow: [{ offsetX: 0, offsetY: 2, blurRadius: 8, color: DEEP_VIOLET + '14' }] },
+  grouped: { boxShadow: [{ offsetX: 0, offsetY: 3, blurRadius: 12, color: DEEP_VIOLET + '1C' }] },
+  floating: { boxShadow: [{ offsetX: 0, offsetY: 4, blurRadius: 16, color: DEEP_VIOLET + '2E' }] },
+};
+
+type SurfaceLevel = keyof typeof SHADOWS;
+type SurfaceShadow = Pick<ViewStyle, 'boxShadow'>;
+export function surfaceShadow(tokens: ThemeTokens, level: SurfaceLevel): SurfaceShadow {
+  // Nebula separates surfaces by brightness. Avoid shadows through translucent fills.
+  return tokens.mode === 'nebula' ? {} : SHADOWS[level];
+}
+
+/** A clipped child can opt out when the outer wrapper owns elevation. */
+export function outlineCardChrome(tokens: ThemeTokens, level: 'flat' | 'card' = 'card') {
   return {
     backgroundColor: tokens.semantic.surface.outlineCard,
-    borderColor:
-      tokens.mode === 'titanium' && CARD_SURFACE_VARIANT === 'raised'
-        ? TITANIUM_EXPERIMENT.cardBorder
-        : tokens.semantic.border.subtle,
-    ...informationCardShadow(tokens),
+    borderColor: tokens.mode === 'titanium' && CARD_SURFACE_VARIANT === 'raised'
+      ? TITANIUM_EXPERIMENT.cardBorder : tokens.semantic.border.subtle,
+    ...(level === 'card' ? informationCardShadow(tokens) : {}),
   };
 }
 
-/** Card-only shadow for outer wrappers when a card clips its contents. */
-export function informationCardShadow(tokens: ThemeTokens) {
-  // Native Android shadows can show through transparent card interiors.
-  // The outline variant deliberately has no opaque fill and must stay flat.
-  return tokens.mode === 'titanium' && CARD_SURFACE_VARIANT === 'raised'
-    ? TITANIUM_EXPERIMENT.cardShadow : {};
+export function informationCardShadow(tokens: ThemeTokens): SurfaceShadow {
+  return CARD_SURFACE_VARIANT === 'raised' ? surfaceShadow(tokens, 'card') : {};
 }
 
-/** Filled-button shadow in the raised variant; empty on Nebula and outline mode. */
-export function titaniumRaisedShadow(tokens: ThemeTokens): {
-  shadowColor?: string;
-  shadowOffset?: { width: number; height: number };
-  shadowOpacity?: number;
-  shadowRadius?: number;
-  elevation?: number;
-} {
-  if (CARD_SURFACE_VARIANT !== 'raised') return {};
-  // 2. In dark mode, bump shadowOpacity slightly so the offset shadow is visible against dark surfaces
-  if (tokens.mode === 'nebula') {
-    return {
-      shadowColor: 'transparent',
-      shadowOpacity: 0,
-      elevation: 0,
-    };
-  }
-  return TITANIUM_EXPERIMENT.buttonShadow;
+/** Shared borderless cards and the stronger treatment for activity and merchant groups. */
+export function raisedCardChrome(tokens: ThemeTokens, level: 'card' | 'grouped' = 'card') {
+  return {
+    backgroundColor: level === 'grouped'
+      ? tokens.color.surfaceGrouped : tokens.color.surfaceRaised,
+    borderRadius: tokens.radius.card,
+    ...surfaceShadow(tokens, level),
+  };
 }
 
 /** Scrim ramp for text/controls resting on media (LinearGradient bottom-up). */
@@ -575,20 +550,6 @@ export function softCanvasGradient(tokens: ThemeTokens): readonly [string, strin
 }
 /** Find capture actions: edit this palette to experiment without changing screens. */
 export const FIND_ACTION_INK = { titanium: '#614578', nebula: '#D9C4EA' } as const;
-export const FIND_SURFACE_SHADOW = {
-  outer: {offsetX: 1.5, offsetY: 3, blurRadius: 17, color: `${DEEP_VIOLET}59`}, // 35% opacity
-  activity: {offsetX: 1, offsetY: 2, blurRadius: 12, color: `${DEEP_VIOLET}24`}, // 14% opacity
-} as const;
-
-/** Shared borderless surface for Find activity, products and places. */
-export function raisedCardChrome(tokens: ThemeTokens) {
-  return {
-    backgroundColor: tokens.color.surfaceRaised,
-    borderRadius: tokens.radius.lg,
-    boxShadow: [FIND_SURFACE_SHADOW.activity],
-  };
-}
-
 const PEWTER = { titanium: '#EDE9F0', nebula: '#342F3B' } as const;
 export const FIND_ACTION_TINT = { titanium: 'rgba(120,76,216,0.065)', nebula: 'rgba(171,133,255,0.10)' } as const;
 
@@ -731,5 +692,76 @@ export const PUBLIC_STASH_GLASS = {
     base: '#30264B', lilac: '#8855CA', sky: '#4177BB', blush: '#A75591',
     pane: 'rgba(255,255,255,0.12)', edge: 'rgba(255,255,255,0.28)', ink: FIND_HEADER.text,
     route: FIND_HEADER.accent, shadow: 'rgba(12,7,33,0.4)',
+  },
+} as const;
+
+// Shared geometry, with lower reflection intensity on smoked glass.
+export const MY_STASH_GLASS = {
+  titanium: {
+    pearl: '#F6F2FF', base: '#E3DBFA', violet: '#AB90EA', iris: '#9289E4',
+    frost: '#D6E7FF', glint: '#FFFFFF', shade: '#6550AD', reflection: 0.66, rim: 0.38,
+  },
+  nebula: {
+    pearl: HEADER_GRADIENT[0], base: '#291E40', violet: '#493373', iris: '#343D78',
+    frost: '#91B4FF', glint: '#E3D6FF', shade: '#100922', reflection: 0.21, rim: 0.17,
+  },
+} as const;
+
+// The private Stash header stays dark over either canvas. Keep the public
+// cover and shopping sheet on their regular, theme-specific glass palettes.
+export const STASH_SMOKE = {
+  ...MY_STASH_GLASS.nebula,
+  pearl: DEEP_VIOLET,
+  sky: PUBLIC_STASH_GLASS.nebula.sky,
+  bloom: PUBLIC_STASH_GLASS.nebula.lilac,
+} as const;
+
+export function myStashChrome({immersive}: ThemeTokens) {
+  const glass = PUBLIC_STASH_GLASS.nebula;
+  return {
+    glass,
+    base: STASH_SMOKE.base,
+    ink: glass.ink,
+    muted: immersive.textMuted,
+    edge: glass.edge,
+    button: glass.pane,
+    panel: glass.pane,
+    pressed: glass.edge,
+  };
+}
+
+/** Account artwork keeps a dark reading surface behind the identity in both modes. */
+export const ACCOUNT_ART = {
+  titanium: {
+    base: [DEEP_VIOLET, '#332154', '#3D3475'],
+    bloom: '#9464E9', horizon: '#539FF6', thread: '#E9CEFF', sheen: '#9AEAFF',
+  },
+  nebula: {
+    base: ['#151121', '#251A3D', '#29244F'],
+    bloom: '#7956CA', horizon: '#3677B7', thread: '#D1B2F6', sheen: '#85CAEF',
+  },
+} as const;
+
+/** Explore's sky, atmospheric rim and reflected light. */
+export const EXPLORE_SKY = {
+  titanium: {
+    sky: [DEEP_VIOLET, '#302052', '#252B60'],
+    dusk: '#BE82FF', dawn: '#75DCFF', ice: '#D7F8FF', ocean: '#4851AC',
+  },
+  nebula: {
+    sky: ['#141022', '#22183D', '#172140'],
+    dusk: '#A779FF', dawn: '#5CC5FB', ice: '#C7E7FF', ocean: '#303D84',
+  },
+} as const;
+
+/** Refracted light behind the Find orbit. */
+export const FIND_PRISM = {
+  titanium: {
+    base: [DEEP_VIOLET, '#2D1B47', '#32285C'],
+    violet: '#A264FF', rose: '#EFABFF', blue: '#4386FF', ice: '#83EDFF',
+  },
+  nebula: {
+    base: ['#161021', '#251838', '#242042'],
+    violet: '#8953DB', rose: '#DFA2FA', blue: '#395FDE', ice: '#74DBF9',
   },
 } as const;

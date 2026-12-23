@@ -1,3 +1,4 @@
+import { ICON } from '../theme/controls';
 import { BAG_COPY } from '@/src/ui/contracts';
 
 export type TopBarMode = 'immersive' | 'page';
@@ -7,15 +8,15 @@ export type TopBarMode = 'immersive' | 'page';
  * The root entry opens Find; Watch has its own feed route.
  */
 export const APP_TAB_ITEMS = [
-  { name: 'watch', title: 'Watch', icon: 'play-outline' },
-  { name: 'search', title: 'Explore', icon: 'search-outline' },
-  { name: 'find', title: 'Find', icon: 'sparkles-outline' },
-  { name: 'stash', title: 'Stash', icon: 'bag-handle-outline' },
-  { name: 'profile', title: 'Profile', icon: 'person-outline' },
+  { name: 'watch', title: 'Watch', icon: 'play-outline', activeIcon: 'play' },
+  { name: 'search', title: 'Explore', icon: 'search-outline', activeIcon: 'search' },
+  { name: 'find', title: 'Find', icon: 'sparkles-outline', activeIcon: 'sparkles' },
+  { name: 'stash', title: 'Stash', icon: 'bag-handle-outline', activeIcon: 'bag-handle' },
+  { name: 'profile', title: 'Profile', icon: 'person-outline', activeIcon: 'person' },
 ] as const;
 
 /** Refined outline icon size for the footer (not oversized). */
-export const APP_TAB_ICON_SIZE = 22;
+export const APP_TAB_ICON_SIZE = ICON.navigation;
 
 /**
  * Routes whose tab bar sits on the Watch feed and stays solid black.

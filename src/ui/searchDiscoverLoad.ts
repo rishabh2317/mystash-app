@@ -129,7 +129,8 @@ export async function loadSearchDiscoverLanding(
     owner?: string;
     follows: EngagementStore | null;
     signal: AbortSignal;
-    onCreators: (items: DiscoverCreatorSuggestion[]) => void;
+    onRetryReady?: (retry: () => void) => void;
+    onCreators: (items: DiscoverCreatorSuggestion[], error?: unknown) => void;
   },
 ): Promise<SearchDiscoverLanding> {
   const postSeeds = videosToExploreCollections(videos).slice(0, SEARCH_DISCOVER_POSTS_LIMIT);
@@ -145,17 +146,23 @@ export async function loadSearchDiscoverLanding(
   }
 
   const { signal, follows, owner } = discovery;
-  void loadDiscoverCreatorSuggestions({
-    follows,
-    signal,
-    videos,
-    profile,
-    limit: DISCOVER_CREATORS_PROFILE_LIMIT,
-  })
-    .then((page) => discovery.onCreators(page.items))
-    .catch(() => {
-      if (!signal.aborted) discovery.onCreators([]);
-    });
+  let loadingCreators = false;
+  async function loadCreators(retry = false) {
+    if (loadingCreators || signal.aborted) return;
+    loadingCreators = true;
+    try {
+      const page = await loadDiscoverCreatorSuggestions({
+        follows, signal, videos, profile: retry ? undefined : profile, limit: DISCOVER_CREATORS_PROFILE_LIMIT,
+      });
+      if (!signal.aborted) discovery.onCreators(page.items);
+    } catch (error) {
+      if (!signal.aborted) discovery.onCreators([], error);
+    } finally {
+      loadingCreators = false;
+    }
+  }
+  discovery.onRetryReady?.(() => void loadCreators(true));
+  void loadCreators();
 
   const batch = await discoverySummaries(
     owner,

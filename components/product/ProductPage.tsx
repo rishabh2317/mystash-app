@@ -1,16 +1,22 @@
-import { MerchantLinkButton } from '@/components/commerce/MerchantLinkButton';
-import { MerchantBadges } from '@/components/commerce/MerchantBadges';
-import {findApi} from '@/src/services/findApi';
+import { PressFeedback } from '@/components/ui/PressFeedback';
+import { ICON } from '@/src/theme/controls';
+import { SPACING } from '@/src/theme/spacing';
+import { MerchantGroup, MerchantOption } from '@/components/commerce/ShoppingOptionsSheet';
+import { Ionicons } from '@expo/vector-icons';
+import { METRICS, PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
+import { findApi } from '@/src/services/findApi';
 import { useMeasuredOpen } from '@/src/analytics/hooks';
 import { useRouter, type Href } from 'expo-router';
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator,
+import {
+  ActivityIndicator,
   Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   View,
-  useWindowDimensions } from 'react-native';
+  useWindowDimensions,
+} from 'react-native';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { PlaceSourceVideoModal } from '@/components/place/PlaceSourceVideoModal';
 import { placeSourcePreview } from '@/src/ui/placeSourceVideo';
@@ -19,7 +25,6 @@ import type { PlaceSourceVideo } from '@/src/types/placeStash';
 import { AiReviewSheet } from '@/components/commerce/AiReviewSheet';
 import { ProductAiReviewCard } from '@/components/commerce/ProductAiReviewCard';
 import { ProductCard } from '@/components/commerce/ProductCard';
-import { ProductHeroImage } from '@/components/commerce/ProductHeroImage';
 import { PublicCollectionTile } from '@/components/collection/PublicCollectionTile';
 import { ContentRail } from '@/components/ui/ContentRail';
 import { Text } from '@/components/ui/Text';
@@ -30,7 +35,9 @@ import { fetchLivePrices } from '@/src/services/offerPrices';
 import { searchBlended } from '@/src/services/searchApi';
 import { openProductShopping } from '@/src/services/shoppingClick';
 import { getCommerceCountry } from '@/src/services/commerceCountry';
-import { ProductIdentity } from './ProductIdentity';
+import { ProductDetailFrame } from './ProductDetailFrame';
+import { ProductSourceCard } from './ProductSourceCard';
+import { findDetailPath } from '@/src/ui/find';
 import { typeStyle } from '@/src/theme/typography';
 import { mergeLiveOffer, type OfferPrice } from '@/src/ui/offerPrice';
 import type { CatalogProductViewModel } from '@/src/types/catalogProduct';
@@ -44,44 +51,60 @@ import {
   catalogViewFromProductPage,
   collectionViewFromRelatedMedia,
   featuredMediaFromPage,
+  relatedMediaPosterUrl,
   featuredCollectionPath,
   productAiReviewFromPage,
-  productPageAvailabilityLabel,
   productPageBestPriceLabel,
-  productPageBuyingFreshnessLine,
-  productPageOfferCta,
   productPagePath,
-  productPagePriceFreshnessLabel,
   productPagePriceLabel,
   productPagePricesFromLabel,
   productPageSections,
   similarProductsQuery,
 } from '@/src/ui/productPage';
-import { comparePath } from '@/src/ui/productCompare';
 import { railCardWidth } from '@/src/ui/rail';
-
 
 type Props = {
   page: ProductPageView;
   openOffers?: boolean;
+  capture?: React.ReactNode;
+  photoSource?: React.ReactNode;
+  photoRetry?: React.ReactNode;
+  onCollapse?: (collapsed: boolean) => void;
   /** Public read adapter suppresses automatic search/pricing/review generation. */
-  publicActions?: { onSave: () => void; onShop: (offerId?: string) => Promise<void>; saved?: boolean; canSave?:boolean };
+  publicActions?: {
+    onSave: () => void;
+    onShop: (offerId?: string) => Promise<void>;
+    saved?: boolean;
+    canSave?: boolean;
+  };
 };
 
-const GUTTER = 16;
+const GUTTER = SPACING.screenGutter;
 const CREATOR_RAIL = { visible: 2.35, peek: 32, minWidth: 118, maxWidth: 172 };
 const RELATED_RAIL = { visible: 2.4, peek: 20, minWidth: 118, maxWidth: 148 };
 
-export function ProductPage({ page,publicActions,openOffers=false,measurementSurface='product' }: Props&{measurementSurface?:'product'|'find'}) {
-  const scrollRef=React.useRef<ScrollView>(null);
-  const openedOffers=React.useRef(false);
-  const positionOffers: React.ComponentProps<typeof View>['onLayout'] = event => {
+export function ProductPage({
+  page,
+  publicActions,
+  capture,
+  photoSource,
+  photoRetry,
+  onCollapse,
+  openOffers = false,
+  measurementSurface = 'product',
+}: Props & { measurementSurface?: 'product' | 'find' }) {
+  const scrollRef = React.useRef<ScrollView>(null);
+  const openedOffers = React.useRef(false);
+  const positionOffers: React.ComponentProps<typeof View>['onLayout'] = (event) => {
     if (!openOffers || openedOffers.current) return;
-    openedOffers.current=true;
-    scrollRef.current?.scrollTo({y: Math.max(0,event.nativeEvent.layout.y-8), animated:false});
+    openedOffers.current = true;
+    scrollRef.current?.scrollTo({ y: Math.max(0, event.nativeEvent.layout.y - 8), animated: false });
   };
 
-  useMeasuredOpen('product.opened','product',publicActions?undefined:page.productId,{namespace:'auto',surface:measurementSurface});
+  useMeasuredOpen('product.opened', 'product', publicActions ? undefined : page.productId, {
+    namespace: 'auto',
+    surface: measurementSurface,
+  });
   const router = useRouter();
   const { tokens } = useThemeMode();
   const { width: screenWidth } = useWindowDimensions();
@@ -95,7 +118,7 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
   const relatedWidth = railCardWidth({
     screenWidth,
     gutter: GUTTER,
-    gap: tokens.space.sm,
+    gap: tokens.space.gridGap,
     visible: RELATED_RAIL.visible,
     peek: RELATED_RAIL.peek,
     minWidth: RELATED_RAIL.minWidth,
@@ -104,7 +127,7 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
   const creatorCardWidth = railCardWidth({
     screenWidth,
     gutter: GUTTER,
-    gap: tokens.space.sm,
+    gap: tokens.space.gridGap,
     ...CREATOR_RAIL,
   });
 
@@ -122,7 +145,8 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
 
   const featuredItems = useMemo(() => featuredMediaFromPage(page), [page]);
 
-  const featuredCollections = useMemo(
+  const original = !publicActions && !photoSource && page.source ? featuredItems.find(item=>item.fromDiscovery) : undefined;
+  const allFeaturedCollections = useMemo(
     () =>
       featuredItems.map((item) => ({
         media: item,
@@ -130,15 +154,18 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
       })),
     [featuredItems],
   );
+  const featuredCollections = allFeaturedCollections.filter(({ media }) => media !== original);
 
   const displayOffers = useMemo(
     () => page.offers.map((offer) => mergeLiveOffer(offer, liveByOfferId[offer.id], pricesLoading)),
     [page.offers, liveByOfferId, pricesLoading],
   );
 
-  const buyingSummary =
-    productPageBestPriceLabel(displayOffers) ?? productPagePricesFromLabel(displayOffers);
-  const buyingFreshness = productPageBuyingFreshnessLine(displayOffers.map((o) => o.freshness));
+  const optionCount = displayOffers.filter(offer => offer.action !== 'none').length;
+  const buyingSummary = productPageBestPriceLabel(displayOffers) ?? productPagePricesFromLabel(displayOffers);
+  const accent = PRIMARY_ACTION_COLORS[tokens.mode];
+  const [pendingOffer, setPendingOffer] = useState<string>();
+  const opening = React.useRef(false);
 
   useEffect(() => {
     if (publicActions || !sections.similar) {
@@ -157,9 +184,7 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
         const cards = res.lanes?.products ?? res.results.filter((row) => row.entityType === 'product');
         const hydrated = await hydrateSearchProducts(cards);
         if (cancelled) return;
-        setSimilar(
-          pickRelatedProducts(hydrated, new Set([page.productId, page.shoppingProductId ?? '']), 8),
-        );
+        setSimilar(pickRelatedProducts(hydrated, new Set([page.productId, page.shoppingProductId ?? '']), 8));
       } catch {
         if (!cancelled) setSimilar([]);
       }
@@ -170,7 +195,10 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
   }, [page, sections.similar, publicActions]);
 
   useEffect(() => {
-    if (publicActions || !page.offers.some(offer => !offer.findAction && offer.variant?.status !== 'unconfirmed')) {
+    if (
+      publicActions ||
+      !page.offers.some((offer) => !offer.findAction && offer.variant?.status !== 'unconfirmed')
+    ) {
       setPricesLoading(false);
       return;
     }
@@ -202,11 +230,14 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
   }, [page.productId, page.offers, publicActions]);
 
   const onShop = async (offerId: string) => {
-    if (publicActions) { await publicActions.onShop(offerId); return; }
+    if (publicActions) {
+      await publicActions.onShop(offerId);
+      return;
+    }
     try {
-      const find=page.offers.find(offer=>offer.id===offerId)?.findAction;
-      if(find) {
-        const {url}=await findApi.resolveListing(find.findId,find.productId,offerId,find.country);
+      const find = page.offers.find((offer) => offer.id === offerId)?.findAction;
+      if (find) {
+        const { url } = await findApi.resolveListing(find.findId, find.productId, offerId, find.country);
         await Linking.openURL(url);
         return;
       }
@@ -223,15 +254,16 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
     }
   };
 
-  const onFeaturedPress = (
-    collection: CollectionViewModel,
-    media: ProductPageRelatedMedia,
-  ) => {
+  const onFeaturedPress = (collection: CollectionViewModel, media: ProductPageRelatedMedia) => {
     const path = featuredCollectionPath(media, page.source);
     if (path) {
-      router.push(collectionTilePressPath(collection.collectionId, {
-        collections: featuredCollections.filter(item => Boolean(featuredCollectionPath(item.media, page.source))).map(item => item.collection),
-      }) as Href);
+      router.push(
+        collectionTilePressPath(collection.collectionId, {
+          collections: allFeaturedCollections
+            .filter((item) => Boolean(featuredCollectionPath(item.media, page.source)))
+            .map((item) => item.collection),
+        }) as Href,
+      );
       return;
     }
     if (placeSourcePreview(media)) {
@@ -240,115 +272,145 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
   };
 
   return (
-    <ScrollView ref={scrollRef}
-      contentContainerStyle={{
-        paddingHorizontal: GUTTER,
-        paddingTop: tokens.space.md,
-        paddingBottom: tokens.space.xxl,
-        gap: tokens.space.sectionGap,
-      }}
-      showsVerticalScrollIndicator={false}
-    >
-      {/* 1. Compact product identity */}
-      <ProductIdentity title={page.title} brand={page.brand} renderImage={style => (
-        <ProductHeroImage allowPlaceholder={!publicActions} productId={page.productId}
-          uri={page.heroImage ?? page.galleryImages[0] ?? null} gallery={page.galleryImages} alt={page.title} style={style} />
-      )}>
-          {page.category?.trim() ? (
-            <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1}>
-              {page.category.trim()}
-            </Text>
-          ) : null}
-          {page.description?.trim() ? (
-            <Text style={typeStyle(tokens, 'bodyMuted')} numberOfLines={2}>
-              {page.description.trim()}
-            </Text>
-          ) : null}
-          {page.detailsUpdating ? (
-            <View style={styles.updatingRow}>
-              <ActivityIndicator size="small" color={tokens.color.primary} />
-              <Text style={typeStyle(tokens, 'tileMeta')}>{PRODUCT_PAGE_COPY.detailsUpdating}</Text>
-            </View>
-          ) : null}
-          {priceLabel && !sections.offers ? (
-            <Text style={typeStyle(tokens, 'tilePrice')}>{priceLabel}</Text>
-          ) : null}
-          {publicActions && publicActions.canSave !== false ? (
+    <ProductDetailFrame
+        scrollRef={scrollRef}
+        onCollapse={onCollapse}
+        gutter={GUTTER}
+        capture={publicActions ? null : capture}
+        key={page.productId}
+        page={page}
+        save={
+          publicActions && publicActions.canSave !== false ? (
             <Pressable
               onPress={publicActions.onSave}
+              disabled={publicActions.saved}
               accessibilityRole="button"
-              accessibilityLabel={publicActions?.saved ? 'Saved' : BAG_COPY.add}
-              style={{ marginTop: tokens.space.xs }}
+              accessibilityState={{ disabled: publicActions.saved }}
+              hitSlop={6}
+              style={{
+                flexDirection: 'row',
+                alignItems: 'center',
+                gap: tokens.space.xs,
+                backgroundColor: accent.tint,
+                paddingHorizontal: tokens.space.sm,
+                minHeight: 34,
+                borderRadius: tokens.radius.pill,
+              }}
             >
-              <Text style={typeStyle(tokens, 'link')}>{publicActions?.saved ? 'Saved' : BAG_COPY.add}</Text>
+              {({ pressed }) => (
+                <>
+                  <PressFeedback pressed={pressed}>
+                    <Ionicons
+                      name={publicActions.saved ? 'bookmark' : 'bookmark-outline'}
+                      size={ICON.compact}
+                      color={accent.ink}
+                    />
+                  </PressFeedback>
+                  <Text style={[typeStyle(tokens, 'tileTitle'), { color: accent.ink }]}>
+                    {publicActions.saved ? 'Saved' : BAG_COPY.add}
+                  </Text>
+                </>
+              )}
+            </Pressable>
+          ) : null
+        }
+        summary={<>
+        {!publicActions && photoRetry}
+        {page.detailsUpdating ? (
+          <View style={styles.updatingRow}>
+            <ActivityIndicator size="small" color={tokens.color.primary} />
+            <Text style={typeStyle(tokens, 'tileMeta')}>{PRODUCT_PAGE_COPY.detailsUpdating}</Text>
+          </View>
+        ) : null}
+        {priceLabel && !sections.offers ? (
+          <Text style={typeStyle(tokens, 'tilePrice')}>{priceLabel}</Text>
+        ) : null}
+        </>}
+    >
+
+      {sections.offers || publicActions || openOffers || page.discovery ? (
+        <View onLayout={positionOffers} style={{ gap: tokens.space.headingGap }}>
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: tokens.space.xs,
+            }}
+          >
+            <Text
+              accessibilityRole="header"
+              style={typeStyle(tokens, 'sectionTitle')}
+            >
+              {PRODUCT_PAGE_COPY.offers}
+            </Text>
+            {optionCount > 0 ? (
+              <Text style={typeStyle(tokens, 'caption')}>
+                {optionCount} {optionCount === 1 ? 'option' : 'options'}
+              </Text>
+            ) : null}
+          </View>
+          {buyingSummary && displayOffers.length > 1 ? (
+            <Text style={typeStyle(tokens, 'bodyMuted')}>{buyingSummary}</Text>
+          ) : null}
+          {displayOffers.length > 0 ? (
+            <MerchantGroup>
+              {displayOffers.map(offer => (
+                  <MerchantOption key={offer.id}
+                    grouped
+                    offer={offer}
+                    pending={pendingOffer === offer.id}
+                    disabled={!!pendingOffer}
+                    onPress={async () => {
+                      if (opening.current || offer.action === 'none') return;
+                      opening.current = true;
+                      setPendingOffer(offer.id);
+                      try {
+                        await onShop(offer.id);
+                      } finally {
+                        opening.current = false;
+                        setPendingOffer(undefined);
+                      }
+                    }}
+                  />
+              ))}
+            </MerchantGroup>
+          ) : null}
+          {!sections.offers && !page.discovery ? (
+            <Text style={typeStyle(tokens, 'bodyMuted')}>No buying options available for this product.</Text>
+          ) : null}
+          {page.discovery && (publicActions || !page.offers.length) ? (
+            <Pressable
+              accessibilityRole="link"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm, minHeight: 44 }}
+              onPress={() => {
+                void (
+                  publicActions
+                    ? publicActions.onShop()
+                    : openProductShopping({ catalogProductId: page.productId })
+                ).catch(() => Alert.alert('Shopping options unavailable', 'Please try again.'));
+              }}
+            >
+              <Ionicons name="search-outline" size={ICON.inline} color={accent.ink} />
+              <Text style={[typeStyle(tokens, 'link'), { color: accent.ink, flexShrink: 1 }]}>
+                {page.discovery.label}
+              </Text>
+              <Ionicons name="arrow-forward" size={ICON.compact} color={accent.ink} />
             </Pressable>
           ) : null}
-      </ProductIdentity>
-
-      {publicActions && page.galleryImages.length>1 ? <ContentRail gutter={GUTTER} itemPitch={144}>
-        {page.galleryImages.map((uri,index)=><ProductHeroImage key={`${uri}:${index}`} allowPlaceholder={false} productId={`${page.productId}:${index}`} uri={uri} alt={`${page.title}, image ${index+1}`} style={{width:128,height:128,borderRadius:tokens.radius.md}} />)}
-      </ContentRail> : null}
-      {/* 2. Buying options */}
-      {sections.offers ? (
-        <View onLayout={positionOffers} style={{ gap: tokens.space.sm }}>
-          <Text style={typeStyle(tokens, 'sectionTitle')}>{PRODUCT_PAGE_COPY.offers}</Text>
-          <MerchantBadges sources={page.offers.filter(offer => offer.action !== 'none').map(offer => offer.merchantDomain ?? offer.merchant)} />
-          {buyingSummary ? <Text style={typeStyle(tokens, 'bodyMuted')}>{buyingSummary}</Text> : null}
-          {buyingFreshness ? <Text style={typeStyle(tokens, 'tileMeta')}>{buyingFreshness}</Text> : null}
-
-          <View style={{ marginTop: tokens.space.xs }}>
-            {displayOffers.map((offer, index) => {
-              const cta = productPageOfferCta(offer);
-              const availability = productPageAvailabilityLabel(offer);
-              const freshness =
-                offer.freshness === 'loading'
-                  ? productPagePriceFreshnessLabel(offer.freshness)
-                  : null;
-              const offerPrice = productPagePriceLabel(offer);
-              const checked = offer.checkedAt && Number.isFinite(Date.parse(offer.checkedAt)) ? 'Checked '+new Date(offer.checkedAt).toLocaleString() : null;
-              const metaBits = [availability, freshness, checked].filter(Boolean);
-              return (
-                <View
-                  key={offer.id}
-                  style={[
-                    styles.offerRow,
-                    {
-                      borderTopWidth: index === 0 ? StyleSheet.hairlineWidth : 0,
-                      borderBottomWidth: StyleSheet.hairlineWidth,
-                      borderColor: tokens.color.divider,
-                      paddingVertical: tokens.space.md,
-                      gap: tokens.space.sm,
-                    },
-                  ]}
-                >
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <Text style={typeStyle(tokens, 'offerMerchant')} numberOfLines={1}>
-                      {offer.merchant?.trim() || PRODUCT_PAGE_COPY.soldBy}
-                    </Text>
-                    {offer.variant ? <Text style={typeStyle(tokens, 'offerMeta')}>{offer.variant.label}</Text> : null}
-                    {metaBits.length ? (
-                      <View style={styles.freshnessRow}>
-                        {offer.freshness === 'loading' ? (
-                          <ActivityIndicator size="small" color={tokens.color.primary} />
-                        ) : null}
-                        <Text style={typeStyle(tokens, 'offerMeta')} numberOfLines={1}>
-                          {metaBits.join(' · ')}
-                        </Text>
-                      </View>
-                    ) : null}
-                    {offerPrice ? <Text style={typeStyle(tokens, 'offerPrice')}>{offerPrice}</Text> : null}
-                  </View>
-                  {cta ? <MerchantLinkButton label={cta} accessibilityLabel={`${cta} at ${offer.merchant ?? 'merchant'}`}
-                    onPress={() => void onShop(offer.id)} /> : null}
-                </View>
-              );
-            })}
-          </View>
         </View>
       ) : null}
-
-      {openOffers && !sections.offers && !page.discovery ? <Text onLayout={positionOffers} style={typeStyle(tokens,'bodyMuted')}>No buying options available for this product.</Text> : null}
-      {page.discovery && (publicActions || !page.offers.length) ? <Pressable onLayout={sections.offers ? undefined : positionOffers} accessibilityRole="link" onPress={() => {void (publicActions ? publicActions.onShop() : openProductShopping({catalogProductId:page.productId})).catch(()=>Alert.alert('Shopping options unavailable','Please try again.'));}}><Text style={typeStyle(tokens,'link')}>{page.discovery.label} →</Text></Pressable> : null}
+      {!publicActions && (photoSource || (original && (
+        <ProductSourceCard
+          title={original.title || original.label}
+          label={original.kind === 'short' ? 'YouTube' : original.kind === 'reel' ? 'Instagram' : 'Web'}
+          thumbnail={relatedMediaPosterUrl(original)}
+          onPress={featuredCollectionPath(original, page.source) || placeSourcePreview(original)
+            ? () => onFeaturedPress(collectionViewFromRelatedMedia(original), original)
+            : page.source?.userImportId ? () => router.push(findDetailPath(page.source!.userImportId!) as Href) : undefined}
+        />
+      )))}
       {/* 3. AI review — catalogue or discovered (on-demand) */}
       {showAiBanner ? (
         <ProductAiReviewCard
@@ -361,11 +423,15 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
       ) : null}
 
       {/* 4. Featured — discovery + related collections */}
-      {sections.featured ? (
-        <View style={{ gap: tokens.space.sm }}>
+      {sections.featured && featuredCollections.length ? (
+        <View style={{ gap: tokens.space.headingGap }}>
           <Text style={typeStyle(tokens, 'sectionTitle')}>{PRODUCT_PAGE_COPY.relatedMedia}</Text>
-          <ContentRail gutter={GUTTER} itemPitch={creatorCardWidth + tokens.space.sm} itemGap={tokens.space.sm}>
-            {featuredCollections.map(({ media, collection }, index) => (
+          <ContentRail
+            gutter={GUTTER}
+            itemPitch={creatorCardWidth + tokens.space.gridGap}
+            itemGap={tokens.space.gridGap}
+          >
+            {featuredCollections.map(({ media, collection }) => (
               <View
                 key={media.id}
                 style={{
@@ -378,7 +444,7 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
                     {PRODUCT_PAGE_COPY.discoveryTag}
                   </Text>
                 ) : (
-                  <View style={{ height: tokens.lineHeight.micro }} />
+                  <View style={{ height: tokens.lineHeight.metadata }} />
                 )}
                 <PublicCollectionTile
                   collection={collection}
@@ -392,15 +458,14 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
 
       {/* 5. Related products */}
       {similar.length > 0 ? (
-        <View style={{ gap: tokens.space.sm }}>
+        <View style={{ gap: tokens.space.headingGap }}>
           <Text style={typeStyle(tokens, 'sectionTitle')}>{PRODUCT_PAGE_COPY.similar}</Text>
-          <ContentRail gutter={GUTTER} itemPitch={relatedWidth + tokens.space.sm}>
-            {similar.map((item, index) => (
+          <ContentRail gutter={GUTTER} itemPitch={relatedWidth + tokens.space.gridGap} itemGap={tokens.space.gridGap}>
+            {similar.map(item => (
               <View
                 key={item.id}
                 style={{
                   width: relatedWidth,
-                  marginRight: index === similar.length - 1 ? 0 : tokens.space.sm,
                 }}
               >
                 <ProductCard
@@ -419,46 +484,31 @@ export function ProductPage({ page,publicActions,openOffers=false,measurementSur
         </View>
       ) : null}
 
-      {/* 6. Compare — quiet, gated */}
-      {sections.compare && !publicActions ? (
-        <View style={{ gap: tokens.space.xs }}>
-          <Pressable
-            onPress={() => router.push(comparePath([page.productId]) as Href)}
-            accessibilityRole="button"
-            accessibilityLabel={PRODUCT_PAGE_COPY.compare}
-          >
-            <Text style={typeStyle(tokens, 'link')}>{`${PRODUCT_PAGE_COPY.compare} →`}</Text>
-          </Pressable>
-          <Text style={typeStyle(tokens, 'tileMeta')}>{PRODUCT_PAGE_COPY.compareHint}</Text>
-        </View>
+      {!publicActions || reviewResult ? (
+        <AiReviewSheet
+          visible={reviewOpen}
+          product={product}
+          onClose={() => setReviewOpen(false)}
+          preloaded={reviewResult}
+          hideInternalStatus
+        />
       ) : null}
-
-      {!publicActions || reviewResult ? <AiReviewSheet
-        visible={reviewOpen}
-        product={product}
-        onClose={() => setReviewOpen(false)}
-        preloaded={reviewResult}
-        hideInternalStatus
-      /> : null}
-      {playingSource ? <PlaceSourceVideoModal key={playingSource.url} source={playingSource} onClose={() => setPlayingSource(null)} /> : null}
-    </ScrollView>
+      {playingSource ? (
+        <PlaceSourceVideoModal
+          key={playingSource.url}
+          source={playingSource}
+          onClose={() => setPlayingSource(null)}
+        />
+      ) : null}
+    </ProductDetailFrame>
   );
 }
 
 const styles = StyleSheet.create({
-  offerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  freshnessRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
   updatingRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 2,
+    gap: METRICS.space.xs,
+    marginTop: METRICS.space.hair,
   },
 });

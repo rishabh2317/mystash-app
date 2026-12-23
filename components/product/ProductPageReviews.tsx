@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import { openBrowserAsync, WebBrowserPresentationStyle } from 'expo-web-browser';
 import React from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -68,6 +69,6 @@ export function ProductPageReviews({ reviews, onReadReviews }: Props) {
 
 const styles = StyleSheet.create({
   actions: {
-    gap: 10,
+    gap: METRICS.space.controlInset,
   },
 });

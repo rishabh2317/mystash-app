@@ -1,15 +1,22 @@
+import { useIsFocused } from '@react-navigation/native';
+import { StatusBar } from 'expo-status-bar';
+import { BUTTON, ICON } from '@/src/theme/controls';
 import { EmptyState } from '@/components/status/EmptyState';
 import { useFailureNotice } from '@/src/ui/useFailureNotice';
 import { FailureState } from '@/components/status/FailureState';
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PRIMARY_ACTION_COLORS } from '@/src/theme/tokens';
+import { SectionHeader } from '@/components/ui/SectionHeader';
+import { NotificationRow } from '@/components/status/NotificationRow';
+import { SkeletonBlock } from '@/components/status/SkeletonBlock';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Pressable,
   RefreshControl,
   SectionList,
-  StyleSheet,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
@@ -32,12 +39,10 @@ import { resolveListLoadState } from '@/src/ui/contentLoadState';
 import {
   NOTIFICATIONS_COPY,
   NOTIFICATIONS_PAGE_SIZE,
-  formatNotificationTime,
+  inboxLayout,
   applyReadAcknowledgement,
   mergeNotificationPages,
   refreshNotificationWindow,
-  notificationAvatarUrl,
-  notificationIcon,
   sectionNotifications,
 } from '@/src/ui/notificationsInbox';
 
@@ -50,6 +55,7 @@ export default function NotificationsScreen() {
 
 function AccountInbox() {
   const router = useRouter();
+  const focused = useIsFocused();
   const { target, tap } = useLocalSearchParams<{ target?: string; tap?: string }>();
   const handledTap = useRef<string | null>(null);
   useFocusEffect(useCallback(() => {
@@ -60,6 +66,11 @@ function AccountInbox() {
     if (destination !== NOTIFICATIONS_HREF) router.push(destination as Href);
   }, [router, target, tap]));
   const { tokens } = useThemeMode();
+  const { width, fontScale } = useWindowDimensions();
+  const { stackTime, stackAction } = inboxLayout(width, fontScale);
+  const insets = useSafeAreaInsets();
+  const accent = PRIMARY_ACTION_COLORS[tokens.mode];
+  const { space } = tokens;
   const { user, loading: authLoading } = useAuth();
   const { enabled, refreshUnread } = useNotificationsContext();
   const {showFailure,notice:failureNotice}=useFailureNotice(user?.id);
@@ -184,18 +195,35 @@ function AccountInbox() {
     error: state === 'error',
   });
 
+  const markAction = hasUnread ? (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={NOTIFICATIONS_COPY.markAllRead}
+      onPress={() => void onMarkAllRead()}
+      style={({ pressed }) => ({
+        minHeight: BUTTON.touchTarget, justifyContent: 'center', alignSelf: 'flex-start',
+        opacity: pressed ? tokens.motion.pressOpacity : 1,
+      })}
+    >
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs,
+        backgroundColor: accent.tint, paddingHorizontal: space.sm, paddingVertical: space.xs,
+        borderRadius: tokens.radius.pill }}>
+        <Ionicons name="checkmark-done-outline" size={ICON.inline} color={accent.ink} />
+        <Text style={[typeStyle(tokens, 'tileTitle'), { color: accent.ink, flexShrink: 1 }]}>
+          {NOTIFICATIONS_COPY.markAllRead}
+        </Text>
+      </View>
+    </Pressable>
+  ) : null;
+
   const renderBody = () => {
-    if (!enabled) return <CenteredMessage body={NOTIFICATIONS_COPY.unavailable} />;
-    if (!user && !authLoading) return <CenteredMessage body={NOTIFICATIONS_COPY.signIn} />;
+    if (!enabled) return <EmptyState fill icon="notifications-off-outline" title={NOTIFICATIONS_COPY.unavailable} />;
+    if (!user && !authLoading) return <EmptyState fill icon="lock-closed-outline" title={NOTIFICATIONS_COPY.signIn} />;
     if (loadState === 'skeleton') {
       return (
-        <View style={{ paddingTop: tokens.space.sm }}>
-          <NotificationRowSkeleton />
-          <NotificationRowSkeleton />
-          <NotificationRowSkeleton />
-          <NotificationRowSkeleton />
-          <NotificationRowSkeleton />
-          <NotificationRowSkeleton />
+        <View style={{ paddingHorizontal: space.screenGutter, paddingTop: space.xs }}>
+          <SkeletonBlock width={84} height={tokens.lineHeight.section} style={{ marginBottom: space.headingGap }} />
+          {Array.from({ length: 6 }, (_, i) => <NotificationRowSkeleton key={i} stackTime={stackTime} />)}
         </View>
       );
     }
@@ -207,7 +235,9 @@ function AccountInbox() {
         ListHeaderComponent={<>{failureNotice}{state==='error'?<FailureState error={loadError} variant="inline" onRetry={()=>void loadFirst('refreshing')}/>:null}</>}
         keyExtractor={(item) => item.id}
         stickySectionHeadersEnabled={false}
-        contentContainerStyle={{ paddingBottom: tokens.space.xxl, flexGrow: 1 }}
+        contentContainerStyle={{
+          paddingHorizontal: space.screenGutter, paddingBottom: insets.bottom + space.lg, flexGrow: 1,
+        }}
         refreshControl={
           <RefreshControl
             refreshing={state === 'refreshing'}
@@ -218,24 +248,24 @@ function AccountInbox() {
         onEndReachedThreshold={0.4}
         onEndReached={() => {if (!moreError) void loadMore();}}
         renderSectionHeader={({ section }) => (
-          <Text
-            style={[
-              typeStyle(tokens, 'tileMeta'),
-              { paddingHorizontal: tokens.space.lg, paddingTop: tokens.space.md, paddingBottom: tokens.space.xs },
-            ]}
-          >
-            {section.title}
-          </Text>
+          <View style={{ paddingTop: section === sections[0] ? space.xs : space.sectionGap - space.listGap,
+            paddingBottom: space.headingGap }}>
+            <SectionHeader title={section.title} />
+          </View>
         )}
-        renderItem={({ item }) => <NotificationRow item={item} onPress={() => onOpen(item)} />}
+        renderItem={({ item }) => <NotificationRow item={item} stackTime={stackTime} onPress={() => onOpen(item)} />}
         ListEmptyComponent={
-          <EmptyState icon="notifications-outline" title={NOTIFICATIONS_COPY.emptyTitle} body={NOTIFICATIONS_COPY.emptyBody} />
+          <EmptyState fill title={NOTIFICATIONS_COPY.emptyTitle} body={NOTIFICATIONS_COPY.emptyBody}
+            artwork={<View style={{ padding: space.roomyCardPadding, borderRadius: tokens.radius.feature,
+              backgroundColor: accent.tint }}>
+              <Ionicons name="notifications-outline" size={ICON.empty} color={accent.ink} />
+            </View>} />
         }
         ListFooterComponent={
           moreError ? <FailureState error={moreError} variant="inline" onRetry={()=>void loadMore()} /> : loadState === 'contentPaginating' ? (
             <View style={{ marginVertical: tokens.space.sm }}>
-              <NotificationRowSkeleton />
-              <NotificationRowSkeleton />
+              <NotificationRowSkeleton stackTime={stackTime} />
+              <NotificationRowSkeleton stackTime={stackTime} />
             </View>
           ) : null
         }
@@ -244,102 +274,21 @@ function AccountInbox() {
   };
 
   return (
-    <View style={[styles.screen, { backgroundColor: tokens.color.canvas }]}>
+    <View style={{ flex: 1, backgroundColor: tokens.color.canvas }}>
+      {focused && <StatusBar style={tokens.mode === 'titanium' ? 'dark' : 'light'} />}
       <TopBar
         mode="page"
-        title={NOTIFICATIONS_COPY.title}
+        titleContent={
+          <View>
+            <Text accessibilityRole="header" style={typeStyle(tokens, 'chromeTitle')}>{NOTIFICATIONS_COPY.title}</Text>
+            {stackAction && markAction}
+          </View>
+        }
         showBack
         showBag={false}
-        trailing={
-          hasUnread ? (
-            <Pressable
-              onPress={() => void onMarkAllRead()}
-              hitSlop={8}
-              accessibilityRole="button"
-              accessibilityLabel={NOTIFICATIONS_COPY.markAllRead}
-            >
-              <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.primary }]}>
-                {NOTIFICATIONS_COPY.markAllRead}
-              </Text>
-            </Pressable>
-          ) : undefined
-        }
+        trailing={stackAction ? undefined : markAction}
       />
       {renderBody()}
     </View>
   );
 }
-
-function NotificationRow({ item, onPress }: { item: NotificationItem; onPress: () => void }) {
-  const { tokens } = useThemeMode();
-  const avatar = notificationAvatarUrl(item);
-  const time = formatNotificationTime(item.updatedAt);
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={`${item.read ? '' : 'Unread. '}${item.title}. ${item.body}. ${time}`}
-      style={({ pressed }) => [
-        styles.row,
-        {
-          paddingHorizontal: tokens.space.lg,
-          paddingVertical: tokens.space.sm,
-          gap: tokens.space.sm,
-          backgroundColor: item.read ? 'transparent' : tokens.color.primarySurface,
-          opacity: pressed ? tokens.motion.pressOpacity : 1,
-        },
-      ]}
-    >
-      {avatar ? (
-        <Image source={{ uri: avatar }} style={styles.avatar} contentFit="cover" />
-      ) : (
-        <View style={[styles.avatar, styles.iconWell, { backgroundColor: tokens.color.surfaceSubtle }]}>
-          <Ionicons name={notificationIcon(item.type)} size={20} color={tokens.color.icon} />
-        </View>
-      )}
-      <View style={{ flex: 1, gap: 2 }}>
-        <Text style={typeStyle(tokens, 'tileTitle')} numberOfLines={1}>
-          {item.title}
-        </Text>
-        <Text style={typeStyle(tokens, 'bodyMuted')} numberOfLines={3}>
-          {item.body}
-        </Text>
-      </View>
-      <View style={styles.meta}>
-        <Text style={typeStyle(tokens, 'tileMeta')}>{time}</Text>
-        {!item.read ? (
-          <View style={[styles.dot, { backgroundColor: tokens.color.primary }]} accessibilityElementsHidden />
-        ) : null}
-      </View>
-    </Pressable>
-  );
-}
-
-function CenteredMessage(props: { title?: string; body?: string; actionLabel?: string; onAction?: () => void }) {
-  const { tokens } = useThemeMode();
-  return (
-    <View style={[styles.centered, { gap: tokens.space.sm, paddingHorizontal: tokens.space.xl }]}>
-      {props.title ? (
-        <Text style={[typeStyle(tokens, 'identityTitle'), { textAlign: 'center' }]}>{props.title}</Text>
-      ) : null}
-      {props.body ? (
-        <Text style={[typeStyle(tokens, 'bodyMuted'), { textAlign: 'center' }]}>{props.body}</Text>
-      ) : null}
-      {props.actionLabel && props.onAction ? (
-        <Pressable onPress={props.onAction} accessibilityRole="button" hitSlop={8}>
-          <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.primary }]}>{props.actionLabel}</Text>
-        </Pressable>
-      ) : null}
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  centered: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 64 },
-  row: { flexDirection: 'row', alignItems: 'flex-start' },
-  avatar: { width: 40, height: 40, borderRadius: 20 },
-  iconWell: { alignItems: 'center', justifyContent: 'center' },
-  meta: { alignItems: 'flex-end', gap: 6, minWidth: 28 },
-  dot: { width: 8, height: 8, borderRadius: 4 },
-});

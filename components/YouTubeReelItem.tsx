@@ -66,7 +66,7 @@ export default function YouTubeReelItem({
     () =>
       videoId
         ? buildYoutubeWebHtml(videoId, parentOrigin, youtubeStageCropScale(0), { loop: true })
-        : '<!DOCTYPE html><html><body style="background:#000"></body></html>',
+        : `<!DOCTYPE html><html><body style="background:${IMMERSIVE_TOKENS.stage}"></body></html>`,
     [parentOrigin, videoId],
   );
 

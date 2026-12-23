@@ -1,3 +1,4 @@
+import { BRAND_ART } from '@/src/theme/palettes';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -177,7 +178,7 @@ export function CollectionSourceLink({ media }: Pick<Props, 'media'>) {
       {media.platform === 'instagram' ? (
         <LinearGradient
           accessible={false}
-          colors={['#FFDC80', '#F56040', '#E1306C', '#C13584', '#5851DB']}
+          colors={BRAND_ART.instagram}
           start={{ x: 0, y: 1 }}
           end={{ x: 0.9, y: 0 }}
           style={styles.instagram}

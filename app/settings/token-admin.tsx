@@ -1,3 +1,4 @@
+import { METRICS } from '@/src/theme/tokens';
 import React,{useEffect,useRef,useState} from 'react';
 import {Alert,ScrollView,Switch,TextInput,View} from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -59,14 +60,14 @@ function Controls({owner}:{owner:string}){
       finally{lock.current=false;setBusy(false);}
     }}]);
   }
-  const field=(label:string,value:string,update:(s:string)=>void,numeric=true)=><View key={label} style={{gap:4}}>
+  const field=(label:string,value:string,update:(s:string)=>void,numeric=true)=><View key={label} style={{gap:METRICS.space.xxs}}>
     <Text>{label}</Text><TextInput accessibilityLabel={label} value={value} onChangeText={update} editable={!busy}
       autoCapitalize="none" autoCorrect={false} keyboardType={numeric?'number-pad':'default'}
-      style={{color:tokens.color.text,borderColor:tokens.color.textMuted,borderWidth:1,borderRadius:8,padding:10}}/>
+      style={{color:tokens.color.text,borderColor:tokens.color.textMuted,borderWidth:1,borderRadius:METRICS.radius.sm,padding:METRICS.space.controlInset}}/>
   </View>;
   const toggle=(label:string,value:boolean,set:(v:boolean)=>void)=><View style={{flexDirection:'row',alignItems:'center',justifyContent:'space-between'}}>
     <Text>{label}</Text><Switch accessibilityLabel={label} disabled={busy} value={value} onValueChange={set}/></View>;
-  return <ScrollView keyboardShouldPersistTaps="handled" style={{backgroundColor:tokens.color.canvas}} contentContainerStyle={{padding:20,gap:12,paddingBottom:80}}>
+  return <ScrollView keyboardShouldPersistTaps="handled" style={{backgroundColor:tokens.color.canvas}} contentContainerStyle={{padding:METRICS.space.panelInset,gap:METRICS.space.sm,paddingBottom:80}}>
     {field('Recipient account UUID',account,s=>setAccount(s.trim()),false)}
     {field('Policy version to assign',policy,setPolicy)}
     {toggle('Enforce deductions on this account',enforce,setEnforce)}

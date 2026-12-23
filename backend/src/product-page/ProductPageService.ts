@@ -160,7 +160,7 @@ export class ProductPageService {
       source,
       relatedMedia,
       reviews,
-      compareAvailable: true,
+      compareAvailable: false,
       detailsUpdating,
     };
   }
@@ -204,7 +204,7 @@ export class ProductPageService {
       source,
       relatedMedia,
       reviews,
-      compareAvailable: true,
+      compareAvailable: false,
       detailsUpdating,
     };
   }
