@@ -150,3 +150,12 @@ it('keeps an explicitly named Nike Short at stage one when merchant recovery is 
   assert.equal(visualAttempts, 0);
   assert.equal(recoveryClaims, 1);
 });
+
+it('drops only the redundant category from metadata when distinct pictured items are available',()=>{
+  const generic: ProductCandidate={...product(),name:'Cameras',sources:['METADATA'],evidence:'Category in title'};
+  const a={...product('AA1234'),name:'camera'},b={...product('BB4567'),name:'camera'};
+  const named={...generic,brand:'Studio'};
+  const different={...generic,name:'Tripods'};
+  assert.deepEqual(retainFindHypotheses([generic,named,different],[a,b]),[named,different,a,b]);
+  assert.deepEqual(retainFindHypotheses([generic],[]),[generic]);
+});

@@ -294,3 +294,28 @@ it('uses the depicted identity only and keeps a style code scoped to the item in
     assert.equal(typeof e==='object' && e.discoveryStyleCode,expected);
   }
 });
+
+it('keeps compact markings and spoken identities scoped to discovery, never verification',()=>{
+  const item={kind:'product',item:'camera',visibleEvidence:'A camera in hand',seconds:2,
+    inscription:'AX90124',inscriptionLocation:'case back',spokenName:'Studio Zoom'};
+  const second={...item,seconds:10,inscription:'BY21630',spokenName:'Orbit Mini'};
+  const products=findings(visualRows([item,second],both)).products;
+  assert.equal(products.length,2);
+  for(const [i,p] of products.entries()){
+    assert.equal(p.model,null);
+    assert.equal(p.brand,null);
+    const draft={...p,evidence:p.evidence as Record<string,unknown>,draftId:'fixture',externalId:'source'};
+    const norm=new ProductNormalizer().normalize(draft);
+    for(const options of [{identityFirst:true},{merchantOnly:true}]){
+      const {query}=buildProductSearchQuery(draft,norm,options);
+      assert.ok(query.includes(i?second.inscription:item.inscription),query);
+      assert.match(query,i?/orbit mini/i:/studio zoom/i);
+      assert.doesNotMatch(query,i?/studio|AX90124/i:/orbit|BY21630/i);
+    }
+  }
+  for(const change of [{inscriptionLocation:'background'},{inscriptionLocation:'serial number on back'},
+      {inscription:'12345678'},{inscription:'2024-03-12'}]){
+    const [p]=findings(visualRows([{...item,...change,spokenName:'https://example.com'}],both)).products;
+    assert.ok(typeof p.evidence==='object' && !p.evidence.discoveryStyleCode && !p.evidence.discoverySpokenName);
+  }
+});

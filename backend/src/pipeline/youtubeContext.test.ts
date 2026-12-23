@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   classifyYoutubePlayability,
   gatherYoutubeContext,
+  youtubeCaptions,
   parseInnertubePlayerContext,
   parseStructuredDescriptionFromNext,
   shouldSkipYoutubeSecondaryFetches,
@@ -210,4 +211,26 @@ describe('gatherYoutubeContext fast-fail', () => {
       globalThis.fetch = originalFetch;
     }
   });
+});
+
+it('recovers a non-English ASR track after empty manual captions and preserves cue timing', async () => {
+  const saved = globalThis.fetch;
+  const urls: URL[] = [];
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    urls.push(url);
+    return new Response(url.searchParams.has('type') ? '<track lang_code="hi" kind="asr"/>'
+      : url.searchParams.get('lang') === 'hi' ? JSON.stringify({events:[{tStartMs:2400,segs:[{utf8:'नीला'}]}]}) : '');
+  };
+  try {
+    for (const tracks of [[], [{baseUrl:'https://www.youtube.com/api/timedtext?lang=en&fmt=srv3'},
+      {baseUrl:'https://www.youtube.com/api/timedtext?lang=hi',kind:'asr',languageCode:'hi'}]]) {
+      const result = await youtubeCaptions('fixture', tracks);
+      assert.equal(result?.source.language,'hi');
+      assert.equal(result?.source.kind,'automatic');
+      assert.deepEqual(result?.cues,[{startMs:2400,text:'नीला'}]);
+    }
+    assert.equal(urls.length,5);
+    assert.equal(urls[3].searchParams.get('fmt'),'json3');
+  } finally { globalThis.fetch=saved; }
 });

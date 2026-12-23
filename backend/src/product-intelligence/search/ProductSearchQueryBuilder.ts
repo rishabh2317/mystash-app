@@ -37,8 +37,12 @@ export function buildProductSearchQuery(
   const observation = observationFromEvidence(draft.evidence);
   const code = draft.evidence?.videoIdentityEvidence === 'gemini_visual' && typeof draft.evidence.discoveryStyleCode === 'string'
     ? draft.evidence.discoveryStyleCode : '';
+  // Query hints are never copied into the identity expectation or verification inputs.
+  const spoken = draft.evidence?.videoIdentityEvidence === 'gemini_visual' && typeof draft.evidence.discoverySpokenName === 'string'
+    ? draft.evidence.discoverySpokenName : '';
   if (options?.identityFirst && observation) {
     const terms: string[] = code ? [code] : [];
+    addIdentityTokens(terms, spoken);
     const title = normalizeProductIdentityTokens(product.name);
     for (const attribute of offerAttributes(draft.evidence, product.category)) {
       const variant = normalizeProductIdentityTokens(attribute.value).map(token => token.toLowerCase());
@@ -104,6 +108,7 @@ export function buildProductSearchQuery(
   // explicit model before spending the remaining budget on descriptive words.
   const reserved: string[] = options?.merchantOnly && code ? [code] : [];
   if (options?.merchantOnly) {
+    addIdentityTokens(reserved, spoken);
     addIdentityTokens(reserved, product.brand);
     addIdentityTokens(reserved, product.model);
   }

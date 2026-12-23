@@ -170,7 +170,25 @@ export function retainFindHypotheses(previous: ProductCandidate[], current: Prod
       uncertainty: [...new Set([...(a.uncertainty ?? []), ...(b.uncertainty ?? [])])],
       stages: [...new Set([...(a.stages ?? []), ...(b.stages ?? [])])] } };
   }
-  return retained;
+  // A bare category from the title can describe several depicted products.
+  // Suppress only that placeholder, never an attributed item or a distinct model.
+  const types = new Set(current.flatMap(product => {
+    const evidence = evidenceOf(product);
+    if (!product.sources.includes('VISION') || !evidence.summary) return [];
+    const type = plain(observationFromEvidence(evidence)?.productType || product.name);
+    if (!type) return [];
+    return [type, type + 's', type + 'es', ...(type.endsWith('y') ? [type.slice(0,-1) + 'ies'] : [])];
+  }));
+  return retained.filter(product => {
+    if (!previous.includes(product) || product.brand || product.model || !types.has(plain(product.name))) return true;
+    const evidence = evidenceOf(product);
+    const observed = observationFromEvidence(evidence);
+    return !product.sources.includes('METADATA') || product.sources.some(source => source !== 'METADATA')
+      || Boolean(evidence.frames.length || evidence.objectRegions?.length || evidence.logoHits.length
+        || evidence.attributes?.length || observed?.visibleName || observed?.productLine
+        || observed?.identifiers.length || observed?.attributes.length || evidence.discoveryStyleCode
+        || evidence.discoverySpokenName || evidence.videoIdentityEvidence);
+  });
 }
 
 /** Copy a locality only from a same-line explicit "Venue, Location" span. */

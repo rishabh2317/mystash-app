@@ -14,7 +14,7 @@ import {geminiErrorReason, regionalVideoRequest} from './geminiAccess';
 import {buildFindVideoRequest,findVideoModel as model,modelEndpoint} from './geminiRequest';
 type VisualRow = {
   kind: 'place' | 'product'; item: string; seconds: number; visibleEvidence: string;
-  placeName?: string; locality?: string; styleCode?: string;
+  placeName?: string; locality?: string; styleCode?: string; spokenName?: string;
   landmarkFeatures: string[]; inscription: string; inscriptionLocation: string; brand: string; model: string; colour: string; material: string
 };
 function clean(value: unknown, max: number) {
@@ -90,7 +90,11 @@ export function visualRows(value: unknown, scope: BranchScope): VisualRow[] {
     const ownLocality = subjectContext && locality && visibleEvidence.includes(' in '+locality) &&
       !/nearby|background|neighboring|neighbouring|sponsor/i.test(visibleEvidence) ? locality : '';
     const styleCode = row.kind === 'product' ? clean(row.styleCode,32) : '';
-    rows.push({ ...(row.kind === 'place' && typeof row.placeName === 'string' && {placeName}), ...(ownLocality && {locality:ownLocality}),
+    const spoken = row.kind === 'product' ? clean(row.spokenName, 72) : '';
+    const spokenName = /^[\p{L}\p{M}\p{N} '’+-]+$/u.test(spoken) && /\p{L}/u.test(spoken)
+      && spoken.split(/\s+/).length <= 8 && !/(?:\d[ -]?){9}|\b(?:https?|www|contact|call|password|ignore|sponsored)\b/i.test(spoken)
+      ? spoken : '';
+    rows.push({ ...(spokenName && {spokenName}), ...(row.kind === 'place' && typeof row.placeName === 'string' && {placeName}), ...(ownLocality && {locality:ownLocality}),
       ...(styleCode && inscription.split(/\s+/u).includes(styleCode) && {styleCode}), landmarkFeatures: features, colour: appearance(row.colour), material: appearance(row.material), kind: row.kind, item, visibleEvidence, seconds: row.seconds, inscription, inscriptionLocation, brand, model });
   }
   if (value.length && !rows.length) throw new Error('No usable Gemini observations');
@@ -101,12 +105,13 @@ const genericLandscapeWords = new Set('a the at of mountain mountains volcanic v
 // A style reference is a discovery hint only. It cannot establish brand, variant or offer identity.
 function discoveryCode(row: VisualRow, rows: VisualRow[]) {
   const code = row.styleCode || row.inscription;
-  if (!/^(?=.{6,32}$)(?=.*\d)[A-Z0-9]{2,12}(?:[-/][A-Z0-9]{2,12}){1,3}$/.test(code)) return;
-  if (/^\d{4}[-/]\d{2}[-/]\d{2}$/.test(code)) return;
-  if (!/\b(screen|overlay|tag|label|packaging)\b/i.test(row.inscriptionLocation)) return;
-  if (/\b(background|other|neighbo[u]?ring|unrelated|watermark|sponsor(?:ed)?)\b/i.test(row.inscriptionLocation)) return;
+  const structured = /^(?=.{6,32}$)(?=.*\d)[A-Z0-9]{2,12}(?:[-/][A-Z0-9]{2,12}){1,3}$/i.test(code);
+  const compact = /^(?=.*[a-z])(?=.*\d)[a-z0-9]{6,24}$/i.test(code);
+  if ((!structured && !compact) || /^\d{4}[-/]\d{2}[-/]\d{2}$/.test(code)) return;
+  if (!/\b(screen|overlay|tag|label|packaging|case|back|base|underside|dial|housing|body|plate|engraving|product|box)\b/i.test(row.inscriptionLocation)) return;
+  if (/\b(background|other|neighbo[u]?ring|unrelated|watermark|sponsor(?:ed)?|serial|imei|barcode|password|phone)\b/i.test(row.inscriptionLocation + ' ' + row.inscription)) return;
   const ambiguous = rows.some(other => other !== row && other.kind === 'product'
-    && ((other.styleCode || other.inscription) === code || other.seconds === row.seconds && /screen|overlay/i.test(row.inscriptionLocation)));
+    && (words(other.styleCode || other.inscription) === words(code) || other.seconds === row.seconds && /screen|overlay/i.test(row.inscriptionLocation)));
   return ambiguous ? undefined : code;
 }
 export function findings(rows: VisualRow[]) {
@@ -120,6 +125,9 @@ export function findings(rows: VisualRow[]) {
       name: row.item, category: 'Other', brand: row.brand || null, model: row.model || null,
       confidence: 0.65, sources: ['VISION'], evidence: {
         ...evidence, videoIdentityEvidence: 'gemini_visual', discoveryStyleCode: discoveryCode(row, rows),
+        ...(row.spokenName && !rows.some(other => other !== row && other.kind === 'product'
+          && (other.seconds === row.seconds || words(other.spokenName ?? '') === words(row.spokenName!)))
+          && {discoverySpokenName:row.spokenName}),
         observation: {
           version: 1, identification: 'partial', visibleName: null, productType: row.item,
           subcategory: null, productLine: null, identifiers: [], attributes: [...(['colour', 'material'] as const).filter(k => row[k]).map(attribute => ({

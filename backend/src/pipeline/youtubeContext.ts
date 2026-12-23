@@ -142,30 +142,6 @@ export function parseJson3Captions(raw: string) {
   return { text: parts.join(' '), cues };
 }
 
-async function fetchTimedtextDirect(videoId: string) {
-  const bases = [
-    `https://www.youtube.com/api/timedtext?v=${encodeURIComponent(videoId)}&fmt=json3&lang=en`,
-    `https://www.youtube.com/api/timedtext?v=${encodeURIComponent(videoId)}&fmt=json3&lang=en&kind=asr`,
-    `https://www.youtube.com/api/timedtext?v=${encodeURIComponent(videoId)}&fmt=json3&lang=en-US`,
-  ];
-  for (const u of bases) {
-    try {
-      const res = await youtubeRequest(u, { headers: { 'User-Agent': UA } });
-      if (!res.ok) continue;
-      const text = await res.text();
-      const parsed = parseJson3Captions(text);
-      if (parsed.text.length > 0) {
-        const query = new URL(u).searchParams;
-        const source: CaptionSource = {language:query.get('lang') ?? undefined, kind:query.get('kind') === 'asr' ? 'automatic' : 'standard', provider:'timedtext'};
-        return {...parsed,source};
-      }
-    } catch {
-      // Try the next timedtext variant, then Innertube captions.
-    }
-  }
-  return null;
-}
-
 type CaptionTrack = { baseUrl?: string; languageCode?: string; kind?: string };
 type InnertubeText = {
   simpleText?: string;
@@ -294,13 +270,6 @@ export function parseStructuredDescriptionFromNext(json: unknown): StructuredDes
   return { description: '', emptyConfirmed: false };
 }
 
-function pickCaptionTrack(tracks: CaptionTrack[]): CaptionTrack | null {
-  const human = tracks.find((t) => t.kind !== 'asr' && t.baseUrl);
-  if (human?.baseUrl) return human;
-  const asr = tracks.find((t) => t.baseUrl);
-  return asr ?? null;
-}
-
 function innertubeHeaders(): Record<string, string> {
   return {
     'Content-Type': 'application/json',
@@ -347,19 +316,54 @@ async function fetchInnertubeStructuredDescription(
   }
 }
 
-async function fetchTranscriptFromTracks(tracks: CaptionTrack[]) {
-  const track = pickCaptionTrack(tracks);
-  if (!track?.baseUrl) return null;
-  const capUrl = track.baseUrl.includes('fmt=') ? track.baseUrl : `${track.baseUrl}&fmt=json3`;
-  try {
-    const capRes = await youtubeRequest(capUrl, { headers: { 'User-Agent': UA } });
-    if (!capRes.ok) return null;
-    const raw = await capRes.text();
-    const source: CaptionSource = {language:track.languageCode, kind:track.kind === 'asr' ? 'automatic' : 'standard', provider:'player_track'};
-    return {...parseJson3Captions(raw),source};
-  } catch {
-    return null;
+// Prefer a track actually advertised by YouTube. The track list is useful when
+// oEmbed succeeded but the player returned no caption metadata.
+export async function youtubeCaptions(videoId: string, tracks: CaptionTrack[]) {
+  const endpoint = 'https://www.youtube.com/api/timedtext?v=' + encodeURIComponent(videoId);
+  const signal = AbortSignal.timeout(YOUTUBE_REQUEST_TIMEOUT_MS);
+  const read = async (url: string) => {
+    try {
+      const response = await youtubeRequest(url, { headers: { 'User-Agent': UA }, signal, redirect:'error' });
+      return response.ok ? await response.text() : '';
+    } catch { return ''; }
+  };
+  const advertised = (Array.isArray(tracks) ? tracks : []).filter(t => typeof t?.baseUrl === 'string' && /^https:\/\/(?:[a-z0-9-]+\.)*youtube\.com\//i.test(t.baseUrl));
+  const manual = advertised.find(t => t.kind !== 'asr');
+  const automatic = advertised.find(t => t.kind === 'asr');
+  const candidates: CaptionTrack[] = [];
+  if (manual) candidates.push(manual);
+  if (automatic) candidates.push(automatic);
+  // Speculate the legacy English request alongside the index, without adding
+  // another serial round trip on the common oEmbed-only path.
+  const english = endpoint + '&fmt=json3&lang=en';
+  const earlyEnglish = advertised.length ? undefined : read(english);
+  if (!advertised.length) {
+    const index = await read(endpoint + '&type=list');
+    for (const [tag] of index.matchAll(/<track\s[^>]*>/g)) {
+      const languageCode = /\blang_code="([\w-]{2,24})"/.exec(tag)?.[1];
+      if (languageCode) candidates.push({ languageCode, kind: /\bkind="asr"/.test(tag) ? 'asr' : undefined });
+      if (candidates.length === 2) break;
+    }
   }
+  candidates.push({languageCode:'en'}, {languageCode:'en',kind:'asr'}, {languageCode:'en-US'});
+  const seen = new Set<string>();
+  for (const track of candidates) {
+    if (signal.aborted || seen.size >= 3) break;
+    const url = new URL(track.baseUrl || endpoint);
+    url.searchParams.set('fmt','json3');
+    if (!track.baseUrl) {
+      url.searchParams.set('lang',track.languageCode!);
+      if (track.kind) url.searchParams.set('kind',track.kind);
+    }
+    if (seen.has(url.href)) continue;
+    seen.add(url.href);
+    const parsed = parseJson3Captions(await (url.href === english && earlyEnglish ? earlyEnglish : read(url.href)));
+    if (!parsed.text) continue;
+    const source: CaptionSource = {language:track.languageCode, kind:track.kind === 'asr' ? 'automatic' : 'standard',
+      provider:track.baseUrl ? 'player_track' : 'timedtext'};
+    return {...parsed,source};
+  }
+  return null;
 }
 
 /**
@@ -412,6 +416,7 @@ export async function gatherYoutubeContext(
       reason: 'terminal_playability_without_captions',
     });
   } else {
+    const pendingCaptions = youtubeCaptions(videoId, player.captionTracks);
     if (!description) {
       const structured = await fetchInnertubeStructuredDescription(videoId);
       emptyConfirmed = structured.emptyConfirmed;
@@ -425,13 +430,12 @@ export async function gatherYoutubeContext(
       }
     }
 
-    const direct = await fetchTimedtextDirect(videoId);
-    const captions = direct ?? await fetchTranscriptFromTracks(player.captionTracks);
+    const captions = await pendingCaptions;
     if (captions?.text) {
       transcript = captions.text;
       cues = captions.cues;
       captionSource = captions.source;
-      appendSource(sources, direct ? 'timedtext_direct' : 'innertube_captions');
+      appendSource(sources, captions.source.provider === 'timedtext' ? 'timedtext_direct' : 'innertube_captions');
     }
   }
 
@@ -446,6 +450,8 @@ export async function gatherYoutubeContext(
     descriptionEmptyConfirmed: emptyConfirmed,
     playabilityStatus: player.playabilityStatus,
     transcriptLen: transcript.length,
+    captionLanguage: captionSource?.language,
+    captionKind: captionSource?.kind,
     sources: sources.join(','),
   });
 
