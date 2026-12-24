@@ -1,10 +1,26 @@
 import {withRequestTimeout} from './requestTimeout';
 import {CaptureDeliveryError,type ImageReceipt,type ImageTransport} from './captureDelivery';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function privateImageBase(base: string | undefined): string | null {
+  try {
+    const url = new URL(base ?? '');
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) return null;
+    return url.href.replace(/\/$/, '');
+  } catch { return null; }
+}
+
 export function privateFindImageUrl(base:string|undefined,id:string,variant:'original'|'thumbnail'):string|null{
-  try{const url=new URL(base??'');if(url.protocol!=='https:'||url.username||url.password||url.search||url.hash||!uuid.test(id))return null;
-    return `${url.href.replace(/\/$/,'')}/finds/${id}/media/${variant}`;
-  }catch{return null;}
+  const origin = privateImageBase(base);
+  return origin && uuid.test(id) ? `${origin}/finds/${id}/media/${variant}` : null;
+}
+
+export function privateProductImageUrl(base: string | undefined, id: string, productId?: string, saved = false) {
+  const origin = privateImageBase(base);
+  const product = productId ?? id;
+  if (!origin || !product || product === '.' || product === '..') return null;
+  if (saved) return `${origin}/finds/private-products/${encodeURIComponent(product)}/image`;
+  if (!productId || !id || id === '.' || id === '..') return null;
+  return `${origin}/finds/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/image`;
 }
 export function decodeCaptureBytes(value:string):ArrayBuffer{
   // A repeated-group regexp exhausts the JS regexp stack at camera-image sizes.

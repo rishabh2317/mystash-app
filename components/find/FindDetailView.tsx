@@ -71,7 +71,7 @@ export function FindDetailView(props: FindDetailViewProps) {
   const header = <View style={{ gap: tokens.space.md }}>
     <View style={{paddingVertical:tokens.space.xs}}>
       {data.sourceType==='image' ? <PrivateFindPreview key={data.id} id={data.id} compact>{sourceInfo}</PrivateFindPreview> : <View style={{flexDirection:'row',gap:tokens.space.sm,alignItems:'flex-start'}}>
-        {image ? <FindImage url={image} cacheKey={data.id} style={{width:96,height:96,borderRadius:tokens.radius.md}} /> : <View style={{width:96,height:96,borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle,alignItems:'center',justifyContent:'center'}}><Ionicons name="film-outline" size={26} color={tokens.color.textMuted}/></View>}
+        <FindImage url={image ?? null} cacheKey={data.id} style={{width:96,height:96,borderRadius:tokens.radius.md}} />
         <View style={{flex:1,minWidth:0,alignItems:'flex-start',gap:tokens.space.xxs}}>{sourceInfo}{safeFindUrl(data.sourceUrl) ? <Pressable accessibilityRole="link" accessibilityLabel="Open original link" onPress={props.onOriginal} style={{minHeight:48,flexDirection:'row',alignItems:'center',gap:tokens.space.xxs}}><Ionicons name="open-outline" size={ICON.inline} color={tokens.color.text}/><Text style={[typeStyle(tokens,'caption'),{color:tokens.color.text,fontFamily:tokens.fontFamily.semibold}]}>View original</Text></Pressable> : null}</View>
       </View>}
     </View>
@@ -119,7 +119,7 @@ export function FindDetailView(props: FindDetailViewProps) {
       const privatePreview=row.key.startsWith('product:') ? <PrivateFindImage id={data.id} similarImage={row.similarImage}
         productId={data.sourceType==='image'?undefined:row.key.slice('product:'.length)} style={thumbnailStyle}/> : undefined;
       const productImage=<FindImage url={row.image} cacheKey={row.key} style={thumbnailStyle}
-        fallback={privatePreview} placeholder="bag-handle-outline"/>;
+        fallback={privatePreview}/>;
       const thumbnail=row.openProductId ? <Pressable accessibilityRole="button"
         accessibilityLabel={`View product ${row.title} image`} onPress={()=>props.onProduct(row.openProductId!)}>
         {productImage}</Pressable> : productImage;

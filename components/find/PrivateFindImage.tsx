@@ -3,7 +3,7 @@ import { ProductPhoto } from '@/components/commerce/ProductPhoto';
 import React,{useState} from 'react';
 import {Modal,View,StyleSheet,Pressable,type StyleProp,type ViewStyle} from 'react-native';
 import {Image} from 'expo-image';
-import {Ionicons} from '@expo/vector-icons';
+import {CardMediaFallback} from '@/components/ui/CardMediaFallback';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useAuth} from '@/contexts/AuthContext';
 import {useThemeMode} from '@/contexts/ThemeContext';
@@ -11,19 +11,49 @@ import {Text} from '@/components/ui/Text';
 import {ActionButton} from '@/components/ui/ActionButton';
 import { CompactActionButton } from '@/components/ui/CompactActionButton';
 import {typeStyle} from '@/src/theme/typography';
-import {privateFindImageUrl} from '@/src/services/captureTransport';
+import {privateFindImageUrl, privateProductImageUrl} from '@/src/services/captureTransport';
 export function PrivateFindImage({id,variant='thumbnail',contentFit='contain',productId,savedFinding=false,similarImage,style,fallback}:{id:string;fallback?:React.ReactNode;contentFit?:'cover'|'contain';productId?:string;similarImage?:string;savedFinding?:boolean;variant?:'original'|'thumbnail';style:StyleProp<ViewStyle>}){
-  const {session}=useAuth(),{tokens}=useThemeMode();const [failed,setFailed]=useState<string|null>(null);
-  const identity=`${session?.user.id}:${id}:${productId??variant}`,base=process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL;
-  const uri=savedFinding?`${base}/finds/private-products/${encodeURIComponent(productId??id)}/image`:productId?`${base}/finds/${encodeURIComponent(id)}/products/${encodeURIComponent(productId)}/image`:privateFindImageUrl(base,id,variant);
-  const retry = <Pressable accessibilityRole="button" accessibilityLabel="Retry private image" onPress={()=>setFailed(null)} style={{padding:METRICS.space.xs}}>{variant==='thumbnail'?<Ionicons name="bag-handle-outline" size={26} color={tokens.color.textMuted} accessibilityLabel="Product illustration"/>:<Text style={typeStyle(tokens,'caption')}>Private image unavailable · Retry</Text>}</Pressable>;
-  return <View style={[{backgroundColor:tokens.color.surfaceSubtle,justifyContent:'center',alignItems:'center'},style]}>
-    {variant==='thumbnail' && session && failed!==identity?<Ionicons name="bag-handle-outline" size={26} color={tokens.color.textMuted}/>:null}
-    {session&&uri&&failed!==identity?<Image key={identity} source={{uri,headers:{Authorization:`Bearer ${session.access_token}`}}} cachePolicy="none" recyclingKey={identity} transition={0} contentFit={contentFit} style={StyleSheet.absoluteFill} accessible accessibilityLabel={variant==='original'?'Your private captured image':'Private capture preview'} onError={()=>setFailed(identity)}/>
-      : <ProductPhoto identity={identity} uri={session ? similarImage ?? null : null} contentFit="cover" style={StyleSheet.absoluteFill}
-        cachePolicy="none" accessibilityLabel="Similar item"
-        fallback={fallback ?? retry}/>}
-  </View>;
+  const { session } = useAuth();
+  const { tokens } = useThemeMode();
+  const [failed, setFailed] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const base = process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL;
+  const uri = savedFinding || productId
+    ? privateProductImageUrl(base, id, productId, savedFinding)
+    : privateFindImageUrl(base, id, variant);
+  const identity = JSON.stringify([session?.user.id, id, productId, savedFinding, variant, uri, attempt]);
+  const thumbnail = variant === 'thumbnail';
+  const placeholder = <CardMediaFallback icon="bag-handle-outline" />;
+  const retry = (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Retry private image"
+      style={thumbnail ? StyleSheet.absoluteFill : {padding: METRICS.space.xs}}
+      onPress={event => {
+        event.stopPropagation();
+        setAttempt(value => value + 1);
+      }}
+    >
+      {thumbnail ? placeholder : <Text style={typeStyle(tokens,'caption')}>Private image unavailable · Retry</Text>}
+    </Pressable>
+  );
+  // Without a usable URL, leave the enclosing card's navigation target active.
+  const unavailable = thumbnail && !(session && (uri || similarImage)) ? placeholder : retry;
+  return (
+    <View style={[{backgroundColor:tokens.color.surfaceSubtle,justifyContent:'center',alignItems:'center',overflow:'hidden'},style]}>
+      {session && uri && failed !== identity ? (
+        <Image key={identity} source={{uri,headers:{Authorization:`Bearer ${session.access_token}`}}}
+          cachePolicy="none" recyclingKey={identity} transition={0} contentFit={contentFit}
+          style={StyleSheet.absoluteFill} accessible
+          accessibilityLabel={thumbnail ? 'Private capture preview' : 'Your private captured image'}
+          onError={() => setFailed(identity)} />
+      ) : (
+        <ProductPhoto identity={identity} uri={session ? similarImage ?? null : null}
+          contentFit="cover" style={StyleSheet.absoluteFill} cachePolicy="none"
+          accessibilityLabel="Similar item" fallback={fallback ?? unavailable} />
+      )}
+    </View>
+  );
 }
 export function PrivateFindPreview({id,compact=false,children}:{id:string;compact?:boolean;children?:React.ReactNode}){
   const [open,setOpen]=useState(false),{tokens}=useThemeMode();

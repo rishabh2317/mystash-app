@@ -1,3 +1,4 @@
+import { PrivateProductThumbnail } from '@/components/commerce/PrivateProductThumbnail';
 import { readFailure } from '@/src/ui/apiFailure';
 import { responsiveLayout, shopColumns, tileWidthFor } from '@/src/theme/responsive';
 import { ICON } from '@/src/theme/controls';
@@ -30,7 +31,7 @@ import { FIND_ROUTES } from '@/src/ui/find';
 import { METRICS, myStashChrome, STASH_HEADER, FIND_ACTION_INK } from '@/src/theme/tokens';
 import { TopBar } from '@/components/chrome/TopBar';
 import { collectionReelPath } from '@/src/ui/collectionLayout';
-import { PrivateFindImage, PrivateOriginalModal } from '@/components/find/PrivateFindImage';
+import { PrivateOriginalModal } from '@/components/find/PrivateFindImage';
 import { stashCapturePreviewId } from '@/src/ui/stashSourceResults';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { CartPurchaseConfirmModal } from '@/components/commerce/CartPurchaseConfirmModal';
@@ -419,7 +420,7 @@ export default function StashScreen() {
             ? { url, thumbnailUrl: item.imageUrl } : null;
           return <View key={item.cartItemId} style={{ width: gridCardWidth }}>
             <ProductCard product={item.product} variant="related" showIndexPrice onPress={() => onOpenProduct(item, ownedSource?.sourceType)}
-              relatedImage={previewId ? <PrivateFindImage id={previewId} contentFit="cover" style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
+              relatedImage={previewId ? <PrivateProductThumbnail id={previewId} contentFit="cover" style={{ width: '100%', aspectRatio: 1 }} /> : undefined}
               mediaOverlay={<PublicationMenu owner={publicOwner} kind="product" publication={publicationMap.get(item.cartItemId)} />}
               onRemove={() => onRemove(item)} sourceImage={ownedSource?.sourceType === 'image'}
               onOpenSource={ownedSource?.sourceType === 'image' && user ? () => setPhoto({owner:user.id,id:ownedSource.id})
@@ -565,7 +566,7 @@ export default function StashScreen() {
         <StashCardMenus.Provider value>{body}</StashCardMenus.Provider>
       </StashScrollFrame> : <>{titleBar}{body}</>}
       <FeedProductSheet
-        thumbnail={shopping?.previewId ? <PrivateFindImage id={shopping.previewId} contentFit="cover" style={StyleSheet.absoluteFill} /> : undefined}
+        thumbnail={shopping?.previewId ? <PrivateProductThumbnail id={shopping.previewId} contentFit="cover" style={StyleSheet.absoluteFill} /> : undefined}
         video={null} product={shopping} shoppingProductId={shopping?.id} visible={Boolean(shopping)} onClose={() => setShopping(null)} />
       {photo && photo.owner === user?.id && <PrivateOriginalModal id={photo.id} onClose={() => setPhoto(null)} />}
       {selectedSources?.[0] ? <PlaceSourceVideoModal key={selectedSources[0].url} source={selectedSources[0]} sources={selectedSources} onClose={() => setSelectedSources(null)} /> : null}

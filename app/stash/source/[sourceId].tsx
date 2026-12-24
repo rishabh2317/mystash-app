@@ -1,3 +1,4 @@
+import { PrivateProductThumbnail } from '@/components/commerce/PrivateProductThumbnail';
 import { ICON } from '@/src/theme/controls';
 import {fetchCartLines,type CartLine} from '@/src/services/cartApi';
 import { EmptyState } from '@/components/status/EmptyState';
@@ -8,7 +9,7 @@ import { appAlerts as Alert } from '@/src/ui/appAlert';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { PrivateFindImage, PrivateFindPreview } from '@/components/find/PrivateFindImage';
+import { PrivateFindPreview } from '@/components/find/PrivateFindImage';
 import { ProductCard } from '@/components/commerce/ProductCard';
 import { FeedProductSheet } from '@/components/feed/FeedProductSheet';
 import { PlaceCard } from '@/components/place/PlaceCard';
@@ -181,7 +182,7 @@ export default function StashSourceScreen() {
               const previewId = model && stashCapturePreviewId(visible.source, model);
               return model ?
               <ProductCard product={model} variant='related'
-                relatedImage={previewId ? <PrivateFindImage id={previewId} style={{width:'100%',aspectRatio:1}}/> : privateSourceId(item) ? <PrivateFindImage id={model.id} productId={model.id} savedFinding style={{width:'100%',aspectRatio:1}}/> : undefined}
+                relatedImage={previewId ? <PrivateProductThumbnail id={previewId} style={{width:'100%',aspectRatio:1}}/> : privateSourceId(item) ? <PrivateProductThumbnail id={model.id} productId={model.id} savedFinding style={{width:'100%',aspectRatio:1}}/> : undefined}
                 buyLabel={privateSourceId(item) ? 'Shopping options' : undefined} showIndexPrice onPress={() => openProduct(item)}
                 onRemove={() => remove(item)} onOpenSource={sourceVideo ? openSource : undefined}
                 onBuy={() => privateSourceId(item) ? openProduct(item) : setShopping({ id: model.id, catalog_product_id: model.catalogProductId ?? undefined, name: model.title, image: model.heroImage ?? '', price: model.price ?? '' })} /> : null; })()

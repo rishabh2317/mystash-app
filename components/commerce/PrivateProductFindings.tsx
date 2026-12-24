@@ -1,3 +1,4 @@
+import { PrivateProductThumbnail } from '@/components/commerce/PrivateProductThumbnail';
 import { CardActionButton } from '@/components/ui/CardActionButton';
 import { appAlerts } from '@/src/ui/appAlert';
 import { findListingOffer } from '@/src/ui/productPage';
@@ -11,7 +12,6 @@ import { createOfferCache } from '@/src/services/offerCache';
 import { commerceScope } from '@/src/services/commerceCountry';
 import { findApi } from '@/src/services/findApi';
 import type { PrivateFinding, SavedMerchantListing } from '@/backend/src/user-import/find/contract';
-import { PrivateFindImage } from '@/components/find/PrivateFindImage';
 import { FindImage } from '@/components/find/FindImage';
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -114,7 +114,7 @@ export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, 
         style={({ pressed }) => ({ opacity: pressed ? tokens.motion.pressOpacity : 1 })}>
         <View style={layout.media}>
           <FindImage url={finding.imageUrl} cacheKey={finding.id} style={imageStyle}
-            fallback={<PrivateFindImage id={finding.id} contentFit="cover" similarImage={finding.similarImage} savedFinding style={imageStyle}/>}/>
+            fallback={<PrivateProductThumbnail id={finding.id} contentFit="cover" similarImage={finding.similarImage} savedFinding style={imageStyle}/>}/>
           <CardMediaActions title={finding.title} sourceImage={sourceImage} onPlay={onOpenSource} onRemove={onRemove} />
         </View>
         <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: tokens.color.divider }} />
@@ -127,7 +127,7 @@ export function PrivateProductFindingCard({ finding, onOpenSource, sourceImage, 
           accessibilityLabel={`Shopping options for ${finding.title}`} disabled={opening} onPress={() => openShopping()} />
       {choices && <ShoppingOptionsSheet title={finding.title} disabled={opening}
         thumbnail={<FindImage url={finding.imageUrl} cacheKey={finding.id} style={StyleSheet.absoluteFill}
-          fallback={<PrivateFindImage id={finding.id} contentFit="cover" similarImage={finding.similarImage} savedFinding style={StyleSheet.absoluteFill} />}/>}
+          fallback={<PrivateProductThumbnail id={finding.id} contentFit="cover" similarImage={finding.similarImage} savedFinding style={StyleSheet.absoluteFill} />}/>}
         offers={choices.map(row => ({
           id: row.id, merchant: row.merchant, ...findListingOffer(row, finding.exact === true), price: null, currency: null, availability: null,
           qualification: row.qualification ?? undefined, freshness: 'stored',

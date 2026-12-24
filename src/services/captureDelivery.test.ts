@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {createCaptureDelivery,CaptureDeliveryError,type ImageOutbox,type ImageTransport} from './captureDelivery';
-import {createCaptureTransport,decodeCaptureBytes,privateFindImageUrl} from './captureTransport';
+import {createCaptureTransport,decodeCaptureBytes,privateFindImageUrl,privateProductImageUrl} from './captureTransport';
 import {selectCapture,ImageCaptureError} from './imageCapture';
 import type {PendingImage} from '../../modules/mystash-share';
 const id='11111111-1111-4111-8111-111111111111',uploadId='22222222-2222-4222-8222-222222222222',importId='33333333-3333-4333-8333-333333333333',owner='44444444-4444-4444-8444-444444444444';
@@ -95,4 +95,13 @@ test('image acceptance emits its durable import ID before history reconciliation
     assert.deepEqual(receipts, [importId]);
     assert.equal(f.rows.size, 0);
   } finally { unsubscribe(); }
+});
+
+test('private product thumbnails require a trusted HTTPS base before attaching credentials', () => {
+  for (const base of [undefined, 'http://192.168.1.27:8796', 'https://a:b@example.com', 'https://example.com?secret=1', 'https://example.com#x']) {
+    assert.equal(privateProductImageUrl(base, id, 'product'), null);
+    assert.equal(privateProductImageUrl(base, id, undefined, true), null);
+  }
+  assert.equal(privateProductImageUrl('https://api.example/', id, 'sku/1'), `https://api.example/finds/${id}/products/sku%2F1/image`);
+  assert.equal(privateProductImageUrl('https://api.example/', id, undefined, true), `https://api.example/finds/private-products/${id}/image`);
 });

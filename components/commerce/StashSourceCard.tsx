@@ -1,3 +1,4 @@
+import { PrivateProductThumbnail } from '@/components/commerce/PrivateProductThumbnail';
 import { METRICS } from '@/src/theme/tokens';
 import { ICON } from '@/src/theme/controls';
 import { merchantProviders } from '@/src/ui/merchantProviders';
@@ -6,7 +7,6 @@ import React, {useState} from 'react';
 import {Image} from 'expo-image';
 import {Ionicons} from '@expo/vector-icons';
 import {Pressable,StyleSheet,View} from 'react-native';
-import {PrivateFindImage} from '@/components/find/PrivateFindImage';
 import {Text} from '@/components/ui/Text';
 import {useThemeMode} from '@/contexts/ThemeContext';
 import {informationCardShadow} from '@/src/theme/tokens';
@@ -24,7 +24,7 @@ export function SourceThumbnail({source}:{source:SavedSourceTile}){
   </View>;
   const group=(indexes:number[],style:object={})=><View style={[{flex:1,flexDirection:'row',gap:METRICS.space.badgeInset,minHeight:0},style]}>{indexes.map(cell)}</View>;
   const collage=slots.length===1?cell(0):slots.length===2?group([0,1]):slots.length===3?<View style={{flex:1,flexDirection:'row',gap:METRICS.space.badgeInset}}>{cell(0)}<View style={{flex:1,gap:METRICS.space.badgeInset}}>{cell(1)}{cell(2)}</View></View>:<View style={{flex:1,gap:METRICS.space.badgeInset}}>{group([0,1])}{group([2,3])}</View>;
-  return <View pointerEvents="none" style={{width:'100%',aspectRatio:1,overflow:'hidden',borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>{source.sourceType==='image' ? <PrivateFindImage id={source.id} style={StyleSheet.absoluteFill}/> : source.thumbnailUrl && !failed.includes(source.thumbnailUrl)
+  return <View pointerEvents="none" style={{width:'100%',aspectRatio:1,overflow:'hidden',borderRadius:tokens.radius.md,backgroundColor:tokens.color.surfaceSubtle}}>{source.sourceType==='image' ? <PrivateProductThumbnail id={source.id} style={StyleSheet.absoluteFill}/> : source.thumbnailUrl && !failed.includes(source.thumbnailUrl)
       ? <Image source={{uri:source.thumbnailUrl}} contentFit="cover" style={StyleSheet.absoluteFill} onError={()=>setFailed(previous=>[...previous,source.thumbnailUrl!])}/> : source.youtubeId && /^[A-Za-z0-9_-]{11}$/.test(source.youtubeId) && !failed.includes(source.youtubeId) && !slots.some(slot=>slot.image&&!failed.includes(slot.image))
       ? <Image source={{uri:`https://i.ytimg.com/vi/${source.youtubeId}/hqdefault.jpg`}} contentFit="cover" style={StyleSheet.absoluteFill}
           accessibilityLabel="YouTube source thumbnail" onError={()=>setFailed(previous=>[...previous,source.youtubeId!])}/> : slots.some(slot=>slot.image) ? collage : <View style={{flex:1,alignItems:'center',justifyContent:'center'}}><Ionicons name={source.sourceType==='youtube'?'logo-youtube':source.sourceType==='instagram'?'logo-instagram':'link-outline'} size={22} color={tokens.color.textMuted}/></View>}</View>;

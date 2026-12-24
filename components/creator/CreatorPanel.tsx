@@ -1,3 +1,4 @@
+import { CardMediaFallback } from '@/components/ui/CardMediaFallback';
 import { responsiveLayout } from '@/src/theme/responsive';
 import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
@@ -65,7 +66,8 @@ export function CreatorThumbnail({ uri, product = false }: { uri?: string | null
       {uri && failed !== uri
         ? <Image source={{ uri }} recyclingKey={uri} contentFit={product ? 'contain' : 'cover'}
             style={StyleSheet.absoluteFill} onError={() => setFailed(uri)} />
-        : <Ionicons name={product ? 'bag-handle-outline' : 'videocam-outline'} size={ICON.card} color={accent.ink} />}
+        : product ? <CardMediaFallback icon="bag-handle-outline" />
+        : <Ionicons name="videocam-outline"  size={ICON.card} color={accent.ink} />}
     </View>
   );
 }
