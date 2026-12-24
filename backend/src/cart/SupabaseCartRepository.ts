@@ -43,12 +43,15 @@ export class SupabaseCartRepository implements CartRepository {
   readonly putMembership: CartRepository['putMembership'];
   constructor(private readonly admin: SupabaseClient) {
     this.putMembership = async (row, automatic) => {
-      const { data, error } = await this.admin.rpc('find_cart_put', {
-        p_user: row.userId, p_catalog: row.catalogProductId, p_discovered: row.discoveredProductId, p_automatic: automatic,
-        p_source: { source_surface: row.sourceSurface, source_collection_id: row.sourceCollectionId,
-          source_creator_id: row.sourceCreatorId, source_collection_product_tag_id: row.sourceCollectionProductTagId,
-          source_content_source_id: row.sourceContentSourceId, source_user_import_id: row.sourceUserImportId },
-      });
+      const p_source = {
+        source_surface: row.sourceSurface, source_collection_id: row.sourceCollectionId,
+        source_creator_id: row.sourceCreatorId, source_collection_product_tag_id: row.sourceCollectionProductTagId,
+        source_content_source_id: row.sourceContentSourceId, source_user_import_id: row.sourceUserImportId,
+      };
+      const args = { p_user: row.userId, p_catalog: row.catalogProductId, p_source };
+      const { data, error } = !automatic && row.catalogProductId && !row.sourceUserImportId && !row.sourceContentSourceId
+        ? await this.admin.rpc('stash_catalog_put', args)
+        : await this.admin.rpc('find_cart_put', {...args,p_discovered:row.discoveredProductId,p_automatic:automatic});
       if (error || !data) throw new Error('Stash membership could not be saved');
       return { item: mapRow(data.item), created: data.created === true, suppressed: data.suppressed === true };
     };

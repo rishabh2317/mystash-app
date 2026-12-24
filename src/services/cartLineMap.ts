@@ -7,6 +7,8 @@ export type CartItemSource = {
   collectionId?: string | null;
   creatorId?: string | null;
   collectionProductTagId?: string | null;
+  videoProductId?: string;
+  creatorOffer?: boolean;
   surface?: 'COLLECTION' | 'SEARCH' | 'PRODUCT_DETAILS' | 'OTHER' | 'USER_IMPORT' | null;
   contentSourceId?: string | null;
   userImportId?: string | null;
@@ -78,6 +80,7 @@ function mapSource(raw: unknown): CartItemSource | null {
   const s = raw as Record<string, unknown>;
   const source: CartItemSource = {
     ...(s.matchKind === 'similar' ? { matchKind: 'similar' as const } : {}),
+    ...(s.creatorOffer === true ? { creatorOffer: true } : {}),
     collectionId: typeof s.collectionId === 'string' ? s.collectionId : null,
     creatorId: typeof s.creatorId === 'string' ? s.creatorId : null,
     collectionProductTagId:

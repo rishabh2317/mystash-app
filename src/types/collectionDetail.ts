@@ -12,6 +12,7 @@ export type CollectionMediaViewModel = {
 
 /** Full Collection browse page input — canonical Collection experience. */
 export type CollectionDetailViewModel = {
+  studio?: boolean;
   collectionId: string;
   slug: string;
   title: string | null;

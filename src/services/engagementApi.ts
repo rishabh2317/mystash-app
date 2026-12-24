@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { analyticsHeaders } from '@/src/analytics/client';
 import { getOrCreateAnonymousId } from '@/src/services/anonymousId';
 import { newEventId } from '@/src/services/newEventId';
@@ -37,6 +38,7 @@ export type ReelLikeSummary = {
 };
 
 function apiBase(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin && process.env.EXPO_PUBLIC_PUBLIC_STASH_ENABLED === 'true') return window.location.origin;
   const base = process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL?.replace(/\/$/, '');
   if (!base) {
     throw new EngagementApiError('Mystash service is not configured.', 500);

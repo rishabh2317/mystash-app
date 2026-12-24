@@ -108,7 +108,12 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
   const activeRow = feedRows[activeIndex];
   const activeVideo = activeRow ? videos[activeRow.collectionId] : undefined;
   const surface = sourceSession ? 'focused_reel' : SEARCH_REEL_VIEW_SURFACE;
-  const engagement = useFeedReelEngagement(activeVideo, { surface });
+  useEffect(() => {
+    if (focused && activeVideo && !activeVideo.url && activeVideo.collection_id) {
+      router.replace(('/collection/' + activeVideo.collection_id) as never);
+    }
+  }, [activeVideo, focused, router]);
+  const engagement = useFeedReelEngagement(activeVideo?.url ? activeVideo : undefined, { surface });
 
   const viewabilityConfig = useRef({
     itemVisiblePercentThreshold: 90,
@@ -284,7 +289,7 @@ function CollectionReelFeedSession({sourceSession}: {sourceSession?: CollectionR
       const video = videos[item.collectionId];
       return (
         <View style={{ height: itemHeight, width: '100%' }}>
-          {video ? (
+          {video?.url ? (
             <ReelItem
               video={video}
               isActive={active}

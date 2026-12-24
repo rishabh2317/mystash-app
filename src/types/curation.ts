@@ -1,4 +1,4 @@
-export type IngestPlatform = 'youtube' | 'instagram' | 'unknown';
+export type IngestPlatform = 'collection' | 'youtube' | 'instagram' | 'unknown';
 
 export type ExtractionStatus = 'ok' | 'degraded';
 
@@ -19,6 +19,7 @@ export interface ExtractionPipelineMetaClient {
 }
 
 export interface DraftProduct {
+  creatorState?: string;
   id: string;
   name: string;
   price: string;
@@ -43,6 +44,8 @@ export interface IngestDraftPayload {
   ingestId: string;
   sourceUrl: string;
   platform: IngestPlatform;
+  watchUrl?: string;
+  caption?: string;
   videoTitle?: string;
   thumbnail?: string;
   stashScore?: number;
@@ -70,4 +73,5 @@ export interface IngestUrlResponse {
   status: string;
   draft?: IngestDraftPayload;
   failedProductUrls?: string[];
+  duplicateCount?: number;
 }

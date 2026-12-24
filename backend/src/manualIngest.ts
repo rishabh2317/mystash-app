@@ -1,3 +1,6 @@
+import { gatherInstagramContext } from './pipeline/instagramContext';
+import { canCompleteManually,creatorFailure,scheduleCreatorRefresh } from './pipeline/creatorRecovery';
+import { creatorIdentity, creatorProductLinks } from './pipeline/urlCanonicalization';
 import { channelIdFromAuthorUrl, instagramAccountId } from './pipeline/sourceCreator';
 import { currentOperation, localEvent, linkOperation } from './finops/meter';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -10,6 +13,9 @@ import { TavilyMerchantExtractor } from './product-intelligence/enrichment/Tavil
 import { resolveIngestDrafts } from './product-intelligence';
 import { ingestDraftNeedsProductResolve } from './product-intelligence/ingestDraftResolveGate';
 
+import { studioVideo } from './pipeline/studioVideo';
+import { publicImageUrl } from './public-stash/publicMedia';
+
 const PIPELINE_VERSION = 'manual_v1';
 
 async function fetchSourceMetadata(platform: string, sourceUrl: string) {
@@ -18,10 +24,12 @@ async function fetchSourceMetadata(platform: string, sourceUrl: string) {
     ? `https://www.youtube.com/oembed?url=${encoded}&format=json`
     : `https://api.instagram.com/oembed/?url=${encoded}`;
   try {
-    const response = await fetch(endpoint, { signal: AbortSignal.timeout(4000) });
+    const signal = AbortSignal.timeout(4000);
+    const response = await fetch(endpoint, { signal, redirect: 'error' });
     if (!response.ok) return undefined;
     const data = await response.json();
     return {
+      thumbnail: publicImageUrl(data.thumbnail_url),
       title: typeof data.title === 'string' ? data.title.trim() : undefined,
       providerCreatorName: typeof data.author_name === 'string' ? data.author_name.trim() : undefined,
       providerCreatorId: platform === 'youtube'
@@ -30,6 +38,37 @@ async function fetchSourceMetadata(platform: string, sourceUrl: string) {
   } catch {
     return undefined;
   }
+}
+
+export function videoPoster(value: unknown, platform: string) {
+  const url = publicImageUrl(value);
+  if (!url) return undefined;
+  const host = new URL(url).hostname;
+  return (platform === 'youtube' ? /\.(ytimg|youtube)\.com$/ : /\.(cdninstagram\.com|fbcdn\.net|instagram\.com)$/).test(host)
+    ? url : undefined;
+}
+
+export async function studioVideoMetadata(value: unknown) {
+  const video = typeof value === 'string' && value.length <= 2048 && studioVideo(value);
+  if (!video) return null;
+  const { platform, canonicalUrl } = video;
+  const id = platform === 'youtube' && extractYouTubeVideoId(canonicalUrl);
+  if (platform === 'instagram') {
+    const signal = AbortSignal.timeout(4000);
+    const context = await gatherInstagramContext(canonicalUrl, {
+      fetchImpl: (input, options) => fetch(input, { ...options, signal, redirect: 'error' }),
+    }).catch(() => null);
+    return {
+      title: context?.title.slice(0, 200) || undefined,
+      thumbnail: videoPoster(context?.thumbnailUrl, platform),
+    };
+  }
+  const metadata = await fetchSourceMetadata(platform, canonicalUrl);
+  return {
+    title: metadata?.title?.slice(0, 200) || undefined,
+    thumbnail: videoPoster(metadata?.thumbnail, platform) ||
+      (id ? 'https://img.youtube.com/vi/' + id + '/hqdefault.jpg' : undefined),
+  };
 }
 
 export type ManualIngestProductRow = {
@@ -41,6 +80,9 @@ export type ManualIngestProductRow = {
   image: string | null;
   merchant_url: string | null;
   affiliate_url: string;
+  creator_destination: string;
+  creator_state?: string;
+  brand?: string|null;
   provider: string | null;
   confidence: number | null;
   ai_confidence?: number | null;
@@ -48,6 +90,7 @@ export type ManualIngestProductRow = {
 };
 
 export type ManualIngestApiProduct = {
+  creatorState?: string;
   id: string;
   name: string;
   price: string;
@@ -65,6 +108,7 @@ export type ManualIngestApiProduct = {
 const TERMINAL_RESOLUTION = new Set(['VERIFIED', 'UNVERIFIED', 'UNRESOLVED']);
 
 export function mapDraftRowToManualApiProduct(r: {
+  creator_state?: unknown;
   external_id?: unknown;
   name?: unknown;
   price?: unknown;
@@ -92,6 +136,7 @@ export function mapDraftRowToManualApiProduct(r: {
       : undefined;
   const brand = typeof r.brand === 'string' && r.brand.trim() ? r.brand : undefined;
   return {
+    creatorState: typeof r.creator_state==='string'?r.creator_state:undefined,
     id: String(r.external_id ?? ''),
     name: String(r.name ?? ''),
     price: String(r.price ?? '—'),
@@ -104,6 +149,93 @@ export function mapDraftRowToManualApiProduct(r: {
     brand: brand ?? null,
     catalogProductId,
     resolutionStatus,
+  };
+}
+
+type ManualPreview = {
+  state?: string;
+  destination: string;
+  originalKey: string;
+  merchantUrl: string;
+  title: string;
+  price?: string | null;
+  currency?: string | null;
+  image?: string | null;
+  merchant?: string | null;
+  brand?: string | null;
+};
+
+// Create and append share identity, preview, fallback eligibility and private link capture.
+export async function previewManualLinks(
+  admin: SupabaseClient,
+  links: Map<string, string>,
+  urls: string[],
+  ingestId: string,
+  traceId: string,
+  studio: boolean,
+  existing: string[] = [],
+) {
+  const enrichment = new MerchantEnrichmentService(new TavilyMerchantExtractor(admin));
+  const results = await Promise.all(
+    urls.map(async (url): Promise<ManualPreview | null> => {
+      const result = await enrichment.enrich({
+        merchantUrl: url,
+        ingestId,
+        traceId,
+        creatorLink: true,
+        acceptPartialCache: true,
+      });
+      const identity = { originalKey: url, destination: links.get(url)! };
+      if (result.kind === 'failed') {
+        const reason = creatorFailure(result.message);
+        ingestLog('warn', 'manual.enrichment_failed', { ingestId, reason, merchant: new URL(url).hostname });
+        if (!studio || !(await canCompleteManually(url, result.message))) return null;
+        return { ...identity, merchantUrl: url, title: new URL(url).hostname, state: 'pending_' + reason };
+      }
+      return {
+        ...result.metadata,
+        ...identity,
+        state: studio ? (result.metadata.stale ? 'stale' :
+          result.metadata.pageEvidence?.soldOut ? 'sold_out' : 'merchant') : undefined,
+      };
+    }),
+  );
+  const seen = new Set(existing.map((url) => creatorIdentity(url).key));
+  const okMeta: ManualPreview[] = [],
+    failedProductUrls: string[] = [];
+  let duplicateCount = 0;
+  results.forEach((item, i) => {
+    if (!item) {
+      failedProductUrls.push(urls[i]!);
+      return;
+    }
+    const key = creatorIdentity(item.merchantUrl).key;
+    if (studio && seen.has(key)) {
+      duplicateCount++;
+      return;
+    }
+    seen.add(key);
+    okMeta.push(item);
+  });
+  return { okMeta, failedProductUrls, duplicateCount };
+}
+export function manualDraftRow(ingestId: string, preview: ManualPreview): ManualIngestProductRow {
+  return {
+    ingest_request_id: ingestId,
+    external_id: externalIdForProductUrl(preview.originalKey),
+    name: preview.title,
+    price: preview.price ?? '—',
+    currency: preview.currency ?? null,
+    image: preview.image ?? null,
+    merchant_url: preview.merchantUrl,
+    affiliate_url: '',
+    creator_destination: preview.destination,
+    creator_state: preview.state,
+    brand: preview.brand ?? null,
+    provider: 'manual',
+    confidence: preview.state?.startsWith('pending_') ? 0 : 1,
+    ai_confidence: null,
+    resolution_status: 'UNRESOLVED',
   };
 }
 
@@ -134,22 +266,25 @@ export async function createManualIngest(
   extractionError: null;
   pipelineMeta: Record<string, unknown> | null;
   failedProductUrls?: string[];
+  duplicateCount?: number;
 }> {
   const { userId, sourceUrl, productUrls, traceId, videoTitleFromClient } = params;
 
   const identity = parseSupportedVideoUrl(sourceUrl);
-  if (!identity) {
+  if (sourceUrl && !identity) {
     throw new Error(unsupportedVideoUrlMessage());
   }
-  const platform = identity.platform;
-  const canonicalUrl = identity.canonicalUrl;
+  const platform = identity?.platform ?? 'collection';
+  const canonicalUrl = identity?.canonicalUrl ?? 'urn:mystash:collection:' + traceId;
+  const links = creatorProductLinks(productUrls);
+  const publicUrls = [...links.keys()];
 
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { data: existing } = await admin
     .from('ingest_requests')
     .select('id, status')
     .eq('user_id', userId)
-    .in('source_url', [...new Set([canonicalUrl, sourceUrl])])
+    .in('source_url', [...new Set([canonicalUrl, sourceUrl].filter(Boolean))])
     .in('status', ['draft', 'processing', 'ready_for_review', 'review_required'])
     .gte('created_at', since)
     .order('created_at', { ascending: false })
@@ -196,41 +331,7 @@ export async function createManualIngest(
     };
   }
 
-  const enrichment = new MerchantEnrichmentService(new TavilyMerchantExtractor(admin));
-  const enrichResults = await Promise.all(
-    productUrls.map((u) =>
-      enrichment.enrich({
-        merchantUrl: u,
-        ingestId: traceId,
-        traceId,
-        acceptPartialCache: false,
-      }),
-    ),
-  );
-  const failedProductUrls: string[] = [];
-  type OkMeta = {
-    merchantUrl: string;
-    title: string;
-    price?: string | null;
-    currency?: string | null;
-    image?: string | null;
-    merchant?: string | null;
-    brand?: string | null;
-  };
-  const okMeta: OkMeta[] = [];
-  for (let i = 0; i < enrichResults.length; i++) {
-    const result = enrichResults[i]!;
-    const url = productUrls[i]!;
-    if (result.kind === 'failed') {
-      ingestLog('warn', 'manual.enrichment_failed', {
-        message: result.message,
-        url: url.slice(0, 120),
-      });
-      failedProductUrls.push(url);
-      continue;
-    }
-    okMeta.push(result.metadata);
-  }
+  const {okMeta,failedProductUrls,duplicateCount}=await previewManualLinks(admin,links,publicUrls,traceId,traceId,platform==='collection');
   if (okMeta.length === 0) {
     throw new Error(
       `Could not extract product details from the provided link${productUrls.length > 1 ? 's' : ''}. Check that each URL is a public product page.`,
@@ -242,9 +343,9 @@ export async function createManualIngest(
     platform === 'youtube' && ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : null;
 
   const customTitle = videoTitleFromClient?.trim();
-  const metadata = await fetchSourceMetadata(platform, canonicalUrl);
+  const metadata = identity ? await fetchSourceMetadata(platform, canonicalUrl) : undefined;
   const videoTitle = customTitle?.slice(0, 200) || metadata?.title ||
-    (platform === 'youtube' ? 'YouTube Short' : 'Instagram Reel');
+    (identity ? (platform === 'youtube' ? 'YouTube Short' : 'Instagram Reel') : 'My collection');
 
   const { data: ingestRow, error: insErr } = await admin
     .from('ingest_requests')
@@ -288,22 +389,10 @@ export async function createManualIngest(
   const apiProducts: ManualIngestApiProduct[] = [];
 
   for (const preview of okMeta) {
-    draftRows.push({
-      ingest_request_id: ingestId,
-      external_id: externalIdForProductUrl(preview.merchantUrl),
-      name: preview.title,
-      price: preview.price ?? '—',
-      currency: preview.currency ?? null,
-      image: preview.image ?? null,
-      merchant_url: preview.merchantUrl,
-      affiliate_url: '',
-      provider: 'manual',
-      confidence: 1,
-      ai_confidence: 1,
-      resolution_status: 'UNRESOLVED',
-    });
+    draftRows.push(manualDraftRow(ingestId,preview));
 
     apiProducts.push({
+      creatorState: preview.state,
       id: draftRows[draftRows.length - 1]!.external_id,
       name: preview.title,
       price: preview.price ?? '—',
@@ -334,7 +423,7 @@ export async function createManualIngest(
     const { data: resolved } = await admin
       .from('ingest_draft_products')
       .select(
-        'external_id, name, price, currency, image, affiliate_url, provider, confidence, merchant_url, brand, catalog_product_id, resolution_status',
+        'external_id, name, price, currency, image, affiliate_url, provider, confidence, merchant_url, brand, catalog_product_id, resolution_status, creator_state',
       )
       .eq('ingest_request_id', ingestId);
     if (resolved?.length) {
@@ -350,6 +439,7 @@ export async function createManualIngest(
     });
   }
 
+  await scheduleCreatorRefresh(admin,ingestId,traceId,draftRows);
   await admin.from('ingest_extractions').insert({
     ingest_request_id: ingestId,
     payload: {
@@ -413,7 +503,8 @@ export async function createManualIngest(
       priceAgent: 'link_preview',
       failedProductUrls,
     },
-    failedProductUrls,
+    duplicateCount: duplicateCount + productUrls.length - links.size,
+    failedProductUrls: failedProductUrls.map(url => links.get(url)!),
   };
 }
 

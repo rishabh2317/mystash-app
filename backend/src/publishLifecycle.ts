@@ -57,7 +57,7 @@ export function assertPublishCollectionAccess(collection: { creatorId: string; d
 }
 
 export type PublicationProjectionResult = {
-  videoId: string;
+  videoId: string | null;
   collectionId: string;
   products: { id: string; catalog_product_id: string | null; resolution_status: string | null; sort_order: number }[];
 };
@@ -65,14 +65,14 @@ export type PublicationProjectionResult = {
 /** The server chooses/reuses the video identity and commits its projection and
  * final draft status together. A rejected RPC leaves the previous projection intact. */
 export async function finalizePublication(admin: SupabaseClient, ingestId: string, collectionId: string,
-  video: Record<string, unknown>, products: Record<string, unknown>[]): Promise<PublicationProjectionResult> {
+  video: Record<string, unknown> | null, products: Record<string, unknown>[]): Promise<PublicationProjectionResult> {
   const { data, error } = await admin.rpc('publication_finalize', {
     p_ingest_id: ingestId, p_collection_id: collectionId, p_video: video, p_products: products,
   });
   if (error) throw Object.assign(new Error('Publication could not be finalized. Your draft is retained; retry this same draft.'), {
     statusCode: error.code === '55000' || error.code === '55P03' ? 409 : 500,
   });
-  if (!data?.videoId || data.collectionId !== collectionId || !Array.isArray(data.products)) {
+  if (!data || (video ? !data.videoId : data.videoId !== null) || data.collectionId !== collectionId || !Array.isArray(data.products)) {
     throw new Error('Publication was not confirmed. Retry this same draft.');
   }
   return data as PublicationProjectionResult;

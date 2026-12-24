@@ -58,7 +58,7 @@ export default function CreatorProfileScreen() {
   const params = useLocalSearchParams<{ username?: string | string[]; tab?: string | string[] }>();
   const usernameParam = Array.isArray(params.username) ? params.username[0] : params.username;
   const tabParam = Array.isArray(params.tab) ? params.tab[0] : params.tab;
-  const initialTab: CreatorProfileTab = tabParam === 'products' ? 'products' : 'collections';
+  const initialTab: CreatorProfileTab = tabParam === 'products' || tabParam === 'videos' ? tabParam : 'collections';
 
   const [creator, setCreator] = useState<CreatorViewModel | null>(null);
   const [profileLoading, setProfileLoading] = useState(true);
@@ -105,7 +105,7 @@ export default function CreatorProfileScreen() {
     setProfileLoading(true);
     setProfileError(null);
     setNotFound(false);
-    setActiveTab(tabParam === 'products' ? 'products' : 'collections');
+    setActiveTab(tabParam === 'products' || tabParam === 'videos' ? tabParam : 'collections');
     setProducts([]);
     setProductsLoaded(false);
     setProductsCursor(null);
@@ -140,8 +140,11 @@ export default function CreatorProfileScreen() {
     }
   }, [creatorRoute, router, tabParam, user, follows]);
 
+  const videosOnly = activeTab === 'videos';
+  const pageGeneration = useRef(0);
   const loadCollections = useCallback(
     async (creatorId: string, cursor?: string | null, append = false) => {
+      const generation = ++pageGeneration.current;
       if (append) setCollectionsLoadingMore(true);
       else {
         setCollectionsLoading(true);
@@ -149,9 +152,11 @@ export default function CreatorProfileScreen() {
       }
       try {
         const page = await listCreatorCollections(creatorId, {
+          videosOnly,
           limit: 20,
           cursor: cursor ?? null,
         });
+        if (generation !== pageGeneration.current) return;
         setCollections((prev) => {
           const merged = append ? [...prev, ...page.collections] : page.collections;
           const loadedCount = merged.length;
@@ -170,13 +175,15 @@ export default function CreatorProfileScreen() {
         });
         setCollectionsCursor(page.nextCursor);
       } catch (e) {
-        setCollectionsError(apiFailureMessage(e));
+        if (generation === pageGeneration.current) setCollectionsError(apiFailureMessage(e));
       } finally {
-        setCollectionsLoading(false);
-        setCollectionsLoadingMore(false);
+        if (generation === pageGeneration.current) {
+          setCollectionsLoading(false);
+          setCollectionsLoadingMore(false);
+        }
       }
     },
-    [],
+    [videosOnly],
   );
 
   const loadProducts = useCallback(
@@ -216,6 +223,8 @@ export default function CreatorProfileScreen() {
 
   useEffect(() => {
     if (!creator?.userId) return;
+    setCollections([]);
+    setCollectionsCursor(null);
     void loadCollections(creator.userId);
   }, [creator?.userId, loadCollections]);
 
@@ -234,13 +243,18 @@ export default function CreatorProfileScreen() {
 
   const onPressCollection = useCallback(
     (collection: CollectionViewModel) => {
-      router.push(collectionTilePressPath(collection.collectionId, {collections, source:{kind:'creator',creatorId:creator?.userId??collection.creator.id}, nextCursor:collectionsCursor}) as Href);
+      if (collection.hasVideo === false) {
+        router.push(('/collection/' + collection.collectionId) as Href);
+        return;
+      }
+      router.push(collectionTilePressPath(collection.collectionId, {collections: collections.filter(c => c.hasVideo !== false), source:{kind:'creator',creatorId:creator?.userId??collection.creator.id}, nextCursor:collectionsCursor}) as Href);
     },
     [router, collections, collectionsCursor, creator?.userId],
   );
 
   const onPressProduct = useCallback(
     (product: CatalogProductViewModel) => {
+      if (product.studioCollectionId) { router.push(('/collection/' + product.studioCollectionId) as Href); return; }
       const id = (product.catalogProductId ?? product.id).trim();
       if (!id) return;
       router.push(productPagePath(id) as Href);
@@ -264,7 +278,7 @@ export default function CreatorProfileScreen() {
 
   const onEndReached = useCallback(() => {
     if (!creator) return;
-    if (activeTab === 'collections') {
+    if (activeTab !== 'products') {
       if (!collectionsCursor || collectionsLoadingMore) return;
       void loadCollections(creator.userId, collectionsCursor, true);
       return;
@@ -284,7 +298,7 @@ export default function CreatorProfileScreen() {
 
   const onRetry = useCallback(() => {
     if (!creator) return;
-    if (activeTab === 'collections') {
+    if (activeTab !== 'products') {
       void loadCollections(creator.userId);
       return;
     }

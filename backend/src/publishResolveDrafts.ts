@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type DraftProductRow = {
+  creator_state?: string|null;
   id: string;
   external_id: string;
   name: string;
@@ -35,7 +36,7 @@ export async function resolveSelectedDraftProducts(
   const { data: allRows, error } = await admin
     .from('ingest_draft_products')
     .select(
-      'id, external_id, name, price, image, merchant_url, affiliate_url, provider, catalog_product_id, resolution_status',
+      'id, external_id, name, price, image, merchant_url, affiliate_url, provider, catalog_product_id, resolution_status, creator_state',
     )
     .eq('ingest_request_id', ingestId);
 

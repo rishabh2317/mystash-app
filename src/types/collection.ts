@@ -1,4 +1,5 @@
 export type CollectionViewModel = {
+  hasVideo?: boolean;
   collectionId: string;
   slug: string;
   title: string | null;

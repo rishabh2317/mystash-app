@@ -28,7 +28,7 @@ export class MerchantEnrichmentService {
     ingestLog('info', 'merchant.enrichment.started', {
       svc: 'product-intelligence',
       provider,
-      merchantUrl: input.merchantUrl.slice(0, 160),
+      merchantUrl: input.creatorLink ? new URL(input.merchantUrl).hostname : input.merchantUrl.slice(0, 160),
       ingestId: input.ingestId,
     });
 
@@ -73,6 +73,7 @@ export class MerchantEnrichmentService {
         return { kind: 'failed', message: validation.errors.join(','), provider };
       }
 
+      if (input.creatorLink && raw.stale) metadata.stale = true;
       this.logCompleted(metadata, Math.round(performance.now() - t0));
       return { kind: 'ok', metadata };
     } catch (e) {

@@ -9,6 +9,7 @@ export type CartSourceSurface =
   | 'PUBLIC_STASH';
 
 export type CartItemSource = {
+  creatorOffer?: boolean;
   image?: import('../../user-import/media/attribution').ImageAttribution;
   matchKind?: 'similar';
   collectionId?: string | null;

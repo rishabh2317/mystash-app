@@ -38,6 +38,7 @@ export async function pruneVideoProjectionIfNotPublic(
 }
 
 export type FeedProjectionMedia = {
+  kind?: string; availability?: string; processing?: string;
   canonicalUrl: string | null;
   sourceUrl: string | null;
   embedUrl: string | null;
@@ -77,7 +78,10 @@ export function buildFeedVideoWrite(
   media: FeedProjectionMedia | null,
 ): FeedVideoWrite | null {
   if (!isPubliclyReadableCollection(collection) || !collection.feedEligible) return null;
-  const url = (media?.canonicalUrl || media?.sourceUrl || collection.originSourceUrl || '').trim();
+  if (!media || (media.kind && media.kind !== 'video') ||
+      ['failed','archived'].includes(media.processing ?? '') ||
+      ['unavailable','restricted'].includes(media.availability ?? '')) return null;
+  const url = (media.canonicalUrl || media.sourceUrl || '').trim();
   if (!url) return null;
   const thumbnail = (media?.thumbnailUrl || collection.heroThumbnailUrl || '').trim();
   const handle = (collection.creatorUsername || collection.creatorName || 'creator').replace(/^@/, '');
@@ -123,6 +127,7 @@ export function feedShelfDrafts(tags: readonly FeedShelfTag[]): VideoProductInse
 }
 
 type MediaRow = {
+  media_kind?: string; source_availability?: string; processing_status?: string;
   canonical_url?: string | null;
   source_url?: string | null;
   embed_url?: string | null;
@@ -195,7 +200,7 @@ export async function syncHomeFeedProjection(
 
   const { data: mediaRows, error: mediaError } = await admin
     .from('collection_media')
-    .select('canonical_url, source_url, embed_url, thumbnail_url, title')
+    .select('canonical_url, source_url, embed_url, thumbnail_url, title, media_kind, source_availability, processing_status')
     .eq('collection_id', collection.id)
     .eq('is_primary', true)
     .limit(1);
@@ -206,6 +211,7 @@ export async function syncHomeFeedProjection(
     mediaRow
       ? {
           canonicalUrl: mediaRow.canonical_url ?? null,
+          kind:mediaRow.media_kind, availability:mediaRow.source_availability, processing:mediaRow.processing_status,
           sourceUrl: mediaRow.source_url ?? null,
           embedUrl: mediaRow.embed_url ?? null,
           thumbnailUrl: mediaRow.thumbnail_url ?? null,
@@ -252,6 +258,9 @@ export async function syncHomeFeedProjection(
     .eq('collection_id', collection.id);
   if (tagError) throw new Error(tagError.message);
   const drafts = feedShelfDrafts(((tagRows ?? []) as TagRow[]).map(mapShelfTag));
+  if (collection.originPlatform === 'collection') {
+    for (const draft of drafts) draft.provider = 'creator_studio';
+  }
   if (drafts.length === 0) return 'upserted';
   const { error: insertError } = await admin
     .from('video_products')

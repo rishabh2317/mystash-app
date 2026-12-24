@@ -24,6 +24,22 @@ import {
 import { validHttpUrl } from './urlValidation';
 import { resolveRedirectAttribution } from './redirectAttribution';
 
+export async function watchProductTag(admin: SupabaseClient, collection: string, productId: string, rowId: string, video?: string) {
+  // Watch rows use the same publication order as the collection's included tags.
+  let query = admin.from('video_products')
+    .select('sort_order,videos!inner(collection_id)').eq('id',rowId)
+    .eq('videos.collection_id',collection).eq('catalog_product_id', productId);
+  if (video) query=query.eq('video_id',video);
+  const {data:row,error:rowError}=await query.maybeSingle();
+  const { data: match, error: tagError } = row && Number.isInteger(row.sort_order)
+    ? await admin.from('collection_product_tags').select('id').eq('collection_id',collection)
+        .eq('catalog_product_id',productId).eq('sort_order',row.sort_order)
+        .eq('tag_status','published').eq('visibility','visible').eq('include_in_publish',true)
+        .is('deleted_at',null).maybeSingle()
+    : {data:null,error:null};
+  return {match,error:rowError || tagError};
+}
+
 function queryString(value: unknown): string | null {
   return typeof value === 'string' && value.trim() ? value.trim() : null;
 }
@@ -55,10 +71,11 @@ async function redirectCatalog(
   requestedProductId: string,
   country: string,
   userId: string | null,
+  creatorTag?: string,
 ): Promise<void> {
   const attribution = await resolveRedirectAttribution(admin, {
     productId: product.id, collectionId: queryString(req.query.collectionId),
-    tagId: queryString(req.query.tagId), videoId: queryString(req.query.videoId), userId,
+    tagId: creatorTag ?? queryString(req.query.tagId), videoId: queryString(req.query.videoId), userId,
   }).catch(() => ({ collectionId: null, tagId: null, creatorId: null, videoId: null }));
   const { collectionId, creatorId, videoId } = attribution;
   const collectionProductTagId = attribution.tagId;
@@ -159,8 +176,49 @@ export function createProductRedirectHandler(admin: SupabaseClient) {
     const offerId = queryString(req.query.offerId);
     const actor = await authenticatedUserId(req);
     const country = await resolveShoppingRequestCountry(admin,req,actor);
+    const creatorOffer = req.query.creatorOffer === '1';
     const product = await catalog.resolveActiveProduct(productId);
+    if (creatorOffer && (!product || product.status === 'HIDDEN')) {
+      res.status(404).json({error:'Creator link unavailable.'}); return;
+    }
     if (product && product.status !== 'HIDDEN') {
+      const collection = queryString(req.query.collectionId);
+      let tag = queryString(req.query.tagId);
+      if (creatorOffer && (offerId || !collection || !UUID.test(collection) || req.get('x-mystash-surface') === 'find')) {
+        res.status(400).json({error:'Open the product from its collection.'}); return;
+      }
+      if (collection && UUID.test(collection) && !offerId && req.get('x-mystash-surface') !== 'find') {
+        if (tag && !UUID.test(tag)) {res.status(400).json({error:'Invalid product tag.'}); return;}
+        const rowId = queryString(req.query.videoProductId);
+        if (creatorOffer && rowId) {
+          const video = queryString(req.query.videoId);
+          if (!video || !UUID.test(video) || !UUID.test(rowId)) {
+            res.status(400).json({error:'Invalid video product.'}); return;
+          }
+          const {match,error} = await watchProductTag(admin,collection,productId,rowId,video);
+          if (error || !match || (tag && tag !== match.id)) {
+            res.status(error ? 503 : 404).json({error:'Creator link unavailable.'}); return;
+          }
+          tag = match.id;
+        }
+        const lookup = admin.rpc('creator_product_destination',{
+          p_collection:collection,p_product:product.id,p_tag:tag
+        });
+        // Restrict before maybeSingle: the RPC can also return null rows for other tags.
+        const {data,error} = await (tag ? lookup.eq('tag_id',tag) : lookup)
+          .maybeSingle<{destination:string|null;tag_id:string}>();
+        if (error || (creatorOffer && !data) || (data && !validHttpUrl(data.destination))) {
+          res.status(error ? 503 : 404).json({error:'Creator link unavailable.'}); return;
+        }
+        if (data?.destination) {
+          res.set('Cache-Control','no-store');
+          await redirectCatalog(req,res,admin,engagement,product,{
+            url:data.destination, destinationType:'affiliate',shoppingProvider:'creator',
+            affiliateProvider:'creator',merchantName:product.merchant
+          },productId,country,actor,data.tag_id);
+          return;
+        }
+      }
       const destination = resolver.resolve(product, { offerId, country });
       if (!destination && !offerId) {
         const fallback=discoveryDestination({name:product.name,brand:product.brand,country,evidence:storedBrandEvidence(product)});

@@ -16,7 +16,7 @@ let sessionId='',lastActive=0,foreground=true;
 const freshId=()=>{try{return newEventId();}catch{return null;}};
 const seen=new Set<string>(),listeners=new Set<()=>void>();
 let controller:AbortController|null=null;
-const base=()=>process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL?.replace(/\/$/,'')??'';
+const base=()=>Platform.OS==='web' && typeof window!=='undefined' && window.location?.origin ? window.location.origin : process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL?.replace(/\/$/,'')??'';
 const publish=()=>{for(const listener of listeners)listener();};
 export const subscribeAnalytics=(listener:()=>void)=>{listeners.add(listener);return()=>{listeners.delete(listener);};};
 export const analyticsSnapshot=()=>state;

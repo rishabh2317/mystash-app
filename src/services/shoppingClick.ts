@@ -7,6 +7,7 @@ import { merchantBrowserPath } from '@/src/ui/merchantBrowser';
 
 export type ShoppingClickContext = {
   measurementSurface?:'product'|'find';
+  creatorOffer?: boolean;
   catalogProductId: string;
   /** Server-issued offer id. Never a merchant URL. */
   offerId?: string | null;
@@ -16,6 +17,7 @@ export type ShoppingClickContext = {
   videoId?: string | null;
   creatorId?: string | null;
   tagId?: string | null;
+  videoProductId?: string;
   country?: string | null;
   profileCountry?: string | null;
   locale?: string | null;
@@ -46,9 +48,11 @@ export async function resolveProductShoppingDestination(
 ): Promise<ShoppingDestination> {
   const query = new URLSearchParams();
   query.set('eventId',newEventId());
+  if (context.creatorOffer && context.measurementSurface !== 'find') query.set('creatorOffer', '1');
   if (context.offerId?.trim()) query.set('offerId', context.offerId.trim());
   if (context.collectionId) query.set('collectionId', context.collectionId);
-  if (context.videoId) query.set('videoId', context.videoId);
+  if (context.creatorOffer && context.videoProductId) query.set('videoProductId', context.videoProductId);
+  if (context.videoId && !context.videoId.startsWith('reel-session:')) query.set('videoId', context.videoId);
   if (context.creatorId) query.set('creatorId', context.creatorId);
   if (context.tagId) query.set('tagId', context.tagId);
   if (context.country) query.set('country', context.country);

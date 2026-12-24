@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import type { CreatorStatus, CreatorViewModel } from '@/src/types/creator';
 import { mapPublicUserToCreatorViewModel } from '@/src/mappers/creatorMapper';
 import { supabase } from '@/src/services/supabase';
@@ -33,6 +34,7 @@ export type UserSettingsViewModel = CreatorViewModel & {
 };
 
 function apiBase(): string {
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.location?.origin && process.env.EXPO_PUBLIC_PUBLIC_STASH_ENABLED === 'true') return window.location.origin;
   const base = process.env.EXPO_PUBLIC_MYSTASH_INGEST_URL?.replace(/\/$/, '');
   if (!base) {
     throw new UserApiError('Mystash service is not configured.', 500);

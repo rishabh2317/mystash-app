@@ -41,6 +41,7 @@ function fixture() {
   const scope: Record<string, any> = {
     draft: { ingestId: 'draft', videoTitle: 'Collection', thumbnail: 'https://fixture.invalid/cover.jpg', products: [{ id: 'product' }] },
     selectedProducts: { product: true }, selectedIds: ['product'], readiness: { ready: true },
+    includedProducts: [{ id: 'product' }], workspace: { clear: () => events.push('workspace-clear') }, selectedVideo: null, storyCaption: '',
     canPublish: true, processing: false, busy: false, storyTitle: 'Collection', publishPhase: 'idle',
     publishSummary: { title: 'Collection' }, user: { id: 'owner' }, publishOwner: { current: 'owner' },
     publishEpoch: { current: 1 }, publishLock: { current: false }, CREATE_COPY,
@@ -114,7 +115,7 @@ for (const { path, handler } of entries) {
       const publish = bind(path, handler, scope);
       await publish();
       assert.equal(scope.publishPhase, 'idle'); assert.ok(scope.error);
-      assert.ok(!events.includes('remove') && !events.includes('clear'));
+      assert.ok(!events.includes('remove') && !events.includes('clear') && !events.includes('workspace-clear'));
       scope.publishIngestSelection = async () => ({ ok: true, collectionId: 'same-draft-collection' });
       bind(path, 'openPublishConfirm', scope)();
       await publish();
@@ -169,7 +170,16 @@ it('success exits reset the Create session and navigate identically from both en
         ts.forEachChild(node, visit);
       }
       visit(source);
-      assert.equal(callbacks.size, 3);
+      const studio = path === entries[0]!.path;
+      assert.equal(callbacks.size, studio ? 4 : 3);
+      if (studio) {
+        const shared: string[] = [];
+        expression(callbacks.get('onShare')!, {
+          publishedCollectionId: collectionId, publishedTitle: 'Collection', user: { id: 'creator' },
+          shareCollection: async (input: {collectionId: string}) => shared.push(input.collectionId),
+        })();
+        assert.deepEqual(shared, collectionId ? [collectionId] : []);
+      }
       const navigations: string[] = [];
       const router = {};
       const scope = {
@@ -188,3 +198,77 @@ it('success exits reset the Create session and navigate identically from both en
     assert.deepEqual(results[0], results[1]);
   }
 });
+
+it('Studio publishes the preview order and cover and clears local edits only on success', async () => {
+  const { scope, events } = fixture();
+  const cover = { id: 'second', image: 'https://fixture.invalid/second.jpg' };
+  scope.selectedVideo = { sourceUrl: 'https://youtu.be/dQw4w9WgXcQ', thumbnail: 'https://fixture.invalid/video.jpg' };
+  scope.draft.products.push({ id: 'excluded' }, cover);
+  scope.includedProducts = [cover, scope.draft.products[0]];
+  scope.selectedProducts.second = true;
+  scope.publishPhase = 'confirm';
+  scope.publishIngestSelection = async (_id: string, ids: string[]) => {
+    assert.deepEqual(ids, ['second', 'product']);
+    assert.ok(!events.includes('workspace-clear'));
+    return { ok: true, collectionId: 'published' };
+  };
+  await bind(entries[0].path, 'onPublish', scope)();
+  assert.equal(scope.cover, scope.selectedVideo.thumbnail);
+  assert.equal(scope.count, 2);
+  assert.equal(events.filter(event => event === 'workspace-clear').length, 1);
+});
+
+it('Studio never restores product metadata when a video has no public preview', async () => {
+  const { scope } = fixture();
+  scope.draft.platform = 'collection';
+  scope.draft.videoTitle = 'Old product title';
+  scope.storyTitle = '';
+  scope.selectedVideo = { sourceUrl: 'https://www.instagram.com/reel/abcdefghijk/' };
+  scope.publishSummary.title = 'Instagram Reel';
+  scope.publishPhase = 'confirm';
+  scope.publishIngestSelection = async (_id: string, _ids: string[], draft: { videoTitle?: string }) => {
+    assert.equal(draft.videoTitle, undefined);
+    return { ok: true, collectionId: 'published' };
+  };
+  await bind(entries[0].path, 'onPublish', scope)();
+  assert.equal(scope.title, 'Instagram Reel');
+  assert.equal(scope.cover, null);
+});
+
+for (const append of [false, true]) {
+  it('Studio ' + (append ? 'append' : 'create') + ' coalesces taps and preserves only failed affiliate URLs', async () => {
+    const { parseStudioLinkInput } = await import('./createProductLinks');
+    const { scope } = fixture();
+    const draft = scope.draft;
+    const first = 'https://a.example/item?tag=one';
+    const second = 'https://b.example/item?sig=A%2Bb#f';
+    const messages: string[] = [];
+    let calls = 0;
+    const request = async (id: string, links: string[]) => {
+      calls++;
+      assert.equal(id, append ? 'draft' : '');
+      assert.deepEqual(links, [first, second]);
+      return { ingestId: draft.ingestId, draft, duplicateCount: append ? 1 : 0, failedProductUrls: [second] };
+    };
+    Object.assign(scope, {
+      Alert: { alert: (message: string) => messages.push(message) },
+      parseStudioLinkInput, linkInput: first + ',' + second + (append ? '' : ',' + first), draft: append ? draft : undefined,
+      editProduct: null, addLinksLock: { current: false }, addingLink: false,
+      submitManualProductLinks: request, appendManualProductsToIngest: request,
+      Keyboard: { dismiss() {} }, setAddingLink() {}, tagNewProducts() {}, refreshResumeList() {},
+      openComposer: (open: boolean) => { scope.open = open; },
+      workspace: { update: (data: unknown, key: string) => { scope.saved = { data, key }; } },
+    });
+    const add = bind(entries[0].path, 'onAddProductLink', scope);
+    await Promise.all([add(), add()]);
+    assert.equal(calls, 1);
+    assert.deepEqual(messages, ['Duplicate link skipped']);
+    assert.deepEqual(scope.saved, { data: { input: second }, key: 'draft' });
+    assert.equal(scope.open, true);
+    assert.equal(scope.addLinksLock.current, false);
+    scope.linkInput = first + '\nhttps:/bad.example';
+    await add();
+    assert.equal(calls, 1);
+    assert.equal(scope.error, CREATE_COPY.productLinksCheck);
+  });
+}

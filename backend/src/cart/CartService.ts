@@ -45,6 +45,7 @@ export class CartService {
     private readonly catalog: CatalogCartPort,
     private readonly discovered: DiscoveredCartPort | null = null,
     private readonly imageAttribution?: (owner:string,ids:string[])=>Promise<Map<string,import('../user-import/media/attribution').ImageAttribution>>,
+    private readonly studioCollections?: (ids:string[])=>Promise<Set<string>>,
   ) {}
 
   async getCart(userId: string): Promise<CartView> {
@@ -56,9 +57,11 @@ export class CartService {
     const items: CartItemView[] = [];
     for (let offset = 0; offset < rows.length; offset += 64) {
       const chunk = rows.slice(offset, offset + 64);
-      const [catalog, discovered] = await Promise.all([
+      const [catalog, discovered, studios] = await Promise.all([
         this.catalog.getProductsByIds(chunk.flatMap(row => row.catalogProductId ? [row.catalogProductId] : [])),
         this.discovered?.getByIds?.(chunk.flatMap(row => row.discoveredProductId ? [row.discoveredProductId] : [])),
+        this.studioCollections?.(chunk.flatMap(r => r.sourceCollectionId && !r.sourceCollectionProductTagId &&
+          r.catalogProductId && !r.sourceUserImportId ? [r.sourceCollectionId] : [])),
       ]);
       for (const row of chunk) {
         const product = row.catalogProductId ? catalog.get(row.catalogProductId) : undefined;
@@ -66,7 +69,13 @@ export class CartService {
           ? await this.catalog.resolveActiveProduct(product.id) : product ?? null;
         const found = row.discoveredProductId && this.discovered
           ? discovered ? discovered.get(row.discoveredProductId) : await this.discovered.getById(row.discoveredProductId) : null;
-        items.push(this.toItemView(row, resolved, found ?? null));
+        const item = this.toItemView(row, resolved, found ?? null);
+        if (item.source?.collectionId && !item.source.userImportId &&
+            (item.source.collectionProductTagId || studios?.has(item.source.collectionId))) {
+          item.source.creatorOffer = true;
+          if (resolved?.status === 'ACTIVE') item.availability = 'AVAILABLE';
+        }
+        items.push(item);
       }
     }
     if(this.imageAttribution){

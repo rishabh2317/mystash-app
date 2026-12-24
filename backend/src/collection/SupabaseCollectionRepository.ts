@@ -1,3 +1,4 @@
+import { matchesProposedTag } from './CollectionRepository';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   CollectionRepository,
@@ -645,17 +646,7 @@ export class SupabaseCollectionRepository implements CollectionRepository {
       const incoming = tags[i]!;
       const match = existing.find((e) => {
         if (used.has(e.id)) return false;
-        if (incoming.catalogProductId && e.catalogProductId === incoming.catalogProductId) {
-          return true;
-        }
-        if (
-          !incoming.catalogProductId &&
-          incoming.externalId &&
-          e.externalId === incoming.externalId
-        ) {
-          return true;
-        }
-        return false;
+        return matchesProposedTag(incoming, e);
       });
       if (match) {
         used.add(match.id);
@@ -783,7 +774,7 @@ export class SupabaseCollectionRepository implements CollectionRepository {
 
   async listPublishedPublicByCreator(
     creatorId: string,
-    opts: { limit: number; cursor?: { publishedAt: string; id: string } | null },
+    opts: { videosOnly?: boolean; limit: number; cursor?: { publishedAt: string; id: string } | null },
   ): Promise<Collection[]> {
     let query = this.admin
       .from('collections')
@@ -798,6 +789,7 @@ export class SupabaseCollectionRepository implements CollectionRepository {
       .order('id', { ascending: false })
       .limit(opts.limit);
 
+    if (opts.videosOnly) query.filter('feed_eligible', 'eq', true).not('primary_media_id', 'is', null);
     const cursor = opts.cursor;
     if (cursor?.publishedAt && cursor.id) {
       // Keyset: (published_at, id) < (cursor.publishedAt, cursor.id) in DESC order
@@ -854,6 +846,7 @@ export class SupabaseCollectionRepository implements CollectionRepository {
       .from('collection_product_tags')
       .select(
         `
+        id,
         catalog_product_id,
         name_snapshot,
         image_snapshot,
@@ -863,6 +856,7 @@ export class SupabaseCollectionRepository implements CollectionRepository {
         collections!collection_id!inner (
           id,
           title,
+          origin_platform,
           creator_id,
           status,
           visibility,
@@ -895,8 +889,8 @@ export class SupabaseCollectionRepository implements CollectionRepository {
     for (const raw of data ?? []) {
       const row = raw as Row & {
         collections?:
-          | { id?: string; title?: string | null }
-          | { id?: string; title?: string | null }[]
+          | { id?: string; title?: string | null; origin_platform?: string }
+          | { id?: string; title?: string | null; origin_platform?: string }[]
           | null;
       };
       const catalogProductId =
@@ -910,6 +904,7 @@ export class SupabaseCollectionRepository implements CollectionRepository {
         brandSnapshot: (row.brand_snapshot as string) ?? null,
         resolutionStatus:
           (row.resolution_status as CollectionProductTag['resolutionStatus']) ?? null,
+        ...(col?.origin_platform === 'collection' ? {studio: true, collectionTagId: row.id as string} : {}),
         collectionId: (col?.id as string) ?? String(row.collection_id),
         collectionTitle: (col?.title as string | null | undefined) ?? null,
       });

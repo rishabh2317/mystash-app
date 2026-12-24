@@ -37,3 +37,17 @@ describe('mapIngestApiProductToDraft', () => {
     assert.equal(reviewVerificationStatus(product), 'RESOLVING');
   });
 });
+
+it('keeps the manual completion state on Studio products', () => {
+  const product = mapIngestApiProductToDraft({
+    id: 'pending',
+    creatorState: 'pending_blocked',
+    provider: 'manual',
+    affiliateUrl: '',
+    name: 'shop.example',
+    price: '—',
+    resolutionStatus: 'UNRESOLVED',
+  });
+  assert.equal(product.creatorState, 'pending_blocked');
+  assert.equal(reviewVerificationStatus(product), 'UNRESOLVED');
+});

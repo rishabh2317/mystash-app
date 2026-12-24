@@ -1,3 +1,8 @@
+import {creatorQuality,creatorFailure} from './creatorRecovery';
+import { renderCreatorHtml } from './creatorRender';
+import { sharedPreview, Cooling, Busy } from './merchantConcurrency';
+import { creatorIdentity,creatorProductLinks } from './urlCanonicalization';
+import { productEvidence } from './creatorMerchantFacts';
 import { localEvent } from '../finops/meter';
 import {productRequestTimeout} from '../product-intelligence/budget';
 import { getPipelineConfig } from '../config/pipelineConfig';
@@ -247,6 +252,7 @@ function flattenLdNodes(data: unknown): unknown[] {
 }
 
 export type ProductLinkPreview = {
+  stale?: boolean;
   externalId: string;
   name: string;
   price: string;
@@ -270,6 +276,8 @@ export type ProductLinkPreview = {
 };
 
 export type ProductLinkPreviewContext = {
+  creatorLink?: boolean;
+  refresh?: boolean;
   ingestId: string;
   traceId: string;
   /**
@@ -372,6 +380,7 @@ async function loadFreshCanonical(
   admin: SupabaseClient,
   canonicalUrl: string,
   ctx: ProductLinkPreviewContext,
+  stale = false,
 ): Promise<ProductLinkPreview | null> {
   const { data, error } = await admin
     .from('canonical_products')
@@ -382,11 +391,13 @@ async function loadFreshCanonical(
   if (error || !data) return null;
   const row = data as CanonicalRow;
   if (!row.page_evidence?.name) return null;
-  if (!isFreshCache(row.last_extracted_at)) return null;
+  if (stale ? (row.extraction_source !== 'scrape_currency_v2' ||
+      !(Date.now()-Date.parse(row.last_extracted_at) <= 30*CACHE_TTL_MS)) :
+      !isFreshCache(row.last_extracted_at)) return null;
   if (!CURRENT_EXTRACTION_SOURCES.has(row.extraction_source ?? '')) return null;
 
   ingestLog('info', 'product_link_preview.cache_hit', {
-    canonicalUrl: canonicalUrl.slice(0, 120),
+    canonicalUrl: ctx.creatorLink ? merchantFromUrl(canonicalUrl) : canonicalUrl.slice(0, 120),
     source: 'canonical_products',
   });
   const priceEvidence = inspectPriceEvidence(row.price, row.currency);
@@ -455,7 +466,7 @@ async function upsertCanonicalProduct(
   }
 }
 
-async function manualScrapeProductPage(merchantUrl: string, referenceOnly = false): Promise<{
+async function manualScrapeProductPage(merchantUrl: string, referenceOnly = false, creatorLink = false): Promise<{
   name: string;
   price: string;
   currency?: string;
@@ -482,6 +493,7 @@ async function manualScrapeProductPage(merchantUrl: string, referenceOnly = fals
   let res: Response;
   try {
     res = await safeFetch(merchantUrl, {
+      creatorLink,
       timeoutMs: productRequestTimeout(FETCH_TIMEOUT_MS),
       maxBytes: MAX_EXTENDED_HEAD_BYTES,
       ...(referenceOnly ? {maxRedirects:0} : {}),
@@ -505,7 +517,26 @@ async function manualScrapeProductPage(merchantUrl: string, referenceOnly = fals
   }
 
   const buf = await res.arrayBuffer();
-  const html = merchantPreviewHtml(buf);
+  // Some shops append structured offers after the body. Creator HTTP already
+  // enforces the decompressed byte ceiling, so inspect the whole bounded response.
+  const html = creatorLink ? new TextDecoder().decode(buf) : merchantPreviewHtml(buf);
+
+  if (creatorLink) {
+    const target = new URL(res.url || merchantUrl);
+    let card = productEvidence(html,target,{extractTitle,extractImage,metaTag});
+    if (!card.name) {
+      const dom=await renderCreatorHtml(html,target);
+      if(dom) card=productEvidence(dom,target,{extractTitle,extractImage,metaTag});
+    }
+    if (!card.name) return {fetchOk:false,status:422,html:'',name:parsed.hostname.replace(/^www\./,''),price:'—',parsed};
+    const evidence = readMerchantPageEvidence(html,target.href);
+    const price = card.price ?? '—';
+    const amount = inspectPriceEvidence(price,card.currency);
+    return {fetchOk:true, html, name:card.name, price, currency:card.currency ?? undefined,
+      image:card.image?.startsWith('https://') ? card.image : undefined, parsed:target,
+      parsedAmount:amount.parsedAmount, detectedCurrencySource:amount.detectedCurrencySource,
+      pageEvidence:{...evidence,soldOut:card.soldOut,name:card.name,brand:card.brand ?? evidence.brand,sku:card.sku ?? evidence.sku}};
+  }
 
   let price = extractPriceString(html);
   if (price && !/\d/.test(price)) price = null;
@@ -778,7 +809,44 @@ export async function previewProductLink(
   productUrl: string,
   ctx: ProductLinkPreviewContext,
 ): Promise<ProductLinkPreview> {
-  const canonicalUrl = canonicalizeProductUrl(productUrl);
+  const canonicalUrl = ctx.creatorLink
+    ? [...creatorProductLinks([productUrl]).keys()][0]
+    : canonicalizeProductUrl(productUrl);
+  if (!canonicalUrl) throw Error('Invalid product URL');
+  if (!ctx.creatorLink) return runPreview(admin, canonicalUrl, ctx);
+  const key = [!!ctx.allowAiFallback, !!ctx.refresh, !!ctx.acceptPartialCache, canonicalUrl].join(':');
+  const started = Date.now();
+  const pending = pendingCreatorPreviews.get(key);
+  if (pending) return observePreview(pending, started);
+  if (pendingCreatorPreviews.size >= 64) throw new Busy();
+  const request = sharedPreview(key, () => creatorPreview(admin, canonicalUrl, ctx)).finally(() =>
+    pendingCreatorPreviews.delete(key),
+  );
+  pendingCreatorPreviews.set(key, request);
+  return observePreview(request, started);
+}
+async function observePreview(request: Promise<ProductLinkPreview>, started: number) {
+  try {
+    const product = await request;
+    await localEvent('creator_preview', {
+      ms: Date.now() - started,
+      quality: creatorQuality(product),
+      success: 1,
+      ...(product.stale ? { stale: 1 } : {}),
+    });
+    return product;
+  } catch (error) {
+    await localEvent('creator_preview', {
+      ms: Date.now() - started,
+      quality: 0,
+      success: 0,
+      [creatorFailure(String(error))]: 1,
+    });
+    throw error;
+  }
+}
+const pendingCreatorPreviews = new Map<string,Promise<ProductLinkPreview>>();
+async function runPreview(admin:SupabaseClient,canonicalUrl:string,ctx:ProductLinkPreviewContext):Promise<ProductLinkPreview> {
 
   let parsed: URL;
   try {
@@ -791,13 +859,13 @@ export async function previewProductLink(
   }
 
   const memo = getLiveProductPreview(canonicalUrl);
-  if (memo && isRichProductPreview(memo)) {
+  if (!ctx.refresh && memo && isRichProductPreview(memo) && (!ctx.creatorLink || memo.pageRead==='READ')) {
     await localEvent('merchant_memory_cache',{hit:1});
     return memo;
   }
 
   const cached = await loadFreshCanonical(admin, canonicalUrl, ctx);
-  if (cached) {
+  if (!ctx.refresh && cached) {
     if (shouldUseCanonicalCacheHit(cached, ctx.acceptPartialCache)) {
       await localEvent('merchant_cache',{hit:1});
       return cached;
@@ -809,7 +877,7 @@ export async function previewProductLink(
 
   let scrape: Awaited<ReturnType<typeof manualScrapeProductPage>>;
   try {
-    scrape = await manualScrapeProductPage(canonicalUrl);
+    scrape = await manualScrapeProductPage(canonicalUrl,false,ctx.creatorLink);
   } catch (e) {
     let hostShort = 'product';
     try {
@@ -821,6 +889,7 @@ export async function previewProductLink(
       ...ctx,
       message: (e as Error).message?.slice(0, 160),
     });
+    if (ctx.creatorLink) throw e;
     const tavilyAfterThrow = ctx.allowAiFallback===false ? null : await runTavilyCommerceFallback(admin, ctx, canonicalUrl, hostShort);
     if (tavilyAfterThrow) return rememberAndReturn(canonicalUrl, tavilyAfterThrow);
     return rememberAndReturn(
@@ -845,8 +914,9 @@ export async function previewProductLink(
   });
 
   if (scrape.fetchOk && (scrape.pageEvidence?.name || scrapeSuccess(scrape.price, scrape.currency, scrape.image))) {
+    const resolvedUrl = ctx.creatorLink ? [...creatorProductLinks([scrape.parsed.href]).keys()][0] ?? canonicalUrl : canonicalUrl;
     await upsertCanonicalProduct(admin, {
-      canonicalUrl,
+      canonicalUrl: resolvedUrl,
       name: scrape.name,
       price: scrape.price,
       currency: scrape.currency ?? null,
@@ -855,9 +925,10 @@ export async function previewProductLink(
       pageEvidence: scrape.pageEvidence,
       pageDescription: metaDescription(scrape.html)??undefined,
     });
+    if (ctx.creatorLink) await rememberAlias(admin,canonicalUrl,resolvedUrl);
     return rememberAndReturn(
       canonicalUrl,
-      toPreview(canonicalUrl, scrape.name, scrape.price, scrape.currency, scrape.image, {
+      toPreview(resolvedUrl, scrape.name, scrape.price, scrape.currency, scrape.image, {
         brand: scrape.pageEvidence?.brand,
         description: metaDescription(scrape.html),
         priceSource: 'scrape',
@@ -868,6 +939,8 @@ export async function previewProductLink(
     );
   }
 
+  if (ctx.creatorLink && scrape.status && scrape.status !== 422)
+    throw new Error('Merchant did not provide a product page (HTTP ' + scrape.status + ').');
   const tavilyOut = ctx.allowAiFallback===false ? null : await runTavilyCommerceFallback(admin, ctx, canonicalUrl, scrape.name);
   if (tavilyOut) {
     return rememberAndReturn(canonicalUrl, tavilyOut);
@@ -913,4 +986,64 @@ export async function readProductReferencePage(url:string) {
     };
   }
   return facts;
+}
+
+async function rememberAlias(admin: SupabaseClient, input: string, resolved: string) {
+  const a = creatorIdentity(input),
+    b = creatorIdentity(resolved);
+  if (input === resolved && !a.id) return;
+  // Never allow a redirect to rewrite the identity of another known SKU.
+  if (a.id && (a.host !== b.host || a.id !== b.id || a.key !== b.key)) return;
+  const aliases = [...new Set([a.key, b.key])].map((identity) => ({
+    identity,
+    canonical_url: resolved,
+    seen_at: new Date().toISOString(),
+  }));
+  await admin
+    .from('creator_product_aliases')
+    .upsert(aliases, { onConflict: 'identity' })
+    .then(
+      () => {},
+      () => {},
+    );
+}
+async function creatorPreview(admin: SupabaseClient, input: string, ctx: ProductLinkPreviewContext) {
+  const identity = creatorIdentity(input);
+  let target = input;
+  if (!ctx.refresh && !isRichProductPreview(getLiveProductPreview(input) ?? {})) {
+    const { data } = await admin
+      .from('creator_product_aliases')
+      .select('canonical_url,seen_at')
+      .eq('identity', identity.key)
+      .maybeSingle();
+    if (
+      data?.canonical_url &&
+      Date.now() - Date.parse(data.seen_at) < (identity.id ? 30 * CACHE_TTL_MS : CACHE_TTL_MS)
+    ) {
+      target = data.canonical_url;
+    }
+  }
+  try {
+    const result = await runPreview(admin, target, ctx);
+    if (result.pageRead === 'UNAVAILABLE') throw Error('No product evidence');
+    return { ...result, externalId: externalIdForProductUrl(input) };
+  } catch (error) {
+    const code =
+      error instanceof Cooling ? error.status : Number((error as Error).message.match(/HTTP (\d+)/)?.[1]);
+    if (!ctx.refresh && ![401, 404, 410].includes(code)) {
+      const cached = await loadFreshCanonical(admin, target, ctx, true);
+      if (cached)
+        return {
+          ...cached,
+          externalId: externalIdForProductUrl(input),
+          stale: true,
+          price: '—',
+          currency: undefined,
+          priceSource: undefined,
+          pageEvidence: undefined,
+        };
+    }
+    if (error instanceof Cooling) throw Error('Merchant cooldown HTTP ' + error.status);
+    throw error;
+  }
 }

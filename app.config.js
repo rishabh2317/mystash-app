@@ -7,7 +7,7 @@ module.exports = ({ config }) => {
   }
   config = require('./plugins/crashDiagnostics.cjs')(config, process.env);
   if (process.env.MYSTASH_APP_LINKS_ENABLED === 'true') {
-    config = { ...config, android: { ...config.android, intentFilters: [...(config.android?.intentFilters || []), { action: 'VIEW', autoVerify: true, data: [{ scheme: 'https', host: 'mystash.in', pathPrefix: '/stash/' }, { scheme: 'https', host: 'mystash.in', pathPrefix: '/creator/' }], category: ['BROWSABLE', 'DEFAULT'] }] }, ios: { ...config.ios, associatedDomains: [...new Set([...(config.ios?.associatedDomains || []), 'applinks:mystash.in'])] } };
+    config = { ...config, android: { ...config.android, intentFilters: [...(config.android?.intentFilters || []), { action: 'VIEW', autoVerify: true, data: [{ scheme: 'https', host: 'mystash.in', pathPrefix: '/stash/' }, { scheme: 'https', host: 'mystash.in', pathPrefix: '/creator/' }, { scheme: 'https', host: 'mystash.in', pathPrefix: '/collection/' }], category: ['BROWSABLE', 'DEFAULT'] }] }, ios: { ...config.ios, associatedDomains: [...new Set([...(config.ios?.associatedDomains || []), 'applinks:mystash.in'])] } };
   }
   const versionCode = process.env.MYSTASH_ANDROID_VERSION_CODE;
   if (versionCode) {

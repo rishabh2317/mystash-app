@@ -3,6 +3,9 @@ export interface Product {
   name: string;
   price: string;
   image: string;
+  collectionTagId?: string;
+  creatorOffer?: boolean;
+  sourceCollectionId?: string | null;
   provider?: string;
   catalog_product_id?: string;
 }

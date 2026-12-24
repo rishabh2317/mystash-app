@@ -22,6 +22,7 @@ import { composeCollectionTagRemaps } from '../../catalog/ports';
 export const PRODUCT_RESOLVE_QUEUE = 'product-resolve';
 
 export type ProductResolveJobData = {
+  creatorRefresh?:boolean;
   draftId: string;
   ingestId: string;
   videoProductId?: string;
@@ -54,10 +55,12 @@ export async function enqueueProductResolve(data: ProductResolveJobData): Promis
   const q = getProductResolveQueue();
   // One job per draft — background enrichment updates catalog in place.
   const operationId=currentOperation()?.id ?? data.operationId ?? data.ingestId;
-  const tokenChildId=await openChild(operationId,PRODUCT_RESOLVE_QUEUE,`resolve-${data.draftId}`);
+  const jobId=(data.creatorRefresh?'preview-':'resolve-')+data.draftId;
+  const tokenChildId=await openChild(operationId,PRODUCT_RESOLVE_QUEUE,jobId);
   await withTimeout(
     q.add('resolve', {...data,operationId,tokenChildId}, {
-      jobId: `resolve-${data.draftId}`,
+      jobId,
+      ...(data.creatorRefresh ? {delay:65000,attempts:3,backoff:{type:'exponential',delay:120000}}:{}),
     }),
     5_000,
     'product.resolve.enqueue',
@@ -112,6 +115,10 @@ export function startProductResolveWorker(admin: SupabaseClient): Worker<Product
       if(!await childIsOpen(job.data.tokenChildId))return;
       return withOperation({id:job.data.operationId ?? job.data.ingestId,kind:'create',action:'resolve'},async () => {
       const { draftId, ingestId, videoProductId } = job.data;
+      if(job.data.creatorRefresh){
+        const {refreshCreatorDraft}=await import('../../pipeline/creatorRecovery');
+        return refreshCreatorDraft(admin,ingestId,draftId);
+      }
       logger.info({ draftId, ingestId, videoProductId }, 'product.resolve.job.start');
 
       const { data: draft } = await admin

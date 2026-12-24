@@ -19,9 +19,13 @@ export class TavilyMerchantExtractor implements MerchantExtractor {
       ingestId: input.ingestId,
       traceId: input.traceId,
       acceptPartialCache: input.acceptPartialCache,
-      allowAiFallback: !productBudget.getStore()?.consumer,
+      creatorLink: input.creatorLink,
+      allowAiFallback: !productBudget.getStore()?.consumer && (!input.creatorLink ||
+        (process.env.CREATOR_AI_FALLBACK === 'true' && !new URL(input.merchantUrl).search)),
     });
 
+    if (input.creatorLink && (preview.pageRead === 'UNAVAILABLE' || !preview.name.trim() ||
+       preview.name === new URL(input.merchantUrl).hostname.replace(/^www\./,''))) return null;
     const merchant = preview.merchant ?? detectMerchantLabel(preview.merchantUrl);
     const price =
       preview.price && preview.price !== '—' && /\d/.test(preview.price) ? preview.price : null;
@@ -29,6 +33,7 @@ export class TavilyMerchantExtractor implements MerchantExtractor {
 
     return {
       title: preview.name,
+      stale: preview.stale,
       pageEvidence: preview.pageEvidence,
       pageRead: preview.pageRead,
       brand: preview.brand ?? null,

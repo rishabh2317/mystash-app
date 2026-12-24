@@ -7,6 +7,7 @@ export type MerchantPageEvidence = {
   hasProductJsonLd: boolean;
   attributes?:ProductAttribute[];
   countryAvailability?:import('../shopping/countrySuitability').CountryAvailability;
+  soldOut?: boolean;
   sku?: string;
   model?: string;
   brand?: string;

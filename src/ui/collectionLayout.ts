@@ -47,6 +47,7 @@ export function collectionMediaReference(
   collection: CollectionDetailViewModel,
 ): CollectionMediaReferenceModel | null {
   const media = collection.primaryMedia;
+  if (!media?.sourceUrl && !media?.embedUrl && collection.studio) return null;
   const posterUrl = media?.thumbnailUrl ?? collection.heroThumbnailUrl ?? null;
   const hasSource = Boolean(media?.sourceUrl || media?.embedUrl || posterUrl);
   if (!hasSource) return null;

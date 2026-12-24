@@ -1,3 +1,5 @@
+import { studioVideo } from '../pipeline/studioVideo';
+import { matchesProposedTag } from './CollectionRepository';
 import type {
   CollectionRepository,
   CreateTagInput,
@@ -56,6 +58,7 @@ const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export type PublishedCollectionListItem = {
+  hasVideo: boolean;
   id: string;
   slug: string;
   title: string | null;
@@ -79,6 +82,7 @@ export type PublishedCollectionListItem = {
 export function toPublishedCollectionListItem(c: Collection): PublishedCollectionListItem {
   return {
     id: c.id,
+    hasVideo: Boolean(c.feedEligible && c.primaryMediaId),
     slug: c.slug,
     title: c.title,
     status: c.status,
@@ -124,6 +128,8 @@ function decodePublishedListCursor(
 }
 
 export type CreatorPublishedProduct = {
+  studio?: boolean;
+  collectionTagId?: string;
   catalogProductId: string;
   title: string | null;
   brand: string | null;
@@ -163,6 +169,14 @@ export class CollectionService {
     private readonly repo: CollectionRepository,
     private readonly creators: UserCreatorPort = allowAllCreators,
   ) {}
+
+  /** Shared pages must never use an owner's access or an inactive creator snapshot. */
+  async getPublicAggregate(id: string): Promise<CollectionAggregate | null> {
+    const page = await this.repo.getAggregate(id);
+    if (!page || !this.canRead(page.collection, null)) return null;
+    const creator = await this.creators.getCreatorSnapshot(page.collection.creatorId);
+    return creator ? { ...page, collection: { ...page.collection, ...creator } } : null;
+  }
 
   async getAggregate(id: string): Promise<CollectionAggregate | null> {
     const aggregate = await this.repo.getAggregate(id);
@@ -204,7 +218,7 @@ export class CollectionService {
    */
   async listPublishedPublicByCreator(
     creatorId: string,
-    opts?: { limit?: number; cursor?: string | null },
+    opts?: { videosOnly?: boolean; limit?: number; cursor?: string | null },
   ): Promise<{ collections: PublishedCollectionListItem[]; nextCursor: string | null }> {
     const creatorIdTrimmed = creatorId?.trim();
     if (!creatorIdTrimmed || !UUID_RE.test(creatorIdTrimmed)) {
@@ -217,6 +231,7 @@ export class CollectionService {
     const limit = Math.min(50, Math.max(1, Math.floor(limitRaw)));
     const cursor = decodePublishedListCursor(opts?.cursor);
     const rows = await this.repo.listPublishedPublicByCreator(creatorIdTrimmed, {
+      videosOnly: opts?.videosOnly,
       limit: limit + 1,
       cursor,
     });
@@ -268,6 +283,7 @@ export class CollectionService {
       for (const row of rows) {
         if (unique.some((p) => p.catalogProductId === row.catalogProductId)) continue;
         unique.push({
+          ...(row.studio ? {studio: true, collectionTagId: row.collectionTagId} : {}),
           catalogProductId: row.catalogProductId,
           title: row.nameSnapshot,
           brand: row.brandSnapshot,
@@ -720,17 +736,7 @@ export class CollectionService {
         (incoming.tagSource ? mapLegacyTagSource(incoming.tagSource) : 'CREATOR_MANUAL');
       const match = existing.find((e) => {
         if (used.has(e.id)) return false;
-        if (incoming.catalogProductId && e.catalogProductId === incoming.catalogProductId) {
-          return true;
-        }
-        if (
-          !incoming.catalogProductId &&
-          incoming.externalId &&
-          e.externalId === incoming.externalId
-        ) {
-          return true;
-        }
-        return false;
+        return matchesProposedTag(incoming, e);
       });
 
       if (match) {
@@ -1316,6 +1322,12 @@ export class CollectionService {
       throw new CollectionServiceError('Collection cannot be published under moderation hold', 400);
     }
 
+    if (collection.originPlatform === 'collection') {
+      const primary = (await this.repo.listMedia(collection.id)).find(media => media.isPrimary);
+      if (primary?.mediaKind !== 'video' || !studioVideo(primary.canonicalUrl)) {
+        throw new CollectionServiceError('Add a YouTube video or Instagram Reel before publishing.', 400);
+      }
+    }
     let tags = await this.repo.listTags(collection.id);
     if (params.includeExternalIds && params.includeExternalIds.length > 0) {
       const selected = new Set(params.includeExternalIds);

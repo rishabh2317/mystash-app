@@ -64,6 +64,9 @@ import {
 import { railCardWidth } from '@/src/ui/rail';
 
 type Props = {
+  collectionId?: string | null;
+  creatorOffer?: boolean;
+  collectionTagId?: string;
   page: ProductPageView;
   openOffers?: boolean;
   capture?: React.ReactNode;
@@ -84,6 +87,9 @@ const CREATOR_RAIL = { visible: 2.35, peek: 32, minWidth: 118, maxWidth: 172 };
 const RELATED_RAIL = { visible: 2.4, peek: 20, minWidth: 118, maxWidth: 148 };
 
 export function ProductPage({
+  collectionId,
+  creatorOffer,
+  collectionTagId,
   page,
   publicActions,
   capture,
@@ -196,7 +202,7 @@ export function ProductPage({
 
   useEffect(() => {
     if (
-      publicActions ||
+      publicActions || creatorOffer ||
       !page.offers.some((offer) => !offer.findAction && offer.variant?.status !== 'unconfirmed')
     ) {
       setPricesLoading(false);
@@ -227,7 +233,7 @@ export function ProductPage({
     return () => {
       cancelled = true;
     };
-  }, [page.productId, page.offers, publicActions]);
+  }, [page.productId, page.offers, publicActions, creatorOffer]);
 
   const onShop = async (offerId: string) => {
     if (publicActions) {
@@ -242,6 +248,7 @@ export function ProductPage({
         return;
       }
       await openProductShopping({
+        collectionId,
         measurementSurface,
         catalogProductId: page.shoppingProductId ?? page.productId,
         offerId,
@@ -328,7 +335,29 @@ export function ProductPage({
         </>}
     >
 
-      {sections.offers || publicActions || openOffers || page.discovery ? (
+      {creatorOffer ? (
+        <View style={{gap:tokens.space.sm}}>
+          <Text style={typeStyle(tokens,'bodyMuted')}>The creator may earn a commission from this link.</Text>
+          <Pressable accessibilityRole="link" disabled={!!pendingOffer}
+            style={{minHeight:44,justifyContent:'center'}}
+            onPress={async () => {
+              if (opening.current) return;
+              opening.current=true;
+              setPendingOffer('creator');
+              try {
+                await openProductShopping({catalogProductId:page.productId,collectionId,
+                  creatorOffer:true,tagId:collectionTagId});
+              } catch {
+                Alert.alert('Link unavailable','This creator link is no longer available. Please try again later.');
+              } finally {
+                opening.current=false;
+                setPendingOffer(undefined);
+              }
+            }}>
+            <Text style={[typeStyle(tokens,'link'),{color:accent.ink}]}>{pendingOffer?'Opening…':PRODUCT_PAGE_COPY.buy}</Text>
+          </Pressable>
+        </View>
+      ) : sections.offers || publicActions || openOffers || page.discovery ? (
         <View onLayout={positionOffers} style={{ gap: tokens.space.headingGap }}>
           <View
             style={{
@@ -388,7 +417,7 @@ export function ProductPage({
                 void (
                   publicActions
                     ? publicActions.onShop()
-                    : openProductShopping({ catalogProductId: page.productId })
+                    : openProductShopping({ catalogProductId: page.productId, collectionId })
                 ).catch(() => Alert.alert('Shopping options unavailable', 'Please try again.'));
               }}
             >

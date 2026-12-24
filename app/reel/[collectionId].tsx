@@ -23,7 +23,7 @@ import { useReelLikeEngagement } from '@/src/services/reelLikeEngagement';
 import type { CollectionDetailViewModel } from '@/src/types/collectionDetail';
 import type { Product } from '@/src/mocks/videos';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { Text } from '@/components/ui/Text';
@@ -170,6 +170,7 @@ function FocusedReelHost() {
     );
   }
 
+  if (detail && !reelVideo?.url) return <Redirect href={('/collection/' + detail.collectionId) as never} />;
   if (error || !detail || !reelVideo) {
     return (
       <View style={styles.root}>

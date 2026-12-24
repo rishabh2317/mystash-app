@@ -60,10 +60,15 @@ export function shouldPollProductPageDetails(
 
 export function productPagePath(
   productId: string,
-  attrs?: { contentSourceId?: string | null; userImportId?: string | null; sourceType?: string | null; fromPublishedItems?: boolean },
+  attrs?: { creatorOffer?: boolean; collectionTagId?: string | null; collectionId?: string | null; contentSourceId?: string | null; userImportId?: string | null; sourceType?: string | null; fromPublishedItems?: boolean },
 ): string {
   const id = productId.trim();
   const query = new URLSearchParams();
+  if (attrs?.collectionId && !attrs.userImportId) {
+    query.set('collectionId', attrs.collectionId);
+    if (attrs.creatorOffer || attrs.collectionTagId) query.set('creatorOffer', '1');
+    if (attrs.collectionTagId) query.set('collectionTagId', attrs.collectionTagId);
+  }
   if (attrs?.contentSourceId?.trim()) query.set('contentSourceId', attrs.contentSourceId.trim());
   if (attrs?.userImportId?.trim()) query.set('userImportId', attrs.userImportId.trim());
   if (attrs?.userImportId?.trim() && attrs.sourceType === 'image') query.set('imageFind', '1');
@@ -94,12 +99,16 @@ export function productPagePriceLabel(page: Pick<ProductPageView, 'price' | 'cur
 }
 
 // Keep display confidence independent of action eligibility, price and product storage type.
+export function listingUnavailable(availability?: string | null) {
+  return /out\s*of\s*stock|unavailable|sold\s*out|not\s*available/i.test(availability ?? '');
+}
+
 export function productPageOfferCta(
   offer: Pick<ProductPageOffer, 'action' | 'verifiedExact' | 'variant'> & { availability?: string | null },
 ): string | null {
   if (offer.action !== 'buy' && offer.action !== 'listing') return null;
   // Live stock can change after the server issued the eligible action.
-  if (/out\s*of\s*stock|unavailable|sold\s*out|not\s*available/i.test(offer.availability ?? ''))
+  if (listingUnavailable(offer.availability))
     return PRODUCT_PAGE_COPY.viewListing;
   return offer.verifiedExact === true && (!offer.variant || offer.variant.status === 'matching')
     ? PRODUCT_PAGE_COPY.buy

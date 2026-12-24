@@ -36,7 +36,7 @@ export async function ensureCollectionForIngest(
     title: params.title ?? null,
     originType,
     originPlatform: params.platform,
-    originSourceUrl: params.sourceUrl,
+    originSourceUrl: params.platform === 'collection' ? null : params.sourceUrl,
     qualityScore: params.qualityScore ?? 4.5,
     status: params.startProcessing === false ? 'draft' : 'draft',
   });
@@ -44,7 +44,7 @@ export async function ensureCollectionForIngest(
   const platform = params.platform || detectPlatform(params.sourceUrl);
   const embedUrl = transformToEmbedUrl(params.sourceUrl, platform) ?? params.sourceUrl;
 
-  await svc.attachPrimaryExternalSource({
+  if (platform !== 'collection') await svc.attachPrimaryExternalSource({
     collectionId: collection.id,
     userId: params.user.id,
     sourceUrl: params.sourceUrl,
@@ -81,6 +81,13 @@ export async function ensureCollectionForIngest(
   return collection.id;
 }
 
+export function orderCreatorTags<T extends { external_id: string }>(rows: T[], ids?: string[]) {
+  if (!ids?.length) return rows;
+  const ranks = new Map(ids.map((id, i) => [id, i]));
+  return [...rows].sort((a, b) =>
+    (ranks.get(a.external_id) ?? ids.length) - (ranks.get(b.external_id) ?? ids.length));
+}
+
 /** Sync draft products → collection_product_tags and set review status. */
 export async function syncCollectionFromIngestDrafts(
   admin: SupabaseClient,
@@ -88,6 +95,7 @@ export async function syncCollectionFromIngestDrafts(
     ingestId: string;
     collectionId: string;
     status: 'ready_for_review' | 'review_required';
+    creatorOrder?: string[];
     title?: string | null;
     thumbnailUrl?: string | null;
   },
@@ -114,7 +122,7 @@ export async function syncCollectionFromIngestDrafts(
     title: params.title ?? null,
     thumbnailUrl: params.thumbnailUrl ?? null,
     ingestRunId: params.ingestId,
-    proposedTags: (drafts ?? []).map((d, i) => {
+    proposedTags: orderCreatorTags(drafts ?? [], params.creatorOrder).map((d, i) => {
       const legacy = tagSource((d.provider as string) ?? null);
       return {
         collectionId: params.collectionId,
@@ -131,7 +139,7 @@ export async function syncCollectionFromIngestDrafts(
           (d.resolution_status as 'VERIFIED' | 'UNVERIFIED' | 'UNRESOLVED' | null) ??
           'UNRESOLVED',
         merchantUrl: (d.merchant_url as string) ?? null,
-        sortOrder: d.sort_order == null ? i : Number(d.sort_order),
+        sortOrder: params.creatorOrder || d.sort_order == null ? i : Number(d.sort_order),
         recommendationStrength: i === 0 ? ('PRIMARY' as const) : ('SECONDARY' as const),
         isPrimary: i === 0,
         includeInPublish: true,
@@ -243,16 +251,16 @@ export async function ensureCollectionLinkedToIngest(
   const collection = await svc.createDraft({
     user: params.user,
     title: params.title ?? null,
-    originType: 'url_ingest',
+    originType: params.platform === 'collection' ? 'manual_curation' : 'url_ingest',
     originPlatform: params.platform,
-    originSourceUrl: params.sourceUrl,
+    originSourceUrl: params.platform === 'collection' ? null : params.sourceUrl,
     qualityScore: 4.5,
     status: params.statusHint === 'processing' ? 'processing' : 'ready_for_review',
   });
 
   const platform = params.platform || detectPlatform(params.sourceUrl);
   const embedUrl = transformToEmbedUrl(params.sourceUrl, platform) ?? params.sourceUrl;
-  await svc.attachPrimaryExternalSource({
+  if (platform !== 'collection') await svc.attachPrimaryExternalSource({
     collectionId: collection.id,
     userId: params.user.id,
     sourceUrl: params.sourceUrl,

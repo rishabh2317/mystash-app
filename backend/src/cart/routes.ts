@@ -1,3 +1,5 @@
+import {watchProductTag} from '../shopping/productRedirect';
+import {UUID} from '../analytics/contracts';
 import { registerStashPageRoutes } from './stashPages';
 import type { CartItemView } from './domain/types';
 import type { Express, Request, Response } from 'express';
@@ -78,7 +80,7 @@ export function registerCartRoutes(app: Express): void {
         catalogProductId?: string;
         catalog_product_id?: string;
         discoveredProductId?: string;
-        source?: CartItemSource;
+        source?: CartItemSource & {videoProductId?: string};
         userId?: string;
         user_id?: string;
       };
@@ -98,6 +100,21 @@ export function registerCartRoutes(app: Express): void {
         return;
       }
 
+      const source = body.source;
+      if (source && (source.collectionProductTagId != null || source.videoProductId != null)) {
+        const tag=source.collectionProductTagId, row=source.videoProductId;
+        if (!catalogProductId || !UUID.test(catalogProductId) || !source.collectionId ||
+            !UUID.test(source.collectionId) || source.surface !== 'COLLECTION' ||
+            source.userImportId || source.contentSourceId || (row != null && tag != null) ||
+            !UUID.test(tag ?? row ?? '')) {
+          res.status(400).json({error:'Invalid collection product.'}); return;
+        }
+        if (row) {
+          const {match,error}=await watchProductTag(admin,source.collectionId,catalogProductId,row);
+          if(error || !match){res.status(error ? 503 : 404).json({error:'Creator link unavailable.'});return;}
+          source.collectionProductTagId=match.id;
+        }
+      }
       // Explicit user action. Never accept the internal automatic flag from a request body.
       const result = await cart.addItem(userId, {
         catalogProductId, discoveredProductId,

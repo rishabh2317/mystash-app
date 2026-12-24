@@ -1,6 +1,7 @@
 import type { DraftProduct } from '@/src/types/curation';
 
 export type IngestApiProductDto = {
+  creatorState?: string;
   id: string;
   name: string;
   price: string;
@@ -34,6 +35,7 @@ export function mapIngestApiProductToDraft(p: IngestApiProductDto): DraftProduct
   const catalogProductId =
     typeof p.catalogProductId === 'string' && p.catalogProductId ? p.catalogProductId : undefined;
   return {
+    ...(p.creatorState ? { creatorState:p.creatorState } : {}),
     id: p.id,
     name: p.name,
     price: p.price,

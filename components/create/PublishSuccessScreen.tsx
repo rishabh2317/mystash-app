@@ -15,6 +15,7 @@ import { CREATE_COPY } from '@/src/ui/createCopy';
 
 type Props = {
   visible: boolean;
+  hasVideo?: boolean;
   /** @deprecated Colors come from ThemeMode tokens. */
   isLight?: boolean;
   title: string;
@@ -22,6 +23,7 @@ type Props = {
   canViewCollection: boolean;
   onViewFeed: () => void;
   onViewCollection: () => void;
+  onShare?: () => void;
   onCreateAnother: () => void;
   /** Published Collection cover, shared by both publication entry points. */
   coverUrl?: string | null;
@@ -30,11 +32,13 @@ type Props = {
 /** Full-screen publish success moment. Not an Alert. */
 export function PublishSuccessScreen({
   visible,
+  hasVideo = true,
   title,
   productCountLabel,
   canViewCollection,
   onViewFeed,
   onViewCollection,
+  onShare,
   onCreateAnother,
   coverUrl,
 }: Props) {
@@ -56,7 +60,7 @@ export function PublishSuccessScreen({
             <AppText accessibilityRole="header" style={[typeStyle(tokens, 'featuredTitle'), { color: FIND_HEADER.text }]}>
               Collection published
             </AppText>
-            <AppText style={[typeStyle(tokens, 'bodyMuted'), { color: FIND_HEADER.muted }]}>{CREATE_COPY.publishSuccessBody}</AppText>
+            <AppText style={[typeStyle(tokens, 'bodyMuted'), { color: FIND_HEADER.muted }]}>{hasVideo ? CREATE_COPY.publishSuccessBody : 'Your collection is live on your profile. Share it with your audience.'}</AppText>
           </CreatorPanel>
           <Pressable
             disabled={!canViewCollection}
@@ -76,7 +80,7 @@ export function PublishSuccessScreen({
             {coverUrl ? (
               <Image source={{ uri: coverUrl }} style={styles.editorCover} contentFit="cover" />
             ) : (
-              <Ionicons name="videocam-outline" size={38} color={tokens.color.textMuted} />
+              <Ionicons name={hasVideo ? 'videocam-outline' : 'bag-outline'} size={38} color={tokens.color.textMuted} />
             )}
             <View style={{ flex: 1, gap: tokens.space.xs }}>
               <AppText style={typeStyle(tokens, 'caption')}>Collection preview</AppText>
@@ -94,11 +98,14 @@ export function PublishSuccessScreen({
               onPress={onViewCollection}
             />
           ) : null}
-          <ActionButton
+          {onShare && canViewCollection && (
+            <ActionButton label="Share collection" variant="quiet" onPress={onShare} />
+          )}
+          {hasVideo && <ActionButton
             label={CREATE_COPY.publishSuccessViewFeed}
             variant="quiet"
             onPress={onViewFeed}
-          />
+          />}
           <ActionButton
             label={CREATE_COPY.publishSuccessCreateAnother}
             variant="quiet"

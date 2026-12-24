@@ -2,6 +2,7 @@ import type { CollectionViewModel } from '@/src/types/collection';
 import type { CollectionAggregateDto } from '@/src/types/collectionAggregate';
 
 type PublishedCollectionListItemDto = {
+  hasVideo?: boolean;
   id: string;
   slug: string;
   title: string | null;
@@ -25,6 +26,7 @@ export function mapPublishedCollectionListItem(
 ): CollectionViewModel {
   return {
     collectionId: item.id,
+    hasVideo: item.hasVideo,
     slug: item.slug,
     title: item.title,
     heroThumbnailUrl: item.heroThumbnailUrl,

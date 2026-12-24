@@ -111,7 +111,8 @@ export function CollectionScreen({
   const railGap = tokens.space.gridGap;
   const media = useMemo(() => collectionMediaReference(collection), [collection]);
   const products = collection.products;
-  const compactProducts = products.length > 1;
+  const studio = collection.studio;
+  const compactProducts = products.length > 1 || studio;
   const { user } = useAuth();
   const { snapshot } = useCommerceCountry();
 
@@ -185,12 +186,13 @@ export function CollectionScreen({
   useEffect(() => {
     let cancelled = false;
     setOffersByProduct({});
+    if (studio) return;
     const ids = products.flatMap(product => product.catalogProductId?.trim() || []);
     void loadCollectionPreviews(ids, fetchProductOffers, (id, offers) => {
       setOffersByProduct(previous => ({ ...previous, [id]: offers }));
     }, () => cancelled);
     return () => { cancelled = true; };
-  }, [products, user?.id, snapshot?.country]);
+  }, [products, user?.id, snapshot?.country, studio]);
 
   useEffect(() => {
     const creatorId = collection.creator.id?.trim();
@@ -358,6 +360,7 @@ export function CollectionScreen({
 
         <View style={sectionGap}>
           <SectionHeader titleRole="chromeTitle" title={productsSectionTitle(products.length)} />
+          {studio && <Text style={mutedStyle}>The creator may earn a commission from these links.</Text>}
           {products.length === 0 ? (
             <EmptyState icon="bag-outline" title="No products in this collection yet" />
           ) : (
@@ -372,11 +375,11 @@ export function CollectionScreen({
                   : collectionMerchantPreviewsFromProduct(product);
                 return (
                   <ProductCard
-                    key={product.id}
+                    key={product.collectionTagId ?? product.id}
                     product={product}
                     variant="collection"
                     measurementCollectionId={collection.collectionId}
-                    onPress={openProduct}
+                    onPress={studio ? setShopping : openProduct}
                     onAddToCart={product.catalogProductId ? product => onAddToCart(product, collection.collectionId) : undefined}
                     compactCollection={compactProducts}
                     collectionOfferPrice={compactProducts && priced.length === 1 ? productPagePriceLabel(priced[0]) : null}
@@ -467,9 +470,11 @@ export function CollectionScreen({
           </View>
         ) : null}
       </Animated.ScrollView>
-      {isFocused && compactProducts && shopping?.catalogProductId && products.includes(shopping) && (
+      {isFocused && (compactProducts) && shopping?.catalogProductId && products.includes(shopping) && (
         <CatalogShoppingSheet
-          key={shopping.catalogProductId}
+          creatorOffer={studio}
+          tagId={shopping.collectionTagId}
+          key={shopping.collectionTagId ?? shopping.catalogProductId}
           productId={shopping.catalogProductId.trim()}
           title={shopping.title}
           imageUrl={shopping.heroImage || shopping.galleryImages[0]}

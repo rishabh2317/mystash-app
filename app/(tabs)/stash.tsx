@@ -274,6 +274,9 @@ export default function StashScreen() {
     (item: BagItemView, sourceType?: string | null) => {
       router.push(
         productPagePath(item.productId, {
+          collectionId: item.source?.collectionId,
+          creatorOffer: item.source?.creatorOffer,
+          collectionTagId: item.source?.collectionProductTagId,
           contentSourceId: item.contentSourceId,
           userImportId: item.userImportId,
           sourceType,
@@ -426,7 +429,9 @@ export default function StashScreen() {
               onOpenSource={ownedSource?.sourceType === 'image' && user ? () => setPhoto({owner:user.id,id:ownedSource.id})
                 : source ? () => setSelectedSources([source])
                 : collectionId ? () => router.push(collectionReelPath(collectionId) as Href) : undefined}
-              onBuy={() => setShopping({ id: item.productId, catalog_product_id: item.product.catalogProductId ?? undefined, previewId, name: item.title, image: item.product.heroImage || item.product.galleryImages[0] || item.imageUrl || '', price: item.product.price ?? '' })} />
+              onBuy={() => setShopping({ sourceCollectionId: collectionId,
+                creatorOffer: item.source?.creatorOffer || !!item.source?.collectionProductTagId,
+                collectionTagId: item.source?.collectionProductTagId ?? undefined, id: item.productId, catalog_product_id: item.product.catalogProductId ?? undefined, previewId, name: item.title, image: item.product.heroImage || item.product.galleryImages[0] || item.imageUrl || '', price: item.product.price ?? '' })} />
           </View>;
       }} />;
   };

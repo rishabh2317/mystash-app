@@ -121,7 +121,7 @@ export function CreatorProfile({
   });
 
   const header = (
-    <View style={{ paddingHorizontal: activeTab === 'collections' ? gutter : 0 }}>
+    <View style={{ paddingHorizontal: activeTab !== 'products' ? gutter : 0 }}>
       <CreatorProfileHeader
         creator={creator}
         isLight={isLight}
@@ -169,7 +169,7 @@ export function CreatorProfile({
     error: Boolean(productsError),
   });
 
-  if (activeTab === 'collections') {
+  if (activeTab !== 'products') {
     if (collectionLoad === 'skeleton') {
       return (
         <View style={styles.centered}>
@@ -203,7 +203,7 @@ export function CreatorProfile({
         contentContainerStyle={collectionContentStyle}
         ListHeaderComponent={<>{header}{collectionsError ? <FailureState error={collectionsError} variant="inline" onRetry={onRetry} /> : null}</>}
         ListEmptyComponent={
-          <View style={{ paddingHorizontal: gutter }}>{empty('No collections yet')}</View>
+          <View style={{ paddingHorizontal: gutter }}>{empty(activeTab === 'videos' ? 'No videos yet' : 'No collections yet')}</View>
         }
         ListFooterComponent={
           collectionLoad === 'contentPaginating' ? (
@@ -281,7 +281,7 @@ export function CreatorProfile({
           <ProductCard
             product={item}
             variant="related"
-            onBuy={item.catalogProductId ? onBuy : undefined}
+            onBuy={item.studioCollectionId ? onPressProduct : item.catalogProductId ? onBuy : undefined}
             onPress={onPressProduct}
             onAddToCart={item.catalogProductId ? onAddToCart : undefined}
           />

@@ -2,6 +2,7 @@ export type ReelMediaPlatform = 'youtube' | 'instagram' | 'unknown';
 
 export type ReelProductChip = {
   id: string;
+  collectionTagId?: string;
   catalogProductId: string | null;
   name: string;
   price: string;
@@ -11,6 +12,7 @@ export type ReelProductChip = {
 
 /** Presentation model for Canonical Reel — not a backend entity. */
 export type ReelViewModel = {
+  creatorOffer?: boolean;
   collectionId: string;
   title: string | null;
   heroThumbnailUrl: string | null;

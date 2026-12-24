@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { mapDraftRowToManualApiProduct } from './manualIngest';
+import { mapDraftRowToManualApiProduct, studioVideoMetadata, videoPoster } from './manualIngest';
 
 describe('mapDraftRowToManualApiProduct', () => {
   it('returns catalogProductId, resolutionStatus, and merchantUrl after successful resolution', () => {
@@ -37,5 +37,36 @@ describe('mapDraftRowToManualApiProduct', () => {
     assert.equal(product.catalogProductId, undefined);
     assert.equal(product.resolutionStatus, undefined);
     assert.equal(product.merchantUrl, undefined);
+  });
+});
+
+describe('Studio video details', () => {
+  it('fetches metadata only for a supported video, using the provider thumbnail', async t => {
+    const fetch = t.mock.method(globalThis, 'fetch', async (input: string) => {
+      const youtube = input.startsWith('https://www.youtube.com/oembed?');
+      return Response.json({
+        title: youtube ? '  Video title  ' : 'Reel title',
+        thumbnail_url: youtube ? 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg' : 'https://s.cdninstagram.com/test.jpg',
+      });
+    });
+    assert.equal(await studioVideoMetadata('https://example.com/anything'), null);
+    assert.equal(fetch.mock.callCount(), 0);
+    assert.deepEqual(await studioVideoMetadata('https://youtu.be/abcdefghijk'), {
+      title: 'Video title', thumbnail: 'https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg',
+    });
+    assert.deepEqual(await studioVideoMetadata('https://www.instagram.com/reel/abcdef12345/'), {
+      title: 'Reel title', thumbnail: 'https://s.cdninstagram.com/test.jpg',
+    });
+    assert.equal(videoPoster('https://i.ytimg.com.evil.com/product.jpg','youtube'), undefined);
+  });
+
+  it('keeps a video cover or an empty preview when providers restrict access', async t => {
+    t.mock.method(globalThis, 'fetch', async () => new Response('', { status: 403 }));
+    const yt = await studioVideoMetadata('https://youtube.com/shorts/abcdefghijk');
+    assert.equal(yt?.thumbnail, 'https://img.youtube.com/vi/abcdefghijk/hqdefault.jpg');
+    assert.equal(yt?.title, undefined);
+    const ig = await studioVideoMetadata('https://www.instagram.com/reel/abcdefghijk/');
+    assert.equal(ig?.thumbnail, undefined);
+    assert.equal(ig?.title, undefined);
   });
 });

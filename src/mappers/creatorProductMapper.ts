@@ -11,6 +11,7 @@ export function mapCreatorProductToCatalogViewModel(
       ? product.heroImage
       : CATALOG_IMAGE_PLACEHOLDER;
   return {
+    ...(product.studio ? { studioCollectionId: product.collectionId, collectionTagId: product.collectionTagId } : {}),
     id: product.catalogProductId,
     catalogProductId: product.catalogProductId,
     title: product.title?.trim() || 'Product',

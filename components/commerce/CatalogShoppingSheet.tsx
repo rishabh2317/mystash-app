@@ -10,6 +10,9 @@ import type { ProductPageOffer } from '@/src/types/productPage';
 import { FEED_SHOP_COPY, feedShopPresentation, shoppableProductOffers } from '@/src/ui/feedShop';
 
 type Props = {
+  creatorOffer?: boolean;
+  tagId?: string;
+  videoProductId?: string;
   thumbnail?: React.ReactNode;
   productId?: string;
   title?: string;
@@ -29,6 +32,9 @@ function initialChoices(id?: string) {
 
 // Mount for the active selection only. Closing cancels any pending navigation.
 export function CatalogShoppingSheet({
+  creatorOffer,
+  tagId,
+  videoProductId,
   productId,
   title,
   imageUrl,
@@ -58,6 +64,7 @@ export function CatalogShoppingSheet({
         await openProductShopping(
           {
             catalogProductId: catalogId,
+            creatorOffer, tagId, videoProductId,
             country: getCachedCommerceCountry()?.country,
             measurementSurface,
             offerId,
@@ -71,14 +78,14 @@ export function CatalogShoppingSheet({
         if (token === generation.current) Alert.alert('Error', FEED_SHOP_COPY.openError);
       }
     },
-    [measurementSurface, collectionId, videoId, creatorId],
+    [measurementSurface, collectionId, videoId, creatorId, creatorOffer, tagId, videoProductId],
   );
 
   useEffect(() => {
     opening.current = false;
     setOpeningOffer(false);
     const shopId = productId;
-    if (!shopId) {
+    if (!shopId || (creatorOffer && !collectionId)) {
       Alert.alert('Link unavailable', FEED_SHOP_COPY.noMerchants);
       onCloseRef.current();
       return;
@@ -91,6 +98,11 @@ export function CatalogShoppingSheet({
 
     void (async () => {
       try {
+        if ((creatorOffer || (!videoId && !creatorId && collectionId)) && collectionId) {
+          await openShopping(null, shopId);
+          if (token === generation.current) onCloseRef.current();
+          return;
+        }
         const rows = await fetchProductOffers(shopId);
         if (token !== generation.current) return;
         scope.current = commerceScope();
@@ -136,7 +148,7 @@ export function CatalogShoppingSheet({
     return () => {
       generation.current++;
     };
-  }, [productId, catalogPrices, openShopping]);
+  }, [productId, catalogPrices, openShopping, creatorOffer, collectionId,videoId,creatorId]);
 
   const displayOffers = useMemo(
     () => offers.map((offer) => mergeLiveOffer(offer, liveByOfferId[offer.id], pricesLoading)),

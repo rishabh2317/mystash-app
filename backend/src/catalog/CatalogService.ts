@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { creatorIdentity } from '../pipeline/urlCanonicalization';
 import { LocalCatalogSearch } from '../product-intelligence/catalog/LocalCatalogSearch';
 import type { CatalogRepository, LocalSearchHit } from '../product-intelligence/interfaces/CatalogRepository';
 import type {
@@ -122,8 +124,7 @@ export class CatalogService {
       ...input,
       preferredShoppingUrl: input.preferredShoppingUrl ?? input.merchantUrl ?? null,
       shoppingProvider:
-        input.shoppingProvider ??
-        (input.preferredShoppingUrl || input.merchantUrl ? 'merchant' : null),
+        input.shoppingProvider ?? (input.preferredShoppingUrl || input.merchantUrl ? 'merchant' : null),
     });
     emitCatalogEvent(
       'ProductCreated',
@@ -175,14 +176,9 @@ export class CatalogService {
               ? input.preferredShoppingUrl
               : existing.preferredShoppingUrl,
           shoppingProvider:
-            input.shoppingProvider !== undefined
-              ? input.shoppingProvider
-              : existing.shoppingProvider,
+            input.shoppingProvider !== undefined ? input.shoppingProvider : existing.shoppingProvider,
           price: input.price ?? existing.price,
-          currency:
-            input.price != null
-              ? input.currency ?? null
-              : input.currency ?? existing.currency,
+          currency: input.price != null ? (input.currency ?? null) : (input.currency ?? existing.currency),
           verificationStatus: input.verificationStatus,
           verificationProvider: input.verificationProvider ?? input.verificationSource,
           verificationSource: input.verificationSource,
@@ -192,11 +188,7 @@ export class CatalogService {
           verificationConfidence: input.verificationConfidence,
           metadata: input.metadata,
         });
-        this.emitUpdateAndVerification(prevVerification, updated, [
-          'name',
-          'verification',
-          'metadata',
-        ]);
+        this.emitUpdateAndVerification(prevVerification, updated, ['name', 'verification', 'metadata']);
         for (const a of input.aliases ?? []) {
           await this.addAlias(updated.id, a);
         }
@@ -238,8 +230,7 @@ export class CatalogService {
       verificationSource: opts.source ?? existing.verificationSource,
       verificationVersion: opts.version ?? existing.verificationVersion,
       verificationConfidence: opts.confidence ?? existing.verificationConfidence,
-      lastVerifiedAt:
-        verificationStatus === 'VERIFIED' ? new Date().toISOString() : existing.lastVerifiedAt,
+      lastVerifiedAt: verificationStatus === 'VERIFIED' ? new Date().toISOString() : existing.lastVerifiedAt,
     });
     this.emitUpdateAndVerification(existing.verificationStatus, updated, ['verification']);
     scheduleSearchCatalogProduct(updated);
@@ -264,12 +255,63 @@ export class CatalogService {
     return updated;
   }
 
-  async ensureUnresolvedPlaceholder(
-    input: UnresolvedPlaceholderInput,
-  ): Promise<CatalogProduct> {
+  // Merchant facts can be reused across creators. A correction belongs to
+  // the draft and must never overwrite a merchant record or a verified SKU.
+  async resolveStudioProduct(input: {
+    draftId: string;
+    source: string;
+    name: string;
+    url: string;
+    image?: string | null;
+    price?: string | null;
+    currency?: string | null;
+    brand?: string | null;
+  }) {
+    const { host, key } = creatorIdentity(input.url);
+    const edited = input.source === 'edited';
+    if (!edited) {
+      const verified = await this.findByMerchantUrl(input.url);
+      if (verified?.status === 'ACTIVE' && verified.verificationStatus === 'VERIFIED') return verified;
+    }
+    const fingerprint = edited ? createHash('sha256').update(JSON.stringify(input)).digest('hex') : key;
+    const slug = 'studio-' + (edited ? 'draft-' : 'merchant-') + fingerprint;
+    let product = await this.getBySlug(slug);
+    if (!product) {
+      try {
+        product = await this.createFromResolve({
+          canonicalSlug: slug,
+          name: input.name,
+          normalizedName: input.name.toLowerCase().trim(),
+          brand: input.brand ?? null,
+          model: null,
+          category: null,
+          merchant: host,
+          merchantUrl: edited ? null : input.url,
+          imageUrl: input.image ?? null,
+          price: input.price === '—' ? null : input.price,
+          currency: input.currency,
+          verificationStatus: 'UNVERIFIED',
+          verificationSource: 'creator_' + input.source,
+          verificationVersion: 'v1',
+          metadata: { source: edited ? 'creator_entered' : 'merchant_preview' },
+        });
+      } catch (error) {
+        product = await this.getBySlug(slug);
+        if (!product) throw error;
+      }
+    }
+    if (product.status === 'MERGED') product = await this.resolveActiveProduct(product.id);
+    if (!product || product.status !== 'ACTIVE') throw Error('Product unavailable');
+    return product;
+  }
+
+  async ensureUnresolvedPlaceholder(input: UnresolvedPlaceholderInput): Promise<CatalogProduct> {
     const normalized =
       input.normalizedName?.trim() ||
-      input.name.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      input.name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, ' ')
+        .trim();
     const slug = `publish-${input.draftId}`.toLowerCase().replace(/[^a-z0-9]+/g, '-');
     return this.createFromResolve({
       canonicalSlug: slug,
@@ -290,10 +332,7 @@ export class CatalogService {
     });
   }
 
-  async applyShoppingProjection(
-    id: string,
-    projection: ShoppingProjection,
-  ): Promise<CatalogProduct> {
+  async applyShoppingProjection(id: string, projection: ShoppingProjection): Promise<CatalogProduct> {
     const existing = await this.repo.findById(id);
     if (!existing) throw new CatalogServiceError('Catalog product not found', 404);
     const patch: UpdateCatalogInput = {};
@@ -310,10 +349,7 @@ export class CatalogService {
     if (projection.currency !== undefined) patch.currency = projection.currency;
     // Does not touch merchantUrl (verification provenance).
     const updated = await this.repo.update(id, patch);
-    emitCatalogEvent(
-      'ShoppingProjectionUpdated',
-      buildCatalogEventPayload({ catalogProductId: id }),
-    );
+    emitCatalogEvent('ShoppingProjectionUpdated', buildCatalogEventPayload({ catalogProductId: id }));
     return updated;
   }
 
@@ -352,8 +388,7 @@ export class CatalogService {
     const survivor = await this.repo.update(targetId, patch);
 
     // Alias migration
-    const sourceAliases =
-      (await this.repo.listAliases?.(sourceId)) ?? [];
+    const sourceAliases = (await this.repo.listAliases?.(sourceId)) ?? [];
     for (const a of sourceAliases) {
       await this.repo.addAlias(targetId, a);
     }
@@ -390,13 +425,9 @@ export class CatalogService {
     return survivor;
   }
 
-  private survivorshipPatch(
-    source: CatalogProduct,
-    target: CatalogProduct,
-  ): UpdateCatalogInput {
+  private survivorshipPatch(source: CatalogProduct, target: CatalogProduct): UpdateCatalogInput {
     const preferSourceIdentity =
-      VERIFICATION_RANK[source.verificationStatus] >
-      VERIFICATION_RANK[target.verificationStatus];
+      VERIFICATION_RANK[source.verificationStatus] > VERIFICATION_RANK[target.verificationStatus];
 
     const patch: UpdateCatalogInput = {
       brand: target.brand ?? source.brand,
@@ -425,8 +456,7 @@ export class CatalogService {
       patch.verificationConfidence = source.verificationConfidence;
       patch.lastVerifiedAt = source.lastVerifiedAt;
     } else if (
-      VERIFICATION_RANK[source.verificationStatus] ===
-        VERIFICATION_RANK[target.verificationStatus] &&
+      VERIFICATION_RANK[source.verificationStatus] === VERIFICATION_RANK[target.verificationStatus] &&
       !target.imageUrl &&
       source.imageUrl
     ) {

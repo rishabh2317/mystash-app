@@ -1,3 +1,4 @@
+import {registerCollectionWeb} from './collectionWeb';
 import {createUserService} from '../user/factory';
 import express,{type Express,type Request,type Response} from 'express';
 import {readFileSync,existsSync} from 'node:fs';
@@ -13,8 +14,9 @@ export function withPublicFavicon(source:string){
  return source.replace(/<link\b[^>]*rel=["'](?:shortcut icon|icon)["'][^>]*>/gi,'').replace('</head>',`${icons}</head>`);
 }
 export function registerPublicStashWeb(app:Express){
- const directory=resolve(process.env.PUBLIC_STASH_WEB_DIR??'public-web'),entry=resolve(directory,'index.html'),svc=new PublicStashService(createSupabaseAdmin());
+ const directory=resolve(process.env.PUBLIC_STASH_WEB_DIR??'public-web'),entry=resolve(directory,'index.html'),admin=createSupabaseAdmin(),svc=new PublicStashService(admin);
  const releaseHtml=existsSync(entry)?withPublicFavicon(readFileSync(entry,'utf8')):null;
+ registerCollectionWeb(app,admin,svc,releaseHtml,escapeHtml);
  // The marketing homepage has its own static entry; shared links keep the Expo entry.
  const homepage=resolve(directory,'home/index.html');
  app.use('/home',express.static(resolve(directory,'home'),{maxAge:'1h',fallthrough:false}));
@@ -37,7 +39,7 @@ export function registerPublicStashWeb(app:Express){
  });
  app.get('/.well-known/apple-app-site-association',(_req,res)=>{
   const team=process.env.MYSTASH_APPLE_TEAM_ID;if(!team||!/^[A-Z0-9]{10}$/.test(team)){res.status(404).json({error:'Association not configured'});return;}
-  res.json({applinks:{apps:[],details:[{appID:`${team}.com.anonymous.Mystash`,paths:['/stash/*','/creator/*']}]}});
+  res.json({applinks:{apps:[],details:[{appID:`${team}.com.anonymous.Mystash`,paths:['/stash/*','/creator/*','/collection/*']}]}});
  });
  app.get('/creator/:username',async(req,res)=>{
   res.set('Cache-Control','private, no-store').set('X-Robots-Tag','noindex');

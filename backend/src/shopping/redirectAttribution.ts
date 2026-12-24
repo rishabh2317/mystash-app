@@ -8,7 +8,7 @@ export async function resolveRedirectAttribution(admin: SupabaseClient, input: {
   const empty: Attribution = { collectionId: null, tagId: null, creatorId: null, videoId: null };
   let collectionId = input.collectionId;
   let videoId: string | null = null;
-  if (input.videoId) {
+  if (input.videoId && input.videoId !== 'reel-session:' + collectionId) {
     const { data, error } = await admin.from('videos').select('id,collection_id').eq('id', input.videoId).maybeSingle();
     if (error || !data || !data.collection_id || (collectionId && collectionId !== data.collection_id)) return empty;
     collectionId = data.collection_id;

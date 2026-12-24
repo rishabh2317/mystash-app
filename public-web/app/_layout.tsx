@@ -1,3 +1,4 @@
+import { CollectionEngagementProvider } from '@/src/services/collectionEngagement';
 import React, { useState } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { Stack } from 'expo-router';
@@ -64,7 +65,7 @@ export default function Layout() {
     <ThemeModeProvider initialMode="nebula" colorOverrides={websiteColors}>
       <AuthProvider>
         {!proof && <AnalyticsHost />}
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: websiteColors.canvas } }} />
+        <CollectionEngagementProvider><Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: websiteColors.canvas } }} /></CollectionEngagementProvider>
         {!proof && <Privacy />}
       </AuthProvider>
     </ThemeModeProvider>

@@ -71,7 +71,8 @@ type EdgeIngestBody = {
   videoTitle?: string;
   thumbnail?: string;
   stashScore?: number;
-  products: Array<{
+  products: {
+    creatorState?: string;
     id: string;
     name: string;
     price: string;
@@ -84,7 +85,7 @@ type EdgeIngestBody = {
     catalogProductId?: string;
     resolutionStatus?: 'VERIFIED' | 'UNVERIFIED' | 'UNRESOLVED';
     brand?: string | null;
-  }>;
+  }[];
   status: string;
   errorMessage?: string;
   extractionSource?: string;
@@ -154,7 +155,7 @@ export const INGEST_ASYNC_POLL_INTERVAL_MS = 3000;
 export async function loadIngestDraftPayload(ingestId: string): Promise<IngestDraftPayload | null> {
   const { data: ir, error: irErr } = await supabase
     .from('ingest_requests')
-    .select('id, source_url, platform, video_title, thumbnail, stash_score, status')
+    .select('id, source_url, platform, video_title, thumbnail, stash_score, status, watch_url, creator_caption')
     .eq('id', ingestId)
     .maybeSingle();
 
@@ -168,7 +169,7 @@ export async function loadIngestDraftPayload(ingestId: string): Promise<IngestDr
     .from('ingest_draft_products')
     .select(
       `external_id, name, price, currency, image, affiliate_url, merchant_url, provider, confidence, brand,
-       catalog_product_id, resolution_status,
+       catalog_product_id, resolution_status, creator_state,
        catalog_products (
          id, name, brand, merchant, image_url, price, currency,
          description, availability, verification_status, last_verified_at, metadata
@@ -239,13 +240,15 @@ export async function loadIngestDraftPayload(ingestId: string): Promise<IngestDr
     if (cat) {
       return {
         id: r.external_id as string,
-        name: cat.name,
-        price: cat.price || '—',
-        currency: cat.currency ?? undefined,
+        creatorState: r.creator_state ?? undefined,
+        merchantUrl: r.merchant_url ?? undefined,
+        name: r.creator_state ? r.name : cat.name,
+        price: (r.creator_state ? r.price : cat.price) || '—',
+        currency: (r.creator_state ? r.currency : cat.currency) ?? undefined,
         provider: cat.merchant || 'catalog',
         affiliateUrl: '',
         merchant: cat.merchant ?? undefined,
-        image: cat.image_url ?? undefined,
+        image: (r.creator_state ? r.image : cat.image_url) ?? undefined,
         confidence: (r.confidence as number) ?? undefined,
         catalogProductId,
         resolutionStatus,
@@ -282,6 +285,7 @@ export async function loadIngestDraftPayload(ingestId: string): Promise<IngestDr
     }
     return {
       id: r.external_id as string,
+      creatorState: r.creator_state ?? undefined,
       name: r.name as string,
       price: r.price as string,
       currency: (r.currency as string) ?? undefined,
@@ -309,6 +313,8 @@ export async function loadIngestDraftPayload(ingestId: string): Promise<IngestDr
   return {
     ingestId: ir.id as string,
     sourceUrl: ir.source_url as string,
+    watchUrl: ir.watch_url ?? undefined,
+    caption: ir.creator_caption ?? undefined,
     platform: (ir.platform as IngestDraftPayload['platform']) ?? 'unknown',
     videoTitle: (ir.video_title as string) ?? undefined,
     thumbnail: (ir.thumbnail as string) ?? undefined,
@@ -385,6 +391,25 @@ export async function updateIngestVideoTitle(ingestId: string, videoTitle: strin
       updated_at: new Date().toISOString(),
     })
     .eq('id', ingestId);
+  if (error) throw error;
+}
+
+export async function fetchStudioVideo(url: string, signal: AbortSignal): Promise<{ title?: string; thumbnail?: string }> {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session || signal.aborted) return {};
+  const response = await fetch(getIngestApiBaseOrThrow() + '/ingest/video-preview', {
+    method: 'POST', signal,
+    headers: { Authorization: 'Bearer ' + data.session.access_token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source_url: url }),
+  });
+  return response.ok ? response.json() : {};
+}
+
+export async function saveCollectionDraft(id: string, title: string, caption: string, video: string, thumbnail?: string) {
+  const { error } = await supabase.from('ingest_requests').update({
+    video_title: title.trim().slice(0,200) || null, creator_caption: caption.slice(0,800),
+    thumbnail: thumbnail || null, watch_url: video.trim() || null, updated_at: new Date().toISOString(),
+  }).eq('id',id).eq('platform','collection').in('status',['ready_for_review','review_required','draft']);
   if (error) throw error;
 }
 
@@ -503,7 +528,7 @@ export async function submitManualProductLinks(
     );
   }
 
-  const json = parsed as EdgeIngestBody & { error?: string; failedProductUrls?: string[] };
+  const json = parsed as EdgeIngestBody & { error?: string; duplicateCount?: number; failedProductUrls?: string[] };
   if (!res.ok) {
     throw new Error(normalizeIngestError(json.error ?? `HTTP ${res.status}`));
   }
@@ -523,7 +548,7 @@ export async function submitManualProductLinks(
   const failedProductUrls = Array.isArray(json.failedProductUrls)
     ? json.failedProductUrls.filter((u): u is string => typeof u === 'string')
     : undefined;
-  return { ingestId: draft.ingestId, status: 'ok', draft, failedProductUrls };
+  return { ingestId: draft.ingestId, status: 'ok', draft, failedProductUrls, duplicateCount: json.duplicateCount };
 }
 
 /**
@@ -577,6 +602,7 @@ export async function appendManualProductsToIngest(
     error?: string;
     code?: string;
     failedProductUrls?: string[];
+    duplicateCount?: number;
     noop?: boolean;
   };
   if (!res.ok) {
@@ -596,6 +622,7 @@ export async function appendManualProductsToIngest(
     status: 'ok',
     draft,
     failedProductUrls,
+    duplicateCount: json.duplicateCount,
     noop: json.noop === true,
   };
 }
@@ -722,6 +749,9 @@ type PublishIngestBody = {
   selected_product_ids: string[];
   source_url: string;
   platform: string;
+  watch_url?: string;
+  video_title?: string;
+  caption?: string;
   reject_all: boolean;
 };
 
@@ -811,6 +841,9 @@ export async function publishIngestSelection(
       selected_product_ids: ids,
       source_url: draft.sourceUrl,
       platform: draft.platform,
+      watch_url: draft.watchUrl,
+      video_title: draft.videoTitle,
+      caption: draft.caption,
       reject_all: false,
     });
     // Older servers acknowledged all finalized states without returning IDs. Confirm
@@ -825,7 +858,7 @@ export async function publishIngestSelection(
       return { ok: true, videoId: result.videoId, collectionId: result.collectionId };
     }
     return { ok: false, error: result.error ?? 'Publish failed' };
-  }, JSON.stringify([...new Set(ids)].sort()));
+  }, JSON.stringify([[...new Set(ids)].sort(),draft.watchUrl,draft.caption]));
 }
 
 export async function rejectIngestRequest(ingestId: string, draft: IngestDraftPayload): Promise<{ ok: boolean; error?: string }> {
@@ -843,4 +876,31 @@ export async function rejectIngestRequest(ingestId: string, draft: IngestDraftPa
     return { ok: true };
   }
   return { ok: false, error: result.error ?? 'Reject failed' };
+}
+
+export async function saveStudioProduct(
+  ingestId: string,
+  externalId: string,
+  fields: { name: string; price: string; currency: string; image?: string } | { retryPreview: true },
+) {
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) throw Error('Sign in required.');
+  const response = await fetch(
+    getIngestApiBaseOrThrow() +
+      '/ingest/' +
+      encodeURIComponent(ingestId) +
+      '/products/' +
+      encodeURIComponent(externalId),
+    {
+      method: 'PATCH',
+      headers: { Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+    },
+  );
+  if (!response.ok) throw Error((await response.json()).error || 'Could not save product details.');
+  const draft = await loadOrResumeIngestDraft(ingestId);
+  if (!draft) throw Error('Reopen this draft to see your changes.');
+  return draft;
 }

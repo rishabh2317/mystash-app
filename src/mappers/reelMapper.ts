@@ -13,6 +13,7 @@ export function mapCollectionDetailToReelViewModel(
 
   const products: ReelProductChip[] = detail.products.map((p) => ({
     id: p.id,
+    ...(p.collectionTagId ? {collectionTagId: p.collectionTagId} : {}),
     catalogProductId: p.catalogProductId,
     name: p.title,
     price: p.price?.trim() || '—',
@@ -21,6 +22,7 @@ export function mapCollectionDetailToReelViewModel(
   }));
 
   return {
+    creatorOffer: detail.studio,
     collectionId: detail.collectionId,
     title: detail.title ?? detail.primaryMedia?.title ?? null,
     heroThumbnailUrl: detail.heroThumbnailUrl ?? detail.primaryMedia?.thumbnailUrl ?? null,
@@ -47,6 +49,8 @@ export function mapCollectionDetailToReelViewModel(
  */
 export function mapReelViewModelToVideo(reel: ReelViewModel): Video {
   const products: Product[] = reel.products.map((p) => ({
+    creatorOffer: reel.creatorOffer,
+    ...(p.collectionTagId ? {collectionTagId: p.collectionTagId} : {}),
     id: p.id,
     name: p.name,
     price: p.price,

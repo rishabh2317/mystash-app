@@ -19,6 +19,8 @@ export type AuthIntentAction =
 export type AddToCartAuthIntent = {
   intent: typeof AUTH_INTENT_ADD_TO_CART;
   catalogProductId: string;
+  collectionProductTagId?: string;
+  videoProductId?: string;
   collectionId?: string;
 };
 
@@ -44,6 +46,8 @@ export type AuthIntent =
 export type ProfileAuthIntentParams = {
   intent?: string | string[];
   catalogProductId?: string | string[];
+  collectionProductTagId?: string | string[];
+  videoProductId?: string | string[];
   creatorId?: string | string[];
   username?: string | string[];
   collectionId?: string | string[];
@@ -106,6 +110,14 @@ export function parseAddToCartIntent(
   if (!catalogProductId || !isValidCatalogProductId(catalogProductId)) return null;
 
   const collectionId = firstParam(params.collectionId)?.trim();
+  const tag = firstParam(params.collectionProductTagId);
+  const row = firstParam(params.videoProductId);
+  if (tag != null || row != null) {
+    const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+    if (!collectionId || !uuid.test(collectionId) || !uuid.test(tag ?? row ?? '') || (tag != null && row != null)) return null;
+    return { intent: AUTH_INTENT_ADD_TO_CART, catalogProductId, collectionId,
+      ...(tag ? {collectionProductTagId:tag} : {videoProductId:row}) };
+  }
   return { intent: AUTH_INTENT_ADD_TO_CART, catalogProductId, ...(collectionId && isValidCollectionId(collectionId) ? { collectionId } : {}) };
 }
 
@@ -157,13 +169,13 @@ export function parseAuthIntent(params: ProfileAuthIntentParams): AuthIntent | n
   );
 }
 
-export function buildAddToCartLoginHref(catalogProductId: string, collectionId?: string | null): {
+export function buildAddToCartLoginHref(catalogProductId: string, collectionId?: string | null, collectionProductTagId?: string, videoProductId?: string): {
   pathname: '/(tabs)/profile';
   params: AddToCartAuthIntent;
 } | null {
   const parsed = parseAddToCartIntent({
     intent: AUTH_INTENT_ADD_TO_CART,
-    catalogProductId, collectionId: collectionId ?? undefined,
+    catalogProductId, collectionId: collectionId ?? undefined, collectionProductTagId, videoProductId,
   });
   if (!parsed) return null;
   return {
@@ -246,6 +258,8 @@ export function appendAuthIntentToRedirectUrl(
       `${beforeHash}${sep}` +
       `intent=${encodeURIComponent(validated.intent)}` +
       `&catalogProductId=${encodeURIComponent(validated.catalogProductId)}` +
+      (validated.collectionProductTagId ? '&collectionProductTagId=' + encodeURIComponent(validated.collectionProductTagId) : '') +
+      (validated.videoProductId ? '&videoProductId=' + encodeURIComponent(validated.videoProductId) : '') +
       (validated.collectionId ? `&collectionId=${encodeURIComponent(validated.collectionId)}` : '') +
       hash
     );

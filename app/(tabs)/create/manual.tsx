@@ -36,8 +36,7 @@ function normalizeHttpUrl(s: string): string | null {
   try {
     const u = new URL(t);
     if (u.protocol !== 'http:' && u.protocol !== 'https:') return null;
-    u.hash = '';
-    return u.href;
+    return t;
   } catch {
     return null;
   }

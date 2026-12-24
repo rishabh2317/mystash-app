@@ -65,7 +65,7 @@ export function CreateStudioStepper({ active, progress, onPressStep }: Props) {
               accessibilityRole="tab"
               accessibilityState={{ selected: isCurrent, disabled: !unlocked }}
               accessibilityHint={
-                unlocked ? undefined : id === 'products' ? 'Select a video first' : 'Add a product first'
+                unlocked ? undefined : progress.hasProducts ? 'Add a video first' : 'Add a product first'
               }
               accessibilityLabel={`${copy.index} ${copy.label}`}
               style={({ pressed }) => [

@@ -1,0 +1,261 @@
+.mc-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  background: var(--paper);
+  color: var(--ink);
+}
+.mc,
+.mc * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.mc {
+  max-width: 1100px;
+  margin: auto;
+  padding: 0 5% 48px;
+  font:
+    16px/1.45 Inter_400Regular,
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+.mc a {
+  color: inherit;
+  text-decoration: none;
+}
+.mc header,
+.mc-actions,
+.mc-logo,
+.mc-author,
+.mc-buy,
+.mc button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.mc header,
+.mc-buy {
+  justify-content: space-between;
+}
+.mc header {
+  padding: 18px 0;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 32px;
+}
+.mc-logo {
+  font:
+    22px Inter_700Bold,
+    sans-serif;
+  letter-spacing: -1px;
+}
+.mc-logo img,
+.mc-author img {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+.mc button {
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font:
+    14px Inter_600SemiBold,
+    sans-serif;
+  min-height: 44px;
+  cursor: pointer;
+  border-radius: 24px;
+  padding: 0 15px;
+  white-space: nowrap;
+  justify-content: center;
+}
+.mc button:hover,
+.mc button[aria-pressed='true'] {
+  background: var(--layer);
+}
+.mc button:disabled {
+  opacity: 0.7;
+}
+.mc-grid {
+  display: grid;
+  grid-template-columns: 4fr 5fr;
+  gap: 5%;
+}
+.mc .mc-author,
+.mc small {
+  color: var(--accent);
+  font-size: 14px;
+}
+.mc h1,
+.mc h2,
+.mc h3 {
+  font-family: Inter_600SemiBold, sans-serif;
+  font-weight: normal;
+  line-height: 1.22;
+  margin: 12px 0;
+}
+.mc h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  letter-spacing: -0.04em;
+}
+.mc h2 {
+  font-size: 22px;
+  margin-top: 0;
+}
+.mc h3 {
+  font-size: 17px;
+  margin: 4px 0 14px;
+}
+.mc-caption,
+.mc-disclosure {
+  color: var(--muted);
+  white-space: pre-line;
+}
+.mc-disclosure {
+  font-size: 14px;
+  margin: 0 0 16px;
+}
+.mc-poster,
+.mc-picture,
+.mc-bag {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--surface);
+  border-radius: 16px;
+}
+.mc-poster {
+  position: relative;
+  aspect-ratio: 16/10;
+  margin-top: 20px;
+}
+.mc-poster img,
+.mc-picture img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-height: 0;
+}
+.mc-poster > span:last-child:not(.mc-bag) {
+  position: absolute;
+  left: 14px;
+  bottom: 14px;
+  padding: 11px 16px;
+  border-radius: 25px;
+  background: var(--night);
+  color: var(--on-night);
+  font-size: 14px;
+}
+.mc-item {
+  display: grid;
+  grid-template-columns: 28% 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 0;
+  border-top: 1px solid var(--line);
+}
+.mc-picture {
+  aspect-ratio: 1;
+}
+.mc-picture img {
+  object-fit: contain;
+  background: var(--photo-matte);
+}
+.mc-bag {
+  height: 48px;
+  width: 48px;
+  background: var(--layer);
+  border-radius: 50%;
+}
+.mc-buy {
+  font-size: 14px;
+  flex-wrap: wrap;
+}
+.mc-buy button {
+  background: var(--action);
+  color: white;
+  border: 0;
+}
+.mc-buy button:hover {
+  background: var(--action-hover);
+}
+.mc [role='alert'] {
+  color: var(--error);
+  font-size: 14px;
+}
+.mc-more,
+.mc footer {
+  margin-top: 32px;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+.mc-more > div {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 18px;
+}
+.mc-more .mc-picture {
+  margin-bottom: 10px;
+  aspect-ratio: 4/3;
+}
+.mc-more img {
+  object-fit: cover;
+}
+@media (max-width: 760px) {
+  .mc-grid {
+    grid-template-columns: 1fr;
+    gap: 26px;
+  }
+  .mc header {
+    margin-bottom: 22px;
+  }
+  .mc-more > div {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .mc button {
+    font-size: 13px;
+    padding: 0 11px;
+    gap: 5px;
+  }
+  .mc-logo {
+    font-size: 19px;
+    gap: 4px;
+  }
+  .mc-logo img {
+    width: 26px;
+    height: 26px;
+  }
+  .mc h3 {
+    font-size: 16px;
+  }
+  .mc-item {
+    gap: 12px;
+  }
+}
+@media (max-width: 360px) {
+  .mc-logo img {
+    display: none;
+  }
+  .mc-actions {
+    gap: 4px;
+  }
+}
+
+.mc-clamp {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mc button.mc-expand {
+  background: transparent;
+  padding: 0;
+  border: 0;
+  color: var(--accent);
+  margin: -10px 0;
+}
+.mc .mc-cover img {
+  object-fit: contain;
+  background: var(--photo-matte);
+}

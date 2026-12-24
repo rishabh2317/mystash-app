@@ -137,6 +137,7 @@ export class SupabaseCatalogRepository implements CatalogRepository {
     for (let i = 0; i < 5; i++) {
       const existing = await this.findBySlug(slug);
       if (!existing) break;
+      if (input.canonicalSlug.startsWith('studio-') && input.verificationSource.startsWith('creator_')) return existing;
       slug = `${input.canonicalSlug}-${i + 2}`;
     }
 

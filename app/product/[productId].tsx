@@ -39,6 +39,9 @@ function firstParam(value: string | string[] | undefined): string | null {
 export default function ProductPageScreen() {
   const { tokens } = useThemeMode();
   const params = useLocalSearchParams<{
+    collectionId?: string | string[];
+    creatorOffer?: string | string[];
+    collectionTagId?: string | string[];
     productId?: string | string[];
     contentSourceId?: string | string[];
     imageFind?: string | string[];
@@ -141,7 +144,9 @@ export default function ProductPageScreen() {
       {loadState === 'error' ? <FailureState error={error} title={PRODUCT_PAGE_COPY.loadError} onRetry={()=>void load()} fill /> : null}
       {page && error ? <FailureState error={error} variant="inline" onRetry={()=>void load()} /> : null}
       {(loadState === 'content' || loadState === 'contentRefreshing') && page ? (
-        <ProductPage photoRetry={retry} photoSource={capture && <ProductSourceCard photo label="Photo" title="View original photo" onPress={()=>setOriginal(requestIdentity)}/>}
+        <ProductPage collectionId={firstParam(params.collectionId)}
+          creatorOffer={!userImportId && firstParam(params.creatorOffer)==='1'}
+          collectionTagId={firstParam(params.collectionTagId) ?? undefined} photoRetry={retry} photoSource={capture && <ProductSourceCard photo label="Photo" title="View original photo" onPress={()=>setOriginal(requestIdentity)}/>}
           capture={capture} onCollapse={onCollapse} page={page} measurementSurface={userImportId&&process.env.EXPO_PUBLIC_FIND_MEASUREMENT_ENABLED==='true'?'find':'product'} />
       ) : null}
       {capture && userImportId && original===requestIdentity && <PrivateOriginalModal id={userImportId} onClose={()=>setOriginal(null)}/>}

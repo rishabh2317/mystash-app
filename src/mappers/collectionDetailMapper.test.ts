@@ -109,3 +109,14 @@ describe('collectionDetailMapper', () => {
     assert.equal(detail.creator.username, 'alex');
   });
 });
+
+it('keeps Studio tag identity when a collection is opened as a Reel', async () => {
+  const { mapCollectionDetailToReelViewModel, mapReelViewModelToVideo } = await import('./reelMapper');
+  const detail = mapAggregateToCollectionDetail({
+    ...baseAggregate, collection: { ...baseAggregate.collection, originPlatform: 'collection' },
+  }, new Map());
+  const video = mapReelViewModelToVideo(mapCollectionDetailToReelViewModel(detail));
+  assert.ok(video.products);
+  assert.deepEqual(video.products.map(p => p.collectionTagId), ['tag-1', 'tag-2']);
+  assert.ok(video.products.every(p => p.creatorOffer));
+});

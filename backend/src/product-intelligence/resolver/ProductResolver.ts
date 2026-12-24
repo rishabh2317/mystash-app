@@ -202,6 +202,15 @@ export class ProductResolver {
     onSearchCandidates?: ResolveIngestOptions['onSearchCandidates'],
   ): Promise<ResolveDraftResult> {
     const norm = this.normalizer.normalize(draft);
+    // Only Studio rows admitted by the authenticated manual ingestion path.
+    // User imports and legacy drafts retain their original search/match policy.
+    if (promoteOnMiss && draft.studioSource && draft.creatorSuppliedUrl && draft.merchantUrl) {
+      const product = await this.catalog.resolveStudioProduct({
+        draftId:draft.draftId,source:draft.studioSource,name:draft.name,url:draft.merchantUrl,
+        image:draft.image,brand:draft.brand,price:draft.price,currency:draft.currency,
+      });
+      return this.finishWithCatalog(draft, 0, product, 0, 'studio_link', draft.studioSource);
+    }
     const specificity = scoreProductSpecificity(draft, norm, this.cfg.specificityMin);
     // Creator keeps the score gate. User search may also proceed for a brand
     // plus a distinctive line, then the same identity gate decides attachment.
@@ -1118,7 +1127,7 @@ export class ProductResolver {
     opts: { persistDraft?: boolean } = {},
   ): Promise<ResolveDraftResult> {
     // preferredShoppingUrl: configured URL / preferred-merchant exact / resolver — never force to merchantUrl.
-    const merchantUrl = product.merchantUrl;
+    const merchantUrl = draft.studioSource ? draft.merchantUrl ?? null : product.merchantUrl;
 
     const status: VerificationStatus = product.verificationStatus;
     const result: ResolveDraftResult = {
@@ -1185,11 +1194,11 @@ export class ProductResolver {
       affiliateUrl: result.affiliateUrl,
       aiConfidence: result.aiConfidence,
       matchConfidence: result.matchConfidence,
-      displayName: product?.name,
+      displayName: draft?.studioSource ? draft.name : product?.name,
       // Never erase the extraction image when catalog enrichment has no image.
-      displayImage: product?.imageUrl?.startsWith('http') ? product.imageUrl : undefined,
-      displayPrice: product?.price && product.price !== '—' ? product.price : undefined,
-      displayCurrency: product?.currency,
+      displayImage: draft?.studioSource ? draft.image ?? undefined : product?.imageUrl?.startsWith('http') ? product.imageUrl : undefined,
+      displayPrice: draft?.studioSource ? draft.price ?? undefined : product?.price && product.price !== '—' ? product.price : undefined,
+      displayCurrency: draft?.studioSource ? draft.currency : product?.currency,
       // Keep provider='manual' so CollectionProductTag mapping stays CREATOR_MANUAL.
       displayProvider: draft?.creatorSuppliedUrl ? undefined : product?.merchant,
       displayBrand: product?.brand,

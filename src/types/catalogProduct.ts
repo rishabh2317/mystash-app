@@ -3,6 +3,9 @@
 export type CatalogVerificationStatus = 'VERIFIED' | 'UNVERIFIED' | 'UNRESOLVED' | 'RESOLVING';
 
 export type CatalogProductViewModel = {
+  collectionTagId?: string;
+  videoProductId?: string;
+  studioCollectionId?: string;
   id: string;
   /** Backend catalog identity used only to request the shopping redirect. */
   catalogProductId: string | null;

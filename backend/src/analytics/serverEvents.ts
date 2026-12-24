@@ -49,6 +49,6 @@ export async function recordOutboundObservation(admin:SupabaseClient,req:Request
  const supplied=String(req.headers['x-mystash-outbound-id']);const id=UUID.test(supplied)?supplied:randomUUID();
  const envelope=common(req,id);if(!envelope)return;
  await bounded(ingestMeasurement(admin,userId,ctx,[{...envelope,event_name:'merchant.outbound_resolved',entity_type:'product',
-  entity_id:input.productId,namespace:input.namespace,collection_id:input.collectionId??undefined,surface:process.env.PUBLIC_STASH_ENABLED==='true'&&UUID.test(String(req.query?.publicStashId))?'public_stash':process.env.FIND_MEASUREMENT_ENABLED==='true'&&req.headers['x-mystash-surface']==='find'?'find':'product',
+  entity_id:input.productId,namespace:input.namespace,collection_id:input.collectionId??undefined,surface:process.env.PUBLIC_STASH_ENABLED==='true'&&UUID.test(String(req.query?.publicStashId))?'public_stash':process.env.FIND_MEASUREMENT_ENABLED==='true'&&req.headers['x-mystash-surface']==='find'?'find':input.collectionId?'collection':'product',
   properties:{destination_kind:input.destinationKind,affiliate:input.affiliate,request_id:id,...(process.env.PUBLIC_STASH_ENABLED==='true'&&UUID.test(String(req.query?.publicStashId))?{public_stash_id:String(req.query?.publicStashId)}:{})}}],'server'));
 }

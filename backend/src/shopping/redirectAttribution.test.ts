@@ -29,3 +29,11 @@ describe('shopping redirect attribution', () => {
     assert.equal(result.creatorId, null);
   });
 });
+
+it('uses the collection for standalone Reel sessions', async () => {
+  const result = await resolveRedirectAttribution(admin(published, [{ id: 'tag' }]), {
+    ...input, videoId: 'reel-session:collection',
+  });
+  assert.equal(result.creatorId, 'actual-owner');
+  assert.equal(result.videoId, null);
+});

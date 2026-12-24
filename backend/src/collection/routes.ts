@@ -154,6 +154,7 @@ export function registerCollectionRoutes(app: Express): void {
         return;
       }
       const result = await svc.listPublishedPublicByCreator(creatorId, {
+        videosOnly: req.query.videos === '1',
         limit: limitRaw,
         cursor,
       });

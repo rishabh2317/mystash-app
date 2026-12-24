@@ -1,3 +1,5 @@
+import { studioVideoMetadata, videoPoster } from './manualIngest';
+import { studioVideo } from './pipeline/studioVideo';
 import { withOperation, linkOperation } from './finops/meter';
 import type { Request, Response } from 'express';
 import crypto from 'node:crypto';
@@ -57,6 +59,9 @@ async function publishForUser(req: Request, res: Response,
       selected_product_ids?: string[];
       source_url?: string;
       platform?: string;
+      watch_url?: string;
+      video_title?: string;
+      caption?: string;
       reject_all?: boolean;
     };
 
@@ -86,7 +91,7 @@ async function publishForUser(req: Request, res: Response,
     const { data: ingest, error: ingErr } = await admin
       .from('ingest_requests')
       .select(
-        'id, user_id, source_url, platform, status, video_title, thumbnail, stash_score, collection_id, video_id',
+        'id, user_id, source_url, platform, status, watch_url, video_title, thumbnail, stash_score, collection_id, video_id',
       )
       .eq('id', ingestId)
       .maybeSingle();
@@ -172,6 +177,9 @@ async function publishForUser(req: Request, res: Response,
 
     const { drafts, totalDraftRows } = resolveResult;
 
+    if (resolveResult.unmatchedSelectedIds.length && drafts.length) {
+      res.status(409).json({error:'Product selection changed. Reopen this draft.'}); return;
+    }
     if (!drafts.length) {
       const detail =
         totalDraftRows === 0
@@ -190,13 +198,33 @@ async function publishForUser(req: Request, res: Response,
       return;
     }
 
-    const sourceUrl = ingest.source_url as string;
-    const platform = (ingest.platform as string) || detectPlatform(sourceUrl);
+    const manual = ingest.platform === 'collection';
+    if(manual && drafts.some(d=>d.creator_state?.startsWith('pending_') || !d.catalog_product_id || d.resolution_status==='UNRESOLVED')){
+      res.status(409).json({error:'Complete or remove unfinished products before publishing.'});return;
+    }
+    const watch = manual && typeof body.watch_url === 'string' ? body.watch_url.trim() : '';
+    const identity = studioVideo(watch);
+    if (manual && !identity) {
+      res.status(400).json({ error: 'Add a YouTube video or Instagram Reel before publishing.' });
+      return;
+    }
+    const sourceUrl = identity?.canonicalUrl ?? (ingest.source_url as string);
+    const platform = identity?.platform ?? ((ingest.platform as string) || detectPlatform(sourceUrl));
+    const noVideo = platform === 'collection';
     const ytId = platform === 'youtube' ? extractYouTubeVideoId(sourceUrl) : null;
+    const requestedTitle = typeof body.video_title === 'string' ? body.video_title.trim().slice(0, 200) : '';
+    const savedTitle = (ingest.video_title as string | null)?.trim();
+    const sameVideo = manual && ingest.watch_url === sourceUrl;
+    const savedPoster = sameVideo ? videoPoster(ingest.thumbnail, platform) : undefined;
+    const preview = manual && (!requestedTitle || !savedPoster) ? await studioVideoMetadata(sourceUrl) : null;
+    const videoTitle = manual
+      ? requestedTitle || (sameVideo && savedTitle !== 'My collection' && !drafts.some(d => d.name === savedTitle) && savedTitle)
+        || preview?.title || (ytId ? 'YouTube video' : 'Instagram Reel')
+      : savedTitle || drafts[0]!.name;
     const thumb =
-      (ingest.thumbnail as string) ||
-      (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : 'https://picsum.photos/seed/publish/640/1136');
-    const embedUrl = transformToEmbedUrl(sourceUrl, platform) ?? sourceUrl;
+      (manual ? savedPoster || preview?.thumbnail : ingest.thumbnail as string) ||
+      (ytId ? `https://img.youtube.com/vi/${ytId}/hqdefault.jpg` : manual ? '' : 'https://picsum.photos/seed/publish/640/1136');
+    const embedUrl = noVideo ? null : transformToEmbedUrl(sourceUrl, platform) ?? sourceUrl;
     const first = drafts[0]!;
     const meta = user.user_metadata as Record<string, string | undefined>;
     const handle =
@@ -218,8 +246,9 @@ async function publishForUser(req: Request, res: Response,
         user: authUser,
         ingestId,
         sourceUrl,
-        platform,
-        title: (ingest.video_title as string) || first.name,
+        // A recovered Studio draft retains its creator origin. Attach its video below.
+        platform: manual ? 'collection' : platform,
+        title: videoTitle,
         thumbnailUrl: thumb,
         existingCollectionId: (ingest.collection_id as string) ?? null,
         statusHint: 'ready_for_review',
@@ -228,9 +257,21 @@ async function publishForUser(req: Request, res: Response,
       // Creation+link is atomic in the DB. If a prior request stopped before
       // attaching media, repair that checkpoint on the same Collection identity.
       const aggregate = await collectionService.getAggregate(collectionId);
-      if (aggregate && !aggregate.media.some((media) => media.isPrimary) && aggregate.collection.status !== 'published') {
+      const primary = aggregate?.media.find(m => m.isPrimary);
+      if (manual && primary && primary.canonicalUrl !== sourceUrl) {
+        res.status(409).json({error:'This draft already has a video. Retry with the same video.'}); return;
+      }
+      if (manual && aggregate?.collection.status !== 'published') {
+        const {error} = await admin.from('collections').update({
+          title: videoTitle, hero_thumbnail_url: thumb || null,
+          ...(typeof body.caption === 'string' ? { caption: body.caption.trim().slice(0, 800) } : {}),
+        })
+          .eq('id',collectionId).eq('creator_id',user.id);
+        if (error) throw error;
+      }
+      if (!noVideo && aggregate && !aggregate.media.some((media) => media.isPrimary) && aggregate.collection.status !== 'published') {
         await collectionService.attachPrimaryExternalSource({ collectionId, userId: user.id,
-          sourceUrl, embedUrl, thumbnailUrl: thumb, title: (ingest.video_title as string) || first.name,
+          sourceUrl, embedUrl, thumbnailUrl: thumb, title: videoTitle,
           sourceProvider: platform === 'unknown' ? 'web' : platform });
       }
     } catch (e) {
@@ -256,9 +297,11 @@ async function publishForUser(req: Request, res: Response,
           try {
             const { syncCollectionFromIngestDrafts } = await import('./collection/ingestBridge');
             await syncCollectionFromIngestDrafts(admin, { ingestId, collectionId, status: 'ready_for_review',
-              title: (ingest.video_title as string) || first.name, thumbnailUrl: thumb });
+              creatorOrder: manual ? drafts.map(d => d.external_id) : undefined,
+              title: videoTitle, thumbnailUrl: thumb });
           } catch (e) {
             logger.warn({ err: e, ingestId, collectionId }, 'publish.collection_tag_sync_failed');
+            throw e;
           }
         },
         publish: () => collectionService.publish({ collectionId, userId: user.id, user: authUser,
@@ -352,7 +395,7 @@ async function publishForUser(req: Request, res: Response,
       const merchantUrl = validHttpUrl(cat.merchant_url) ?? validHttpUrl(d.merchant_url);
       const preferredShoppingUrl =
         validHttpUrl(cat.preferred_shopping_url) ?? merchantUrl;
-      if (merchantUrl && !validHttpUrl(cat.preferred_shopping_url)) {
+      if (!manual && merchantUrl && !validHttpUrl(cat.preferred_shopping_url)) {
         await catalogService.applyShoppingProjection(cat.id, {
           preferredShoppingUrl,
           shoppingProvider: cat.shopping_provider ?? 'merchant',
@@ -369,12 +412,12 @@ async function publishForUser(req: Request, res: Response,
           : 'UNRESOLVED';
 
       productDrafts.push({
-        name: cat.name,
-        price: cat.price || d.price || '—',
-        image: cat.image_url || d.image || 'https://picsum.photos/seed/vp/400/400',
+        name: manual ? d.name : cat.name,
+        price: manual ? d.price || '—' : cat.price || d.price || '—',
+        image: manual ? d.image || '' : cat.image_url || d.image || 'https://picsum.photos/seed/vp/400/400',
         merchant_url: merchantUrl,
         affiliate_url: null,
-        provider: cat.merchant || d.provider || 'catalog',
+        provider: manual ? 'creator_studio' : cat.merchant || d.provider || 'catalog',
         sort_order: i,
         catalog_product_id: cat.id,
         resolution_status: resolutionStatus,
@@ -389,16 +432,16 @@ async function publishForUser(req: Request, res: Response,
       stash_score: Number(publishedCollection.qualityScore ?? ingest.stash_score) || 4.5,
       product_name: first.name,
       embed_url: embedUrl,
-      video_title: (ingest.video_title as string) || first.name,
+      video_title: videoTitle,
       curator_id: `@${handle}`,
       collection_id: collectionId,
     };
 
     const productInserts = buildVideoProductInserts(newVideoId, productDrafts);
     const finalizedProjection = await finalizePublication(admin, ingestId, collectionId,
-      { ...videoRow, id: newVideoId }, productInserts);
+      noVideo ? null : { ...videoRow, id: newVideoId }, productInserts);
     const { videoId, products: inserted } = finalizedProjection;
-    assertIndependentVideoAndCollectionIds(videoId, collectionId);
+    if (videoId) assertIndependentVideoAndCollectionIds(videoId, collectionId);
 
     for (let i = 0; i < drafts.length; i++) {
       const d = drafts[i]!;

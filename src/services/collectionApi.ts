@@ -35,6 +35,8 @@ export type CreatorCollectionsPage = {
 };
 
 export type CreatorPublishedProductDto = {
+  studio?: boolean;
+  collectionTagId?: string;
   catalogProductId: string;
   title: string | null;
   brand: string | null;
@@ -53,10 +55,11 @@ export type CreatorProductsPage = {
 /** Public published Collections for a creator (Creator Profile grid). */
 export async function listCreatorCollections(
   creatorId: string,
-  opts?: { limit?: number; cursor?: string | null },
+  opts?: { videosOnly?: boolean; limit?: number; cursor?: string | null },
 ): Promise<CreatorCollectionsPage> {
   const params = new URLSearchParams();
   params.set('creator_id', creatorId);
+  if (opts?.videosOnly) params.set('videos', '1');
   if (opts?.limit != null) params.set('limit', String(opts.limit));
   if (opts?.cursor) params.set('cursor', opts.cursor);
 
@@ -118,7 +121,10 @@ export async function listCreatorProducts(
 }
 
 /** Public Collection aggregate by id (Collection page + Reel hydration). */
-export async function fetchCollectionById(collectionId: string, signal?: AbortSignal): Promise<CollectionAggregateDto> {
+export async function fetchCollectionById(
+  collectionId: string,
+  signal?: AbortSignal,
+): Promise<CollectionAggregateDto> {
   const id = collectionId.trim();
   if (!id) {
     throw new CollectionApiError('Collection id is required', 400);

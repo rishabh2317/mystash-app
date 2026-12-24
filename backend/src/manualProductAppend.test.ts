@@ -96,3 +96,14 @@ describe('UX-CREATE-B.3 resolve scope contract', () => {
     assert.equal(opts.externalIds.includes('ai_external_1'), false);
   });
 });
+
+it('skips an existing link and repetitions of both links before extracting the new one', () => {
+  const added = 'https://shop.example/added';
+  const next = 'https://shop.example/next';
+  const plan = planManualProductAppend({
+    productUrls: [added, next, added, next],
+    existingExternalIds: [externalIdForProductUrl(added)],
+  });
+  assert.deepEqual(plan.urlsToAdd, [next]);
+  assert.deepEqual(plan.alreadyPresentExternalIds, [externalIdForProductUrl(added)]);
+});

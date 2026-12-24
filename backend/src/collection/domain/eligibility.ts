@@ -11,6 +11,7 @@ export function deriveEligibility(input: {
   visibility: CollectionVisibility;
   moderationState: ModerationState;
   deletedAt: string | null;
+  primaryMediaId?: string | null;
   qualityScore?: number | null;
 }): EligibilityFlags {
   const publiclyAddressable =
@@ -23,14 +24,14 @@ export function deriveEligibility(input: {
     input.qualityScore == null || Number.isFinite(input.qualityScore);
 
   return {
-    feedEligible: publiclyAddressable,
+    feedEligible: publiclyAddressable && Boolean(input.primaryMediaId),
     searchEligible: publiclyAddressable,
     recsEligible: publiclyAddressable && qualityOk,
   };
 }
 
 export function applyEligibilityToCollection(
-  collection: Pick<
+  collection: Partial<Pick<Collection, 'primaryMediaId'>> & Pick<
     Collection,
     'status' | 'visibility' | 'moderationState' | 'deletedAt' | 'qualityScore'
   >,

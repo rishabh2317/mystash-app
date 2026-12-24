@@ -19,3 +19,15 @@ export function parsePage(query:Record<string,unknown>,publicId:string){
  if(query.cursor!==undefined){try{if(typeof query.cursor!=='string'||query.cursor.length>600)throw Error();const c=JSON.parse(Buffer.from(query.cursor,'base64url').toString('utf8'));if(c.stash!==publicId||c.tab!==tab||!UUID.test(c.id)||typeof c.time!=='string'||!Number.isFinite(Date.parse(c.time)))throw Error();time=c.time;after=c.id;}catch{throw new StashError(400,'Invalid cursor');}}
  return {tab:tab as 'products'|'places',limit,time,after};
 }
+
+export type PublicCollection = {
+  id: string;
+  title: string;
+  caption: string | null;
+  studio: boolean;
+  creator: {id:string; name:string|null; username:string|null; avatar:string|null};
+  video: string|null;
+  cover: string|null;
+  products: {tagId:string;productId:string;availability:string|null;title:string;image:string|null;merchant:string|null;price:string|null}[];
+  related: {id:string;title:string;image:string|null}[];
+};

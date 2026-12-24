@@ -75,12 +75,18 @@ export function mapAggregateToCollectionDetail(
   const products = surfaceTags.map((tag) => {
     const catId = tag.catalogProductId?.trim();
     if (catId && catalogById.has(catId)) {
-      return catalogRowToViewModel(catalogById.get(catId)!);
+      const product = catalogRowToViewModel(catalogById.get(catId)!);
+      if (collection.originPlatform === 'collection') {
+        return { ...product, collectionTagId: tag.id, title: tag.nameSnapshot || product.title, heroImage: tag.imageSnapshot || product.heroImage };
+      }
+      return product;
     }
-    return tagSnapshotToViewModel(tag);
+    const snapshot = tagSnapshotToViewModel(tag);
+    return collection.originPlatform === 'collection' ? { ...snapshot, collectionTagId: tag.id } : snapshot;
   });
 
   return {
+    ...(collection.originPlatform === 'collection' ? {studio: true} : {}),
     collectionId: collection.id,
     slug: collection.slug,
     title: collection.title,

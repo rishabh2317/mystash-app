@@ -94,9 +94,10 @@ function mapRowToProduct(row: VideoProductRow): Product {
       // UI/list identity belongs to the video_products relation. Multiple
       // rows may legitimately reference the same catalog product.
       id: row.id,
-      name: cat.name,
+      name: row.provider === 'creator_studio' && row.name ? row.name : cat.name,
       price: cat.price || '—',
-      image: cat.image_url || 'https://picsum.photos/seed/product/200/200',
+      image: (row.provider === 'creator_studio' && row.image) || cat.image_url || 'https://picsum.photos/seed/product/200/200',
+      creatorOffer: row.provider === 'creator_studio',
       provider: cat.merchant ?? undefined,
       catalog_product_id: cat.id,
     };
@@ -104,6 +105,7 @@ function mapRowToProduct(row: VideoProductRow): Product {
   // Legacy rows without catalog FK — still never call external providers at read time.
   return {
     id: row.id,
+    creatorOffer: row.provider === 'creator_studio',
     name: row.name || 'Product',
     price: row.price || '—',
     image: row.image || 'https://picsum.photos/seed/product/200/200',

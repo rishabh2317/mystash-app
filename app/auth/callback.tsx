@@ -26,6 +26,8 @@ export default function AuthCallbackScreen() {
     intent?: string | string[];
     collectionId?: string | string[];
     catalogProductId?: string | string[];
+    collectionProductTagId?: string | string[];
+    videoProductId?: string | string[];
     creatorId?: string | string[];
     username?: string | string[];
   }>();
@@ -41,6 +43,8 @@ export default function AuthCallbackScreen() {
         buildProfileHrefAfterAuth({
           intent: params.intent,
           catalogProductId: params.catalogProductId,
+          collectionProductTagId: params.collectionProductTagId,
+          videoProductId: params.videoProductId,
           collectionId: params.collectionId,
           creatorId: params.creatorId,
           username: params.username,
@@ -82,6 +86,8 @@ export default function AuthCallbackScreen() {
     };
   }, [
     params.catalogProductId,
+    params.collectionProductTagId,
+    params.videoProductId,
     params.collectionId,
     params.code,
     params.creatorId,

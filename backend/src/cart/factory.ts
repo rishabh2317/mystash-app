@@ -32,6 +32,15 @@ export function createCartService(
     catalogPort ?? createCatalogCartPort(admin),
     discovered,
     (owner,ids)=>imageAttributions(admin,owner,ids),
+    async ids => {
+      const studios = new Set(ids);
+      if (!studios.size) return studios;
+      // Legacy Studio rows have only the collection ID. Unknown origins must never
+      // silently route to a generic merchant when an attribution lookup fails.
+      const {data,error}=await admin.from('collections').select('id,origin_platform').in('id',[...studios]);
+      if (!error) for (const row of data ?? []) if (row.origin_platform !== 'collection') studios.delete(row.id);
+      return studios;
+    },
   );
 }
 

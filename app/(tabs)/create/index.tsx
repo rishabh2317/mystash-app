@@ -1,7 +1,11 @@
+import { getYouTubeThumbnailUrl } from '@/src/utils/videoUtils';
+import { saveStudioProduct } from '@/src/services/curation';
+import { pickAndNormalizeAvatar, uploadCreatorProductImage } from '@/src/services/profilePhotoUpload';
+import { shareCollection } from '@/src/services/shareLinks';
 import { StatusBar } from 'expo-status-bar';
 import { CreatorThumbnail, StudioIntro } from '@/components/creator/CreatorPanel';
 import { SectionHeader } from '@/components/ui/SectionHeader';
-import { ICON } from '@/src/theme/controls';
+import { BUTTON, ICON } from '@/src/theme/controls';
 import { EmptyState } from '@/components/status/EmptyState';
 import { useAuth } from '@/contexts/AuthContext';
 import { CreateInlineNotice } from '@/components/create/CreateInlineNotice';
@@ -16,7 +20,6 @@ import { PublishConfirmSheet } from '@/components/create/PublishConfirmSheet';
 import { PublishSuccessScreen } from '@/components/create/PublishSuccessScreen';
 import { StatusBlock } from '@/components/status/StatusBlock';
 import { ActionButton } from '@/components/ui/ActionButton';
-import { ActionChoiceRow } from '@/components/ui/ActionChoiceRow';
 import { Text } from '@/components/ui/Text';
 import { Ionicons } from '@expo/vector-icons';
 import {
@@ -27,7 +30,8 @@ import {
   normalizeIngestError,
   publishIngestSelection,
   rejectIngestRequest,
-  submitIngestUrl,
+  fetchStudioVideo,
+  saveCollectionDraft,
   submitManualProductLinks,
   updateIngestVideoTitle,
   type UserDraftIngestSummary,
@@ -39,7 +43,7 @@ import { typeStyle } from '@/src/theme/typography';
 import { CREATE_COPY, draftResumeStatusLabel } from '@/src/ui/createCopy';
 import { createFieldColors } from '@/src/ui/createChrome';
 import { segmentCreateDrafts, type CreateDraftSegment } from '@/src/ui/createDraftSegments';
-import { createPartialProductLinksMessage, createUnsupportedUrlFieldError } from '@/src/ui/createFeedback';
+import { createUnsupportedUrlFieldError } from '@/src/ui/createFeedback';
 import { selectedProductsCanPublish } from '@/src/services/reviewResolution';
 import { ingestEditorShowsProcessing } from '@/src/ui/createHandoff';
 import { mapVideoExtractionStages } from '@/src/ui/ingestProgressStages';
@@ -62,10 +66,8 @@ import {
 } from '@/src/ui/createPublishRitual';
 import { usePrefersReducedMotion } from '@/src/ui/usePrefersReducedMotion';
 import {
-  studioDefaultIncludeExtracted,
   studioExtractedProducts,
   studioIncludedExtractedProducts,
-  studioPlatformLabel,
   studioProductSourceLabel,
   studioProductsSummaryLabel,
   studioRelativeTime,
@@ -75,10 +77,11 @@ import {
   type StudioStepId,
 } from '@/src/ui/createStudioFlow';
 import type { DraftProduct, IngestDraftPayload } from '@/src/types/curation';
-import { collectStudioProductLinks, MAX_STUDIO_PRODUCT_LINKS, type StudioProductLinkField } from '@/src/ui/createProductLinks';
-import { detectPlatform, isSupportedVideoUrl } from '@/src/utils/videoUtils';
+import { useStudioWorkspace } from '@/src/hooks/useStudioWorkspace';
+import { moveStudioProduct, orderedProducts, parseStudioLinkInput } from '@/src/ui/createProductLinks';
+import { studioVideo } from '@/backend/src/pipeline/studioVideo';
+import { StudioVideoCard } from '@/components/create/StudioVideoCard';
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
-import { Image } from 'expo-image';
 import { Redirect, Stack, useRouter } from 'expo-router';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, BackHandler, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -89,13 +92,41 @@ import { TextInput } from '@/components/ui/TextInput';
 import { appAlerts as Alert } from '@/src/ui/appAlert';
 
 type SelectedVideo = {
+  loading?: boolean;
   sourceUrl: string;
   title?: string;
   thumbnail?: string;
   platform?: string;
 };
 
+function ProductTool({ label, icon, double, disabled, onPress }: {
+  label: string;
+  icon: 'chevron-up' | 'chevron-down' | 'trash-outline';
+  double?: boolean;
+  disabled: boolean;
+  onPress: () => void;
+}) {
+  const tokens = useThemeTokens();
+  const color = icon === 'trash-outline' ? tokens.color.danger : tokens.color.textMuted;
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ disabled }}
+      disabled={disabled} onPress={onPress}
+      style={({ pressed }) => ({
+        width: BUTTON.touchTarget, height: BUTTON.touchTarget, alignItems: 'center', justifyContent: 'center',
+        opacity: disabled ? 0.3 : pressed ? tokens.motion.pressOpacity : 1,
+      })}>
+      <Ionicons name={icon} size={ICON.card} color={color} />
+      {double && <Ionicons name={icon} size={ICON.card} color={color} style={{ marginTop: -tokens.space.sm }} />}
+    </Pressable>
+  );
+}
+
 export default function CreateSubmitScreen() {
+  const { user } = useAuth();
+  return <CreatorEditor key={user?.id ?? 'guest'} />;
+}
+
+function CreatorEditor() {
   const router = useRouter();
   const focused = useIsFocused();
   const { user, loading: authLoading } = useAuth();
@@ -111,19 +142,28 @@ export default function CreateSubmitScreen() {
   const [pasteUrl, setPasteUrl] = useState('');
   const [selectedVideo, setSelectedVideo] = useState<SelectedVideo | null>(null);
   const [draft, setDraft] = useState<IngestDraftPayload | undefined>();
-  const [selectedProducts, setSelectedProducts] = useState<Record<string, boolean>>({});
+  const workspace = useStudioWorkspace(user?.id, draft?.ingestId);
+  const { input: linkInput, order, excluded } = workspace.data;
+  const [showDrafts, setShowDrafts] = useState(false);
+  const [composerOpen, openComposer] = useState(false);
+  const [retrying, setRetrying] = useState('');
   const [productSources, setProductSources] = useState<Record<string, StudioProductSource>>({});
-  const [linkFields, setLinkFields] = useState<StudioProductLinkField[]>([{ id: 0, value: '' }]);
-  const nextLinkId = useRef(1);
   const addLinksLock = useRef(false);
-  const [linkComposerOpen, setLinkComposerOpen] = useState(false);
+  const titleEdited = useRef(false);
   const [storyTitle, setStoryTitle] = useState('');
   const [storyCaption, setStoryCaption] = useState('');
   const [busy, setBusy] = useState(false);
-  const [extracting, setExtracting] = useState(false);
+
+  const [editProduct, setEditProduct] = useState<{
+    id: string;
+    name: string;
+    price: string;
+    currency: string;
+    photo?: string;
+  } | null>(null);
   const [addingLink, setAddingLink] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [activeStep, setActiveStep] = useState<StudioStepId>('video');
+  const [activeStep, setActiveStep] = useState<StudioStepId>('products');
   const [publishPhase, setPublishPhase] = useState<PublishRitualPhase>('idle');
   const [publishedCollectionId, setPublishedCollectionId] = useState<string | null>(null);
   const [publishedTitle, setPublishedTitle] = useState('');
@@ -138,36 +178,55 @@ export default function CreateSubmitScreen() {
     publishLock.current = false;
     setPublishPhase('idle');
     setBusy(false);
+    setDraft(undefined);
+    setEditProduct(null);
+    setRetrying('');
+    setAddingLink(false);
+    addLinksLock.current = false;
+    setSelectedVideo(null);
+    setStoryTitle('');
+    setStoryCaption('');
+    setPasteUrl('');
+    setResumeDrafts([]);
+    setShowDrafts(false);
+    setActiveStep('products');
+    setFormError(null);
   }, [user?.id]);
 
   const headerHeight = useHeaderHeight();
-  const [showDrafts, setShowDrafts] = useState(false);
+  const [expandedTitle, expandTitle] = useState(false);
   const [previewOpen, setPreviewOpen] = useState(false);
-  useFocusEffect(useCallback(() => {
-    if (!showDrafts) return;
-    const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      setShowDrafts(false);
-      return true;
-    });
-    return () => back.remove();
-  }, [showDrafts]));
+  useFocusEffect(
+    useCallback(() => {
+      if (!showDrafts) return;
+      const back = BackHandler.addEventListener('hardwareBackPress', () => {
+        setShowDrafts(false);
+        return true;
+      });
+      return () => back.remove();
+    }, [showDrafts]),
+  );
 
   const isActiveCreator = me?.creatorStatus === 'ACTIVE';
-  const pasteValid = isSupportedVideoUrl(pasteUrl.trim());
+  const pasteValid = !!studioVideo(pasteUrl);
   const pasteField = createFieldColors(tokens, { invalid: Boolean(pasteUrl.trim()) && !pasteValid });
   const titleField = createFieldColors(tokens);
-  const hasVideo = Boolean(selectedVideo?.sourceUrl);
+  const video = studioVideo(selectedVideo?.sourceUrl);
+  const hasVideo = Boolean(video);
   const extractedProducts = useMemo(
-    () => studioExtractedProducts(draft?.products),
-    [draft?.products],
+    () => orderedProducts(studioExtractedProducts(draft?.products), order), [draft?.products, order],
   );
+  const selectedProducts = useMemo(() => Object.fromEntries(
+    extractedProducts.map(p => [p.id, !excluded.includes(p.id)]),
+  ), [extractedProducts, excluded]);
   const includedProducts = useMemo(
     () => studioIncludedExtractedProducts(extractedProducts, selectedProducts),
     [extractedProducts, selectedProducts],
   );
-  const hasProducts = includedProducts.length > 0;
+  const incomplete = includedProducts.some((p) => p.creatorState?.startsWith('pending_'));
+  const hasProducts = workspace.ready && includedProducts.length > 0 && !incomplete && !editProduct;
   const progress = { hasVideo, hasProducts };
-  const canPublish = Boolean(draft && selectedProductsCanPublish(draft.products, selectedProducts));
+  const canPublish = Boolean(hasVideo && !selectedVideo?.loading && workspace.ready && !linkInput.trim() && draft && selectedProductsCanPublish(draft.products, selectedProducts));
   const processing = Boolean(draft && ingestEditorShowsProcessing(draft));
   const urlFieldError = createUnsupportedUrlFieldError(pasteUrl, pasteValid);
   const segmentedDrafts = useMemo(() => segmentCreateDrafts(resumeDrafts), [resumeDrafts]);
@@ -190,7 +249,9 @@ export default function CreateSubmitScreen() {
     if (!user) return;
     setDraftsLoading(true);
     listUserDraftIngests()
-      .then((rows) => setResumeDrafts(rows.filter((row) => !isCurationDraftPublished(row.id))))
+      .then((rows) => {
+        if (publishOwner.current === user.id) setResumeDrafts(rows.filter(row => !isCurationDraftPublished(row.id)));
+      })
       .finally(() => setDraftsLoading(false));
   }, [user]);
 
@@ -199,19 +260,18 @@ export default function CreateSubmitScreen() {
       setPasteUrl('');
       setSelectedVideo(null);
       setDraft(undefined);
-      setSelectedProducts({});
+      setEditProduct(null);
       setProductSources({});
-      setLinkFields([{ id: nextLinkId.current++, value: '' }]);
-      setLinkComposerOpen(false);
+      openComposer(false);
       setStoryTitle('');
       setStoryCaption('');
       setBusy(false);
-      setExtracting(false);
       setAddingLink(false);
       setFormError(null);
-      setActiveStep('video');
+      setActiveStep('products');
       setPublishPhase('idle');
       publishLock.current = false;
+      addLinksLock.current = false;
       publishEpoch.current += 1;
     }, []),
   );
@@ -224,32 +284,42 @@ export default function CreateSubmitScreen() {
   );
 
   useEffect(() => {
-    if (!draft?.ingestId || !draft.products?.length) return;
-    setSelectedProducts((prev) => {
-      const next: Record<string, boolean> = {};
-      const defaultOn = studioDefaultIncludeExtracted(draft);
-      for (const product of draft.products) {
-        if (!product.id) continue;
-        next[product.id] = prev[product.id] !== undefined ? prev[product.id]! : defaultOn;
-      }
-      return next;
-    });
-  }, [draft, draft?.ingestId, draft?.products, draft?.extractionStatus, draft?.extractionSource]);
+    if (!draft?.ingestId || draft.platform === 'collection') return;
+    setStoryTitle(prev => prev || draft.videoTitle || '');
+  }, [draft?.ingestId, draft?.videoTitle, draft?.platform]);
+
+  const videoUrl = selectedVideo?.sourceUrl;
+  useEffect(() => {
+    if (!videoUrl) return;
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 7000);
+    let active = true;
+    const finish = (data: { title?: string; thumbnail?: string }) => {
+      clearTimeout(timeout);
+      if (!active) return;
+      setSelectedVideo(prev => prev?.sourceUrl === videoUrl ? {
+        ...prev, loading: false, title: data.title || prev.title,
+        thumbnail: data.thumbnail || prev.thumbnail || getYouTubeThumbnailUrl(videoUrl, 'high') || undefined,
+      } : prev);
+      if (data.title && !titleEdited.current) setStoryTitle(data.title);
+    };
+    fetchStudioVideo(videoUrl, controller.signal).then(finish, () => finish({}));
+    return () => {
+      active = false;
+      clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [videoUrl]);
 
   useEffect(() => {
-    if (!draft?.ingestId) return;
-    setStoryTitle((prev) => prev || draft.videoTitle || selectedVideo?.title || '');
-  }, [draft?.ingestId, draft?.videoTitle, selectedVideo?.title]);
-
-  useEffect(() => {
-    if (!draft?.ingestId) return;
+    if (!draft?.ingestId || busy || addingLink) return;
     let cancelled = false;
     const tick = () => {
       void loadOrResumeIngestDraft(draft.ingestId)
         .then((next) => {
           if (!cancelled && next) {
             setDraft(next);
-            if (next.thumbnail || next.videoTitle) {
+            if (next.platform !== 'collection' && (next.thumbnail || next.videoTitle)) {
               setSelectedVideo((prev) =>
                 prev
                   ? {
@@ -266,7 +336,7 @@ export default function CreateSubmitScreen() {
         .catch(() => undefined);
     };
     tick();
-    if (!ingestEditorShowsProcessing(draft)) {
+    if (!processing) {
       return () => {
         cancelled = true;
       };
@@ -276,36 +346,72 @@ export default function CreateSubmitScreen() {
       cancelled = true;
       clearInterval(interval);
     };
-  }, [draft?.ingestId, draft?.status, draft?.extractionPending, draft?.products.length]);
+  }, [draft?.ingestId, draft?.status, draft?.extractionPending, draft?.products.length, processing, busy, addingLink]);
 
+  // One read after each scheduled retry window, only for visible, unfinished drafts.
+  const awaitingRetry = draft?.products.some((p) =>
+    ['pending_limited', 'pending_timeout', 'pending_transient', 'stale'].includes(p.creatorState ?? ''),
+  );
+  useEffect(() => {
+    if (!focused || busy || addingLink || editProduct || !draft?.ingestId || !awaitingRetry) return;
+    let closed = false;
+    const timers = [80, 210, 460].map((seconds) =>
+      setTimeout(() => {
+        void loadOrResumeIngestDraft(draft.ingestId)
+          .then((next) => {
+            if (next && !closed) setDraft(next);
+          })
+          .catch(() => undefined);
+      }, seconds * 1000),
+    );
+    return () => {
+      closed = true;
+      timers.forEach(clearTimeout);
+    };
+  }, [focused, busy, addingLink, editProduct, draft?.ingestId, awaitingRetry]);
+
+  const pendingLinks = Boolean(linkInput.trim());
   const selectStep = useCallback(
     (step: StudioStepId) => {
-      if (!studioStepUnlocked(step, { hasVideo, hasProducts })) return;
+      if (busy || addingLink || !studioStepUnlocked(step, { hasVideo, hasProducts })) return;
+      if (step !== 'products' && pendingLinks) {
+        setFormError('Extract products or clear the remaining links before continuing.');
+        return;
+      }
       configureStudioStageAnimation(reduceMotion);
       Keyboard.dismiss();
       setActiveStep(step);
     },
-    [hasProducts, hasVideo, reduceMotion],
+    [hasProducts, hasVideo, reduceMotion, busy, addingLink, pendingLinks],
   );
 
   const applyVideo = (video: SelectedVideo) => {
-    setFormError(null);
-    setSelectedVideo(video);
-    setDraft(undefined);
-    setSelectedProducts({});
-    setProductSources({});
-    setLinkComposerOpen(false);
-    setStoryTitle(video.title ?? '');
-    configureStudioStageAnimation(reduceMotion);
+    const identity = studioVideo(video.sourceUrl);
+    if (!identity) {
+      setFormError('Choose a YouTube video or Instagram Reel.');
+      return;
+    }
     Keyboard.dismiss();
-    setActiveStep('products');
+    setFormError(null);
+    titleEdited.current = false;
+    setStoryTitle(video.title || '');
+    setSelectedVideo({ ...video, loading: true, sourceUrl: identity.canonicalUrl, platform: identity.platform });
+    setPasteUrl('');
   };
 
   useEffect(() => {
-    if (!hasProducts || !canPublish) return;
-    configureStudioStageAnimation(reduceMotion);
-    setActiveStep('publish');
-  }, [canPublish, hasProducts, reduceMotion]);
+    if (!draft || draft.platform !== 'collection' || busy || selectedVideo?.loading) return;
+    const timer = setTimeout(() => {
+      void saveCollectionDraft(
+        draft.ingestId,
+        storyTitle,
+        storyCaption,
+        selectedVideo?.sourceUrl ?? '',
+        selectedVideo?.thumbnail,
+      ).catch(() => setFormError('Could not save your changes. Check your connection.'));
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [draft, storyTitle, storyCaption, selectedVideo, busy]);
 
   const tagNewProducts = (products: DraftProduct[], source: StudioProductSource) => {
     setProductSources((prev) => {
@@ -317,98 +423,112 @@ export default function CreateSubmitScreen() {
     });
   };
 
-  const onFindWithAi = async () => {
+  const retryPreview = async (id: string) => {
+    if (!draft || busy || editProduct || addLinksLock.current) return;
+    const epoch = publishEpoch.current;
+    addLinksLock.current = true;
+    setRetrying(id);
+    setBusy(true);
     setFormError(null);
-    if (!isActiveCreator) {
-      setFormError(CREATE_COPY.creatorRequiredBody);
-      return;
-    }
-    const url = selectedVideo?.sourceUrl.trim();
-    if (!url || !isSupportedVideoUrl(url)) {
-      setFormError(CREATE_COPY.unsupportedUrlBody);
-      return;
-    }
-    setExtracting(true);
     try {
-      const res = await submitIngestUrl(url, {
-        videoTitle: (storyTitle.trim() || selectedVideo?.title)?.slice(0, 200),
-        productAcquisition: 'automatic',
-      });
-      if (!res.ingestId) {
-        setFormError(CREATE_COPY.startFailedBody);
-        return;
-      }
-      const hydrated = await loadOrResumeIngestDraft(res.ingestId);
-      const next = hydrated ?? res.draft;
-      if (next) {
-        setDraft(next);
-        tagNewProducts(next.products, 'ai');
-        setSelectedVideo((prev) =>
-          prev
-            ? {
-                ...prev,
-                thumbnail: next.thumbnail || prev.thumbnail,
-                title: next.videoTitle || prev.title,
-                platform: next.platform || prev.platform,
-              }
-            : prev,
-        );
-      }
-      refreshResumeList();
-    } catch (e) {
-      const msg = (e as Error).message ?? CREATE_COPY.startFailedBody;
-      if (/Creator status ACTIVE required/i.test(msg)) {
-        refreshMe();
-        setFormError(CREATE_COPY.creatorRequiredSetupBody);
-      } else {
-        setFormError(normalizeIngestError(e) || CREATE_COPY.startFailedBody);
-      }
+      const next = await saveStudioProduct(draft.ingestId, id, { retryPreview: true });
+      if (epoch === publishEpoch.current) setDraft(next);
+    } catch (error) {
+      if (epoch === publishEpoch.current) setFormError(normalizeIngestError(error));
     } finally {
-      setExtracting(false);
+      if (epoch === publishEpoch.current) {
+        setRetrying('');
+        setBusy(false);
+        addLinksLock.current = false;
+      }
+    }
+  };
+
+  const saveProduct = async () => {
+    if (!user || busy || !draft || !editProduct || addingLink || addLinksLock.current) return;
+    const epoch = publishEpoch.current;
+    addLinksLock.current = true;
+    setBusy(true);
+    setFormError(null);
+    try {
+      const { id, name, price, currency, photo } = editProduct;
+      const image = photo ? await uploadCreatorProductImage(user.id, photo) : undefined;
+      if (epoch !== publishEpoch.current) return;
+      const updated = await saveStudioProduct(draft.ingestId, id, { name, price, currency, image });
+      if (epoch !== publishEpoch.current) return;
+      setDraft(updated);
+      setEditProduct(null);
+    } catch (error) {
+      if (epoch === publishEpoch.current) setFormError(normalizeIngestError(error));
+    } finally {
+      if (epoch === publishEpoch.current) {
+        setBusy(false);
+        addLinksLock.current = false;
+      }
     }
   };
 
   const onAddProductLink = async () => {
-    if (addLinksLock.current || addingLink || busy || extracting || processing) return;
+    if (addLinksLock.current || addingLink || busy || processing) return;
+    if (editProduct) {
+      setFormError('Save or cancel your product changes first.');
+      return;
+    }
     setFormError(null);
-    const links = collectStudioProductLinks(linkFields);
+    const links = parseStudioLinkInput(linkInput);
     if (!links.valid) {
       setFormError(CREATE_COPY.productLinksCheck);
       return;
     }
-    const videoUrl = selectedVideo?.sourceUrl.trim();
-    if (!videoUrl) return;
+    const epoch = publishEpoch.current;
+    let failed: string[] = [];
+    let skipped = links.duplicates.length;
+    let destination = draft?.ingestId;
+    const videoUrl = '';
+    Keyboard.dismiss();
     addLinksLock.current = true;
     setAddingLink(true);
     try {
       if (draft?.ingestId) {
         const res = await appendManualProductsToIngest(draft.ingestId, links.urls);
+        if (epoch !== publishEpoch.current) return;
         if (res.draft) {
           setDraft(res.draft);
           tagNewProducts(res.draft.products, 'link');
         }
-        const partial = createPartialProductLinksMessage(res.failedProductUrls ?? []);
-        if (partial) setFormError(partial);
+        skipped += res.duplicateCount ?? 0;
+        failed = res.failedProductUrls ?? [];
       } else {
         const res = await submitManualProductLinks(videoUrl, links.urls, {
           videoTitle: (storyTitle.trim() || selectedVideo?.title)?.slice(0, 200),
         });
+        if (epoch !== publishEpoch.current) return;
         if (!res.ingestId || !res.draft) {
           setFormError(CREATE_COPY.manualSaveFailedInline);
           return;
         }
+        destination = res.draft.ingestId;
         setDraft(res.draft);
         tagNewProducts(res.draft.products, 'link');
-        const partial = createPartialProductLinksMessage(res.failedProductUrls ?? []);
-        if (partial) setFormError(partial);
+        skipped += res.duplicateCount ?? 0;
+        failed = res.failedProductUrls ?? [];
       }
-      setLinkFields([{ id: nextLinkId.current++, value: '' }]);
+      if (skipped) {
+        Alert.alert(skipped === 1 ? 'Duplicate link skipped' : 'Duplicate links skipped',
+          'Each product can appear only once. We kept the first link and processed any new ones.');
+      }
+      workspace.update({ input: failed.join('\n') }, destination);
+      openComposer(failed.length > 0);
+      if (failed.length) setFormError('Some products could not be read. Retry or clear the remaining links.');
       refreshResumeList();
     } catch (e) {
-      setFormError(normalizeIngestError(e) || CREATE_COPY.manualSaveFailedInline);
+      if (epoch === publishEpoch.current)
+        setFormError(normalizeIngestError(e) || CREATE_COPY.manualSaveFailedInline);
     } finally {
-      addLinksLock.current = false;
-      setAddingLink(false);
+      if (epoch === publishEpoch.current) {
+        addLinksLock.current = false;
+        setAddingLink(false);
+      }
     }
   };
 
@@ -423,23 +543,33 @@ export default function CreateSubmitScreen() {
           const current = draft;
           if (current) {
             setBusy(true);
-            void rejectIngestRequest(current.ingestId, current).then((result) => {
-              if (!result.ok) { setFormError(result.error ?? 'Could not discard this draft. Please retry.'); return; }
-              removeCurationDraft(current.ingestId);
-              abandonCreateFlow();
-            }).catch((e) => setFormError(normalizeIngestError(e))).finally(() => setBusy(false));
+            void rejectIngestRequest(current.ingestId, current)
+              .then((result) => {
+                if (!result.ok) {
+                  setFormError(result.error ?? 'Could not discard this draft. Please retry.');
+                  return;
+                }
+                workspace.clear();
+                removeCurationDraft(current.ingestId);
+                abandonCreateFlow();
+              })
+              .catch((e) => setFormError(normalizeIngestError(e)))
+              .finally(() => setBusy(false));
             return;
           }
+          workspace.clear();
           abandonCreateFlow();
         },
       },
     ]);
   };
 
+  const previewTitle = storyTitle.trim() || selectedVideo?.title ||
+    (video ? (video.platform === 'youtube' ? 'YouTube video' : 'Instagram Reel') : 'My collection');
   const publishSummary = buildPublishConfirmSummary({
-    title: storyTitle || draft?.videoTitle,
+    title: previewTitle,
     productCount: includedProducts.length,
-    thumbnailUrl: draft?.thumbnail,
+    thumbnailUrl: selectedVideo?.thumbnail,
     previewLine: CREATE_COPY.publishConfirmPreview,
   });
 
@@ -465,9 +595,10 @@ export default function CreateSubmitScreen() {
       );
       return;
     }
-    const ids = draft.products.filter((p) => p.id && selectedProducts[p.id]).map((p) => p.id);
+    const ids = includedProducts.map(p => p.id);
     publishLock.current = true;
-    const owner = user?.id, epoch = publishEpoch.current;
+    const owner = user?.id,
+      epoch = publishEpoch.current;
     const current = () => publishOwner.current === owner && publishEpoch.current === epoch;
     setBusy(true);
     setPublishPhase('publishing');
@@ -480,7 +611,9 @@ export default function CreateSubmitScreen() {
       if (!current()) return;
       const res = await publishIngestSelection(draft.ingestId, ids, {
         ...draft,
-        videoTitle: title || draft.videoTitle,
+        videoTitle: title || selectedVideo?.title || (draft.platform === 'collection' ? undefined : draft.videoTitle),
+        watchUrl: selectedVideo?.sourceUrl ?? '',
+        caption: storyCaption,
       });
       if (!current()) return;
       if (!res.ok) {
@@ -488,14 +621,15 @@ export default function CreateSubmitScreen() {
         setFormError(res.error ?? CREATE_COPY.publishFailedInline);
         return;
       }
+      workspace.clear();
       removeCurationDraft(draft.ingestId);
       setResumeDrafts((rows) => rows.filter((row) => row.id !== draft.ingestId));
       setDraft(undefined);
       requestFeedReload();
       setPublishedCollectionId(resolvePublishSuccessCollectionId(res.collectionId));
-      setPublishedTitle(title || draft.videoTitle || 'Untitled Collection');
+      setPublishedTitle(publishSummary.title);
       setPublishedProductCount(ids.length);
-      setPublishedCoverUrl(draft.thumbnail ?? null);
+      setPublishedCoverUrl(selectedVideo?.thumbnail || (draft.platform === 'collection' ? null : draft.thumbnail) || null);
       setPublishPhase('success');
       void maybePromptForPush('first_publish');
     } catch (e) {
@@ -536,32 +670,87 @@ export default function CreateSubmitScreen() {
     { segment: 'processing', title: CREATE_COPY.processingSectionTitle, rows: segmentedDrafts.processing },
     { segment: 'attention', title: CREATE_COPY.attentionSectionTitle, rows: segmentedDrafts.needsAttention },
   ] as const;
-  const resumeDraft = (row: UserDraftIngestSummary) =>
-    router.push(`/(tabs)/create/review?ingestId=${encodeURIComponent(row.id)}`);
+  const resumeDraft = async (row: UserDraftIngestSummary) => {
+    if (!row.sourceUrl.startsWith('urn:mystash:collection:')) {
+      router.push(`/(tabs)/create/review?ingestId=${encodeURIComponent(row.id)}`);
+      return;
+    }
+    const owner = user.id;
+    try {
+      const restored = await loadOrResumeIngestDraft(row.id);
+      if (publishOwner.current !== owner) return;
+      if (!restored) throw new Error('This draft is unavailable.');
+      publishEpoch.current += 1;
+      setEditProduct(null);
+      setDraft(restored);
+      setProductSources(Object.fromEntries(restored.products.map((p) => [p.id, 'link' as const])));
+      openComposer(false);
+      const saved = restored.videoTitle?.trim();
+      const custom = saved && saved !== 'My collection' && !restored.products.some(p => p.name === saved);
+      titleEdited.current = Boolean(custom);
+      setStoryTitle(custom ? saved : '');
+      setStoryCaption(restored.caption ?? '');
+      const restoredVideo = studioVideo(restored.watchUrl);
+      setSelectedVideo(restoredVideo ? {
+        sourceUrl: restoredVideo.canonicalUrl, platform: restoredVideo.platform, loading: true,
+        thumbnail: restored.products.some(p => p.image === restored.thumbnail) ? undefined : restored.thumbnail,
+      } : null);
+      setPasteUrl('');
+      setFormError(null);
+      setShowDrafts(false);
+      setActiveStep('products');
+    } catch (e) {
+      Alert.alert('Could not open draft', normalizeIngestError(e));
+    }
+  };
   const visibleDrafts = draftGroups.flatMap((group) => group.rows);
-  const resumableDraft = visibleDrafts.find((row) => row.id === draft?.ingestId) ?? (visibleDrafts.length === 1 ? visibleDrafts[0] : undefined);
-  const stageTitle = { video: 'Start with a video', products: 'Add products', publish: 'Review & publish' };
+  const resumableDraft =
+    visibleDrafts.find((row) => row.id === draft?.ingestId) ??
+    (visibleDrafts.length === 1 ? visibleDrafts[0] : undefined);
+  const stageTitle = {
+    video: 'Add your video',
+    products: 'Add your products',
+    publish: 'Review & publish',
+  };
   const stageBody = {
-    video: 'Choose a Reel or Short for your shoppable collection.',
-    products: 'Find items in your video or add links you already have.',
+    video: 'Choose a YouTube video or Instagram Reel to publish your collection.',
+    products:
+      'Paste your affiliate links. Your network tracks purchases and confirms commissions.',
     publish: 'Check what shoppers will see before you publish.',
   };
-  const stepReady = activeStep === 'video' ? hasVideo : activeStep === 'products' ? hasProducts : canPublish;
+  const stepReady =
+    activeStep === 'video'
+      ? hasVideo || pasteValid
+      : activeStep === 'products'
+        ? hasProducts && !pendingLinks && !addingLink && !processing && !busy
+        : canPublish;
   const hint =
     activeStep === 'video'
       ? hasVideo
         ? 'Video selected'
-        : 'A video unlocks Products'
+        : pasteValid ? 'Check your video before continuing.' : 'A video is required to publish.'
       : activeStep === 'products'
-        ? hasProducts
-          ? studioProductsSummaryLabel(includedProducts.length)
-          : (processing || extracting || addingLink) ? 'Continue when products are ready' : 'Add a product to unlock Publish'
-        : canPublish
-          ? 'Ready to publish'
+        ? editProduct
+          ? 'Save or cancel your changes to continue.'
+          : addingLink
+            ? 'Adding products…'
+            : pendingLinks
+              ? 'Extract products or clear your links to continue.'
+              : incomplete
+                ? 'Complete or remove unfinished products.'
+                : hasProducts
+                  ? studioProductsSummaryLabel(includedProducts.length)
+                  : 'Add a product to continue'
+        : selectedVideo?.loading
+          ? 'Getting video details…'
+          : canPublish
+          ? 'Review your links before publishing.'
           : CREATE_COPY.editorPublishResolvingBody;
+
   const draftsShortcut = () => (
     <Pressable
       accessibilityRole="button"
+      disabled={busy || addingLink || !!editProduct || !workspace.ready}
       accessibilityLabel="My drafts"
       onPress={() => {
         Keyboard.dismiss();
@@ -570,9 +759,17 @@ export default function CreateSubmitScreen() {
       }}
       style={[styles.draftShortcut, { gap: tokens.space.xs }]}
     >
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs,
-        borderRadius: tokens.radius.pill, paddingVertical: tokens.space.xs, paddingHorizontal: tokens.space.sm,
-        backgroundColor: accent.tint }}>
+      <View
+        style={{
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: tokens.space.xxs,
+          borderRadius: tokens.radius.pill,
+          paddingVertical: tokens.space.xs,
+          paddingHorizontal: tokens.space.sm,
+          backgroundColor: accent.tint,
+        }}
+      >
         <Ionicons name="document-text-outline" size={ICON.compact} color={accent.ink} />
         <Text style={[typeStyle(tokens, 'tileTitle'), { color: accent.ink }]}>Drafts</Text>
       </View>
@@ -606,6 +803,22 @@ export default function CreateSubmitScreen() {
         <>
           <ScrollView contentContainerStyle={{ gap: tokens.space.sm, padding: tokens.space.md }}>
             <StudioIntro step="drafts" title={CREATE_COPY.studioDraftsTitle} body={CREATE_COPY.draftsHubSub} />
+            {draft && (
+              <ActionButton label="New collection" variant="outlinePrimary" leadingIcon="add-outline"
+                onPress={() => {
+                  setDraft(undefined);
+                  setEditProduct(null);
+                  setSelectedVideo(null);
+                  setPasteUrl('');
+                  setStoryTitle('');
+                  setStoryCaption('');
+                  setProductSources({});
+                  setFormError(null);
+                  openComposer(false);
+                  setShowDrafts(false);
+                  setActiveStep('products');
+                }} />
+            )}
             {draftsLoading ? (
               <ActivityIndicator color={tokens.color.primary} />
             ) : segmentedDrafts.isEmpty ? (
@@ -643,10 +856,13 @@ export default function CreateSubmitScreen() {
             style={styles.scroll}
             contentContainerStyle={{ padding: tokens.space.md, gap: tokens.space.md }}
           >
-            <StudioIntro step={activeStep} title={stageTitle[activeStep]} body={stageBody[activeStep]} />
+            {activeStep === 'publish' ? (
+              <SectionHeader title={stageTitle.publish} actionLabel="Preview" actionAccessibilityLabel="Preview collection"
+                onActionPress={() => { Keyboard.dismiss(); expandTitle(false); setPreviewOpen(true); }} />
+            ) : <StudioIntro step={activeStep} title={stageTitle[activeStep]} body={stageBody[activeStep]} />}
             {activeStep === 'video' && (
               <>
-                {!selectedVideo && (
+                {!video && (
                   <>
                     <View style={{ gap: tokens.space.xs }}>
                       <Text style={typeStyle(tokens, 'tileTitle')}>Video link</Text>
@@ -667,8 +883,8 @@ export default function CreateSubmitScreen() {
                             setPasteUrl(value);
                             setFormError(null);
                           }}
-                          accessibilityLabel={CREATE_COPY.pasteUrlTitle}
-                          placeholder={CREATE_COPY.pasteUrlTitle}
+                          accessibilityLabel="Video link"
+                          placeholder="Paste a YouTube or Instagram Reel link"
                           placeholderTextColor={pasteField.placeholderTextColor}
                           autoCapitalize="none"
                           autoCorrect={false}
@@ -689,62 +905,29 @@ export default function CreateSubmitScreen() {
                       <CreateInlineNotice
                         tone="error"
                         title={CREATE_COPY.unsupportedUrlTitle}
-                        body={`${urlFieldError} ${CREATE_COPY.urlExamplesHint}`}
+                        body="Use a YouTube video, Short or Instagram Reel link."
                       />
                     ) : null}
                   </>
                 )}
-                {selectedVideo ? (
-                  <View
-                    style={[
-                      styles.previewRow,
-                      raisedCardChrome(tokens),
-                      { gap: tokens.space.sm, padding: tokens.space.sm },
-                    ]}
-                  >
-                    <CreatorThumbnail uri={selectedVideo.thumbnail} />
-                    <View style={{ flex: 1, gap: tokens.space.xxs }}>
-                      <Text style={typeStyle(tokens, 'tilePrice')}>{CREATE_COPY.videoSelectedBadge}</Text>
-                      <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
-                        {selectedVideo.title || selectedVideo.sourceUrl}
-                      </Text>
-                      <Text
-                        style={[
-                          typeStyle(tokens, 'tileMeta'),
-                          { fontSize: tokens.fontSize.caption, lineHeight: tokens.lineHeight.caption },
-                        ]}
-                      >
-                        {studioPlatformLabel(selectedVideo.platform)}
-                      </Text>
-                    </View>
-                    <Pressable
-                      onPress={() => {
-                        configureStudioStageAnimation(reduceMotion);
-                        setSelectedVideo(null);
-                        setDraft(undefined);
-                        setSelectedProducts({});
-                        setProductSources({});
-                        setLinkComposerOpen(false);
-                        setFormError(null);
-                        setActiveStep('video');
-                      }}
-                      accessibilityRole="button"
-                      accessibilityLabel={CREATE_COPY.changeVideo}
-                      style={[styles.rowAction, { borderLeftColor: tokens.color.divider }]}
-                    >
-                      <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.primary }]}>
-                        {CREATE_COPY.changeVideo}
-                      </Text>
-                    </Pressable>
-                  </View>
-                ) : null}
-
-                <SectionHeader title={CREATE_COPY.libraryStepTitle} />
-                <CreateStudioLibraryPicker
-                  appearance="studio"
-                  selectedUrl={selectedVideo?.sourceUrl}
-                  onSelect={applyVideo}
-                />
+                {video && selectedVideo ? (
+                  <>
+                    <SectionHeader title="Selected video" actionLabel="Change" onActionPress={() => {
+                      setSelectedVideo(null);
+                      setStoryTitle('');
+                      setPasteUrl('');
+                      setFormError(null);
+                    }} />
+                    <StudioVideoCard url={video.canonicalUrl} title={selectedVideo.title}
+                      thumbnail={selectedVideo.thumbnail} />
+                    <Text style={typeStyle(tokens, 'caption')}>{selectedVideo.loading ? 'Getting video details…' : video.canonicalUrl}</Text>
+                  </>
+                ) : !pasteValid ? (
+                  <>
+                    <SectionHeader title={CREATE_COPY.libraryStepTitle} />
+                    <CreateStudioLibraryPicker appearance="studio" onSelect={applyVideo} />
+                  </>
+                ) : <StudioVideoCard url={pasteUrl} />}
               </>
             )}
             {activeStep === 'products' && (
@@ -755,61 +938,240 @@ export default function CreateSubmitScreen() {
                       hint={CREATE_COPY.editorProcessingHint} />
                   </View>
                 )}
-                {(addingLink || (extracting && !processing)) && (
-                  <View
-                    accessibilityLiveRegion="polite"
-                    style={[styles.previewRow, { padding: tokens.space.sm }]}
-                  >
-                    <ActivityIndicator color={tokens.color.primary} />
-                    <Text style={typeStyle(tokens, 'body')}>{addingLink ? 'Adding products from your links…' : 'Starting product discovery…'}</Text>
-                  </View>
+                {!!workspace.warning && <CreateInlineNotice tone="warning" body={workspace.warning} />}
+                {!workspace.ready ? <ActivityIndicator color={tokens.color.primary} /> :
+                  extractedProducts.length > 0 && !composerOpen && !pendingLinks ? (
+                    <ActionButton label="Add more products" leadingIcon="add-outline" variant="outlinePrimary"
+                      disabled={busy || processing || !!editProduct} onPress={() => openComposer(true)} />
+                  ) : (
+                    <CreateProductLinks
+                      key={draft?.ingestId ?? 'new'}
+                      onClose={extractedProducts.length ? () => openComposer(false) : undefined}
+                      value={linkInput}
+                      pending={addingLink}
+                      disabled={busy || processing || !!editProduct}
+                      onChange={(value) => {
+                        workspace.update({ input: value });
+                        setFormError(null);
+                      }}
+                      onSubmit={() => void onAddProductLink()}
+                    />
                 )}
                 {draft?.status === 'failed' && (
                   <CreateInlineNotice
                     tone="error"
                     title="Couldn’t find products"
-                    body={draft.errorMessage || 'Try again or add product links below.'}
+                    body={draft.errorMessage || 'Try again or add product links above.'}
                   />
                 )}
-                {hasProducts && (
+                {extractedProducts.length > 0 && (
                   <Text style={typeStyle(tokens, 'sectionTitle')}>
                     {studioProductsSummaryLabel(includedProducts.length)}
                   </Text>
                 )}
-                {includedProducts.length > 0 ? (
+                {extractedProducts.length > 0 ? (
                   <View style={{ gap: tokens.space.sm }}>
-                    {includedProducts.map((product) => (
-                      <View
-                        key={product.id}
-                        style={[styles.previewRow, raisedCardChrome(tokens), { padding: tokens.space.sm }]}
-                      >
-                        <CreatorThumbnail uri={product.image} product />
-                        <View style={{ flex: 1, gap: tokens.space.xxs }}>
-                          <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
-                            {product.name}
-                          </Text>
-                          <Text style={typeStyle(tokens, 'tileMeta')}>
-                            {studioProductSourceLabel(productSources[product.id])}
-                          </Text>
-                        </View>
-                        <Pressable
-                          onPress={() => setSelectedProducts((prev) => ({ ...prev, [product.id]: false }))}
-                          accessibilityRole="button"
-                          accessibilityLabel={CREATE_COPY.libraryRemoveProduct}
-                          style={styles.productAction}
+                    {extractedProducts.map((product) => {
+                      const pending = product.creatorState?.startsWith('pending_');
+                      const included = selectedProducts[product.id] !== false;
+                      const editing = editProduct?.id === product.id;
+                      const index = includedProducts.findIndex(p => p.id === product.id);
+                      const move = (direction: 'up' | 'down' | 'first') =>
+                        workspace.update({ order: moveStudioProduct(
+                          includedProducts.map(p => p.id), product.id, direction,
+                        ) });
+                      const locked = busy || addingLink || !!editProduct || !workspace.ready;
+                      return (
+                        <View
+                          key={product.id}
+                          style={[
+                            raisedCardChrome(tokens),
+                            { padding: tokens.space.sm, gap: tokens.space.xs },
+                          ]}
                         >
-                          <Text style={[typeStyle(tokens, 'link'), { color: tokens.color.textMuted }]}>
-                            {CREATE_COPY.libraryRemoveProduct}
-                          </Text>
-                        </Pressable>
-                      </View>
-                    ))}
+                          <View style={[styles.previewRow, { opacity: included ? 1 : 0.6 }]}>
+                            <CreatorThumbnail
+                              uri={(editing && editProduct?.photo) || product.image}
+                              product
+                            />
+                            <View style={{ flex: 1, gap: tokens.space.xxs }}>
+                              <Text numberOfLines={2} ellipsizeMode="clip" accessibilityLabel={product.name}
+                                style={typeStyle(tokens, 'tileTitle')}>
+                                {product.name}
+                              </Text>
+                              <Text style={typeStyle(tokens, 'tileMeta')}>
+                                {!included
+                                  ? 'Excluded'
+                                  : pending
+                                    ? 'Details needed'
+                                    : product.creatorState === 'stale'
+                                      ? 'Previously saved · Check details'
+                                      : [
+                                          product.creatorState === 'edited'
+                                            ? 'Your details'
+                                            : studioProductSourceLabel(productSources[product.id]),
+                                          product.creatorState === 'sold_out'
+                                            ? 'Out of stock'
+                                            : product.price === '—' ? 'Price unavailable' : product.price,
+                                        ].join(' · ')}
+                              </Text>
+                            </View>
+                            {!included && <ActionButton label="Include" accessibilityLabel={'Include ' + product.name}
+                              disabled={locked} variant="quiet" onPress={() =>
+                                workspace.update({ excluded: excluded.filter(id => id !== product.id) })} />}
+                          </View>
+                          {included && (
+                            <>
+                              {pending && (
+                                <Text style={typeStyle(tokens, 'caption')}>
+                                  {product.creatorState === 'pending_limited'
+                                    ? 'The store is limiting requests.'
+                                    : product.creatorState === 'pending_blocked'
+                                      ? 'The store blocked the preview.'
+                                      : 'We couldn’t read this product.'}{' '}
+                                  Your link is saved. Add the name to continue.
+                                </Text>
+                              )}
+                              {editing && editProduct ? (
+                                <>
+                                  {(['name', 'price', 'currency'] as const).map((field) => {
+                                    const label =
+                                      field === 'name'
+                                        ? 'Product name'
+                                        : field === 'price'
+                                          ? 'Price (optional)'
+                                          : 'Currency';
+                                    return (
+                                      <View key={field} style={{ gap: tokens.space.xxs }}>
+                                        <Text style={typeStyle(tokens, 'caption')}>{label}</Text>
+                                        <TextInput
+                                          value={editProduct[field]}
+                                          editable={!busy}
+                                          accessibilityLabel={label}
+                                          placeholder={field === 'currency' ? 'INR' : label}
+                                          placeholderTextColor={titleField.placeholderTextColor}
+                                          keyboardType={field === 'price' ? 'decimal-pad' : 'default'}
+                                          maxLength={field === 'name' ? 160 : field === 'currency' ? 3 : 12}
+                                          onChangeText={(value) =>
+                                            setEditProduct({
+                                              ...editProduct,
+                                              [field]: field === 'currency' ? value.toUpperCase() : value,
+                                            })
+                                          }
+                                          style={[
+                                            styles.fieldRow,
+                                            {
+                                              color: titleField.color,
+                                              borderColor: titleField.borderColor,
+                                              backgroundColor: titleField.backgroundColor,
+                                              borderRadius: tokens.radius.md,
+                                              minHeight: 46,
+                                            },
+                                          ]}
+                                        />
+                                      </View>
+                                    );
+                                  })}
+                                  <Text style={typeStyle(tokens, 'caption')}>
+                                    Only use images you can share publicly. Your original affiliate link stays
+                                    the same.
+                                  </Text>
+                                  <ActionButton
+                                    variant="quiet"
+                                    disabled={busy}
+                                    label={editProduct.photo ? 'Remove new photo' : 'Choose photo'}
+                                    onPress={async () => {
+                                      try {
+                                        const photo = editProduct.photo
+                                          ? undefined
+                                          : await pickAndNormalizeAvatar('product');
+                                        if (photo !== null)
+                                          setEditProduct((current) =>
+                                            current?.id === product.id ? { ...current, photo } : current,
+                                          );
+                                      } catch (error) {
+                                        setFormError(normalizeIngestError(error));
+                                      }
+                                    }}
+                                  />
+                                  <ActionButton
+                                    variant="filled"
+                                    label={busy ? 'Saving…' : 'Save product'}
+                                    disabled={busy || editProduct.name.trim().length < 2}
+                                    onPress={() => void saveProduct()}
+                                  />
+                                  <ActionButton
+                                    variant="quiet"
+                                    label="Cancel"
+                                    disabled={busy}
+                                    onPress={() => setEditProduct(null)}
+                                  />
+                                </>
+                              ) : (
+                                <>
+                                  {(pending || product.creatorState === 'stale') && (
+                                    <ActionButton label="Retry" leadingIcon="refresh-outline" variant="quiet"
+                                      accessibilityLabel={'Retry preview for ' + product.name} pending={retrying === product.id}
+                                      disabled={locked} onPress={() => void retryPreview(product.id)} />
+                                  )}
+                                  <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap',
+                                    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: tokens.color.divider }}>
+                                    {!!product.creatorState && (
+                                      <Pressable accessibilityRole="button" disabled={locked}
+                                        accessibilityLabel={(pending ? 'Add details for ' : 'Edit details for ') + product.name}
+                                        style={({ pressed }) => ({
+                                          flexDirection: 'row', alignItems: 'center', gap: tokens.space.xs,
+                                          minHeight: BUTTON.touchTarget, flexGrow: 1, minWidth: 100,
+                                          opacity: locked ? 0.4 : pressed ? tokens.motion.pressOpacity : 1,
+                                        })}
+                                        onPress={() => {
+                                          setFormError(null);
+                                          setEditProduct({
+                                            id: product.id,
+                                            name: pending ? '' : product.name,
+                                            price: product.price?.replace(/[^0-9.]/g, '') ?? '',
+                                            currency: product.currency ?? 'INR',
+                                          });
+                                        }}
+                                      >
+                                        <Ionicons name="create-outline" size={ICON.inline} color={accent.ink} />
+                                        <Text style={[typeStyle(tokens, 'link'), { color: accent.ink, flexShrink: 1 }]}>
+                                          {pending ? 'Add details' : 'Edit details'}
+                                        </Text>
+                                      </Pressable>
+                                    )}
+                                    <View style={{ flexDirection: 'row', alignItems: 'center', marginLeft: 'auto' }}>
+                                      {includedProducts.length > 1 && (
+                                        <>
+                                          {index > 1 && (
+                                            <ProductTool label={'Move ' + product.name + ' to first'} icon="chevron-up"
+                                              double disabled={locked} onPress={() => move('first')} />
+                                          )}
+                                          <ProductTool label={'Move ' + product.name + ' up'} icon="chevron-up"
+                                            disabled={locked || index <= 0} onPress={() => move('up')} />
+                                          <ProductTool label={'Move ' + product.name + ' down'} icon="chevron-down"
+                                            disabled={locked || index >= includedProducts.length - 1} onPress={() => move('down')} />
+                                          <View style={{ width: StyleSheet.hairlineWidth, height: ICON.card,
+                                            backgroundColor: tokens.color.divider, marginHorizontal: tokens.space.xxs }} />
+                                        </>
+                                      )}
+                                      <ProductTool label={'Remove ' + product.name + ' from collection'} icon="trash-outline"
+                                        disabled={locked} onPress={() => workspace.update({ excluded: [...excluded, product.id] })} />
+                                    </View>
+                                  </View>
+                                </>
+                              )}
+                            </>
+                          )}
+                        </View>
+                      );
+                    })}
                   </View>
                 ) : draft?.status !== 'failed' &&
                   studioShowsNoProductsFound({
                     hasDraft: Boolean(draft),
                     processing,
-                    extracting,
+                    extracting: false,
                     extractedCount: extractedProducts.length,
                   }) ? (
                   <EmptyState
@@ -819,124 +1181,11 @@ export default function CreateSubmitScreen() {
                   />
                 ) : null}
 
-                <ActionChoiceRow
-                  appearance="tinted"
-                  icon="sparkles-outline"
-                  title={CREATE_COPY.productSourceAiTitle}
-                  body={CREATE_COPY.productSourceAiBody}
-                  onPress={() => void onFindWithAi()}
-                  pending={extracting}
-                  selected={extracting}
-                  disabled={extracting || addingLink || processing}
-                />
-                <ActionChoiceRow
-                  appearance="studio"
-                  icon="link-outline"
-                  title={CREATE_COPY.productSourceLinkTitle}
-                  body={CREATE_COPY.productSourceLinkBody}
-                  onPress={() => setLinkComposerOpen((open) => !open)}
-                  selected={linkComposerOpen}
-                  disabled={extracting || addingLink || processing}
-                />
-                {linkComposerOpen ? (
-                  <CreateProductLinks
-                    fields={linkFields}
-                    pending={addingLink}
-                    disabled={busy || extracting || processing}
-                    onChange={(id, value) =>
-                      setLinkFields((fields) =>
-                        fields.map((field) => (field.id === id ? { ...field, value } : field)),
-                      )
-                    }
-                    onAdd={() => {
-                      const id = nextLinkId.current++;
-                      setLinkFields((fields) =>
-                        fields.length < MAX_STUDIO_PRODUCT_LINKS ? [...fields, { id, value: '' }] : fields,
-                      );
-                    }}
-                    onRemove={(id) =>
-                      setLinkFields((fields) =>
-                        fields.length > 1 ? fields.filter((field) => field.id !== id) : fields,
-                      )
-                    }
-                    onSubmit={() => void onAddProductLink()}
-                  />
-                ) : null}
-
-                <ActionChoiceRow
-                  appearance="studio"
-                  icon="cube-outline"
-                  title={CREATE_COPY.productSourceInventoryTitle}
-                  body={CREATE_COPY.productSourceInventoryBody}
-                  badge={CREATE_COPY.productSourceInventorySoon}
-                  locked
-                />
               </>
             )}
             {activeStep === 'publish' && (
               <>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel="Preview collection"
-                  onPress={() => setPreviewOpen(true)}
-                  style={[
-                    styles.previewRow,
-                    raisedCardChrome(tokens),
-                    { alignItems: 'flex-start', padding: tokens.space.sm },
-                  ]}
-                >
-                  {selectedVideo?.thumbnail ? (
-                    <Image
-                      source={{ uri: selectedVideo.thumbnail }}
-                      style={styles.publishThumb}
-                      contentFit="cover"
-                    />
-                  ) : (
-                    <View
-                      style={[
-                        styles.publishThumb,
-                        styles.thumbPlaceholder,
-                        { backgroundColor: tokens.color.surfaceSubtle },
-                      ]}
-                    >
-                      <Ionicons name="videocam-outline" size={ICON.navigation} color={tokens.color.textMuted} />
-                    </View>
-                  )}
-                  <View style={{ flex: 1, gap: tokens.space.xs }}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: tokens.space.xxs }}>
-                      <Ionicons name="eye-outline" size={ICON.compact} color={accent.ink} />
-                      <Text style={[typeStyle(tokens, 'tileTitle'), { flexShrink: 1, color: accent.ink }]}>{CREATE_COPY.collectionPreviewLabel}</Text>
-                    </View>
-                    <Text numberOfLines={2} style={[typeStyle(tokens, 'tileTitle')]}>
-                      {storyTitle || selectedVideo?.title || selectedVideo?.sourceUrl}
-                    </Text>
-                    <Text style={typeStyle(tokens, 'caption')}>
-                      {studioProductsSummaryLabel(includedProducts.length)} ·{' '}
-                      {studioPlatformLabel(selectedVideo?.platform)}
-                    </Text>
-                    <View style={styles.previewThumbs}>
-                      {includedProducts
-                        .slice(0, 4)
-                        .map((product) =>
-                          product.image ? (
-                            <Image
-                              key={product.id}
-                              source={{ uri: product.image }}
-                              style={styles.miniThumb}
-                              contentFit="cover"
-                            />
-                          ) : (
-                            <View
-                              key={product.id}
-                              style={[styles.miniThumb, { backgroundColor: tokens.color.canvasEnd }]}
-                            />
-                          ),
-                        )}
-                    </View>
-                  </View>
-                </Pressable>
-
-                <Text style={typeStyle(tokens, 'body')}>{CREATE_COPY.editorStoryTitleLabel}</Text>
+                <Text style={typeStyle(tokens, 'tileTitle')}>Collection title</Text>
                 <View
                   style={[
                     styles.fieldRow,
@@ -949,14 +1198,16 @@ export default function CreateSubmitScreen() {
                 >
                   <TextInput
                     value={storyTitle}
-                    onChangeText={setStoryTitle}
-                    accessibilityLabel={CREATE_COPY.editorStoryTitleLabel}
-                    placeholder={CREATE_COPY.editorStoryTitlePlaceholder}
+                    onChangeText={value => { titleEdited.current = true; setStoryTitle(value); }}
+                    accessibilityLabel="Collection title"
+                    placeholder={selectedVideo?.loading ? 'Getting video title…' : CREATE_COPY.editorStoryTitlePlaceholder}
                     placeholderTextColor={titleField.placeholderTextColor}
                     autoCapitalize="sentences"
+                    multiline
                     maxLength={200}
                     style={[
                       styles.fieldInput,
+                      { textAlignVertical: "top" },
                       {
                         color: titleField.color,
                         fontFamily: tokens.fontFamily.regular,
@@ -966,8 +1217,29 @@ export default function CreateSubmitScreen() {
                     ]}
                   />
                 </View>
+
+                {video && (
+                  <View style={[raisedCardChrome(tokens), { padding: tokens.space.sm, gap: tokens.space.sm }]}>
+                    <StudioVideoCard url={video.canonicalUrl} thumbnail={selectedVideo?.thumbnail}
+                      title={selectedVideo?.title} />
+                    <SectionHeader title={studioProductsSummaryLabel(includedProducts.length)}
+                      actionLabel="Edit products" onActionPress={() => selectStep('products')} />
+                    {includedProducts.slice(0, 3).map(product => (
+                      <View style={styles.previewRow} key={product.id}>
+                        <CreatorThumbnail uri={product.image} product />
+                        <View style={{ flex: 1, gap: tokens.space.xxs }}>
+                          <Text numberOfLines={2} style={typeStyle(tokens, 'tileTitle')}>{product.name}</Text>
+                          <Text style={typeStyle(tokens, 'tilePrice')}>{studioPrice(product)}</Text>
+                        </View>
+                      </View>
+                    ))}
+                    {includedProducts.length > 3 && (
+                      <Text style={typeStyle(tokens, 'caption')}>+ {includedProducts.length - 3} more in preview</Text>
+                    )}
+                  </View>
+                )}
                 <Text style={typeStyle(tokens, 'body')}>{CREATE_COPY.studioDescriptionLabel}</Text>
-                <Text style={typeStyle(tokens, 'caption')}>Shown in this preview only.</Text>
+                <Text style={typeStyle(tokens, 'caption')}>Shown with your collection.</Text>
                 <View
                   style={[
                     styles.fieldRow,
@@ -983,6 +1255,7 @@ export default function CreateSubmitScreen() {
                     value={storyCaption}
                     onChangeText={setStoryCaption}
                     accessibilityLabel={CREATE_COPY.studioDescriptionLabel}
+                    maxLength={800}
                     placeholder={CREATE_COPY.studioDescriptionPlaceholder}
                     placeholderTextColor={titleField.placeholderTextColor}
                     autoCapitalize="sentences"
@@ -1001,6 +1274,7 @@ export default function CreateSubmitScreen() {
                   />
                 </View>
 
+                <CreateInlineNotice tone="info" body="Shoppers will see that you may earn a commission from your links." />
                 <ActionButton
                   label={CREATE_COPY.discardCollection}
                   variant="quiet"
@@ -1009,7 +1283,7 @@ export default function CreateSubmitScreen() {
                 />
               </>
             )}
-            {activeStep !== 'video' && formError && (
+            {formError && (
               <CreateInlineNotice
                 tone="error"
                 body={formError}
@@ -1041,23 +1315,16 @@ export default function CreateSubmitScreen() {
             {activeStep === 'video' ? (
               <ActionButton
                 variant="filled"
-                label={hasVideo ? CREATE_COPY.continueToProducts : CREATE_COPY.usePastedUrl}
-                disabled={!hasVideo && !pasteValid}
-                onPress={() =>
-                  hasVideo
-                    ? selectStep('products')
-                    : applyVideo({
-                        sourceUrl: pasteUrl.trim(),
-                        platform: detectPlatform(pasteUrl.trim()) ?? undefined,
-                      })
-                }
+                label={hasVideo ? 'Review collection' : 'Use this video'}
+                disabled={!stepReady}
+                onPress={() => hasVideo ? selectStep('publish') : applyVideo({ sourceUrl: pasteUrl.trim() })}
               />
             ) : activeStep === 'products' ? (
               <ActionButton
-                label={CREATE_COPY.continueToPublish}
+                label="Continue to video"
                 variant="filled"
-                disabled={!hasProducts}
-                onPress={() => selectStep('publish')}
+                disabled={!stepReady}
+                onPress={() => selectStep('video')}
               />
             ) : (
               <ActionButton
@@ -1071,25 +1338,39 @@ export default function CreateSubmitScreen() {
           </View>
         </KeyboardAvoidingView>
       )}
-      {previewOpen && (
+      {previewOpen && video && (
         <FormSheet title="Collection preview" onClose={() => setPreviewOpen(false)}>
-          {selectedVideo?.thumbnail && (
-            <Image source={{ uri: selectedVideo.thumbnail }} style={styles.publishThumb} contentFit="cover" />
-          )}
-          <Text style={typeStyle(tokens, 'sectionTitle')}>
-            {storyTitle || selectedVideo?.title || selectedVideo?.sourceUrl}
-          </Text>
-          <Text style={typeStyle(tokens, 'caption')}>
-            {studioPlatformLabel(selectedVideo?.platform)} ·{' '}
-            {studioProductsSummaryLabel(includedProducts.length)}
-          </Text>
-          {!!storyCaption && <Text style={typeStyle(tokens, 'body')}>{storyCaption}</Text>}
-          {includedProducts.map((product) => (
-            <Text key={product.id} style={typeStyle(tokens, 'body')}>
-              {product.name}
-            </Text>
-          ))}
-          <ActionButton label="Done" variant="quiet" onPress={() => setPreviewOpen(false)} />
+          <StudioVideoCard url={video.canonicalUrl} thumbnail={selectedVideo?.thumbnail} title={selectedVideo?.title} />
+          <View style={{ gap: tokens.space.xs }}>
+            {previewTitle.length > 55 ? (
+              <Pressable accessibilityRole="button" accessibilityState={{ expanded: expandedTitle }}
+                accessibilityLabel={previewTitle} onPress={() => expandTitle(!expandedTitle)}>
+                <Text numberOfLines={expandedTitle ? undefined : 2} style={typeStyle(tokens, 'featuredTitle')}>
+                  {previewTitle}
+                </Text>
+                <Text style={[typeStyle(tokens, 'link'), { color: accent.ink }]}>{expandedTitle ? 'Show less' : 'Full title'}</Text>
+              </Pressable>
+            ) : <Text accessibilityRole="header" style={typeStyle(tokens, 'featuredTitle')}>{previewTitle}</Text>}
+            {!!storyCaption.trim() && <Text style={typeStyle(tokens, 'body')}>{storyCaption.trim()}</Text>}
+            <Text style={typeStyle(tokens, 'caption')}>The creator may earn a commission from these links.</Text>
+          </View>
+          <SectionHeader title={studioProductsSummaryLabel(includedProducts.length)} />
+          <View style={[raisedCardChrome(tokens), { paddingHorizontal: tokens.space.md }]}>
+            {includedProducts.map((product, index) => (
+              <View key={product.id} style={[styles.previewRow, {
+                paddingVertical: tokens.space.md, borderTopWidth: index ? StyleSheet.hairlineWidth : 0,
+                borderTopColor: tokens.color.divider,
+              }]}>
+                <CreatorThumbnail product uri={product.image} />
+                <View style={{ flex: 1, gap: tokens.space.xxs }}>
+                  {!!product.merchant && <Text style={typeStyle(tokens, 'caption')}>{product.merchant}</Text>}
+                  <Text numberOfLines={2} style={typeStyle(tokens, 'tileTitle')}>{product.name}</Text>
+                  <Text style={typeStyle(tokens, 'tilePrice')}>{studioPrice(product)}</Text>
+                </View>
+              </View>
+            ))}
+          </View>
+          <ActionButton label="Back to editing" variant="outlinePrimary" onPress={() => setPreviewOpen(false)} />
         </FormSheet>
       )}
 
@@ -1103,10 +1384,18 @@ export default function CreateSubmitScreen() {
       <PublishSuccessScreen
         visible={publishPhase === 'success' && focused}
         coverUrl={publishedCoverUrl}
+        hasVideo={hasVideo}
         title={publishedTitle}
         productCountLabel={publishProductCountLabel(publishedProductCount)}
         canViewCollection={Boolean(publishedCollectionId)}
         onViewFeed={() => { completeCreateFlow(); exitCreateFlowAfterSuccess(router); }}
+        onShare={() => {
+          if (!publishedCollectionId) return;
+          void shareCollection({
+            collectionId: publishedCollectionId, title: publishedTitle, creatorId: user?.id,
+            surface: 'creator_studio',
+          }).catch(() => Alert.alert('Could not open sharing', 'You can share from your collection.'));
+        }}
         onViewCollection={() => {
           completeCreateFlow();
           if (publishedCollectionId) exitCreateFlowToCollection(router, publishedCollectionId);
@@ -1119,6 +1408,11 @@ export default function CreateSubmitScreen() {
       />
     </CreateScreenShell>
   );
+}
+
+function studioPrice(product: DraftProduct) {
+  if (product.creatorState === 'sold_out') return 'Out of stock';
+  return product.price && product.price !== '—' ? product.price : 'Check price at store';
 }
 
 function renderDraftRow(
@@ -1185,11 +1479,5 @@ function createStudioStyles(tokens: ReturnType<typeof useThemeTokens>) { return 
     alignItems: 'center',
     gap: tokens.space.sm,
   },
-  publishThumb: { width: 88, height: 104, borderRadius: tokens.radius.md },
-  miniThumb: { width: 36, height: 36, borderRadius: tokens.radius.sm },
-  thumbPlaceholder: { alignItems: 'center', justifyContent: 'center' },
-  rowAction: { maxWidth: '32%', minHeight: 44, justifyContent: 'center', borderLeftWidth: StyleSheet.hairlineWidth, paddingLeft: tokens.space.sm },
-  productAction: { maxWidth: '32%', minHeight: 44, justifyContent: 'center', paddingHorizontal: tokens.space.xxs },
-  previewThumbs: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.space.xs },
   draftRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.space.sm },
 }); }

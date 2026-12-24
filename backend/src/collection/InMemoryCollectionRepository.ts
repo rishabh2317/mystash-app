@@ -1,3 +1,4 @@
+import { matchesProposedTag } from './CollectionRepository';
 import type {
   CollectionRepository,
   CreateCollectionInput,
@@ -372,17 +373,7 @@ export class InMemoryCollectionRepository implements CollectionRepository {
       const incoming = tags[i]!;
       const match = existing.find((e) => {
         if (used.has(e.id)) return false;
-        if (incoming.catalogProductId && e.catalogProductId === incoming.catalogProductId) {
-          return true;
-        }
-        if (
-          !incoming.catalogProductId &&
-          incoming.externalId &&
-          e.externalId === incoming.externalId
-        ) {
-          return true;
-        }
-        return false;
+        return matchesProposedTag(incoming, e);
       });
       if (match) {
         used.add(match.id);
@@ -477,10 +468,10 @@ export class InMemoryCollectionRepository implements CollectionRepository {
 
   async listPublishedPublicByCreator(
     creatorId: string,
-    opts: { limit: number; cursor?: { publishedAt: string; id: string } | null },
+    opts: { videosOnly?: boolean; limit: number; cursor?: { publishedAt: string; id: string } | null },
   ): Promise<Collection[]> {
     const eligible = [...this.collections.values()].filter(
-      (c) =>
+      (c) => (!opts.videosOnly || (c.feedEligible && !!c.primaryMediaId)) &&
         c.creatorId === creatorId &&
         !c.deletedAt &&
         c.status === 'published' &&

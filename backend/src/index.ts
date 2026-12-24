@@ -21,7 +21,9 @@ import express from 'express';
 import { detectPlatform } from './pipeline/detect';
 import { ingestLog } from './pipeline/ingestLog';
 import { parseSupportedVideoUrl, unsupportedVideoUrlMessage } from './pipeline/sourceIdentity';
-import { createManualIngest, retryUnresolvedIngestDrafts } from './manualIngest';
+import { admitPreview, Busy } from './pipeline/merchantConcurrency';
+import { creatorProductLinks } from './pipeline/urlCanonicalization';
+import { studioVideoMetadata, createManualIngest, retryUnresolvedIngestDrafts } from './manualIngest';
 import {
   appendManualProductsToIngest,
   ManualAppendError,
@@ -180,6 +182,24 @@ logSearchRuntime();
  * Manual curation: video URL + 1–5 unique product page URLs.
  * Fetches Open Graph / JSON-LD for each product and writes `ingest_draft_products`.
  */
+app.post('/ingest/video-preview', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res, { requireVerifiedEmail: true });
+    if (!user) return;
+    await createUserService(createSupabaseAdmin()).assertCanCreateCollections(user.id);
+    await admitPreview(user.id);
+    const video = await studioVideoMetadata(req.body?.source_url);
+    if (!video) {
+      res.status(400).json({ error: 'Choose a YouTube video or Instagram Reel.' });
+      return;
+    }
+    res.set('Cache-Control', 'no-store').json(video);
+  } catch (error) {
+    res.status((error as { statusCode?: number }).statusCode ?? 503)
+      .json({ error: 'Video preview unavailable.' });
+  }
+});
+
 app.post('/ingest/manual', async (req, res) => {
   try {
     const user = await requireAuthUser(req, res, { requireVerifiedEmail: true });
@@ -187,14 +207,9 @@ app.post('/ingest/manual', async (req, res) => {
 
     const body = req.body as { source_url?: string; product_urls?: unknown; video_title?: string; videoTitle?: string };
     const sourceUrl = (body.source_url ?? '').trim();
-    if (!sourceUrl) {
-      res.status(400).json({ error: 'source_url required' });
-      return;
-    }
-
-    const platform = detectPlatform(sourceUrl);
-    if (platform === 'unknown' || !parseSupportedVideoUrl(sourceUrl)) {
-      res.status(400).json({ error: 'Only YouTube Shorts and Instagram Reel / post URLs are supported for the reel' });
+    const platform = sourceUrl ? detectPlatform(sourceUrl) : 'collection';
+    if (sourceUrl && (platform === 'unknown' || !parseSupportedVideoUrl(sourceUrl))) {
+      res.status(400).json({ error: 'Use a YouTube video or Instagram Reel.' });
       return;
     }
 
@@ -204,23 +219,11 @@ app.post('/ingest/manual', async (req, res) => {
       return;
     }
 
-    const normalized: string[] = [];
-    const seen = new Set<string>();
-    for (const item of rawList) {
-      if (typeof item !== 'string') continue;
-      const t = item.trim();
-      if (!t) continue;
-      try {
-        const u = new URL(t);
-        if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
-        u.hash = '';
-        const key = u.href;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        normalized.push(key);
-      } catch {
-        continue;
-      }
+    const normalized = [...creatorProductLinks(rawList).values()];
+    if (rawList.length > 25 || (normalized.length !== rawList.length &&
+        (platform !== 'collection' || rawList.some(url => !creatorProductLinks([url]).size)))) {
+      res.status(400).json({ error: 'Check for invalid links or repeated products, including different tracking tags.' });
+      return;
     }
 
     if (normalized.length < 1 || normalized.length > 5) {
@@ -232,16 +235,22 @@ app.post('/ingest/manual', async (req, res) => {
     const traceId = crypto.randomUUID();
 
     try {
+      await createUserService(admin).assertCanCreateCollections(user.id);
+      await admitPreview(user.id);
       const videoTitleFromClient = String(body.video_title ?? body.videoTitle ?? '').trim() || undefined;
       const out = await withOperation({id:traceId,kind:'create',action:'manual',userId:user.id,sourceType:platform}, () => createManualIngest(admin, {
         userId: user.id,
         sourceUrl,
-        productUrls: normalized,
+        productUrls: platform === 'collection' ? rawList : normalized,
         traceId,
         videoTitleFromClient,
       }));
       res.json(out);
     } catch (e) {
+      if (e instanceof Busy) {
+        res.status(e.statusCode).json({ error: e.message });
+        return;
+      }
       const msg = (e as Error).message ?? 'Manual ingest failed';
       ingestLog('warn', 'ingest.manual_failed', { traceId, message: msg.slice(0, 200) });
       res.status(400).json({ error: msg });
@@ -303,7 +312,18 @@ app.post('/ingest/:ingestId/products', async (req, res) => {
       res.status(400).json({ error: 'product_urls must be an array of URLs' });
       return;
     }
-    const productUrls = rawList.filter((u): u is string => typeof u === 'string');
+    if (rawList.length < 1 || rawList.length > 5 || rawList.some(url => typeof url !== 'string')) {
+      res.status(400).json({ error: 'Add 1–5 product URLs.' });
+      return;
+    }
+    try {
+      await admitPreview(user.id);
+    } catch (error) {
+      if (!(error instanceof Busy)) throw error;
+      res.status(error.statusCode).json({ error: error.message });
+      return;
+    }
+    const productUrls = rawList as string[];
 
     const admin = createSupabaseAdmin();
     const traceId = crypto.randomUUID();
@@ -325,6 +345,25 @@ app.post('/ingest/:ingestId/products', async (req, res) => {
   } catch (e) {
     logger.error(e);
     res.status(500).json({ error: (e as Error).message ?? 'Server error' });
+  }
+});
+
+app.patch('/ingest/:ingestId/products/:externalId', async (req, res) => {
+  try {
+    const user = await requireAuthUser(req, res, { requireVerifiedEmail: true });
+    if (!user) return;
+    await createUserService(createSupabaseAdmin()).assertCanCreateCollections(user.id);
+    await admitPreview(user.id);
+    const { saveCreatorDetails } = await import('./pipeline/creatorRecovery');
+    await saveCreatorDetails(user.id, req.params.ingestId, req.params.externalId, req.body ?? {});
+    res.json({ ok: true });
+  } catch (error) {
+    const status = (error as { statusCode?: number }).statusCode ?? 503;
+    res
+      .status(status)
+      .json({
+        error: status >= 500 ? 'Could not finish saving. Retry your changes.' : (error as Error).message,
+      });
   }
 });
 

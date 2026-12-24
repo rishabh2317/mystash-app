@@ -12,7 +12,7 @@ import { useThemeMode } from '@/contexts/ThemeContext';
 import type { CreatorViewModel } from '@/src/types/creator';
 import { publicCreatorMetaLine, publicCreatorStats } from '@/src/ui/publicCreatorProfile';
 
-export type CreatorProfileTab = 'collections' | 'products';
+export type CreatorProfileTab = 'collections' | 'videos' | 'products';
 
 type Props = {
   creator: CreatorViewModel;
@@ -138,6 +138,7 @@ export function CreatorProfileHeader({
         tabs={
           [
             { id: 'collections', label: 'Collections' },
+            { id: 'videos', label: 'Videos' },
             { id: 'products', label: 'Products' },
           ] as const
         }

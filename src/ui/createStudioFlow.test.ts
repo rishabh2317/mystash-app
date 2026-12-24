@@ -23,20 +23,23 @@ import {
 } from './createStudioFlow';
 
 describe('Creator Studio single-page journey', () => {
-  it('orders Video → Products → Publish', () => {
-    assert.deepEqual([...STUDIO_STEPS], ['video', 'products', 'publish']);
-    assert.equal(STUDIO_STEP_COPY.video.index, '01');
-    assert.equal(STUDIO_STEP_COPY.products.index, '02');
+  it('orders Products → Video → Publish', () => {
+    assert.deepEqual([...STUDIO_STEPS], ['products', 'video', 'publish']);
+    assert.equal(STUDIO_STEP_COPY.video.index, '02');
+    assert.equal(STUDIO_STEP_COPY.products.index, '01');
     assert.equal(STUDIO_STEP_COPY.publish.index, '03');
     assert.equal(STUDIO_STEP_COPY.video.label, CREATE_COPY.stepVideo);
   });
 
-  it('unlocks products only after a video, publish only after products', () => {
+  it('unlocks Video and publish only after products', () => {
     const empty = { hasVideo: false, hasProducts: false };
-    assert.equal(studioStepUnlocked('video', empty), true);
-    assert.equal(studioStepUnlocked('products', empty), false);
+    assert.equal(studioStepUnlocked('video', empty), false);
+    assert.equal(studioStepUnlocked('products', empty), true);
     assert.equal(studioStepUnlocked('publish', empty), false);
 
+    assert.equal(studioStepUnlocked('publish', {hasVideo:false,hasProducts:true}), false);
+    assert.equal(studioStepUnlocked('video', {hasVideo:false,hasProducts:true}), true);
+    assert.equal(studioSuggestedFocus({hasVideo:false,hasProducts:true}), 'video');
     const videoOnly = { hasVideo: true, hasProducts: false };
     assert.equal(studioStepUnlocked('products', videoOnly), true);
     assert.equal(studioStepUnlocked('publish', videoOnly), false);
@@ -58,11 +61,11 @@ describe('Creator Studio single-page journey', () => {
   });
 
   it('updates the active step from scroll position', () => {
-    const ys = { video: 0, products: 400, publish: 800 };
-    assert.equal(studioActiveStepFromScroll(0, ys), 'video');
-    assert.equal(studioActiveStepFromScroll(400, ys), 'products');
+    const ys = { products: 0, video: 400, publish: 800 };
+    assert.equal(studioActiveStepFromScroll(0, ys), 'products');
+    assert.equal(studioActiveStepFromScroll(400, ys), 'video');
     assert.equal(studioActiveStepFromScroll(801, ys), 'publish');
-    assert.equal(studioActiveStepFromScroll(10, {}), 'video');
+    assert.equal(studioActiveStepFromScroll(10, {}), 'products');
   });
 
   it('normalizes product URLs and labels sources without new APIs', () => {
@@ -77,11 +80,11 @@ describe('Creator Studio single-page journey', () => {
     assert.equal(CREATE_COPY.continueToPublish, 'Continue to Publish');
     assert.equal(CREATE_COPY.editorPublish, 'Publish Collection');
     assert.equal(CREATE_COPY.discardCollection, 'Discard');
-    assert.match(CREATE_COPY.productSourceInventoryTitle, /Mystash inventory/i);
+    assert.equal(Object.values(CREATE_COPY).some(value => /Mystash inventory/i.test(value)), false);
   });
 
   it('auto-advances focus and collapses non-active stages', () => {
-    assert.equal(studioSuggestedFocus({ hasVideo: false, hasProducts: false }), 'video');
+    assert.equal(studioSuggestedFocus({ hasVideo: false, hasProducts: false }), 'products');
     assert.equal(studioSuggestedFocus({ hasVideo: true, hasProducts: false }), 'products');
     assert.equal(studioSuggestedFocus({ hasVideo: true, hasProducts: true }), 'publish');
     assert.equal(studioStageExpanded('video', 'video'), true);
@@ -176,4 +179,18 @@ describe('Creator Studio single-page journey', () => {
     assert.equal(visible[0]?.id, 'keep');
     assert.equal(studioExtractedProducts(products).length, 2);
   });
+});
+
+it('accepts only supported concrete Studio videos and strips sharing parameters', async () => {
+  const { studioVideo } = await import('../../backend/src/pipeline/studioVideo');
+  for (const url of ['https://youtu.be/abcdefghijk?si=123', 'https://youtube.com/shorts/abcdefghijk',
+    'https://m.youtube.com/watch?t=10&v=abcdefghijk']) {
+    assert.equal(studioVideo(url)?.canonicalUrl, 'https://www.youtube.com/watch?v=abcdefghijk');
+  }
+  assert.equal(studioVideo('https://instagram.com/reels/ABC_123/?igsh=x')?.platform, 'instagram');
+  for (const invalid of ['', 'https://instagram.com/p/abc/', 'https://instagram.com/person/',
+    'https://youtube.com/watch?v=short', 'https://youtu.be/abcdefghijkX', 'https://evil.example/youtu.be/abcdefghijk',
+    'https://user@youtu.be/abcdefghijk', 'https://youtube.com/watch?url=https://youtu.be/abcdefghijk']) {
+    assert.equal(studioVideo(invalid), null);
+  }
 });

@@ -2,7 +2,10 @@
   "name": "mystash-backend",
   "private": true,
   "version": "1.0.0",
+  "optionalDependencies": { "playwright-core": "1.66.1" },
   "scripts": {
+    "studio:merchants": "node --import tsx scripts/creatorMerchantCheck.cjs",
+    "studio:dashboard": "node --import tsx scripts/creatorDashboard.cjs",
     "dev": "tsx watch src/index.ts",
     "dev:api-only": "node scripts/devApiOnly.cjs",
     "worker": "tsx watch src/worker.ts",

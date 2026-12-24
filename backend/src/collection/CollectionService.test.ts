@@ -142,6 +142,7 @@ describe('CollectionService', () => {
       status: 'processing',
     });
 
+    await svc.attachPrimaryExternalSource({collectionId:draft.id,userId:user.id,sourceUrl:'https://youtube.com/shorts/abcdefghijk'});
     await svc.applyIngestResult({
       collectionId: draft.id,
       status: 'ready_for_review',
@@ -176,6 +177,53 @@ describe('CollectionService', () => {
     assert.equal(published.recommendationIntent, 'review');
     assert.equal(published.searchTitle, 'Phone Review');
     assert.ok(published.searchBrands.includes('Samsung'));
+  });
+
+  it('keeps one manual tag through completion, correction and video-required Studio publication', async () => {
+    const repo = new InMemoryCollectionRepository();
+    const service = new CollectionService(repo);
+    const draft = await service.createDraft({
+      user,
+      title: 'Watches',
+      originType: 'manual_curation',
+      originPlatform: 'collection',
+    });
+    let tagId: string | undefined;
+    for (const id of [null, 'first', 'edited']) {
+      await service.applyIngestResult({
+        collectionId: draft.id,
+        status: 'ready_for_review',
+        proposedTags: [
+          {
+            collectionId: draft.id,
+            externalId: 'm_watch',
+            tagSource: 'manual',
+            catalogProductId: id,
+            resolutionStatus: id ? 'UNVERIFIED' : 'UNRESOLVED',
+            nameSnapshot: id ? 'Blue watch' : 'store.example',
+            includeInPublish: true,
+          },
+        ],
+      });
+      const tags = await repo.listTags(draft.id);
+      assert.equal(tags.length, 1);
+      tagId ??= tags[0]!.id;
+      assert.equal(tags[0]!.id, tagId);
+      assert.equal(tags[0]!.catalogProductId, id);
+    }
+    await assert.rejects(() => service.publish({ collectionId: draft.id, userId: user.id, user }),
+      /YouTube video or Instagram Reel/);
+    await service.attachPrimaryExternalSource({
+      collectionId: draft.id, userId: user.id, sourceUrl: 'https://youtube.com/shorts/abcdefghijk',
+    });
+    const published = await service.publish({
+      collectionId: draft.id,
+      userId: user.id,
+      user,
+      includeExternalIds: ['m_watch'],
+    });
+    assert.ok(published.primaryMediaId);
+    assert.equal(published.status, 'published');
   });
 
   it('rejects publish with zero included tags', async () => {

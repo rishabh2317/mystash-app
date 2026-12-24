@@ -267,6 +267,7 @@ export type AiDraftInput = {
    * Resolver must not replace it with a higher-scoring Serper candidate.
    */
   creatorSuppliedUrl?: boolean;
+  studioSource?: string;
   /** An image name was read, but its proposed brand must be confirmed on a merchant page. */
   requireMerchantPage?: boolean;
   /**

@@ -1,14 +1,13 @@
+import { scheduleCreatorRefresh } from './pipeline/creatorRecovery';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { creatorProductLinks } from './pipeline/urlCanonicalization';
 import { ingestLog } from './pipeline/ingestLog';
-import {
-  canonicalizeProductUrl,
-  externalIdForProductUrl,
-} from './pipeline/productLinkPreview';
-import { MerchantEnrichmentService } from './product-intelligence/enrichment/MerchantEnrichmentService';
-import { TavilyMerchantExtractor } from './product-intelligence/enrichment/TavilyMerchantExtractor';
+import { externalIdForProductUrl } from './pipeline/productLinkPreview';
 import { resolveIngestDrafts } from './product-intelligence';
 import {
   mapDraftRowToManualApiProduct,
+  previewManualLinks,
+  manualDraftRow,
   type ManualIngestApiProduct,
   type ManualIngestProductRow,
 } from './manualIngest';
@@ -56,25 +55,7 @@ export function assertManualAppendAllowed(status: string): void {
 }
 
 export function normalizeManualProductUrls(productUrls: string[]): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of productUrls) {
-    if (typeof raw !== 'string') continue;
-    const t = raw.trim();
-    if (!t) continue;
-    let canonical: string;
-    try {
-      const u = new URL(t);
-      if (u.protocol !== 'http:' && u.protocol !== 'https:') continue;
-      canonical = canonicalizeProductUrl(u.href);
-    } catch {
-      continue;
-    }
-    if (seen.has(canonical)) continue;
-    seen.add(canonical);
-    out.push(canonical);
-  }
-  return out;
+  return [...creatorProductLinks(productUrls).keys()];
 }
 
 export function planManualProductAppend(params: {
@@ -87,9 +68,7 @@ export function planManualProductAppend(params: {
   externalIdsToAdd: string[];
 } {
   const canonicalUrls = normalizeManualProductUrls(params.productUrls);
-  const existing = new Set(
-    [...params.existingExternalIds].map((id) => String(id ?? '')).filter(Boolean),
-  );
+  const existing = new Set([...params.existingExternalIds].map((id) => String(id ?? '')).filter(Boolean));
   const urlsToAdd: string[] = [];
   const externalIdsToAdd: string[] = [];
   const alreadyPresentExternalIds: string[] = [];
@@ -124,6 +103,7 @@ export type AppendManualProductsResult = {
   extractionError: null;
   pipelineMeta: Record<string, unknown>;
   failedProductUrls?: string[];
+  duplicateCount?: number;
   /** True when every submitted URL already existed — zero downstream mutations. */
   noop: boolean;
   addedExternalIds: string[];
@@ -146,9 +126,7 @@ export async function appendManualProductsToIngest(
 
   const { data: ingest, error: ingestErr } = await admin
     .from('ingest_requests')
-    .select(
-      'id, user_id, status, source_url, platform, video_title, thumbnail, stash_score, collection_id',
-    )
+    .select('id, user_id, status, source_url, platform, video_title, thumbnail, stash_score, collection_id')
     .eq('id', ingestId)
     .maybeSingle();
 
@@ -162,32 +140,50 @@ export async function appendManualProductsToIngest(
   const status = String(ingest.status ?? '');
   assertManualAppendAllowed(status);
 
-  const { data: existingDraftRows } = await admin
+  const { data: existingDraftRows, error: draftReadError } = await admin
     .from('ingest_draft_products')
     .select(
-      'external_id, name, price, currency, image, affiliate_url, provider, confidence, merchant_url, brand, catalog_product_id, resolution_status',
+      'external_id, name, price, currency, image, affiliate_url, provider, confidence, merchant_url, brand, catalog_product_id, resolution_status, creator_state',
     )
     .eq('ingest_request_id', ingestId);
 
+  if (draftReadError) throw new ManualAppendError('LINK_CHECK_FAILED','Could not verify existing products.',503);
   const existingExternalIds = (existingDraftRows ?? []).map((r) => String(r.external_id ?? ''));
+  const links = creatorProductLinks(productUrls);
   const plan = planManualProductAppend({
     productUrls,
     existingExternalIds,
   });
 
+  const studio = ingest.platform === 'collection';
+  const skipped = productUrls.length - links.size + plan.alreadyPresentExternalIds.length;
+  if (links.size !== productUrls.length && (!studio || productUrls.some(url=>!creatorProductLinks([url]).size))) {
+    throw new ManualAppendError('INVALID_LINK', 'Check for repeated products or invalid URLs.');
+  }
+  if (!studio && plan.alreadyPresentExternalIds.length) {
+    const { data, error } = await admin
+      .from('creator_product_links')
+      .select('external_id,destination')
+      .eq('ingest_id', ingestId)
+      .in('external_id', plan.alreadyPresentExternalIds);
+    if (error) throw new ManualAppendError('LINK_CHECK_FAILED', 'Could not verify existing links.', 503);
+    const saved = new Map((data ?? []).map((row) => [row.external_id, row.destination]));
+    for (const [url, original] of links) {
+      const id = externalIdForProductUrl(url);
+      if (plan.alreadyPresentExternalIds.includes(id) && saved.get(id) !== original)
+        throw new ManualAppendError(
+          'LINK_CONFLICT',
+          'This product already has a different link. The original link was kept.',
+          409,
+        );
+    }
+  }
+
   if (plan.canonicalUrls.length < 1) {
-    throw new ManualAppendError(
-      'PRODUCT_URLS_REQUIRED',
-      'Add 1–5 unique http(s) product links',
-      400,
-    );
+    throw new ManualAppendError('PRODUCT_URLS_REQUIRED', 'Add 1–5 unique http(s) product links', 400);
   }
   if (plan.canonicalUrls.length > 5) {
-    throw new ManualAppendError(
-      'PRODUCT_URLS_LIMIT',
-      'Add 1–5 unique http(s) product links',
-      400,
-    );
+    throw new ManualAppendError('PRODUCT_URLS_LIMIT', 'Add 1–5 unique http(s) product links', 400);
   }
 
   const loadExtractionProvenance = async () => {
@@ -206,8 +202,7 @@ export async function appendManualProductsToIngest(
         extPayload?.extractionStatus === 'ok' || extPayload?.extractionStatus === 'degraded'
           ? (extPayload.extractionStatus as string)
           : undefined,
-      extractionDurationMs:
-        typeof extPayload?.durationMs === 'number' ? extPayload.durationMs : undefined,
+      extractionDurationMs: typeof extPayload?.durationMs === 'number' ? extPayload.durationMs : undefined,
     };
   };
 
@@ -215,7 +210,7 @@ export async function appendManualProductsToIngest(
     const { data: rows } = await admin
       .from('ingest_draft_products')
       .select(
-        'external_id, name, price, currency, image, affiliate_url, provider, confidence, merchant_url, brand, catalog_product_id, resolution_status',
+        'external_id, name, price, currency, image, affiliate_url, provider, confidence, merchant_url, brand, catalog_product_id, resolution_status, creator_state',
       )
       .eq('ingest_request_id', ingestId);
     return (rows ?? []).map((r) => mapDraftRowToManualApiProduct(r));
@@ -252,51 +247,27 @@ export async function appendManualProductsToIngest(
       extractionStatus: provenance.extractionStatus,
       extractionError: null,
       pipelineMeta: { ...baseMeta, noop: true, reusedExternalIds: plan.alreadyPresentExternalIds },
+      duplicateCount: skipped,
       failedProductUrls: [],
       noop: true,
       addedExternalIds: [],
     };
   }
 
-  const enrichment = new MerchantEnrichmentService(new TavilyMerchantExtractor(admin));
-  const enrichResults = await Promise.all(
-    plan.urlsToAdd.map((u) =>
-      enrichment.enrich({
-        merchantUrl: u,
-        ingestId,
-        traceId,
-        acceptPartialCache: false,
-      }),
+  const { okMeta, failedProductUrls, duplicateCount } = await previewManualLinks(
+    admin,
+    links,
+    plan.urlsToAdd,
+    ingestId,
+    traceId,
+    ingest.platform === 'collection',
+    (existingDraftRows ?? []).flatMap((row) =>
+      typeof row.merchant_url === 'string' && /^https?:\/\//i.test(row.merchant_url)
+        ? [row.merchant_url]
+        : [],
     ),
   );
-
-  const failedProductUrls: string[] = [];
-  type OkMeta = {
-    merchantUrl: string;
-    title: string;
-    price?: string | null;
-    currency?: string | null;
-    image?: string | null;
-    merchant?: string | null;
-    brand?: string | null;
-  };
-  const okMeta: OkMeta[] = [];
-  for (let i = 0; i < enrichResults.length; i++) {
-    const result = enrichResults[i]!;
-    const url = plan.urlsToAdd[i]!;
-    if (result.kind === 'failed') {
-      ingestLog('warn', 'manual.append_enrichment_failed', {
-        ingestId,
-        message: result.message,
-        url: url.slice(0, 120),
-      });
-      failedProductUrls.push(url);
-      continue;
-    }
-    okMeta.push(result.metadata);
-  }
-
-  if (okMeta.length === 0) {
+  if (okMeta.length === 0 && !duplicateCount && !skipped) {
     throw new ManualAppendError(
       'ENRICHMENT_FAILED',
       `Could not extract product details from the provided link${plan.urlsToAdd.length > 1 ? 's' : ''}. Check that each URL is a public product page.`,
@@ -307,25 +278,12 @@ export async function appendManualProductsToIngest(
   const draftRows: ManualIngestProductRow[] = [];
   const addedExternalIds: string[] = [];
   for (const preview of okMeta) {
-    const externalId = externalIdForProductUrl(preview.merchantUrl);
+    const externalId = externalIdForProductUrl(preview.originalKey);
     if (existingExternalIds.includes(externalId) || addedExternalIds.includes(externalId)) {
       continue;
     }
     addedExternalIds.push(externalId);
-    draftRows.push({
-      ingest_request_id: ingestId,
-      external_id: externalId,
-      name: preview.title,
-      price: preview.price ?? '—',
-      currency: preview.currency ?? null,
-      image: preview.image ?? null,
-      merchant_url: preview.merchantUrl,
-      affiliate_url: '',
-      provider: 'manual',
-      confidence: 1,
-      ai_confidence: 1,
-      resolution_status: 'UNRESOLVED',
-    });
+    draftRows.push(manualDraftRow(ingestId, preview));
   }
 
   if (draftRows.length === 0) {
@@ -350,7 +308,8 @@ export async function appendManualProductsToIngest(
         noop: true,
         failedProductUrls,
       },
-      failedProductUrls,
+      duplicateCount: skipped + duplicateCount,
+      failedProductUrls: failedProductUrls.map((url) => links.get(url)!),
       noop: true,
       addedExternalIds: [],
     };
@@ -401,6 +360,7 @@ export async function appendManualProductsToIngest(
     }
   }
 
+  await scheduleCreatorRefresh(admin, ingestId, traceId, draftRows);
   // Recovery only: failed → review_required when new manual products land.
   // Never touch processing; never rewrite ready_for_review / review_required.
   let nextStatus = status;
@@ -444,7 +404,8 @@ export async function appendManualProductsToIngest(
       addedExternalIds,
       failedProductUrls,
     },
-    failedProductUrls,
+    duplicateCount: skipped + duplicateCount,
+    failedProductUrls: failedProductUrls.map((url) => links.get(url)!),
     noop: false,
     addedExternalIds,
   };

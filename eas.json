@@ -96,6 +96,7 @@
       "environment": "production",
       "env": {
         "MYSTASH_CRASH_REPORTING": "true",
+        "MYSTASH_APP_LINKS_ENABLED": "true",
         "MYSTASH_DIAGNOSTICS_ENVIRONMENT": "production"
       }
     },

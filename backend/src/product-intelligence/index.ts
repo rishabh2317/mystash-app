@@ -54,7 +54,7 @@ export async function resolveIngestDrafts(
   const { data: rows } = await admin
     .from('ingest_draft_products')
     .select(
-      'id, external_id, name, brand, model, category, confidence, merchant_url, image, price, currency, catalog_product_id, resolution_status, sources, evidence, provider',
+      'id, external_id, name, brand, model, category, confidence, merchant_url, image, price, currency, catalog_product_id, resolution_status, sources, evidence, provider, creator_state',
     )
     .eq('ingest_request_id', ingestId);
 
@@ -82,7 +82,9 @@ export async function resolveIngestDrafts(
     ) {
       continue;
     }
+    if (d.creator_state?.startsWith('pending_')) continue;
     const draft = {
+      studioSource: d.provider === 'manual' ? d.creator_state ?? undefined : undefined,
       commerceCountry,
       draftId: String(d.id),
       externalId,

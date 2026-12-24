@@ -148,7 +148,7 @@ export interface CollectionRepository {
    */
   listPublishedPublicByCreator(
     creatorId: string,
-    opts: { limit: number; cursor?: { publishedAt: string; id: string } | null },
+    opts: { videosOnly?: boolean; limit: number; cursor?: { publishedAt: string; id: string } | null },
   ): Promise<Collection[]>;
 
   /** Sum saves_count for published+public+clear+not-deleted Collections. */
@@ -169,6 +169,8 @@ export interface CollectionRepository {
 
 /** Join row for creator product listing (tag snapshot + representative Collection). */
 export type PublishedCreatorProductTagRow = {
+  studio?: boolean;
+  collectionTagId?: string;
   catalogProductId: string;
   nameSnapshot: string | null;
   imageSnapshot: string | null;
@@ -177,3 +179,14 @@ export type PublishedCreatorProductTagRow = {
   collectionId: string;
   collectionTitle: string | null;
 };
+
+// Manual corrections can acquire or change a catalog id. Keep the link's existing
+// tag identity so a later publish does not create a second tag for the same link.
+export function matchesProposedTag(incoming: CreateTagInput, existing: CollectionProductTag) {
+  if (incoming.tagSource === 'manual' && existing.tagSource === 'manual' && incoming.externalId && existing.externalId) {
+    return incoming.externalId === existing.externalId;
+  }
+  return incoming.catalogProductId
+    ? existing.catalogProductId === incoming.catalogProductId
+    : Boolean(incoming.externalId && existing.externalId === incoming.externalId);
+}

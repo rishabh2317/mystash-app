@@ -12,6 +12,8 @@ export function mapFeedProductToCatalogViewModel(product: Product): CatalogProdu
   const hero = isHttpUrl(product.image) ? product.image : CATALOG_IMAGE_PLACEHOLDER;
   return {
     id: product.id,
+    ...(product.collectionTagId ? { collectionTagId: product.collectionTagId }
+      : product.creatorOffer ? { videoProductId: product.id } : {}),
     catalogProductId,
     title: product.name,
     brand: null,

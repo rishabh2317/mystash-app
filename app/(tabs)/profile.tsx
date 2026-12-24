@@ -58,6 +58,8 @@ export default function ProfileScreen() {
   const params = useLocalSearchParams<{
     intent?: string | string[];
     catalogProductId?: string | string[];
+    collectionProductTagId?: string | string[];
+    videoProductId?: string | string[];
     creatorId?: string | string[];
     username?: string | string[];
     collectionId?: string | string[];
@@ -124,10 +126,14 @@ export default function ProfileScreen() {
     }
     const cartIntent = parseAddToCartIntent(params);
     if (cartIntent) {
-      const consumeKey = `${cartIntent.intent}:${cartIntent.catalogProductId}`;
+      if (!emailVerified || passwordRecoveryPending) return;
+      const consumeKey = JSON.stringify([user.id, cartIntent]);
       if (consumedAuthIntentRef.current === consumeKey) return;
       consumedAuthIntentRef.current = consumeKey;
-      void requestAddToCart(cartIntent.catalogProductId, cartIntent.collectionId ? { surface: 'COLLECTION', collectionId: cartIntent.collectionId } : undefined).catch((e) => {
+      void requestAddToCart(cartIntent.catalogProductId, cartIntent.collectionId ? {
+        surface: 'COLLECTION', collectionId: cartIntent.collectionId,
+        collectionProductTagId: cartIntent.collectionProductTagId, videoProductId: cartIntent.videoProductId,
+      } : undefined).catch((e) => {
         if (__DEV__) {
           console.warn('[profile] add-to-cart intent failed', e);
         }
@@ -182,6 +188,8 @@ export default function ProfileScreen() {
     params.intent,
     passwordRecoveryPending,
     params.catalogProductId,
+    params.collectionProductTagId,
+    params.videoProductId,
     params.creatorId,
     params.username,
     params.collectionId,

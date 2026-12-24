@@ -1,12 +1,12 @@
 /**
- * Single-page Creator Studio journey: 01 Video → 02 Products → 03 Publish.
+ * Single-page Creator Studio journey: 01 Products → 02 Video → 03 Publish.
  * Pure helpers — no API or schema changes.
  */
 
 import { CREATE_COPY } from './createCopy';
 import { contentPlatformLabel } from './createEditorReadiness';
 
-export const STUDIO_STEPS = ['video', 'products', 'publish'] as const;
+export const STUDIO_STEPS = ['products', 'video', 'publish'] as const;
 
 export type StudioStepId = (typeof STUDIO_STEPS)[number];
 
@@ -18,15 +18,13 @@ export type StudioProgressContext = {
 };
 
 export const STUDIO_STEP_COPY: Record<StudioStepId, { index: string; label: string }> = {
-  video: { index: '01', label: CREATE_COPY.stepVideo },
-  products: { index: '02', label: CREATE_COPY.stepProducts },
+  video: { index: '02', label: CREATE_COPY.stepVideo },
+  products: { index: '01', label: CREATE_COPY.stepProducts },
   publish: { index: '03', label: CREATE_COPY.stepPublish },
 };
 
 export function studioStepUnlocked(step: StudioStepId, ctx: StudioProgressContext): boolean {
-  if (step === 'video') return true;
-  if (step === 'products') return ctx.hasVideo;
-  return ctx.hasVideo && ctx.hasProducts;
+  return step === 'products' || (ctx.hasProducts && (step === 'video' || ctx.hasVideo));
 }
 
 export function studioStepComplete(step: StudioStepId, ctx: StudioProgressContext): boolean {
@@ -51,9 +49,8 @@ export function studioConnectorComplete(from: StudioStepId, ctx: StudioProgressC
 
 /** Which stage should own attention after progress changes (auto-advance). */
 export function studioSuggestedFocus(ctx: StudioProgressContext): StudioStepId {
-  if (ctx.hasProducts) return 'publish';
-  if (ctx.hasVideo) return 'products';
-  return 'video';
+  if (ctx.hasProducts) return ctx.hasVideo ? 'publish' : 'video';
+  return 'products';
 }
 
 export function studioStageExpanded(step: StudioStepId, focus: StudioStepId): boolean {
@@ -87,7 +84,7 @@ export function studioActiveStepFromScroll(
   probeY: number,
   sectionYs: Partial<Record<StudioStepId, number>>,
 ): StudioStepId {
-  let current: StudioStepId = 'video';
+  let current: StudioStepId = 'products';
   for (const id of STUDIO_STEPS) {
     const y = sectionYs[id];
     if (typeof y === 'number' && probeY >= y) current = id;
@@ -120,7 +117,7 @@ export function studioPlatformLabel(platform: string | undefined): string {
 }
 
 /** Same rows the Draft Editor lists (`draft.products` with ids). */
-export function studioExtractedProducts<T extends { id?: string }>(products: T[] | undefined): Array<T & { id: string }> {
+export function studioExtractedProducts<T extends { id?: string }>(products: T[] | undefined): (T & { id: string })[] {
   return (products ?? []).filter((p): p is T & { id: string } => Boolean(p.id));
 }
 

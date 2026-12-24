@@ -3,6 +3,7 @@ import type { MerchantPageEvidence } from '../../pipeline/merchantPageEvidence';
 
 export type MerchantProductMetadata = {
   title: string;
+  stale?: boolean;
   pageEvidence?: MerchantPageEvidence;
   pageRead?: 'READ' | 'UNAVAILABLE' | 'NOT_ATTEMPTED';
   brand: string | null;
@@ -31,6 +32,7 @@ export type MerchantProductMetadata = {
 };
 
 export type MerchantEnrichmentInput = {
+  creatorLink?: boolean;
   merchantUrl: string;
   titleHint?: string | null;
   brandHint?: string | null;

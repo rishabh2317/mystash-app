@@ -48,6 +48,9 @@ export function useProductAddToCartHandler() {
       if (!product.catalogProductId) {
         return 'unavailable';
       }
+      const origin = product.studioCollectionId ?? collectionId;
+      const { collectionTagId, videoProductId } = product;
+      if ((collectionTagId || videoProductId) && !origin) return 'unavailable';
       if (user) {
         const id = product.catalogProductId;
         try {
@@ -56,14 +59,17 @@ export function useProductAddToCartHandler() {
             await (cart ? cart.removeItem(id, 'user_remove') : requestRemoveFromCart(id));
             return 'removed';
           }
-          const source = collectionId ? { surface: 'COLLECTION' as const, collectionId } : undefined;
+          const source = origin ? {
+            surface: 'COLLECTION' as const, collectionId: origin,
+            collectionProductTagId: collectionTagId, videoProductId,
+          } : undefined;
           await (cart ? cart.addItem(id, source) : requestAddToCart(id, source));
           return 'added';
         } catch {
           return 'unavailable';
         }
       }
-      const loginHref = buildAddToCartLoginHref(product.catalogProductId, collectionId);
+      const loginHref = buildAddToCartLoginHref(product.catalogProductId, origin, collectionTagId, videoProductId);
       if (!loginHref) {
         return 'unavailable';
       }

@@ -61,12 +61,12 @@ function toArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   return copy.buffer;
 }
 
-export async function pickAndNormalizeAvatar(): Promise<string | null> {
+export async function pickAndNormalizeAvatar(purpose: 'avatar' | 'product' = 'avatar'): Promise<string | null> {
   photoLog('picker.permission.start');
   const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
   photoLog('picker.permission.done', { granted: perm.granted, status: perm.status });
   if (!perm.granted) {
-    throw new ProfilePhotoError('Photo library access is required to change your profile photo.');
+    throw new ProfilePhotoError(purpose === 'product' ? 'Allow photo library access to select a product image.' : 'Photo library access is required to change your profile photo.');
   }
 
   photoLog('picker.launch');
@@ -178,4 +178,14 @@ export async function uploadNormalizedAvatar(userId: string, localUri: string): 
   photoLog('publicUrl', { defined: Boolean(url), https: Boolean(url?.startsWith('https://')) });
   if (!url) throw new ProfilePhotoError('Could not resolve photo URL.');
   return url;
+}
+
+/** Public image for an explicitly confirmed product, isolated from profile photos. */
+export async function uploadCreatorProductImage(owner:string,localUri:string) {
+  const file=new ExpoFile(localUri);
+  const path=owner+'/'+Date.now()+'-'+Math.random().toString(36).slice(2)+'.jpg';
+  const bucket=supabase.storage.from('creator-products');
+  const {error}=await bucket.upload(path,toArrayBuffer(await file.bytes()),{contentType:'image/jpeg',upsert:false});
+  if(error)throw new Error('Image upload failed. Try again or save without a photo.');
+  return bucket.getPublicUrl(path).data.publicUrl;
 }

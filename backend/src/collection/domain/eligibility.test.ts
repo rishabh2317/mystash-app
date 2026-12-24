@@ -6,6 +6,7 @@ describe('deriveEligibility', () => {
   it('marks published public clear collections eligible', () => {
     const e = deriveEligibility({
       status: 'published',
+      primaryMediaId: 'video',
       visibility: 'public',
       moderationState: 'clear',
       deletedAt: null,
@@ -24,4 +25,9 @@ describe('deriveEligibility', () => {
     });
     assert.equal(e.feedEligible, false);
   });
+});
+
+it('keeps a product-only publication discoverable outside Watch', () => {
+  assert.deepEqual(deriveEligibility({status:'published',visibility:'public',moderationState:'clear',deletedAt:null,primaryMediaId:null}),
+    {feedEligible:false,searchEligible:true,recsEligible:true});
 });
