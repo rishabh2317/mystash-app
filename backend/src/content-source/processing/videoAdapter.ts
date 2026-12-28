@@ -48,7 +48,7 @@ export function createVideoExtractionAdapter(
           externalId: product.externalId,
           sortOrder: product.sortOrder,
         })),
-        places: snapshot.places, earlyPlaces: snapshot.earlyPlaces, cacheHit: snapshot.cacheHit, finalStage: snapshot.finalStage,
+        ...(snapshot.coverage && {coverage:snapshot.coverage}), places: snapshot.places, earlyPlaces: snapshot.earlyPlaces, cacheHit: snapshot.cacheHit, finalStage: snapshot.finalStage,
         empty: snapshot.products.length === 0, extractionMethod: snapshot.cacheHit ? 'cache' : 'ai_extract',
         productsIncomplete: snapshot.productsIncomplete, productsSettled: snapshot.productsSettled, placesSettled: snapshot.placesSettled, finalEvidence: snapshot.finalEvidence,
       });
@@ -85,6 +85,7 @@ export function createVideoExtractionAdapter(
           externalId: product.externalId,
           sortOrder: product.sortOrder,
         })),
+        ...(extracted.coverage && {coverage:extracted.coverage}),
         metadata: { title: extracted.metadata.title, thumbnailUrl: extracted.metadata.thumbnailUrl },
         productsIncomplete: extracted.productsIncomplete, youtubeRetryAt: extracted.youtubeRetryAt, youtubeEvidenceExhausted: extracted.youtubeEvidenceExhausted,
         cacheHit: extracted.cacheHit,

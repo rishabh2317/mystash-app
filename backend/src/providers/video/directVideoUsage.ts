@@ -17,10 +17,26 @@ export function videoUsage(body: any, status: number): Observation {
   }
   const thinking = usage?.thoughtsTokenCount ?? 0;
   if (count(usage?.candidatesTokenCount) && count(thinking)) units.output = usage.candidatesTokenCount + thinking;
+  // This Find model uses the same pinned unit price across input modalities.
+  // A cache hit can span modalities. Keep raw counts for diagnostics, bill
+  // the uncached remainder and the cache once, never guess a video/text split.
+  const cached = usage?.cachedContentTokenCount ?? 0;
+  const cacheValid = count(cached) && cached <= sum;
+  const counters: Record<string,number> = { remote_video_requests: 1 };
+  if (count(usage?.cachedContentTokenCount)) counters.cached = cached;
+  if (cacheValid && cached > 0) {
+    for (const [key,value] of Object.entries(units)) {
+      if (!key.startsWith('direct_video_input_')) continue;
+      counters[key] = value;
+      delete units[key];
+    }
+    units.input = sum - cached;
+    units.cached = cached;
+  }
   return {
     status, units, requestId: typeof body?.responseId === 'string' ? body.responseId : undefined, model: typeof body?.modelVersion === 'string' ? body.modelVersion : undefined,
     complete: status === 200 && valid && sum > 0 && sum === usage.promptTokenCount &&
-      !(usage.cachedContentTokenCount ?? 0) && count(units.output),
-    counters: { remote_video_requests: 1, ...(count(usage?.cachedContentTokenCount) ? { cached: usage.cachedContentTokenCount } : {}) }
+      cacheValid && count(units.output),
+    counters
   };
 }

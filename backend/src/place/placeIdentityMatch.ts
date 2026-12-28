@@ -142,7 +142,9 @@ export function matchPlaceIdentity(
     ? hypothesis.evidence.aliases.filter((alias): alias is string => typeof alias === 'string') : [];
   const named = [...unique.values()].filter(candidate => officialName
     ? foldPlace(candidate.name) === officialName
-    : nameCompatible(hypothesis.name,candidate.name) || aliases.some(alias=>foldPlace(alias)===foldPlace(candidate.name)));
+    : (hypothesis.evidence?.captionPin===true && !!(hypothesis.locality || hypothesis.city) &&
+       foldPlace(hypothesis.name)===foldPlace(candidate.name)) ||
+      nameCompatible(hypothesis.name,candidate.name) || aliases.some(alias=>foldPlace(alias)===foldPlace(candidate.name)));
   if (named.length === 0) return { outcome: 'unresolved', reason: 'no_results' };
 
   const categoryOk = named.filter((candidate) => !categoryConflicts(hypothesis.category, [candidate.category,...(candidate.types ?? [])].filter(Boolean).join(' ').replace(/_/g,' ')));

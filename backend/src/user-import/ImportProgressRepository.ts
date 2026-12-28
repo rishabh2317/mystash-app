@@ -1,3 +1,4 @@
+import {videoVersion,type VideoCoverage} from '../stages/findVideoPolicy';
 import { EXTRACTION_CONTEXT_VERSION, USER_IMPORT_PLACE_CACHE_VERSION, getPipelineConfig } from '../config/pipelineConfig';
 import { randomUUID } from 'node:crypto';
 import { ImportWorkBusyError, StaleImportWorkError, importWorkContext } from './workContext';
@@ -5,11 +6,13 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export function importExtractionVersion(): string {
   const config = getPipelineConfig();
-  return [config.pipelineVersion, config.providerVersion, EXTRACTION_CONTEXT_VERSION, USER_IMPORT_PLACE_CACHE_VERSION, 'progressive-places-m2'].join('/');
+  const base = [config.pipelineVersion, config.providerVersion, EXTRACTION_CONTEXT_VERSION, USER_IMPORT_PLACE_CACHE_VERSION, 'progressive-places-m2'].join('/');
+  return videoVersion.getStore()==='v2' ? base+'/video-v2-refined-1' : base;
 }
 
 export type ImportBranchStatus = 'running' | 'complete' | 'failed';
 export type ImportProgress = {
+  videoCoverage?:VideoCoverage;
   coverage?: import('./share/branchScope').BranchScope;
   finishedAt?: string | null;
   attemptId: string;
@@ -25,6 +28,7 @@ export interface ImportProgressRepository {
   begin(sourceId: string): Promise<ImportProgress>;
   claim?(sourceId: string): Promise<{ progress: ImportProgress; previous: ImportProgress | null } | null>;
   setScope?(sourceId:string, attemptId:string, scope:import('./share/branchScope').BranchScope):Promise<void>;
+  recordVideo?(sourceId:string, attemptId:string, report:VideoCoverage):Promise<void>;
   completeEvidence?(sourceId: string, attemptId: string): Promise<void>;
   renew?(sourceId: string, attemptId: string): Promise<boolean>;
   release?(sourceId: string, attemptId: string): Promise<void>;
@@ -53,6 +57,13 @@ export class SupabaseImportProgressRepository implements ImportProgressRepositor
       product_requested:scope.products,place_requested:scope.places,
     }).eq('content_source_id',sourceId).eq('attempt_id',attemptId);
     if(error) throw new Error('Could not persist Find coverage');
+  }
+  async recordVideo(sourceId:string,attemptId:string,report:VideoCoverage) {
+    const {error,data}=await this.admin.from('content_source_import_progress')
+      .update({video_coverage:{...report,attemptId}}).eq('content_source_id',sourceId)
+      .eq('attempt_id',attemptId).select('attempt_id').maybeSingle();
+    if(error) throw new Error('Could not persist video coverage');
+    if(!data) throw new StaleImportWorkError();
   }
   async completeEvidence(sourceId: string, attemptId: string) {
     const { error } = await this.admin.from('content_source_import_progress').update({ evidence_complete: true })
@@ -94,6 +105,7 @@ export class SupabaseImportProgressRepository implements ImportProgressRepositor
       .select('*').eq('content_source_id', sourceId).maybeSingle();
     if (error) throw new Error(`Could not read import reporting: ${error.message}`);
     return data ? {
+      ...(data.video_coverage?.attemptId===data.attempt_id && {videoCoverage:data.video_coverage}),
       attemptId: data.attempt_id, startedAt: data.started_at, finishedAt: data.finished_at ?? null, extractionVersion: data.extraction_version, evidenceComplete: data.evidence_complete === true,
       coverage:{products:data.product_requested!==false,places:data.place_requested!==false},
       products: data.product_status, places: data.place_status,
@@ -110,6 +122,11 @@ export class SupabaseImportProgressRepository implements ImportProgressRepositor
 
 export class InMemoryImportProgressRepository implements ImportProgressRepository {
   private rows = new Map<string, ImportProgress>();
+  async recordVideo(sourceId:string,attemptId:string,report:VideoCoverage) {
+    const row=this.rows.get(sourceId);
+    if(row?.attemptId!==attemptId) throw new StaleImportWorkError();
+    row.videoCoverage=report;
+  }
   private leases = new Map<string, { id: string; until: number }>();
   constructor(private readonly nowMs: () => number = () => Date.now()) {}
   async claim(sourceId: string) {

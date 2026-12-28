@@ -8,8 +8,8 @@ import { adaptiveFrameCount, getPipelineConfig, uniformTimestampsMs } from '../c
 import type { FrameRef } from '../domain/types';
 import { ingestLog } from '../pipeline/ingestLog';
 
-export function runMediaTool(cmd: string, args: string[], timeoutMs = 60_000): Promise<{ code: number; stdout: string; stderr: string }> {
-  return measured('local',cmd === 'zbarimg' ? 'barcode_decode' : cmd === 'ffmpeg' ? 'ffmpeg' : 'ffprobe', () => new Promise<{code:number; stdout:string; stderr:string}>((resolve) => {
+export function runMediaTool(cmd: string, args: string[], timeoutMs = 60_000, stage?: 'whisper'): Promise<{ code: number; stdout: string; stderr: string }> {
+  return measured('local',stage ?? (cmd === 'zbarimg' ? 'barcode_decode' : cmd === 'ffmpeg' ? 'ffmpeg' : 'ffprobe'), () => new Promise<{code:number; stdout:string; stderr:string}>((resolve) => {
     assertImportWorkActive();
     const child = spawn(cmd, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let stdout = '';
@@ -33,7 +33,7 @@ export function runMediaTool(cmd: string, args: string[], timeoutMs = 60_000): P
   }),value => ({units:{},counters:{exit_code:value.code},complete:true}));
 }
 
-export async function probeDurationMs(videoPath: string): Promise<number> {
+export async function probeDurationMs(videoPath: string, fallback = 10_000): Promise<number> {
   const r = await runMediaTool('ffprobe', [
     '-v',
     'error',
@@ -44,7 +44,7 @@ export async function probeDurationMs(videoPath: string): Promise<number> {
     videoPath,
   ]);
   const sec = Number(r.stdout.trim());
-  if (!Number.isFinite(sec) || sec <= 0) return 10_000;
+  if (!Number.isFinite(sec) || sec <= 0) return fallback;
   return Math.floor(sec * 1000);
 }
 
@@ -145,8 +145,9 @@ export async function extractAdaptiveFrames(params: {
   ingestId: string;
   maxFrames?: number;
   scanShots?: boolean;
-}): Promise<{ frames: FrameRef[]; durationMs: number; suggestedTimes?: number[] }> {
-  const durationMs = await probeDurationMs(params.videoPath);
+}): Promise<{ frames: FrameRef[]; durationMs: number; suggestedTimes?: number[]; requestedFrames?: number; durationUnknown?: boolean }> {
+  const measuredDuration = await probeDurationMs(params.videoPath, 0);
+  const durationMs = measuredDuration || 10_000;
   const durationSec = durationMs / 1000;
   let count = adaptiveFrameCount(durationSec);
   if (params.maxFrames != null) count = Math.min(count, params.maxFrames);
@@ -161,7 +162,7 @@ export async function extractAdaptiveFrames(params: {
     outDir: params.outDir,
     ingestId: params.ingestId,
   });
-  return { frames, durationMs, suggestedTimes: scan ? representativeTimes(scan.pixels, scan.intervalMs, cfg.stage3MaxFrames) : [] };
+  return { frames, durationMs, requestedFrames: timestamps.length, durationUnknown: !measuredDuration, suggestedTimes: scan ? representativeTimes(scan.pixels, scan.intervalMs, cfg.stage3MaxFrames) : [] };
 }
 
 /** Merge existing Stage-2 frames with additional Stage-3 timestamps up to max. */

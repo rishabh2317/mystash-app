@@ -58,13 +58,13 @@ function placeIdentity(row: VisualRow) {
   const name = signed ? row.inscription : subject || (row.placeName !== undefined ? '' : suffix && row.landmarkFeatures.length >= 2 ? base.replace(/ monument$/, '') : base);
   return { name, locality, category: signed ? row.item : row.landmarkFeatures.length >= 2 ? 'landmark' : null };
 }
-export function visualRows(value: unknown, scope: BranchScope): VisualRow[] {
+export function visualRows(value: unknown, scope: BranchScope,seconds=60): VisualRow[] {
   if (!Array.isArray(value) || value.length > 16) throw new Error('Invalid Gemini observation list');
   const rows: VisualRow[] = [];
   for (const row of value) {
     if (!row || !['product', 'place'].includes(row.kind) || !scope[row.kind === 'product' ? 'products' : 'places']) continue;
     const item = clean(row.item, 120), visibleEvidence = clean(row.visibleEvidence, 360);
-    if (!item || !visibleEvidence || !Number.isFinite(row.seconds) || row.seconds < 0 || row.seconds > 60) continue;
+    if (!item || !visibleEvidence || !Number.isFinite(row.seconds) || row.seconds < 0 || row.seconds > seconds) continue;
     const inscription = clean(row.inscription, 200), inscriptionLocation = clean(row.inscriptionLocation, 120);
     const grounded = (field: unknown) => {
       const v = clean(field, 80);
@@ -165,14 +165,14 @@ export function findings(rows: VisualRow[]) {
   return { products, places };
 }
 
-export async function analyzeFindVideo(video: string, scope: BranchScope, key: string, sourceContext = '') {
+export async function analyzeFindVideo(video: string, scope: BranchScope, key: string, sourceContext = '',seconds=60) {
   const result = await measured('gemini', 'direct_youtube_clip', async () => {
-    const regional = regionalVideoRequest({video,scope,sourceContext:sourceContext.slice(0,1200)});
+    const regional = regionalVideoRequest({video,scope,seconds,sourceContext:sourceContext.slice(0,1200)});
     const response = regional
       ? await importProviderFetch(regional.url,regional.options)
       : await importProviderFetch(modelEndpoint + ':generateContent', {
         method:'POST',redirect:'error',signal:AbortSignal.timeout(30000),headers:{'content-type':'application/json','x-goog-api-key':key},
-        body:JSON.stringify(buildFindVideoRequest(video,scope,sourceContext)),
+        body:JSON.stringify(buildFindVideoRequest(video,scope,sourceContext,seconds)),
       });
     return { status: response.status, body: await response.json().catch(() => null) };
   }, r => videoUsage(r.body, r.status), 0, model);
@@ -190,12 +190,13 @@ export async function analyzeFindVideo(video: string, scope: BranchScope, key: s
   if (typeof text !== 'string' || text.length > 32768) throw new Error('Invalid Gemini clip response');
   let payload: unknown;
   try { payload = JSON.parse(text); } catch { throw new Error('Invalid Gemini observation JSON'); }
-  return visualRows(payload, scope);
+  return visualRows(payload, scope,seconds);
 }
 
+export type ClipPolicy = {seconds:number; admit:()=>Promise<boolean>};
 type Step = (action: 'start' | 'dispatch' | 'downloaded' | 'finish', observations?: VisualRow[]) => Promise<{ action: string; observations?: unknown }>;
 export async function downloadOrRecover(download: () => Promise<DownloadedVideo>, step: Step,
-  analyzeOnce: () => Promise<VisualRow[]>, scope: BranchScope, allowRemote = true) {
+  analyzeOnce: () => Promise<VisualRow[]>, scope: BranchScope, allowRemote = true,policy?:ClipPolicy) {
   assertImportWorkActive();
   const start = await step('start');
   const downloadOnce = async () => {
@@ -209,7 +210,7 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
     }
   };
   const placesOnly = scope.places && !scope.products;
-  if (!allowRemote) {
+  if (!allowRemote || (start.action==='download' && policy && !(await policy.admit()))) {
     if (start.action !== 'download') throw new YoutubeEvidenceExhausted('Prior restricted video attempt');
     try {
       const downloaded = await download();
@@ -238,13 +239,13 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
       assertImportWorkActive();
       return { downloaded: await downloadOnce() };
     }
-    const rows = visualRows(start.observations, scope);
+    const rows = visualRows(start.observations, scope,policy?.seconds);
     const visual = findings(rows);
     // Older empty receipts can also represent provider failure. Only nonempty
     // scoped observations prove that a prior inspection actually completed.
-    if (placesOnly && rows.length) return { visual };
+    if (placesOnly && rows.length) return { visual, ...(policy && {replayed:true}) };
     if (!visual.products.length && !visual.places.length) throw new YoutubeEvidenceExhausted('Prior video attempt has no usable receipt');
-    return { visual };
+    return { visual, ...(policy && {replayed:true}) };
   }
   // The existing receipt RPC names its initial exclusive grant "download".
   if (start.action !== 'download') throw new Error('Unable to admit video analysis');
@@ -283,7 +284,7 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
   return { downloaded };
 }
 
-export function findVideoRecovery(db: SupabaseClient, source: string, video: string, scope: BranchScope, allowRemote = true, sourceContext = '') {
+export function findVideoRecovery(db: SupabaseClient, source: string, video: string, scope: BranchScope, allowRemote = true, sourceContext = '',policy?:ClipPolicy) {
   const op = currentOperation(), work = importWorkContext.getStore(), key = process.env.GEMINI_API_KEY;
   if (process.env.FIND_GEMINI_YOUTUBE_FALLBACK !== 'true' || (!key && process.env.FIND_GEMINI_REGIONAL_WORKER !== 'true') || !meteringEnabled() ||
     op?.kind !== 'find' || work?.sourceId !== source || !/^[A-Za-z0-9_-]{11}$/.test(video) || !(scope.products || scope.places)) return;
@@ -296,5 +297,5 @@ export function findVideoRecovery(db: SupabaseClient, source: string, video: str
     if (error || !data) throw new Error('Find video receipt unavailable');
     return data;
   };
-  return (download: () => Promise<DownloadedVideo>) => downloadOrRecover(download, step, () => analyzeFindVideo(video, scope, key?.trim() ?? '', sourceContext), scope, allowRemote);
+  return (download: () => Promise<DownloadedVideo>) => downloadOrRecover(download, step, () => analyzeFindVideo(video, scope, key?.trim() ?? '', sourceContext,policy?.seconds), scope, allowRemote,policy);
 }

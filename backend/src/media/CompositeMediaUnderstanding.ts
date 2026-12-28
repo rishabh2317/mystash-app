@@ -21,6 +21,7 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
     private readonly logo: LogoProvider,
     private readonly scene: SceneProvider,
     private readonly maxCrops = 0,
+    private readonly cloudFrames?: { ocr: number; logo: number },
   ) {}
 
   private cropsAttempted = 0;
@@ -40,16 +41,25 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
       frameCount: frames.length,
     });
 
+    // The visual provider still sees all frames. Bound the extra, per-image
+    // Cloud Vision operations across both stages of this extraction.
+    const sample = (kind: 'ocr' | 'logo') => {
+      if (!this.cloudFrames) return frames;
+      const count = Math.min(frames.length, this.cloudFrames[kind]);
+      this.cloudFrames[kind] -= count;
+      return Array.from({length:count}, (_,i)=>frames[Math.floor((i+0.5)*frames.length/count)]!);
+    };
+    const ocrFrames = sample('ocr'), logoFrames = sample('logo');
     const [visionR, ocrR, logoR, sceneR] = await Promise.allSettled([
       this.vision.detectObjects({ frames, ingestId, traceId }),
-      this.ocr.extractText({ frames, ingestId, traceId }),
-      this.logo.detectLogos({ frames, ingestId, traceId }),
+      ocrFrames.length ? this.ocr.extractText({ frames:ocrFrames, ingestId, traceId }) : undefined,
+      logoFrames.length ? this.logo.detectLogos({ frames:logoFrames, ingestId, traceId }) : undefined,
       this.scene.classify({ frames, ingestId, traceId }),
     ]);
 
     const objects = visionR.status === 'fulfilled' ? visionR.value.objects : [];
-    const ocr = ocrR.status === 'fulfilled' ? ocrR.value.lines : [];
-    const logos = logoR.status === 'fulfilled' ? logoR.value.logos : [];
+    const ocr = ocrR.status === 'fulfilled' ? ocrR.value?.lines ?? [] : [];
+    const logos = logoR.status === 'fulfilled' ? logoR.value?.logos ?? [] : [];
     const scene =
       sceneR.status === 'fulfilled'
         ? sceneR.value.scene
@@ -82,13 +92,14 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
     }
 
     const calls: (ProviderCallMeta & { modality:string; frameCount:number })[] = [];
-    function record(modality: string, provider: string, value: PromiseSettledResult<{meta:ProviderCallMeta}>, count: number) {
-      const meta = value.status === 'fulfilled' ? value.value.meta : {provider, durationMs:0, outcome:'failed' as const};
-      calls.push({...meta, modality, frameCount:frames.length, outcome:meta.outcome ?? (count ? 'ok' : 'empty')});
+    function record(modality: string, provider: string, value: PromiseSettledResult<{meta:ProviderCallMeta}|undefined>, count: number, frameCount=frames.length) {
+      if(value.status==="fulfilled" && !value.value)return;
+      const meta = value.status === 'fulfilled' ? value.value!.meta : {provider, durationMs:0, outcome:'failed' as const};
+      calls.push({...meta, modality, frameCount, outcome:meta.outcome ?? (count ? 'ok' : 'empty')});
     }
     record('vision', this.vision.name, visionR, objects.length);
-    record('ocr', this.ocr.name, ocrR, ocr.length);
-    record('logo', this.logo.name, logoR, logos.length);
+    record('ocr', this.ocr.name, ocrR, ocr.length, ocrFrames.length);
+    if (logoFrames.length) record('logo', this.logo.name, logoR, logos.length, logoFrames.length);
     record('scene', this.scene.name, sceneR, scene.confidence);
     if (this.maxCrops > 0) {
       objects.forEach((object, index) => { object.objectId = `f${object.frameIndex}-o${index}`; });

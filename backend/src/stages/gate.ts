@@ -1,7 +1,7 @@
 import { getPipelineConfig } from '../config/pipelineConfig';
 import type { ProductCandidate, StagePassResult } from '../domain/types';
 import type { ExtractedPlaceMention } from '../place/parseReasonerPayload';
-import { placeNameIsSpecific } from '../place/placeNameIsSpecific';
+import { specificMention } from '../place/placeMaySearch';
 import { placeMaySearch, statedPlaceLocation } from '../place/placeMaySearch';
 
 /** A venue does not prove the absence of merchandise. Keep the existing product
@@ -11,7 +11,7 @@ export function discoveryStageDecision(products: ProductCandidate[], places: Ext
   const productGate = stagePass(products);
   const fold = (value: string) => value.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase();
   const grounded = fold(text);
-  const earlyPlaces = places.filter((p) => placeNameIsSpecific(p.name) && placeMaySearch(p)
+  const earlyPlaces = places.filter((p) => specificMention(p) && placeMaySearch(p)
     && (p.confidence ?? 0) >= getPipelineConfig().stagePassConfidence
     && Boolean(statedPlaceLocation(p)) && grounded.includes(fold(p.name))
     && grounded.includes(fold(statedPlaceLocation(p)!)));

@@ -2,7 +2,7 @@ import { dedupePlaceMentions } from './placeMentionDedupe';
 import { isGeographyOnly } from './placeClassification';
 import { assertImportWorkActive } from '../user-import/workContext';
 import type { ExtractedPlaceMention } from './parseReasonerPayload';
-import { placeNameIsSpecific } from './placeNameIsSpecific';
+import { specificMention } from './placeMaySearch';
 import { PlaceRepositoryError, type PlaceRepository } from './PlaceRepository';
 import type { ContentSourcePlaceRecord } from './domain/types';
 
@@ -25,7 +25,7 @@ export async function persistUnresolvedPlaceLeads(input: {
   let discarded = input.mentions.filter(isGeographyOnly).length;
   const hypotheses: ContentSourcePlaceRecord[] = [];
   for (const mention of dedupePlaceMentions(input.mentions)) {
-    if (!placeNameIsSpecific(mention.name)) {
+    if (!specificMention(mention)) {
       discarded += 1;
       continue;
     }

@@ -2,7 +2,7 @@ import { classifyPlace, foldPlace, isGeographyOnly } from './placeClassification
 import { resolveLeadSearchDestination } from './placeDestination';
 import { matchPlaceIdentity, type PlaceMatchDecision, type PlaceSearchCandidate } from './placeIdentityMatch';
 import { NON_DISTINCTIVE_PLACE_NAMES, placeMaySearch, placeSearchQuery, type PlaceMentionFields } from './placeMaySearch';
-import { placeNameIsSpecific } from './placeNameIsSpecific';
+import { specificMention } from './placeMaySearch';
 
 export type PlaceSearchAttempt =
   | { ok: true; candidates: PlaceSearchCandidate[] }
@@ -43,7 +43,7 @@ export async function decidePlaceMention(
   search: (query: string) => Promise<PlaceSearchAttempt>,
 ): Promise<PlaceMentionDecision> {
   if (isGeographyOnly(input)) return {outcome:'discarded',reason:'administrative_geography',searched:false};
-  if (!placeNameIsSpecific(input.name)) {
+  if (!specificMention(input)) {
     return { outcome: 'discarded', reason: 'generic_place_type', searched: false };
   }
   // A legacy/untyped single name needs a provider type before it can be

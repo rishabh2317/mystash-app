@@ -116,7 +116,8 @@ export class YtDlpVideoProvider implements VideoProvider {
       if (singleAttempt && /private video|members.only|confirm your age|age.restricted|copyright|not available in your country|video (?:has been removed|is unavailable)/i.test(r.stderr)) {
         throw new Error('Private video or restricted YouTube source');
       }
-      const message = `yt-dlp failed: ${r.stderr.slice(-300)}`;
+      const status = r.stderr.match(/HTTP Error (\d{3})/)?.[1];
+      const message = youtube && status ? 'yt-dlp failed: HTTP '+status : `yt-dlp failed: ${r.stderr.slice(-300)}`;
       throw youtube ? new YoutubeDownloadFailed(message) : new Error(message);
     }
 

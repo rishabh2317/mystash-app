@@ -1,5 +1,5 @@
 import { isGeographyOnly } from './placeClassification';
-import { placeNameIsSpecific, placeNameStem } from './placeNameIsSpecific';
+import { PLACE_TYPE_TOKENS, placeNameIsSpecific, placeNameStem } from './placeNameIsSpecific';
 
 /**
  * One-token chain names that are not a unique place.
@@ -46,8 +46,16 @@ function nonChainStem(name: string): string[] {
  * Discovery gate for a mention that already survived placeNameIsSpecific.
  * A generic place type is not searched, even when a locality field is set.
  */
+export function specificMention(input:PlaceMentionFields):boolean {
+  if(placeNameIsSpecific(input.name))return true;
+  // Only the caption parser can set this marker. Model evidence is summary-only.
+  const label=clean(input.name).toLowerCase();
+  return input.evidence?.captionPin===true && /^[a-z]{3,30}$/.test(label) &&
+    !PLACE_TYPE_TOKENS.has(label) && !isGeographyOnly(input);
+}
+
 export function placeMaySearch(input: PlaceMentionFields): boolean {
-  if (!placeNameIsSpecific(input.name) || isGeographyOnly(input)) return false;
+  if (!specificMention(input) || isGeographyOnly(input)) return false;
   if (statedPlaceLocation(input)) return true;
   return nonChainStem(input.name).length >= 2;
 }
@@ -58,7 +66,8 @@ export function placeMaySearch(input: PlaceMentionFields): boolean {
  */
 export function placeSearchQuery(input: PlaceMentionFields): string | null {
   if (!placeMaySearch(input)) return null;
-  const name = clean(input.name);
+  const sign=input.evidence?.signCandidate;
+  const name = clean(typeof sign==='string' && input.locality ? sign : input.name);
   const address=clean(input.mentionedAddress);
   const location = /\d/.test(address)?address:statedPlaceLocation(input);
   if (!location) return name;

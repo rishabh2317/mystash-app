@@ -114,6 +114,7 @@ export type InsertContentSourceProductRow = Omit<
 };
 
 export type VideoExtractionPortResult = {
+  coverage?: import('../../stages/findVideoPolicy').VideoCoverage;
   /** Existing source metadata, independent of product/place extraction results. */
   metadata?: { title: string; thumbnailUrl: string | null };
   earlyPlaces?: ExtractedPlaceMention[];

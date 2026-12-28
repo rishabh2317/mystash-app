@@ -1,3 +1,5 @@
+import { videoVersion } from '../stages/findVideoPolicy';
+import { foldLocation, foldPlace } from './placeClassification';
 import { dedupePlaceMentions } from './placeMentionDedupe';
 import { isGeographyOnly } from './placeClassification';
 import { assertImportWorkActive, importWorkContext, mapImportConcurrent } from '../user-import/workContext';
@@ -7,7 +9,7 @@ import { placeHypothesisKey } from './domain/hypothesisKey';
 import type { InsertUnresolvedHypothesisRow, PlaceUnresolvedReason } from './domain/types';
 import type { ExtractedPlaceMention } from './parseReasonerPayload';
 import { matchPlaceIdentity, type PlaceSearchCandidate } from './placeIdentityMatch';
-import { placeNameIsSpecific } from './placeNameIsSpecific';
+import { specificMention } from './placeMaySearch';
 import { PlaceRepositoryError, type PlaceRepository } from './PlaceRepository';
 import {
   DEFAULT_PLACE_SEARCH_TIMEOUT_MS,
@@ -61,7 +63,7 @@ export class PlaceResolver {
           { err, contentSourceId: input.contentSourceId },
           'place.resolution.failed',
         );
-        if (!placeNameIsSpecific(mention.name)) {
+        if (!specificMention(mention)) {
           summary.discarded += 1;
           return;
         }
@@ -111,6 +113,20 @@ export class PlaceResolver {
         if (saved.length === 1 && matchPlaceIdentity(mention, saved).outcome === 'resolved') {
           candidates = saved;
           return { ok: true, candidates };
+        }
+      }
+      // Reuse an exact, branch-specific canonical record across different videos.
+      // A saturated lookup can hide another branch. Always fall through on ambiguity.
+      if (videoVersion.getStore()==='v2' && this.repository.findPhotoCandidates &&
+          this.search.name==='google' && mention.city && mention.locality &&
+          foldLocation(mention.city)!==foldLocation(mention.locality)) {
+        const cached = await this.repository.findPhotoCandidates(mention.name).catch(()=>[]);
+        assertImportWorkActive();
+        const exact=cached.filter(row=>row.provider===this.search.name && foldPlace(row.name)===foldPlace(mention.name) &&
+          foldLocation(row.city)===foldLocation(mention.city) && foldLocation(row.locality)===foldLocation(mention.locality));
+        if(cached.length<6 && exact.length===1 && matchPlaceIdentity(mention,exact).outcome==='resolved'){
+          candidates=exact;
+          return {ok:true,candidates};
         }
       }
       logger.info({ contentSourceId, query }, 'place.search.started');

@@ -1,3 +1,9 @@
+import { relevantProducts, reconcileVenues, routeIntent, sufficientText } from './findRouting';
+import { guardedYoutubeDownload } from '../providers/video/youtubeCooldown';
+import { randomUUID } from 'node:crypto';
+import { addResource, localEvent, meteringEnabled } from '../finops/meter';
+import { complete, frameContext, transcriptWindows, videoBudget, videoLimit, videoVersion, type VideoCoverage } from './findVideoPolicy';
+import { recoverSpeech, type transcribeFindVideo } from '../media/findSpeech';
 import { groundVisualPlaces } from '../media/visualPlaceEvidence';
 import { findVideoRecovery } from '../providers/video/geminiFindVideo';
 import { YoutubeEvidenceExhausted } from '../providers/video/VideoProvider';
@@ -45,7 +51,7 @@ import { USER_IMPORT_EXTRACTION_CACHE_SCOPE, getVideoExtractionCache, setVideoEx
 import type { ExtractedPlaceMention } from '../place/parseReasonerPayload';
 import { emitPipelineEvent } from '../services/observability';
 import { discoveryStageDecision, needsStage2Enrichment } from './gate';
-import { FIND_EVIDENCE_VERSION, textSettlesFindProducts, groundPlaceLocality, prepareFindHypotheses, retainFindHypotheses } from './findEvidence';
+import { visualSearchLeads, FIND_EVIDENCE_VERSION, textSettlesFindProducts, groundPlaceLocality, prepareFindHypotheses, retainFindHypotheses } from './findEvidence';
 
 export type VideoSourceMetadata = {
   title: string;
@@ -56,6 +62,7 @@ export type VideoSourceMetadata = {
 };
 
 export type ProgressiveEvidence = {
+  coverage?: VideoCoverage;
   products: ProductCandidate[];
   places: ExtractedPlaceMention[];
   earlyPlaces?: ExtractedPlaceMention[];
@@ -79,6 +86,7 @@ export type ProgressiveExtractRuntime = {
   moreFrames?: typeof extractFramesAtTimestamps;
   upload?: typeof uploadFramesToStorage;
   videoRecovery?: typeof findVideoRecovery;
+  transcribe?: typeof transcribeFindVideo;
   workDir?: () => Promise<string>;
 };
 
@@ -100,6 +108,7 @@ export type ProgressiveExtractInput = {
 export type ProgressiveExtractResult =
   | {
       kind: 'ok';
+      coverage?: VideoCoverage;
       youtubeRetryAt?: number;
       youtubeEvidenceExhausted?: boolean;
       productsIncomplete?: boolean;
@@ -137,6 +146,7 @@ async function reasonValidateRank(
     ingestId: correlationId,
     traceId,
     includePlaces,
+    ...(includePlaces && videoVersion.getStore()==='v2' && {findVideoV2:true}),
   }));
   emitPipelineEvent('reasoning.complete', {
     ingestId: correlationId,
@@ -217,20 +227,33 @@ export async function runProgressiveExtract(
   const cfg = getPipelineConfig();
   const builder = new ContextBuilder();
 
+  const v2 = params.cacheScope === USER_IMPORT_EXTRACTION_CACHE_SCOPE && videoVersion.getStore() === 'v2';
+  if (v2 && !runtime.reasoner && !meteringEnabled()) throw new Error('Find v2 requires FinOps metering');
+  const coverage: VideoCoverage = {version:'v2', speech:'unknown', visual:'missing', durationMs:0,
+    frames:0, requested:params.branches ?? {products:true,places:true}, windows:0, processed:0, declined:0, truncated:false};
+  const admit = videoBudget(admin, coverage, !!runtime.reasoner);
+  const baseScope = v2 ? USER_IMPORT_EXTRACTION_CACHE_SCOPE + '-video-v2-refined-1' : params.cacheScope;
   const branch = params.branches && params.cacheScope===USER_IMPORT_EXTRACTION_CACHE_SCOPE
     ? !params.branches.products?'places':!params.branches.places?'products':null : null;
-  const cacheScope=branch?`${params.cacheScope}-${branch}`:params.cacheScope;
+  const cacheScope=branch?`${baseScope}-${branch}`:baseScope;
   const readCache=runtime.readCache ?? getVideoExtractionCache;
   const hit = await readCache(admin, {
     platform,
     externalVideoId,
-    scope: params.cacheScope,
+    scope: baseScope,
   }) ?? (branch ? await readCache(admin,{platform,externalVideoId,scope:cacheScope}) : null);
-  if (hit) {
+  function includeCache(report?:VideoCoverage) {
+    return !v2 || !!(report?.version==='v2' && complete(report)
+      && (!coverage.requested.products || report.requested.products)
+      && (!coverage.requested.places || report.requested.places));
+  }
+  if (includeCache(hit?.payload.coverage) && hit) {
+    if (v2) await localEvent('find_video_v2',{cache_hit:1,products:hit.payload.products.length,places:hit.payload.places?.length??0});
     emitPipelineEvent('cache.hit', { ingestId: correlationId, cacheKey: hit.cacheKey });
     const meta = hit.payload.youtubeMetadata;
     return {
       kind: 'ok',
+      ...(v2 && {coverage:hit.payload.coverage}),
       products: hit.payload.products,
       places: hit.payload.places ?? [],
       status: 'cached',
@@ -255,6 +278,7 @@ export async function runProgressiveExtract(
   let thumbnailUrl: string | null = null;
   const includePlaces = params.cacheScope === USER_IMPORT_EXTRACTION_CACHE_SCOPE;
   let directVideoAllowed = true;
+  let verifyPublic=false;
   let cues: CaptionCue[] | undefined;
   let captionSource: CaptionSource | undefined;
   let transcript = '';
@@ -268,6 +292,7 @@ export async function runProgressiveExtract(
       traceId,
     });
     directVideoAllowed = pack.publicBotChallenge === true || !['AGE_CHECK_REQUIRED','CONTENT_CHECK_REQUIRED','UNPLAYABLE','ERROR','LOGIN_REQUIRED'].includes(pack.playabilityStatus ?? '');
+    verifyPublic=pack.playabilityStatus==='UNPLAYABLE'||pack.playabilityStatus==='ERROR';
     if (pack.sourceBlock) {
       return {
         kind: 'source_unavailable',
@@ -325,18 +350,57 @@ export async function runProgressiveExtract(
     media: null,
   });
 
-  let reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's1', includePlaces, runtime.reasoner);
+  const reason = (context:MultimodalContext, stage:'s1'|'s2'|'s3') =>
+    reasonValidateRank(admin, context, correlationId, traceId, stage, includePlaces, runtime.reasoner);
+  let reasoned = v2 ? {products:[] as ProductCandidate[],places:[] as ExtractedPlaceMention[]} : await reasonValidateRank(admin, ctx, correlationId, traceId, 's1', includePlaces, runtime.reasoner);
   let products = reasoned.products;
   let places = reasoned.places;
-  const textEvidence=[title,description,transcript].join('\n');
+  let textEvidence=[title,description,transcript].join('\n');
+  const mergeText = async (text:string, timed:CaptionCue[] | undefined, source?:CaptionSource) => {
+    for (const window of transcriptWindows(text,timed)) {
+      coverage.windows++;
+      if (!await admit('text')) break;
+      const part = builder.build({platform,externalVideoId,sourceUrl,metadata:ctx.metadata,
+        transcriptText:window.text,cues:window.cues,captionSource:source,media:null});
+      try {
+        const next = await reason(part,'s1');
+        products = retainFindHypotheses(products,next.products,textEvidence);
+        places.push(...next.places);
+        coverage.processed++;
+        addResource('find_transcript_chars',window.text.length);
+      } catch(error) {
+        assertImportWorkActive();
+        if (error instanceof Error && /FinOps|token_work_held/.test(error.message)) throw error;
+        // Preserve earlier hypotheses. Do not repeat a failed dispatch in this pass.
+        break;
+      }
+    }
+  };
+  if (v2 && textEvidence.trim()) await mergeText(transcript,cues,captionSource);
+  const topic = [title,description].join('\n');
+  const intent=routeIntent(topic,coverage.requested);
+  function refine() {
+    if(!v2)return;
+    products=relevantProducts(products,topic,coverage.requested);
+    places=coverage.requested.places?reconcileVenues(places,topic,ctx.media?.ocr.flatMap(o=>o.text.split(/\r?\n/))):[];
+  }
+  refine();
   function decideCoverage() {
     const evidenceText = [textEvidence, ...(ctx.media?.ocr ?? []).map(line => line.text)].join(' ');
     const shared = discoveryStageDecision(products, places, evidenceText);
+    if (v2 && !ctx.media && branch !== 'places' && shared.productsSettled && !textSettlesFindProducts(products,textEvidence)) {
+      shared.productsSettled=false;
+      shared.needsSharedEnrichment=true;
+    }
     const result = branch === 'products'
       ? {...shared, earlyPlaces: [], placesSettled: true, needsSharedEnrichment: !shared.productsSettled}
       : shared;
     if (branch==='places') return {...result,productsSettled:true,needsSharedEnrichment:!result.placesSettled,
       productGate:{...result.productGate,pass:true}};
+    if (v2 && ctx.media && coverage.requested.places && !result.placesSettled &&
+        (places.length || ctx.media.ocr.some(o=>/restaurant|café|cafe|hotel|museum|resort/i.test(o.text)))) {
+      result.needsSharedEnrichment=true;
+    }
     if (!includePlaces || !result.productsSettled) return result;
 
     const underThreshold = products.some(p => p.confidence < cfg.stagePassConfidence);
@@ -355,18 +419,36 @@ export async function runProgressiveExtract(
       needsSharedEnrichment:true, reason};
   }
   let decision = decideCoverage();
+  const textStatus=()=>sufficientText(products,places,coverage.requested,textEvidence,decision.productsSettled);
+  const initial=textStatus();
+  const textReady=v2 && initial.products && initial.places && coverage.windows===coverage.processed && !coverage.declined;
+  if(v2){
+    coverage.expected=intent.expected;
+    coverage.route=textReady?'metadata':'partial';
+  }
   let gate = decision.productGate;
   let enrichmentFailed = false;
+  let incompleteSampling = false;
   let youtubeEvidenceExhausted = false;
   let youtubeRetryAt: number | undefined;
   const retainedPlaces = new Map<string, ExtractedPlaceMention>();
   const publish = (stage: string, finalEvidence = false) => {
     if (!includePlaces) return;
     assertImportWorkActive();
+    refine();
     decision = decideCoverage();
+    if(v2 && !finalEvidence && stage==='stage1' && !textReady){
+      decision.productsSettled=initial.products && products.length>0;
+      // Do not send noisy speech leads to a paid search before visual corroboration.
+      if(!initial.places)decision.earlyPlaces=[];
+    }
+    if(v2 && !finalEvidence && stage!=='stage1'){
+      decision.earlyPlaces=[];
+      decision.productsSettled=false;
+    }
     gate = decision.productGate;
     for (const place of decision.earlyPlaces) retainedPlaces.set(placeHypothesisKey({ extractedName: place.name, ...place }), place);
-    params.onEvidence?.({ products, places, earlyPlaces: decision.earlyPlaces,
+    params.onEvidence?.({ ...(v2 && {coverage:{...coverage}}), products, places, earlyPlaces: decision.earlyPlaces,
       finalStage: stage, cacheHit: false, productsSettled: decision.productsSettled || (finalEvidence && !enrichmentFailed),
       productsIncomplete: finalEvidence && enrichmentFailed && !decision.productGate.pass, placesSettled: decision.placesSettled || finalEvidence, finalEvidence });
   };
@@ -386,37 +468,89 @@ export async function runProgressiveExtract(
     new GoogleVisionOcrProvider(),
     new GoogleVisionLogoProvider(),
     new OpenAiSceneProvider(admin),
-    includePlaces ? 2 : 0,
+    !includePlaces ? 0 : !v2 ? 2 : intent.venueOnly ? 0 : 1,
+    !v2 ? undefined : intent.venueOnly ? {ocr:3,logo:0} : {ocr:2,logo:1},
   );
   const mu = runtime.media ?? composite;
   const videoProvider = runtime.video ?? new YtDlpVideoProvider();
 
   try {
-    const normalVisualPass = needsStage2Enrichment({
+    const normalVisualPass = v2 ? !textReady : needsStage2Enrichment({
         stage1Pass: includePlaces ? !decision.needsSharedEnrichment : gate.pass,
         transcriptAvailable: ctx.transcript.available,
         transcriptLength: ctx.transcript.length,
       });
     const recovery = !normalVisualPass && includePlaces && decision.productsSettled && await params.requestVisualRecovery?.();
     if (normalVisualPass || recovery) {
+      if(v2 && recovery) coverage.route='partial';
       try {
         workDir = await (runtime.workDir ? runtime.workDir() : fs.mkdtemp(path.join(os.tmpdir(), 'mystash-extract-')));
+        // The same durable YouTube receipt owns dispatch, replay and fallback.
+        // A transient player error alone cannot establish public availability.
+        let seconds=60;
+        if(v2 && platform==='youtube' && !runtime.video && (directVideoAllowed||verifyPublic)){
+          const probe=await guardedYoutubeDownload(randomUUID(),async()=>{
+            const r=await probeYtDlpJson(sourceUrl,10000);
+            if(!r.ok && /HTTP Error 429/.test(r.stderr))throw new YoutubeRateLimited(Date.now()+300000);
+            return r;
+          });
+          directVideoAllowed=probe.ok && probe.json.id===externalVideoId && probe.json.availability==='public' &&
+            Number(probe.json.age_limit??0)<18 && probe.json.is_live!==true;
+          if(probe.ok && Number(probe.json.duration)>0 && Number.isFinite(Number(probe.json.duration))){
+            coverage.durationMs=Math.ceil(Number(probe.json.duration)*1000);
+            seconds=Math.min(180,Math.ceil(coverage.durationMs/1000));
+          }
+        }
         const recover = includePlaces && platform === 'youtube'
           ? (runtime.videoRecovery ?? findVideoRecovery)(admin, correlationId, externalVideoId,
-              params.branches ?? { products:true, places:true }, directVideoAllowed, [title,description.slice(0,600),transcript.slice(0,400)].filter(Boolean).join('\n'))
+              params.branches ?? { products:true, places:true }, directVideoAllowed, [title,description.slice(0,600),transcript.slice(0,400)].filter(Boolean).join('\n'),
+              v2 ? {seconds,admit:()=>admit('clip')} : undefined)
           : undefined;
         const download = () => videoProvider.download(sourceUrl, workDir!, {singleAttempt:!!recover});
         const result = recover ? await recover(download) : {downloaded:await download()};
-        if (result.visual) {
+        let acquired=result.downloaded;
+        if ('visual' in result && result.visual) {
           assertImportWorkActive();
           products = retainFindHypotheses(products, result.visual.products, textEvidence);
           places = [...places, ...result.visual.places];
           finalStage = 'gemini_youtube';
           publish(finalStage);
-        } else {
-          const downloaded = result.downloaded;
+          if(v2){
+            coverage.visual='clip';
+            coverage.clipSeconds=seconds;
+            const enough=intent.venue?places.length:products.length;
+            if(coverage.durationMs>0 && coverage.durationMs<=seconds*1000 && enough>=Math.max(1,intent.expected))coverage.route='gemini';
+            else if(!result.replayed) acquired=await download();
+          }
+        }
+        if(acquired){
+          const downloaded=acquired;
+
           videoLocal = downloaded.localPath;
           durationMs = downloaded.durationMs || (await probeDurationMs(videoLocal));
+          if (v2) {
+            coverage.durationMs=durationMs;
+            const speech = await recoverSpeech(videoLocal,durationMs,cues ?? [],runtime.transcribe);
+            coverage.speech=speech.state;
+            if (speech.state==='transcribed' || speech.state==='partial') {
+              // Retain platform text as independent evidence, skip exact repeated segments.
+              const known = new Set(cues?.map(c=>c.text.trim().toLowerCase()));
+              const novel = speech.cues.filter(c=>!known.has(c.text.toLowerCase()));
+              captionSource = {provider:'whisper',language:speech.language,kind:'automatic'};
+              const spoken = novel.map(c=>c.text).join(' ');
+              textEvidence += '\n'+spoken;
+              if (spoken) await mergeText(spoken,novel,captionSource);
+              transcript = [transcript,spoken].filter(Boolean).join(' ');
+              cues = [...(cues??[]),...novel].sort((a,b)=>a.startMs-b.startMs);
+              publish('speech');
+            }
+            decision=decideCoverage();
+            const spoken=textStatus();
+            if (!recovery && spoken.products && spoken.places && coverage.windows===coverage.processed &&
+              !coverage.declined && speech.state==='transcribed') coverage.route='speech';
+            else if (!await admit('visual')) throw new Error('Find visual budget unavailable');
+          }
+          if(coverage.route!=='speech'){
           const extracted = await (runtime.adaptiveFrames ?? extractAdaptiveFrames)({
             videoPath: videoLocal,
             outDir: path.join(workDir, 'frames_s2'),
@@ -424,6 +558,10 @@ export async function runProgressiveExtract(
             ingestId: correlationId,
           });
           frames = extracted.frames;
+          if (v2) {
+            incompleteSampling = !!extracted.durationUnknown || frames.length < (extracted.requestedFrames ?? 0);
+            coverage.durationMs = extracted.durationUnknown ? 0 : extracted.durationMs || durationMs;
+          }
           suggestedTimes = extracted.suggestedTimes ?? [];
           durationMs = extracted.durationMs || durationMs;
           const uploaded = await (runtime.upload ?? uploadFramesToStorage)(admin, {
@@ -441,17 +579,19 @@ export async function runProgressiveExtract(
             transcriptText: transcript, cues, captionSource,
             media,
           });
-          reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's2', includePlaces, runtime.reasoner);
+          reasoned = await reason(v2 ? frameContext(ctx) : ctx,'s2');
           products = includePlaces ? retainFindHypotheses(products, reasoned.products, textEvidence) : reasoned.products;
-          places = reasoned.places;
+          places = v2 ? [...places,...reasoned.places] : reasoned.places;
           gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
           enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
           finalStage = 'stage2';
           publish(finalStage);
           emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 2, ...gate });
+          }
         }
       } catch (e) {
         assertImportWorkActive();
+        if (v2 && e instanceof Error && /FinOps|token_work_held/.test(e.message)) throw e;
         youtubeEvidenceExhausted = e instanceof YoutubeEvidenceExhausted;
         if (e instanceof YoutubeRateLimited) youtubeRetryAt = e.retryAt;
         enrichmentFailed = true;
@@ -466,18 +606,21 @@ export async function runProgressiveExtract(
       }
     }
 
-    if (!recovery && (includePlaces ? decision.needsSharedEnrichment : !gate.pass) && videoLocal) {
+    const venueListCovered = v2 && intent.venueOnly && intent.expected>0 &&
+      new Set(places.filter(p=>p.city||p.locality).map(p=>p.name.trim().toLowerCase())).size >= intent.expected;
+    if ((!v2 || (media && !coverage.declined && !venueListCovered && !(intent.venueOnly && decision.placesSettled))) && !recovery && (includePlaces ? decision.needsSharedEnrichment : !gate.pass) && videoLocal) {
       try {
         const maxTotal = cfg.stage3MaxFrames;
         const missingTs = planStage3Timestamps(durationMs || 15_000, frames, maxTotal, suggestedTimes);
         let newFrames: FrameRef[] = [];
-        if (missingTs.length > 0 && workDir) {
+        if (missingTs.length > 0 && workDir && (!v2 || await admit('deep'))) {
           const more = await (runtime.moreFrames ?? extractFramesAtTimestamps)({
             videoPath: videoLocal,
             timestampsMs: missingTs,
             outDir: path.join(workDir, 'frames_s3'),
             ingestId: correlationId,
           });
+          if (v2 && more.length < missingTs.length) incompleteSampling = true;
           const offset = frames.reduce((max, frame) => Math.max(max, frame.index), -1) + 1;
           const remapped = more.map((f, i) => ({ ...f, index: offset + i }));
           const uploaded = await (runtime.upload ?? uploadFramesToStorage)(admin, {
@@ -504,9 +647,9 @@ export async function runProgressiveExtract(
             transcriptText: transcript, cues, captionSource,
             media,
           });
-          reasoned = await reasonValidateRank(admin, ctx, correlationId, traceId, 's3', includePlaces, runtime.reasoner);
+          reasoned = await reason(v2 ? frameContext(ctx) : ctx,'s3');
           products = includePlaces ? retainFindHypotheses(products, reasoned.products, textEvidence) : reasoned.products;
-          places = reasoned.places;
+          places = v2 ? [...places,...reasoned.places] : reasoned.places;
           gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
           enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
           finalStage = 'stage3';
@@ -514,6 +657,10 @@ export async function runProgressiveExtract(
           emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 3, ...gate });
         }
       } catch (e) {
+        if (v2) {
+          assertImportWorkActive();
+          if (e instanceof Error && /FinOps|token_work_held/.test(e.message)) throw e;
+        }
         enrichmentFailed = true;
         emitPipelineEvent('stage.gate', {
           ingestId: correlationId,
@@ -524,6 +671,29 @@ export async function runProgressiveExtract(
       }
     }
 
+    if (v2) {
+      if (media && coverage.requested.products && !intent.venueOnly) products.push(...visualSearchLeads(media,products));
+      refine();
+      coverage.frames = media?.frames.length ?? 0;
+      if (coverage.frames) coverage.visual = incompleteSampling || enrichmentFailed || coverage.frames < frames.length ||
+        media?.providerMeta.calls?.some(call => call.outcome==='disabled') ? 'partial' : 'sampled';
+      coverage.truncated = products.length > videoLimit;
+      if(coverage.visual==='sampled' && !coverage.declined && coverage.windows===coverage.processed &&
+        ['captions','silent','transcribed'].includes(coverage.speech))coverage.route='frames';
+      const done=coverage.route!=='partial';
+      const enough=(n:number)=>!intent.expected||n>=intent.expected;
+      coverage.satisfied={
+        products:!coverage.requested.products || initial.products || (done && (intent.venue||enough(products.length))),
+        places:!coverage.requested.places || initial.places || (done && (!intent.venue||enough(places.length))),
+      };
+      if(recovery && !done)coverage.satisfied.products=false;
+      if(!complete(coverage)) coverage.route='partial';
+      await localEvent('find_video_v2',{cache_hit:0,duration_ms:coverage.durationMs,
+        ['route_'+coverage.route]:1,sampled_frames:coverage.frames,windows:coverage.windows,processed:coverage.processed,
+        declined:coverage.declined,products:products.length,places:places.length,
+        complete:Number(complete(coverage)),['speech_'+coverage.speech]:1,['visual_'+coverage.visual]:1});
+    }
+    if(v2)retainedPlaces.clear(); // All earlier mentions are retained by refine().
     products = enrichEvidence(products, frames, includePlaces);
     // Preserve only early text-grounded mentions, plus the final unchanged reasoner output.
     if (includePlaces) {
@@ -534,10 +704,11 @@ export async function runProgressiveExtract(
     const status: 'ready_for_review' | 'review_required' =
       products.length > 0 ? 'ready_for_review' : 'review_required';
 
-    const productsIncomplete = includePlaces && enrichmentFailed && !gate.pass;
+    const productsIncomplete = includePlaces && enrichmentFailed && !gate.pass &&
+      (!v2 || (!products.length && !places.length && !coverage.declined));
     const missingModality = media?.providerMeta.calls?.some(call => call.outcome === 'disabled');
     const cacheable = !includePlaces || (!enrichmentFailed && (products.length > 0 || !missingModality));
-    if (cacheable && finalStage !== 'gemini_youtube') await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
+    if (cacheable && (!v2 || complete(coverage)) && finalStage !== 'gemini_youtube') await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
       platform,
       externalVideoId,
       products,
@@ -545,11 +716,13 @@ export async function runProgressiveExtract(
       finalStage,
       status,
       youtubeMetadata: { title, description, descriptionSource, creator, thumbnailUrl },
+      ...(v2 && {coverage}),
       scope: cacheScope,
     });
 
     return {
       kind: 'ok',
+      ...(v2 && {coverage}),
       productsIncomplete, youtubeRetryAt, youtubeEvidenceExhausted,
       products,
       places: includePlaces ? places : [],

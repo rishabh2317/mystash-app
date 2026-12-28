@@ -4,6 +4,10 @@
   "version": "1.0.0",
   "optionalDependencies": { "playwright-core": "1.66.1" },
   "scripts": {
+    "find:ready": "node --import tsx scripts/checkFindReady.ts",
+    "find:compare": "node --import tsx scripts/compareFindVideo.ts",
+    "find:replay": "node --import tsx --test src/stages/findVideoPolicy.test.ts src/content-source/processing/findVideoReplay.test.ts",
+    "find:worker-check": "bash scripts/findWorkerReplay.sh",
     "studio:merchants": "node --import tsx scripts/creatorMerchantCheck.cjs",
     "studio:dashboard": "node --import tsx scripts/creatorDashboard.cjs",
     "dev": "tsx watch src/index.ts",

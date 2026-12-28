@@ -353,3 +353,16 @@ it('requires exact page brand and model when the dial confirms the brand and nar
     assert.equal(draft.requireMerchantPage,true);
   }
 });
+
+it('uses the pinned cache price without double charging multimodal inputs',async()=>{
+ const {videoUsage}=await import('./directVideoUsage');
+ const measure=(cachedContentTokenCount:number)=>videoUsage({usageMetadata:{
+   promptTokensDetails:[{modality:'TEXT',tokenCount:576},{modality:'VIDEO',tokenCount:6761}],
+   promptTokenCount:7337,candidatesTokenCount:568,cachedContentTokenCount,
+ }},200);
+ const hit=measure(5672);
+ assert.equal(hit.complete,true);
+ assert.deepEqual(hit.units,{input:1665,cached:5672,output:568});
+ assert.equal(hit.counters?.direct_video_input_video,6761);
+ assert.equal(measure(7338).complete,false);
+});

@@ -1,3 +1,4 @@
+import {assignedVersion,complete,videoVersion,videoLimit,type VideoCoverage} from '../../stages/findVideoPolicy';
 import { warmVenuePhotos } from '../../place/photos/venueWarmup';
 import { YoutubeEvidenceExhausted } from '../../providers/video/VideoProvider';
 import {captureFindBudget,withFindBudget} from '../../product-intelligence/budget';
@@ -92,6 +93,17 @@ export class ContentSourceProcessor {
         throw new Error('Private image processing failed');
       });
     }
+    if (privateSource?.mediaKind==='VIDEO' && !videoVersion.getStore()) {
+      const version=assignedVersion(privateSource.id);
+      return videoVersion.run(version,async()=>{
+        if (version==='v2' || process.env.FIND_VIDEO_VERSION==='both') await localEvent('find_video_version',{version:version==='v2'?2:1});
+        return this.processClaim(data,ctx,privateSource);
+      });
+    }
+    return this.processClaim(data,ctx,privateSource);
+  }
+
+  private async processClaim(data:ContentSourceProcessingJobData,ctx:ContentSourceProcessContext,privateSource:ContentSourceRecord|null) {
     if (this.deps.progress) {
       const source = privateSource;
       if (!source || !shouldClaimForProcessing(source.processingStatus)) {
@@ -259,7 +271,9 @@ export class ContentSourceProcessor {
           locality: h.locality, city: h.city, region: h.region, country: h.country, mentionedAddress: h.mentionedAddress,
           confidence: h.confidence, evidence: h.evidence, sources: h.sources })),
       } : (claimed.mediaKind==='WEB_PAGE' && !scope.products) ? {rows:[],places:[]} : await abortImportOperation(this.extractRows(claimed, data.traceId ?? claimed.id, base, onEvidence,scope,requestVisualRecovery));
-      if (productsTask && !resume && !reuseProducts && !extracted.productsIncomplete) {
+      const videoReport=extracted.videoCoverage;
+      if (videoReport && reporting) await this.deps.progress?.recordVideo?.(claimed.id,reporting.attemptId,videoReport);
+      if (productsTask && !resume && !reuseProducts && (!extracted.productsIncomplete || videoReport)) {
         const initial=await productsTask;
         if(initial.status==='fulfilled') {
           const previous=await this.deps.sources.listProducts(claimed.id);
@@ -275,7 +289,7 @@ export class ContentSourceProcessor {
           }));
         }
       }
-      if (reporting && !extracted.productsIncomplete && !extracted.youtubeEvidenceExhausted) await this.deps.progress?.completeEvidence?.(claimed.id, reporting.attemptId);
+      if (reporting && (!videoReport || complete(videoReport)) && !extracted.productsIncomplete && !extracted.youtubeEvidenceExhausted) await this.deps.progress?.completeEvidence?.(claimed.id, reporting.attemptId);
       startProducts(extracted.rows, extracted.productsIncomplete, extracted.youtubeRetryAt, extracted.youtubeEvidenceExhausted);
       const placesTask = settle(runBranch('places', async () => {
         await placesTail;
@@ -318,6 +332,17 @@ export class ContentSourceProcessor {
           if (reporting) await this.deps.progress?.finish(claimed.id, reporting.attemptId, 'products', 'failed');
           // Keep the card and allow explicit retry without replaying a paid extraction automatically.
           throw new ContentSourceTerminalError('exact_product_photo_unavailable', 'exact_product_photo_unavailable');
+        }
+      }
+      if (videoReport && !complete(videoReport) && reporting) {
+        // Preserve every success and enable explicit recovery of incomplete branches.
+        const sharedIncomplete = !complete({ ...videoReport, truncated: false });
+        for (const branch of ['products', 'places'] as const) {
+          const reused = branch === 'products' ? reuseProducts : reusePlaces;
+          const missing = videoReport.satisfied ? !videoReport.satisfied[branch] ||
+            (branch==='products' && videoReport.truncated) : sharedIncomplete || branch==='products';
+          if (completedScope[branch] && !reused && missing)
+            await this.deps.progress?.finish(claimed.id, reporting.attemptId, branch, 'failed');
         }
       }
       const ready = await this.deps.sources.markReady(claimed.id, {
@@ -469,10 +494,10 @@ export class ContentSourceProcessor {
 
   private videoRows(source: ContentSourceRecord, extracted: VideoExtractionPortResult): InsertContentSourceProductRow[] {
     return mapExtractedProducts({ contentSourceId: source.id,
-      products: limitProductsForUserImport(dropProductsMatchingKeptPlaces(extracted.products, extracted.places ?? []), getPipelineConfig().maxProductsPerImport),
+      products: limitProductsForUserImport(dropProductsMatchingKeptPlaces(extracted.products, extracted.places ?? []), extracted.coverage ? videoLimit : getPipelineConfig().maxProductsPerImport),
       extractionMethod: extracted.extractionMethod,
       processorVersion: this.deps.processorVersion ?? `${CONTENT_SOURCE_PROCESSOR_VERSION}/${getPipelineConfig().pipelineVersion}`,
-      sourceMetadata: { finalStage: extracted.finalStage, cacheHit: extracted.cacheHit, canonicalUrl: source.canonicalUrl,
+      sourceMetadata: { ...(extracted.coverage && {videoVersion:'v2'}), finalStage: extracted.finalStage, cacheHit: extracted.cacheHit, canonicalUrl: source.canonicalUrl,
         platform: source.platform, externalId: source.externalId },
     });
   }
@@ -492,7 +517,7 @@ export class ContentSourceProcessor {
     onEvidence?: (snapshot: VideoExtractionPortResult) => void,
     branches?:import('../../user-import/share/branchScope').BranchScope,
     requestVisualRecovery?: () => Promise<boolean>,
-  ): Promise<{ rows: InsertContentSourceProductRow[]; places: ExtractedPlaceMention[]; productsIncomplete?: boolean; youtubeRetryAt?: number; youtubeEvidenceExhausted?: boolean }> {
+  ): Promise<{ videoCoverage?:VideoCoverage; rows: InsertContentSourceProductRow[]; places: ExtractedPlaceMention[]; productsIncomplete?: boolean; youtubeRetryAt?: number; youtubeEvidenceExhausted?: boolean }> {
     const processorVersion =
       this.deps.processorVersion ??
       `${CONTENT_SOURCE_PROCESSOR_VERSION}/${getPipelineConfig().pipelineVersion}`;
@@ -554,7 +579,7 @@ export class ContentSourceProcessor {
         }),
       );
       return {
-        rows: this.videoRows(source, extracted), productsIncomplete: extracted.productsIncomplete, youtubeRetryAt: extracted.youtubeRetryAt, youtubeEvidenceExhausted: extracted.youtubeEvidenceExhausted,
+        videoCoverage:extracted.coverage, rows: this.videoRows(source, extracted), productsIncomplete: extracted.productsIncomplete, youtubeRetryAt: extracted.youtubeRetryAt, youtubeEvidenceExhausted: extracted.youtubeEvidenceExhausted,
         places: extracted.places ?? [],
       };
     }

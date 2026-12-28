@@ -10,7 +10,7 @@ export type EvidenceSource =
 
 export type BBox = { x: number; y: number; w: number; h: number };
 
-export type CaptionSource = { language?: string; kind: 'automatic' | 'standard'; provider: 'timedtext' | 'player_track' };
+export type CaptionSource = { language?: string; kind: 'automatic' | 'standard'; provider: 'timedtext' | 'player_track' | 'whisper' };
 export type CaptionCue = { startMs: number; endMs?: number; text: string };
 
 export type DetectedObject = {

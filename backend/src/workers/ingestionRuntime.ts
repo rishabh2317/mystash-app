@@ -58,9 +58,10 @@ export async function pendingIngestionJobs(redis: Pick<Redis, 'lrange' | 'zrange
   return jobs;
 }
 
-export function hasIngestConsumer(clients: string): boolean {
-  const prefix = `bull:${Buffer.from('ingest-pipeline').toString('base64')}`;
+export function hasIngestConsumer(clients: string, queue = 'ingest-pipeline', db?: number): boolean {
+  const prefix = `bull:${Buffer.from(queue).toString('base64')}`;
   return clients.split(/\r?\n/).some(line => {
+    if (db !== undefined && !line.split(' ').includes('db=' + db)) return false;
     const name = line.split(' ').find(part => part.startsWith('name='))?.slice(5);
     return name === prefix || name?.startsWith(`${prefix}:w:`) === true;
   });

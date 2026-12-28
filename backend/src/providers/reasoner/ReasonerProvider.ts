@@ -8,6 +8,7 @@ export type ReasonerInput = {
   /** User-import video extraction also asks for places. Creator leaves this unset. */
   includePlaces?: boolean;
   inputKind?: 'image';
+  findVideoV2?: boolean;
 };
 
 export type ReasonerOutput = {

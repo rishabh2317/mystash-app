@@ -5,6 +5,7 @@ import type { ProductCandidate } from '../domain/types';
 import type { ExtractedPlaceMention } from '../place/parseReasonerPayload';
 
 export type CachedExtractionPayload = {
+  coverage?: import('../stages/findVideoPolicy').VideoCoverage;
   products: ProductCandidate[];
   places?: ExtractedPlaceMention[];
   finalStage: string;
@@ -45,6 +46,7 @@ export async function setVideoExtractionCache(
     places?: ExtractedPlaceMention[];
     finalStage: string;
     status: 'ready_for_review' | 'review_required';
+    coverage?: CachedExtractionPayload['coverage'];
     youtubeMetadata?: CachedExtractionPayload['youtubeMetadata'];
     scope?: string;
   },
@@ -59,6 +61,7 @@ export async function setVideoExtractionCache(
       pipeline_version: cfg.pipelineVersion,
       provider_version: cfg.providerVersion,
       payload: {
+        ...(params.coverage ? {coverage:params.coverage} : {}),
         products: params.products,
         places: params.places,
         finalStage: params.finalStage,

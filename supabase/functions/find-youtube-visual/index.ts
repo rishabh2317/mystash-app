@@ -37,7 +37,7 @@ Deno.serve(async (req:Request) => {
   const res=await fetch(check?modelEndpoint:modelEndpoint+':generateContent',{
     method:check?'GET':'POST',redirect:'error',signal:AbortSignal.any([req.signal,AbortSignal.timeout(30000)]),
     headers:{'x-goog-api-key':apiKey,'content-type':'application/json'},
-    body:check?undefined:JSON.stringify(visual ? buildVisualRequest(input.visualImages) : buildFindVideoRequest(input.video,input.scope,input.sourceContext)),
+    body:check?undefined:JSON.stringify(visual ? buildVisualRequest(input.visualImages) : buildFindVideoRequest(input.video,input.scope,input.sourceContext,Number.isInteger(input.seconds)&&input.seconds>0&&input.seconds<=180?input.seconds:60)),
   });
   return new Response(res.body,{status:res.status,headers:{'content-type':'application/json','cache-control':'no-store'}});
 });

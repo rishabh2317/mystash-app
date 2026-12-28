@@ -215,3 +215,32 @@ export function groundPlaceLocality(places: ExtractedPlaceMention[], text: strin
     return place;
   });
 }
+
+// Last resort when reasoning fails or misses a clearly observed subject. Deliberately
+// exclude OCR, brands, models and links: these rows are search leads only.
+export function visualSearchLeads(media: NonNullable<MultimodalContext['media']>, known: ProductCandidate[]) {
+  const leads = new Map<string,ProductCandidate>();
+  for (const o of media.objects) {
+    if (o.confidence < .72 || !Number.isFinite(o.confidence) ||
+        !media.frames.some(f=>f.index===o.frameIndex) ||
+        !/^(?:[\p{L} -]{0,36} )?(?:dress|jacket|shirt|jeans|trousers|skirt|sneakers?|shoes?|handbag|backpack|sunglasses|watch|headphones|laptop|camera|lamp|mug|sofa|chair)$/iu.test(o.label)) continue;
+    const label = plain(o.label);
+    if (known.some(p => (' '+plain(p.name)+' ').includes(' '+label+' ') ||
+        (typeof p.evidence==='object' && p.evidence.attributes?.some(a=>
+          a.attribute==='type' && plain(a.value)===label && a.frameIndex===o.frameIndex)))) continue;
+    const traits = ['colour','material','fit','style'].flatMap(k=>{
+      const v=o.attributes?.[k];
+      return typeof v==='string' && /^[\p{L} -]{2,32}$/u.test(v) ? [v.trim()] : [];
+    });
+    if (!traits.length && !label.includes(' ')) continue;
+    const name = [...new Set([...traits,o.label])].join(' ');
+    if (leads.has(plain(name))) continue;
+    leads.set(plain(name),{name,brand:null,model:null,category:'unknown',sources:['VISION'],
+      confidence:Math.min(.69,o.confidence),evidence:{
+        summary:name,frames:[{frameIndex:o.frameIndex,timestampMs:o.timestampMs}],frameCount:1,
+        logoHits:[],transcriptMentions:false,ocrMentions:false,
+        identification:{version:1,kind:'possible',reason:'visual_identity_unconfirmed'}
+      }});
+  }
+  return [...leads.values()];
+}

@@ -315,7 +315,7 @@ export class SupabasePlaceRepository implements PlaceRepository {
   // Include branches without photos so an incomplete cache cannot break a tie.
   async findPhotoCandidates(name: string): Promise<PlaceRecord[]> {
     const { data, error } = await this.admin.from('places')
-      .select('id,provider,provider_place_id,name,locality,city,region,country,formatted_address,latitude,longitude,category,official_photo')
+      .select('id,provider,provider_place_id,name,locality,city,region,country,formatted_address,latitude,longitude,category,maps_url,official_photo')
       .eq('provider', 'google').eq('name', name).limit(6).abortSignal(AbortSignal.timeout(750));
     if (error) throw error;
     return (data ?? []).map(mapPlace);

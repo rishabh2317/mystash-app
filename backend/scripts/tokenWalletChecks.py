@@ -21,6 +21,14 @@ def check_wallet(sql, migrations, user):
     held=b if active==a else a
     def balance():
         return sql(f"select daily||'/'||extra from token_wallets where user_id='{user}'")
+    sql("create table if not exists content_source_import_progress(content_source_id uuid primary key)")
+    sql((migrations/'20261228120000_find_video_coverage.sql').read_text())
+    assert sql("select has_function_privilege('authenticated','find_video_remaining_micros(uuid)','execute')")=='f'
+    remaining=f"select find_video_remaining_micros('{active}')"
+    assert sql(remaining)=='60000'
+    assert sql(f"select find_video_remaining_micros('{held}')")=='0'
+    sql(f"insert into finops_events(id,operation_id,provider,stage,state,billing_scope) values(gen_random_uuid(),'{active}','local','find_speech','observed','default')")
+    assert sql(remaining)=='60000'
     assert balance()=='40000/0'
     assert sql(f"select token_reserve('{held}',true)")=='held'
     key=uuid4()
@@ -36,6 +44,7 @@ def check_wallet(sql, migrations, user):
     sql(f"""insert into finops_events(id,operation_id,provider,stage,state,billing_scope,units,started_at)
       values(gen_random_uuid(),'{active}','places','venue_search','observed','default','{{"2DB9-E41E-AC2A":1}}','2026-12-08 01:00Z');
       update finops_operations set outcome='empty',outcome_at=now() where id='{active}'""")
+    assert sql(remaining)=='50400'
     with ThreadPoolExecutor(2) as pool:
         assert list(pool.map(sql,[f"select token_finish('{active}')"]*2))==['settled','settled']
     assert balance()=='50400/10000'
