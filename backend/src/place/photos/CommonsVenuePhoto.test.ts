@@ -110,3 +110,23 @@ test('temporary Wikimedia outage is not a cacheable negative result',async()=>{
   await assert.rejects(lookup.lookup(place,640),/lookup_busy/);
   assert.equal(calls,1);
 });
+
+test('Wikidata fallback requires a unique nearby exact article and passes P18 through Commons rights checks',async t=>{
+ const prev=process.env.FIND_WIKIDATA_PHOTOS;
+ t.after(()=>{if(prev===undefined)delete process.env.FIND_WIKIDATA_PHOTOS;else process.env.FIND_WIKIDATA_PHOTOS=prev});
+ process.env.FIND_WIKIDATA_PHOTOS='true';
+ const nearby={title:'India Gate',coordinates:[{lat:place.latitude,lon:place.longitude}],pageprops:{wikibase_item:'Q1234'}};
+ let pages=[nearby],licensed=true;
+ const hosts:string[]=[];
+ const lookup=new CommonsVenuePhoto(async input=>{
+   const url=new URL(String(input));hosts.push(url.hostname);
+   if(url.hostname==='en.wikipedia.org')return Response.json({query:{pages}});
+   if(url.hostname==='www.wikidata.org')return Response.json({claims:{P18:[{rank:'normal',mainsnak:{property:'P18',datatype:'commonsMedia',datavalue:{value:article.pageimage}}}]}});
+   return Response.json({query:{pages:licensed?[file]:[]}});
+ });
+ assert.equal((await lookup.lookup(place,256))?.source,'wikimedia');
+ assert.deepEqual(hosts,['en.wikipedia.org','www.wikidata.org','commons.wikimedia.org']);
+ licensed=false;assert.equal(await lookup.lookup(place,256),null);
+ pages=[nearby,nearby];hosts.length=0;assert.equal(await lookup.lookup(place,256),null);
+ assert.deepEqual(hosts,['en.wikipedia.org']);
+});

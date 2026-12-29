@@ -57,7 +57,8 @@ export class PlacePhotoService {
   async read(user: string, id: string, width: number, importId?: string, googleOnly=false): Promise<PlaceImageResponse | null> {
     const place = await this.owned(user,id,importId);
     if (!place) return null; // Route returns the same 404 for all inaccessible identities.
-    if (place.provider !== 'google') return { image:null };
+    const regional = place.provider==='osm' || place.provider==='overture';
+    if (place.provider !== 'google' && (!regional || googleOnly)) return { image:null };
     const now = this.now();
     for (const [key,value] of this.budgets) if (now-value.since >= 60000) this.budgets.delete(key);
     const budget = this.budgets.get(user) ?? { since:now,count:0 };
@@ -65,7 +66,7 @@ export class PlacePhotoService {
     budget.count++; this.budgets.set(user,budget);
     if (!googleOnly) {
       const image = await resolvePublicVenuePhoto(id, place, this.commons, this.stored);
-      return {image,googlePlaceId:place.providerPlaceId};
+      return regional ? {image} : {image,googlePlaceId:place.providerPlaceId};
     }
     try { return { image: await this.provider.photo(place.providerPlaceId,width), googlePlaceId:place.providerPlaceId }; }
     catch (error) { return { image:null, failure:error instanceof PlacePhotoError ? error.kind : 'transient', retryAfterMs:error instanceof PlacePhotoError ? error.retryAfterMs : 0 }; }

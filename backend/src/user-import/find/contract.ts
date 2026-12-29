@@ -37,7 +37,7 @@ export type FindCounts = { all: number; processing: number; completed: number; a
 export type FindProduct = { distinctInstance?:boolean|null; similarImage?:string; offersPending?:boolean; listingActions?:{verifiedExact?:boolean;variant?:import('../../product-page/domain/types').ProductPageOffer['variant'];id:string;country:string;merchant:string;label:string;qualification:string}[]; privateFinding?:boolean; privateSaved?:boolean; observation?:import('../../product-observation/contract').ProductObservation|null; identityKey: string | null; id: string; title: string; imageUrl: string | null; catalogProductId: string | null; discoveredProductId: string | null;
   discovery?: import('../../shopping/discoveryContract').DiscoveryDestination | null;
   matchKind: 'exact' | 'possible' | 'similar' | 'unable_to_identify'; saved: boolean; removed: boolean };
-export type FindPlace = { mapsUrl?:string|null; id: string; name: string; placeId: string | null; resolution: string; locality: string | null; city: string | null; saved: boolean; removed: boolean };
+export type FindPlace = { provider?:string; mapsUrl?:string|null; id: string; name: string; placeId: string | null; resolution: string; locality: string | null; city: string | null; saved: boolean; removed: boolean };
 export type FindSavedSuggestion = { sourceProductId: string; candidateKey: string; identityKey: string; title: string; imageUrl: string | null; matchKind: 'similar'; saved: boolean; removed: boolean };
 export type FindDetail = FindItem & { noteTarget?:string|null;noteTies?:string[]; savedSuggestions: FindSavedSuggestion[]; products: FindProduct[]; places: FindPlace[] };
 export type FindPage = { items: FindItem[]; nextCursor: string | null; counts: FindCounts };

@@ -168,7 +168,8 @@ export function hydratePlaceStashItem(raw: unknown): PlaceStashItem | null {
     const id = asString(row.placeId);
     if (!id) return null;
     return {
-      kind: 'resolved', ...attribution(row), ...sourceVideo(row),
+      kind: 'resolved', ...(['osm','overture'].includes(String(row.provider)) && {provider:String(row.provider)}),
+      ...attribution(row), ...sourceVideo(row),
       id,
       name,
       category: asString(row.category),

@@ -1,3 +1,4 @@
+import { placeCredit } from './placeCredit';
 import type { FindScreenDetail, FindItem } from '@/src/services/findClient';
 import type { ReviewProduct } from '@/src/services/shareReviewApi';
 import type { PlaceStashItem } from '@/src/types/placeStash';
@@ -64,7 +65,7 @@ export function findDetailRows(detail: FindScreenDetail, options: ReviewProduct[
     placeSearch: place.placeId && place.mapsUrl ? {label:'Open Maps',url:place.mapsUrl} : place.locality || place.city
       ? {label:'Search Maps',url:'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent([place.name,place.locality,place.city].filter(Boolean).join(', '))}
       : {label:'Search Google',url:'https://www.google.com/search?q='+encodeURIComponent(place.name)},
-    subtitle: [place.resolution === 'resolved' ? 'Place identified' : 'Unverified place', [place.locality,place.city].filter(Boolean).join(', '), place.saved ? 'In My Stash' : place.removed ? 'Removed from My Stash' : 'Automatic saving is pending'].filter(Boolean).join(' · '),
+    subtitle: [place.resolution === 'resolved' ? placeCredit(place.provider)?.label ?? 'Place identified' : 'Unverified place', [place.locality,place.city].filter(Boolean).join(', '), place.saved ? 'In My Stash' : place.removed ? 'Removed from My Stash' : 'Automatic saving is pending'].filter(Boolean).join(' · '),
     saved: place.saved, removed: place.removed, ...({ membership: { kind: 'places' as const, id: place.id } }) });
   for (const product of options) for (const candidate of product.assessment?.suggestions ?? []) {
     if (product.reviews.some(review => review.candidate_key === candidate.key && ['accepted','dismissed'].includes(review.state))) continue;

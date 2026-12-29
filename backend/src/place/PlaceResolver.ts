@@ -1,3 +1,5 @@
+import {regionalLookup} from './regionalIndex';
+import {addResource} from '../finops/meter';
 import { videoVersion } from '../stages/findVideoPolicy';
 import { foldLocation, foldPlace } from './placeClassification';
 import { dedupePlaceMentions } from './placeMentionDedupe';
@@ -33,6 +35,7 @@ export class PlaceResolver {
     private readonly repository: PlaceRepository,
     private readonly search: PlaceSearchProvider,
     private readonly timeoutMs = DEFAULT_PLACE_SEARCH_TIMEOUT_MS,
+    private readonly regional = regionalLookup,
   ) {}
 
   async resolveMentions(input: {
@@ -106,7 +109,9 @@ export class PlaceResolver {
 
     let candidates: PlaceSearchCandidate[] = [];
     const started = Date.now();
-    const decision = await decidePlaceMention(mention, async (query) => {
+    let provider=this.search.name;
+    const identity={...mention};
+    const decision = await decidePlaceMention(identity, async (query) => {
       if (mention.city && mention.mentionedAddress && /\d/.test(mention.mentionedAddress)) {
         const saved = await this.repository.findAddressMatches(this.search.name, mention.name, mention.mentionedAddress, mention.city).catch(() => []);
         assertImportWorkActive();
@@ -129,10 +134,20 @@ export class PlaceResolver {
           return {ok:true,candidates};
         }
       }
+      if (videoVersion.getStore()==='v2' && this.search.name==='google') {
+        const local=this.regional(mention);
+        if(local){
+          provider=local.place.provider;
+          candidates=[local.place];
+          if(local.alias) identity.evidence={...mention.evidence,aliases:[local.place.name]};
+          return {ok:true,candidates};
+        }
+      }
       logger.info({ contentSourceId, query }, 'place.search.started');
       const work = importWorkContext.getStore();
       const key = `${this.search.name}:${query.trim().toLowerCase()}`;
       const cached = work?.placeSearches?.get(key);
+      if(!cached && videoVersion.getStore()==='v2' && this.search.name==='google') addResource('find_place_google_fallback');
       const pending = cached ?? searchPlacesWithTimeout(this.search, query, this.timeoutMs, work?.signal);
       work?.placeSearches?.set(key, pending);
       const attempt = await pending;
@@ -179,7 +194,7 @@ export class PlaceResolver {
 
     assertImportWorkActive();
     const resolved = await this.repository.resolveHypothesis(fields, {
-      provider: this.search.name, providerPlaceId: candidate.providerPlaceId, name: candidate.name,
+      provider, providerPlaceId: candidate.providerPlaceId, name: candidate.name,
       locality: candidate.locality, city: candidate.city, region: candidate.region, country: candidate.country,
       category: candidate.category, formattedAddress: candidate.formattedAddress, latitude: candidate.latitude,
       longitude: candidate.longitude, mapsUrl: candidate.mapsUrl,

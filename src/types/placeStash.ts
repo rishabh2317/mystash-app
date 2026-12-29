@@ -31,6 +31,7 @@ export type PlaceStashImage = {
 
 export type PlaceStashResolved = PlaceStashAttribution & {
   kind: 'resolved';
+  provider?: string;
   id: string;
   name: string;
   category: string | null;

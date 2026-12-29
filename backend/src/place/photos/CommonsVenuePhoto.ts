@@ -3,7 +3,7 @@ import type { PlaceRecord } from '../domain/types';
 import { readPlaceImageResource, type PlaceImageResource } from './contract';
 
 type Venue = Pick<PlaceRecord, 'name'|'latitude'|'longitude'>;
-type Article = {title?:string;pageimage?:string;coordinates?:{lat:number;lon:number}[]};
+type Article = {pageprops?:{wikibase_item?:string};title?:string;pageimage?:string;coordinates?:{lat:number;lon:number}[]};
 const normalized = (s:string) => s.normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase()
   .replace(/[’']/g,'').replace(/[^\p{L}\p{N}]+/gu,' ').trim();
 
@@ -54,7 +54,7 @@ export class CommonsVenuePhoto {
     return pending;
   }
 
-  private async page(host:string, query:Record<string,string>, stage:string, signal:AbortSignal) {
+  private async request(host:string, query:Record<string,string>, stage:string, signal:AbortSignal) {
     const url = new URL('/w/api.php',host);
     url.search = new URLSearchParams({action:'query',format:'json',formatversion:'2',...query}).toString();
     const response = await measured('wikimedia',stage,()=>this.transport(url,{signal,redirect:'error',
@@ -67,18 +67,50 @@ export class CommonsVenuePhoto {
     if (!response.ok) throw Error('venue_metadata_unavailable');
     const body = await response.json();
     if (body.error) throw Error('venue_metadata_failed');
+    return body;
+  }
+
+  private async page(host:string, query:Record<string,string>, stage:string, signal:AbortSignal) {
+    const body=await this.request(host,query,stage,signal);
     return Array.isArray(body.query?.pages) ? body.query.pages : [];
+  }
+
+  // Only use the item attached to a single exact, co-located article.
+  // P18 suggests a file. Commons remains the authority for media and rights.
+  private async wikidata(venue:Venue,articles:Article[],signal:AbortSignal){
+    const nearby=articles.filter(page=>{
+      const point=page?.coordinates?.[0];
+      return point && typeof page.title==='string' && normalized(page.title)===normalized(venue.name) &&
+        111320*Math.hypot(point.lat-venue.latitude!,
+          (point.lon-venue.longitude!)*Math.cos(venue.latitude!*Math.PI/180))<100;
+    });
+    const article=nearby[0],id=article?.pageprops?.wikibase_item;
+    if(nearby.length!==1||!id||!/^Q[1-9]\d{0,11}$/.test(id)||article.pageimage)return null;
+    const body=await this.request('https://www.wikidata.org',{action:'wbgetclaims',entity:id,property:'P18'},
+      'place_image_wikidata',signal);
+    if(!Array.isArray(body.claims?.P18))return null;
+    const filenames=new Set<string>();
+    for(const claim of body.claims.P18){
+      const snak=claim?.mainsnak;
+      if(!['normal','preferred'].includes(claim?.rank)||snak?.property!=='P18'||snak.datatype!=='commonsMedia')continue;
+      const name=snak.datavalue?.value;
+      if(typeof name==='string'&&name.length<=240)filenames.add(name);
+    }
+    if(filenames.size!==1)return null;
+    return selectedFile(venue,[{...article,pageimage:[...filenames][0]}]);
   }
 
   private async resolve(venue:Venue,width:number) {
     const signal = AbortSignal.timeout(5000);
     // Wikimedia returns nearby events and historical entries as well as the venue.
     // Only coordinates leave the service. Select locally before requesting file rights.
+    const useData=process.env.FIND_WIKIDATA_PHOTOS==='true';
     const articles = await this.page('https://en.wikipedia.org',{
       generator:'geosearch',ggscoord:venue.latitude+'|'+venue.longitude,ggsradius:'300',ggslimit:'50',
-      ggsprimary:'primary',prop:'pageimages|coordinates',colimit:'50',piprop:'name',pilicense:'free',pilimit:'50',
+      ggsprimary:'primary',prop:useData?'pageimages|coordinates|pageprops':'pageimages|coordinates',
+      ...(useData&&{ppprop:'wikibase_item'}),colimit:'50',piprop:'name',pilicense:'free',pilimit:'50',
     },'place_image_candidate',signal);
-    const filename=selectedFile(venue,articles);
+    const filename=selectedFile(venue,articles) ?? (useData ? await this.wikidata(venue,articles,signal) : null);
     if (!filename) return null;
     const files = await this.page('https://commons.wikimedia.org',{
       titles:'File:'+filename,prop:'imageinfo',iiprop:'url|size|extmetadata',iiurlwidth:String(width),

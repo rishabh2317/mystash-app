@@ -1,3 +1,4 @@
+import { placeCredit } from '@/src/ui/placeCredit';
 import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useFocusEffect,useLocalSearchParams,useRouter,type Href} from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -73,6 +74,7 @@ export default function PublicItemEditorial(){
   finally{if(!controller.signal.aborted&&currentScope.current===scope){shopPending.current=false;setShopState(old=>old?.scope===scope?{...old,busy:false}:old);}}
  };
  const title=page?.title||place?.name||'',price=page?(productPagePricesFromLabel(offers.filter(offer=>!offer.variant||offer.variant.status==='matching'))||(!offers.length?productPagePriceLabel(page):null)):null;
+ const credit=placeCredit(place?.provider);
  const maps=externalUrl(place?.mapsUrl),directions=place&&typeof place.latitude==='number'&&typeof place.longitude==='number'?`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(`${place.latitude},${place.longitude}`)}`:null;
  const activeSheet=sheet?.scope===scope?sheet.options:null;
  const actionArea=<><div className="stash-detail-actions">
@@ -89,6 +91,7 @@ export default function PublicItemEditorial(){
      <div className="stash-detail-copy"><p className="editorial-eyebrow">{kind==='product'?[page?.brand,page?.category].filter(Boolean).join(' · ')||'A good find':place?.category||'A place for your someday'}</p><h1>{title}</h1>
       {price?<p className="stash-detail-price">{price}</p>:null}
       {page?.description?<p className="stash-detail-description">{page.description}</p>:null}
+      {credit?<a href={credit.url}>{credit.label}</a>:null}
       {place?<p className="stash-detail-description">{place.formattedAddress||[place.locality,place.city,place.region,place.country].filter(Boolean).join(', ')}</p>:null}
       {actionArea}
       {page?<div className="stash-detail-shopping-note">{offers.length||page.discovery?<p>Prices and availability are confirmed at the store.</p>:<p>No buying options are available for this find yet.</p>}<details className="stash-country"><summary>{resolvedCountry?`Shopping in ${countryName(resolvedCountry)}`:'Shopping region'} <span>Change</span></summary><label>Show stores for<select aria-label="Shopping country" value={country} onChange={event=>{const next=event.currentTarget.value;setPreference({visitor,country:next});void (next?AsyncStorage.setItem(`mystash.publicStash.country.${visitor}`,next):AsyncStorage.removeItem(`mystash.publicStash.country.${visitor}`)).catch(()=>{});}}><option value="">Automatic · profile or browser language</option>{country&&!SHOPPING_COUNTRY_OPTIONS.some(option=>option.code===country)?<option value={country}>{countryName(country)}</option>:null}{SHOPPING_COUNTRY_OPTIONS.map(option=><option key={option.code} value={option.code}>{option.label}</option>)}</select></label><p>Used for regional stores and prices. No location permission needed.</p></details></div>:null}

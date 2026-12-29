@@ -1,3 +1,4 @@
+import { placeCredit } from '@/src/ui/placeCredit';
 import { METRICS } from '@/src/theme/tokens';
 import { OwnerPreviewBadge } from './OwnerPreviewBadge';
 import { usePublicStashRefresh } from '@/src/public-stash/usePublicStashRefresh';
@@ -200,6 +201,8 @@ export default function PublicItemScreen() {
             {place.formattedAddress ?? [place.locality, place.city, place.country].filter(Boolean).join(', ')}
           </Text>
           {place.category ? <Text style={typeStyle(tokens, 'bodyMuted')}>{place.category}</Text> : null}
+          {placeCredit(place.provider) ? <Text accessibilityRole="link" style={typeStyle(tokens,'bodyMuted')}
+            onPress={() => void Linking.openURL(placeCredit(place.provider)!.url)}>{placeCredit(place.provider)?.label}</Text> : null}
           {place.mapsUrl ? (
             <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(place.mapsUrl!)}>
               <Text style={typeStyle(tokens, 'link')}>Open in Maps</Text>

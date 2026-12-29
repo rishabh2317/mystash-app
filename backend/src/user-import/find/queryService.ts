@@ -273,13 +273,15 @@ export class FindQueryService {
     if(!rows.length)return rows;
     const metadata=new Map<string,PlaceMentionIdentity>();
     const mapsLinks=new Map<string,string>();
+    const providers=new Map<string,string>();
     // IDs originate exclusively from the user-authorized RPC result.
     if(typeof this.db.from==='function') {
-      const {data,error}=await this.db.from('content_source_places').select('id,extracted_name,category,locality,city,region,country,mentioned_address,evidence,places(maps_url)').in('id',rows.map(r=>r.id));
+      const {data,error}=await this.db.from('content_source_places').select('id,extracted_name,category,locality,city,region,country,mentioned_address,evidence,places(maps_url,provider)').in('id',rows.map(r=>r.id));
       if(error)throw new ShareError('find_unavailable',503);
       for(const row of data??[]) {
         metadata.set(row.id,{...row,name:row.extracted_name,mentionedAddress:row.mentioned_address});
         const destination=Array.isArray(row.places)?row.places[0]:row.places;
+        if(destination?.provider==='osm'||destination?.provider==='overture')providers.set(row.id,destination.provider);
         const maps=destination?.maps_url;
         if(typeof maps==='string' && /^https:\/\/(?:maps\.google\.com\/|www\.google\.com\/maps(?:\/|\?)|maps\.app\.goo\.gl\/)/i.test(maps)) mapsLinks.set(row.id,maps);
       }
@@ -290,7 +292,8 @@ export class FindQueryService {
       const fields=metadata.get(row.id)??row;
       if(isGeographyOnly(fields) || (refinements.has(row) && refinements.get(row)!==row))continue;
       if(out.some(other=>row.placeId?other.placeId===row.placeId:!other.placeId&&samePlaceMention(metadata.get(other.id)??other,fields)))continue;
-      out.push(mapsLinks.has(row.id)?{...row,mapsUrl:mapsLinks.get(row.id)}:row);
+      out.push(providers.has(row.id)?{...row,provider:providers.get(row.id)}:
+        mapsLinks.has(row.id)?{...row,mapsUrl:mapsLinks.get(row.id)}:row);
     }
     return out;
   }

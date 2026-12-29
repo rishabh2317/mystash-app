@@ -1,7 +1,8 @@
+import { placeCredit } from '@/src/ui/placeCredit';
 import { enqueueObservation } from '@/src/analytics/client';
 import { useQualifiedExposure } from '@/src/analytics/hooks';
 import React from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/ui/Text';
 import { useThemeMode } from '@/contexts/ThemeContext';
@@ -37,6 +38,7 @@ export function PlaceCard({ allowVenuePhoto=false,item, sourceImageId, onOpenIma
   const exposureRef=useQualifiedExposure('place.impression',entityType,publicRead?undefined:item.id);
   const { tokens } = useThemeMode();
   const view = placeCardView(item);
+  const credit = item.kind === 'resolved' && placeCredit(item.provider);
   const sources = placeSourceVideos(item);
   const layout = gridCardLayout(tokens);
   const searchLabel = 'Search places';
@@ -64,6 +66,8 @@ export function PlaceCard({ allowVenuePhoto=false,item, sourceImageId, onOpenIma
       <View style={[layout.body, { flexGrow: 1 }]}>
         <Text accessibilityRole="header" style={typeStyle(tokens, 'gridCardTitle')} {...CARD_NAME_PROPS}>{view.name}</Text>
         {view.location ? <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={1} ellipsizeMode="tail">{view.location}</Text> : null}
+        {credit ? <Text accessibilityRole="link" style={typeStyle(tokens, 'tileMeta')}
+          onPress={event => {event.stopPropagation(); void Linking.openURL(credit.url);}}>{credit.label}</Text> : null}
         {view.categoryText ? <Text style={typeStyle(tokens, 'tileMeta')} numberOfLines={2}>{view.categoryText}</Text> : null}
       </View>
     </>

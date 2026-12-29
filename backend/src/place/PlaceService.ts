@@ -14,6 +14,8 @@ import {
 } from './placeListImage';
 import type { FacetCard, PlaceRepository, PlaceStashSnapshot } from './PlaceRepository';
 
+const regionalSource=(provider:string)=>provider==='osm'||provider==='overture'?{provider}:{};
+
 export type PlaceUncertainty = 'insufficient_detail' | 'ambiguous' | 'unconfirmed';
 
 type PlaceListAttribution = {
@@ -36,6 +38,7 @@ export type PlaceListItem = PlaceListAttribution & (
       addedAt: string;
       source: { contentSourceId: string; userImportId: string } | null;
       placeId: string;
+      provider?:string;
       localityLabel: string | null;
       destination: PlaceSearchDestination;
       formattedAddress: string | null;
@@ -315,7 +318,7 @@ export class PlaceService {
         const place = places.get(save.placeId);
         if (!place || isGeographyOnly(place)) continue;
         items.push({kind:'resolved',saveId:save.id,sources:[],resolutionStatus:'resolved',name:place.name,category:place.category,
-          addedAt:save.createdAt,source:null,placeId:place.id,localityLabel:placeLocationLabel(place),destination:resolvePlaceDestination(place),
+          addedAt:save.createdAt,source:null,placeId:place.id,...regionalSource(place.provider),localityLabel:placeLocationLabel(place),destination:resolvePlaceDestination(place),
           formattedAddress:place.formattedAddress,latitude:place.latitude,longitude:place.longitude,image:null});
         continue;
       }
@@ -351,7 +354,7 @@ export class PlaceService {
           categorySource: place.category ? 'resolved' : hypothesis.category ? 'extracted' : undefined,
           addedAt: save.createdAt,
           source,
-          placeId: place.id,
+          placeId: place.id, ...regionalSource(place.provider),
           localityLabel: placeLocationLabel(place),
           destination: resolvePlaceDestination({
             name: place.name,
