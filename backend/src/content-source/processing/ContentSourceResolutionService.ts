@@ -559,7 +559,9 @@ export function toUserProductDraft(product: ContentSourceProductRecord, privateI
   const pair = product.evidence.corroboratedVideoIdentity as {brand?:unknown;model?:unknown} | undefined;
   const corroborated = imageEvidence === 'gemini_visual' && typeof pair?.brand === 'string'
     && typeof pair.model === 'string' && (pair.model === product.evidence.discoveryStyleCode
-      || (!product.evidence.discoveryStyleCode && product.brand?.toLowerCase() === pair.brand.toLowerCase()))
+      || (!product.evidence.discoveryStyleCode && (product.brand?.toLowerCase() === pair.brand.toLowerCase()
+        || (product.model?.toLowerCase() === pair.model.toLowerCase() &&
+          product.evidence.discoverySpokenName === pair.brand+' '+pair.model))))
     && (!product.brand || product.brand.toLowerCase() === pair.brand.toLowerCase())
     && (!product.model || product.model.toLowerCase() === pair.model.toLowerCase())
     ? {brand:pair.brand,model:pair.model} : undefined;

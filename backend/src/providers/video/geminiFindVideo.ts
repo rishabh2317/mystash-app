@@ -1,6 +1,6 @@
 import { logger } from '../../logger';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ProductCandidate } from '../../domain/types';
+import type { ProductCandidate, GeminiVisualRow as VisualRow } from '../../domain/types';
 import { currentOperation, measured, meteringEnabled, localEvent } from '../../finops/meter';
 import { assertImportWorkActive, importProviderFetch, importWorkContext } from '../../user-import/workContext';
 import type { BranchScope } from '../../user-import/share/branchScope';
@@ -12,11 +12,6 @@ import { YoutubeEvidenceExhausted, YoutubeDownloadFailed, type DownloadedVideo }
 
 import {geminiErrorReason, regionalVideoRequest} from './geminiAccess';
 import {buildFindVideoRequest,findVideoModel as model,modelEndpoint} from './geminiRequest';
-type VisualRow = {
-  kind: 'place' | 'product'; item: string; seconds: number; visibleEvidence: string;
-  placeName?: string; locality?: string; styleCode?: string; spokenName?: string; spokenBrand?: string; spokenModel?: string;
-  landmarkFeatures: string[]; inscription: string; inscriptionLocation: string; brand: string; model: string; colour: string; material: string
-};
 function clean(value: unknown, max: number) {
   return typeof value === 'string' && value.trim().length <= max && !/[\u0000-\u001f]|https?:\/\//i.test(value) ? value.trim() : '';
 }
@@ -66,7 +61,7 @@ function placeIdentity(row: VisualRow) {
   const name = signed ? row.inscription : subject || (row.placeName !== undefined ? '' : suffix && row.landmarkFeatures.length >= 2 ? base.replace(/ monument$/, '') : base);
   return { name, locality, category: signed ? row.item : row.landmarkFeatures.length >= 2 ? 'landmark' : null };
 }
-export function visualRows(value: unknown, scope: BranchScope,seconds=60): VisualRow[] {
+export function visualRows(value: unknown, scope: BranchScope,seconds=60, allowWordModels=false): VisualRow[] {
   if (!Array.isArray(value) || value.length > 16) throw new Error('Invalid Gemini observation list');
   const rows: VisualRow[] = [];
   for (const row of value) {
@@ -104,7 +99,8 @@ export function visualRows(value: unknown, scope: BranchScope,seconds=60): Visua
       ? spoken : '';
     const spokenBrand = clean(row.spokenBrand,40), spokenModel = clean(row.spokenModel,32);
     const spokenPair = contains(spokenName, spokenBrand) && contains(spokenName, spokenModel)
-      && /\p{L}/u.test(spokenBrand) && /\d/.test(spokenModel) && !contains(spokenBrand,spokenModel);
+      && /\p{L}/u.test(spokenBrand) && (/\d/.test(spokenModel) || allowWordModels && /^[\p{L}\p{N}+-]{2,}(?: [\p{L}\p{N}+-]{2,}){1,4}$/u.test(spokenModel))
+      && !contains(spokenBrand,spokenModel);
     rows.push({ ...(spokenName && {spokenName}), ...(spokenPair && {spokenBrand,spokenModel}), ...(row.kind === 'place' && typeof row.placeName === 'string' && {placeName}), ...(ownLocality && {locality:ownLocality}),
       ...(styleCode && inscription.split(/\s+/u).includes(styleCode) && {styleCode}), landmarkFeatures: features, colour: appearance(row.colour), material: appearance(row.material), kind: row.kind, item, visibleEvidence, seconds: row.seconds, inscription, inscriptionLocation, brand, model });
   }
@@ -173,7 +169,7 @@ export function findings(rows: VisualRow[]) {
   return { products, places };
 }
 
-export async function analyzeFindVideo(video: string, scope: BranchScope, key: string, sourceContext = '',seconds=60) {
+export async function analyzeFindVideo(video: string, scope: BranchScope, key: string, sourceContext = '',seconds?:number) {
   const result = await measured('gemini', 'direct_youtube_clip', async () => {
     const regional = regionalVideoRequest({video,scope,seconds,sourceContext:sourceContext.slice(0,1200)});
     const response = regional
@@ -198,7 +194,7 @@ export async function analyzeFindVideo(video: string, scope: BranchScope, key: s
   if (typeof text !== 'string' || text.length > 32768) throw new Error('Invalid Gemini clip response');
   let payload: unknown;
   try { payload = JSON.parse(text); } catch { throw new Error('Invalid Gemini observation JSON'); }
-  return visualRows(payload, scope,seconds);
+  return visualRows(payload, scope,seconds,seconds !== undefined);
 }
 
 export type ClipPolicy = {seconds:number; admit:()=>Promise<boolean>};
@@ -247,7 +243,7 @@ export async function downloadOrRecover(download: () => Promise<DownloadedVideo>
       assertImportWorkActive();
       return { downloaded: await downloadOnce() };
     }
-    const rows = visualRows(start.observations, scope,policy?.seconds);
+    const rows = visualRows(start.observations, scope,policy?.seconds,!!policy);
     const visual = findings(rows);
     // Older empty receipts can also represent provider failure. Only nonempty
     // scoped observations prove that a prior inspection actually completed.

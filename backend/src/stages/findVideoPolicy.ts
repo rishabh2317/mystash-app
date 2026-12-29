@@ -123,11 +123,18 @@ export function frameContext(ctx: MultimodalContext): MultimodalContext {
   return { ...ctx, transcript: { ...ctx.transcript, text, cues, length: text.length, available: !!text } };
 }
 
+// Include longer product clips only when the same ledger covers the extra
+// samples. Keep the original 60s request if only the base allowance fits.
+export function budgetedClipSeconds(requested: number, remaining: number, base: number) {
+  const length = Math.min(180, Math.max(60, Math.ceil(requested)));
+  return remaining >= Math.ceil((base * length) / 60) ? length : 60;
+}
+
 // One budget for all extra reasoning in this attempt. Existing provider meters
 // still record actual input/output, retries and USD under the original operation.
 export function videoBudget(admin: SupabaseClient, coverage: VideoCoverage, replay = false) {
   let remaining = 10;
-  return async (stage: 'text' | 'visual' | 'deep' | 'clip') => {
+  return async (stage: 'text' | 'visual' | 'deep' | 'clip', clip?: { seconds: number }) => {
     // A very long transcript must leave a dispatch for the visual timeline.
     let allowed = remaining > (stage === 'text' ? 1 : 0);
     if (allowed && !replay) {
@@ -143,6 +150,8 @@ export function videoBudget(admin: SupabaseClient, coverage: VideoCoverage, repl
               { text: 1000, visual: 7500, deep: 3000, clip: 5500 }[stage],
           );
           allowed = !error && data != null && estimate > 0 && Number(data) >= estimate;
+          if (allowed && stage === 'clip' && clip)
+            clip.seconds = budgetedClipSeconds(clip.seconds, Number(data), estimate);
         } catch {
           // An unreachable ledger must not authorize spend or discard existing leads.
           allowed = false;

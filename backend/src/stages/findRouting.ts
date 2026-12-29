@@ -16,13 +16,13 @@ const norm = (s: string) =>
 const venueTopic =
   /\b(restaurants?|caf[eé]s?|date[\s-]*(?:night|spots?)|hotels?|places to (?:eat|visit)|itinerary|resorts?|tourist spots?|food spots?|bars? in|dining|venues?)\b/i;
 const productTopic =
-  /\b(outfits?|watches|earbuds?|sneakers?|dresses|what i wore|shop (?:my|the)|haul|shop the look|products?|unboxing|gadgets?|gear list|buy now|affiliate links?)\b/i;
+  /\b(outfits?|watches|earbuds?|headphones?|mics?|microphones?|sneakers?|dresses|what i wore|shop (?:my|the)|haul|shop the look|products?|unboxing|gadgets?|gear list|buy now|affiliate links?)\b/i;
 export function expectedCount(text: string): number {
   const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   // Mask the whole rating, including its denominator, before finding a list.
   text = text.replace(/\b\d+(?:[.,]\d+)?\s*(?:\/|out of)\s*\d+(?:[.,]\d+)?\b|\b\d+[.,]\d+\b/gi, ' ');
   const match =
-    /\b(?:top|best|all|these|my|the)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b(?![,.]\d)|\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[ -]+(?:different |best )?(?:watches|watch collection|products?|earbuds|items?|models?|spots?|places?|restaurants?|cafes?|mentioned|picks?|outfits?|hotels?|cameras?)\b/i.exec(
+    /\b(?:top|best|all|these|my|the)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b(?![,.]\d)|\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[ -]+(?:different |best )?(?:watches|watch collection|mics?|microphones?|headphones?|products?|earbuds|items?|models?|spots?|places?|restaurants?|cafes?|mentioned|picks?|outfits?|hotels?|cameras?)\b/i.exec(
       text,
     );
   if (!match) return 0;
@@ -174,10 +174,230 @@ export function routeIntent(source: string, scope: BranchScope) {
   };
 }
 
+// Speech can supply a search name. Only matching evidence on this specific item
+// may complete an identity for the existing exact merchant-page checks.
+function reconcileClipProduct(input: ProductCandidate): ProductCandidate {
+  const product = { ...input };
+  const ev = product.evidence;
+  if (typeof ev !== 'object' || ev.videoIdentityEvidence !== 'gemini_visual') return product;
+  const row = ev.geminiVisual;
+  const spoken = ev.discoverySpokenName;
+  if (!row || !spoken || row.spokenName !== spoken) return product;
+  const { spokenBrand: brand, spokenModel: model } = row;
+  const same = (a: string, b: string) => !!norm(a) && norm(a) === norm(b);
+  const contains = (value: string) =>
+    (' ' + norm(spoken) + ' ').includes(' ' + norm(value) + ' ') ||
+    (norm(value).replaceAll(' ', '').length >= 3 &&
+      norm(spoken).replaceAll(' ', '').endsWith(norm(value).replaceAll(' ', '')));
+  const conflict =
+    (product.brand && !contains(product.brand)) ||
+    (product.model && !contains(product.model)) ||
+    (ev.discoveryStyleCode && model && !same(ev.discoveryStyleCode, model)) ||
+    /\b(background|sponsor|other|unrelated|comparison|watermark|neighbou?ring)\b/i.test(
+      row.inscriptionLocation,
+    );
+  if (conflict) return product;
+  // The generic item and timestamp stay in the observation. Never infer a brand
+  // from an unbranded spoken name or turn the display label into a model.
+  if (spoken.split(/\s+/).length >= 2) product.name = spoken;
+  if (
+    !brand ||
+    !model ||
+    !same(spoken, brand + ' ' + model) ||
+    ev.corroboratedVideoIdentity ||
+    (product.brand && !same(product.brand, brand)) ||
+    (product.model && !same(product.model, model))
+  )
+    return product;
+  const mark = norm(row.inscription);
+  const brandMark = product.brand && same(product.brand, brand) && mark === norm(brand);
+  const modelMark = product.model && same(product.model, model) && mark === norm(model);
+  if (
+    !(brandMark || modelMark) ||
+    !row.inscriptionLocation ||
+    !/[\p{L}]/u.test(model) ||
+    !(/\d/.test(model) || (model.length >= 7 && model.includes(' ')))
+  )
+    return product;
+  if (
+    /^(?:wireless|bluetooth|over ear|in ear|noise cancelling|stereo|gaming|smart|portable|digital|usb)\b/i.test(
+      model,
+    )
+  )
+    return product;
+  product.evidence = { ...ev, corroboratedVideoIdentity: { brand, model } };
+  return product;
+}
+
+export function needsProductRecovery(products: ProductCandidate[], source: string, expected: number) {
+  const comparison =
+    /\b(?:vs|versus|compare|comparison|roundup|picks|ranked)\b|\b(?:best|top)\b.{0,36}\b(?:headphones|mics|microphones|cameras|smartphones|laptops|gadgets|chargers)\b/i.test(
+      source,
+    );
+  const specific =
+    /\b(?:headphones?|earbuds?|mics?|microphones?|cameras?|smartphones?|laptops?|smartwatches?|gadgets?|chargers?)\b/i.test(
+      source + ' ' + products.map((p) => p.name).join(' '),
+    );
+  if (!specific && !comparison) return false;
+  const ids = new Set(
+    products.flatMap((p) => {
+      const ev = typeof p.evidence === 'object' ? p.evidence : undefined;
+      const model = p.model || ev?.corroboratedVideoIdentity?.model;
+      // A number in speech alone cannot complete a device comparison.
+      return model ? [norm(model)] : [];
+    }),
+  );
+  // A mixed list can include legitimate unbranded items.
+  const modelList = /\b(?:headphones|mics|microphones|cameras|laptops|earbuds|smartphones|gadgets)\b/i.test(
+    source,
+  );
+  return ids.size < Math.max(modelList ? expected : 0, comparison && specific ? 2 : 1);
+}
+
+// A shorter name from speech cannot authorize a different generation when a
+// visible label names a numbered successor. Keep the search lead in both cases.
+export function guardVideoGenerations(rows: ProductCandidate[], labels: string[], topic = '') {
+  const observed = labels.map(norm);
+  return rows.map((p) => {
+    const ev = typeof p.evidence === 'object' ? p.evidence : undefined;
+    if (!ev) return p;
+    // A broad spoken family with no verifiable generation is useful for
+    // discovery but cannot select a purchase destination for a device.
+    if (
+      ev.videoIdentityEvidence === 'gemini_visual' &&
+      ev.discoverySpokenName &&
+      !ev.corroboratedVideoIdentity &&
+      !ev.discoveryStyleCode &&
+      !p.brand &&
+      !p.model &&
+      !p.merchantUrl &&
+      /\b(?:mics?|microphones?|headphones?|earbuds?|phones?|laptops?|cameras?)\b/i.test(
+        topic + ' ' + (ev.geminiVisual?.item ?? ''),
+      )
+    ) {
+      return {
+        ...p,
+        evidence: {
+          ...ev,
+          identification: {
+            version: 1 as const,
+            kind: 'possible' as const,
+            reason: 'unconfirmed_clip_identity',
+          },
+        },
+      };
+    }
+    const audioOnly =
+      (p.sources.includes('TRANSCRIPT') || ev.transcriptMentions) &&
+      !ev.videoIdentityEvidence &&
+      !p.merchantUrl &&
+      /\b(?:mics?|microphones?|headphones?|earbuds?|phones?|laptops?|cameras?)\b/i.test(topic + ' ' + p.name);
+    const named = p.model && norm(p.model);
+    if (
+      audioOnly &&
+      (!named || !/\d/.test(named)) &&
+      !(named && [norm(topic), ...observed].some((line) => (' ' + line + ' ').includes(' ' + named + ' ')))
+    ) {
+      return {
+        ...p,
+        image: undefined,
+        evidence: {
+          ...ev,
+          identification: {
+            version: 1 as const,
+            kind: 'possible' as const,
+            reason: 'unconfirmed_audio_model',
+          },
+        },
+      };
+    }
+    if (!p.model) return p;
+    const brand = norm(p.brand ?? ''),
+      model = norm(p.model);
+    const key = model.startsWith(brand + ' ') ? model : brand + ' ' + model;
+    if (model.length < 3 || !/[a-z]/i.test(model)) return p;
+    const clash = observed.some((line) =>
+      [key, model].some(
+        (prefix) =>
+          line.startsWith(prefix + ' ') &&
+          /^\d{1,2}(?:$| (?:pro|max|plus|mini|ultra)$)/.test(line.slice(prefix.length + 1)),
+      ),
+    );
+    if (!clash || observed.includes(key) || observed.includes(model)) return p;
+    return {
+      ...p,
+      merchantUrl: undefined,
+      image: undefined,
+      evidence: {
+        ...ev,
+        identification: { version: 1 as const, kind: 'possible' as const, reason: 'generation_conflict' },
+      },
+    };
+  });
+}
+
+// Fold only unattributed speech/text repeats into one visual anchor.
+function reconcileMentions(rows: ProductCandidate[]) {
+  const compact = (v: string) =>
+    norm(v)
+      .replace(/ (?:headphones|earbuds|microphone|camera|laptop|smartphone)$/, '')
+      .replaceAll(' ', '');
+  const views = rows.filter(
+    (p) =>
+      typeof p.evidence === 'object' &&
+      p.evidence.videoIdentityEvidence === 'gemini_visual' &&
+      (p.model || p.evidence.corroboratedVideoIdentity),
+  );
+  if (!views.length) return rows;
+  return rows.filter((p) => {
+    if (
+      views.includes(p) ||
+      !p.model ||
+      p.merchantUrl ||
+      p.image ||
+      !p.sources.length ||
+      p.sources.some((s) => s !== 'TRANSCRIPT' && s !== 'METADATA')
+    )
+      return true;
+    const ev = typeof p.evidence === 'object' ? p.evidence : undefined;
+    const obs = observationFromEvidence(p.evidence);
+    if (
+      ev?.frames?.length ||
+      obs?.identifiers.length ||
+      obs?.attributes.some((a) => a.scope === 'identity') ||
+      ev?.attributes?.some((a) => !['brand', 'model', 'type'].includes(a.attribute))
+    )
+      return true;
+    const model = compact(p.model);
+    if (model.length < 4 && !/\d/.test(model)) return true;
+    const matches = views.filter((view) => {
+      const v = typeof view.evidence === 'object' ? view.evidence : undefined;
+      const brand = view.brand || v?.corroboratedVideoIdentity?.brand;
+      if (p.brand && brand && compact(p.brand) !== compact(brand)) return false;
+      const anchor = compact(view.model || v?.corroboratedVideoIdentity?.model || '');
+      if (anchor === model) return true;
+      return (
+        p.sources.includes('TRANSCRIPT') &&
+        !/\d/.test(model) &&
+        anchor.startsWith(model) &&
+        /^\d{1,2}$/.test(anchor.slice(model.length)) &&
+        !!v?.geminiVisual &&
+        compact(v.geminiVisual.inscription) === anchor
+      );
+    });
+    if (matches.length !== 1) return true;
+    const view = matches[0]!;
+    view.sources = [...new Set([...view.sources, ...p.sources])];
+    if (typeof view.evidence === 'object' && p.sources.includes('TRANSCRIPT'))
+      view.evidence = { ...view.evidence, transcriptMentions: true };
+    return false;
+  });
+}
+
 export function relevantProducts(rows: ProductCandidate[], source: string, scope: BranchScope) {
   if (!scope.products) return [];
   const { venueOnly, expectedProducts: expected } = routeIntent(source, scope);
-  rows = rows.map((row) => ({ ...row }));
+  rows = reconcileMentions(rows.map(reconcileClipProduct));
   const heading = source.split('\n')[0] ?? '';
   const types = typesIn(heading.replace(/\btws\b/gi, 'earbuds'));
   const listType =
@@ -243,10 +463,13 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
       (source) => source === 'VISION' || source === 'SCENE' || source === 'OCR' || source === 'TRANSCRIPT',
     );
     if (venueOnly && !observed && !(r.model || (r.brand && norm(source).includes(n)))) continue;
+    const ev = typeof r.evidence === 'object' ? r.evidence : undefined;
+    const distinct = ev?.discoverySpokenName || ev?.discoveryStyleCode || ev?.corroboratedVideoIdentity;
     // Do not count a co-branding badge as a separate audio product.
     if (hasModels && /^sound by [a-z]+$/.test(n)) continue;
     if (
       hasModels &&
+      !distinct &&
       !r.model &&
       /^(?:(?:true wireless|wireless|tws|bluetooth|anc) )*(?:earbuds?|headphones?|watches|cameras|shoes|products|smartphones|laptops)$/.test(
         n,
@@ -254,7 +477,6 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
     )
       continue;
     if (hasModels && !r.model && /^sound by \w+(?: earbuds?)?$/.test(n)) continue;
-    const ev = typeof r.evidence === 'object' ? r.evidence : undefined;
     const observation = observationFromEvidence(r.evidence);
     const attrs = [
       ...(ev?.attributes ?? []),
@@ -267,6 +489,7 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
       described.size >= expected &&
       ev?.videoIdentityEvidence === 'gemini_visual' &&
       !r.model &&
+      !distinct &&
       !ev.discoveryStyleCode &&
       !ev.corroboratedVideoIdentity &&
       /^(?:watch|wristwatch|earbuds|camera|phone|shoes|headphones)$/.test(n) &&
@@ -300,23 +523,55 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
         continue;
       }
     }
-    const variant = attrs
-      .filter((a) => /^(color|colour|size|capacity|variant|pattern)$/i.test(a.attribute))
-      .map((a) => a.attribute + '=' + norm(a.value))
-      .sort();
+    const variant = [
+      ...new Set(
+        attrs
+          .filter((a) => /^(color|colour|size|capacity|variant|pattern)$/i.test(a.attribute))
+          .map((a) => a.attribute.replace(/^colour$/i, 'color') + '=' + norm(a.value)),
+      ),
+    ].sort();
     const key = JSON.stringify([
       norm(r.brand ?? ''),
       norm(r.model ?? ''),
       n,
       variant,
+      norm(ev?.discoverySpokenName ?? ''),
       ev?.discoveryStyleCode,
       ev?.corroboratedVideoIdentity,
-      observation?.identifiers,
+      observation?.identifiers?.length ? observation.identifiers : undefined,
+      ev?.geminiVisual && !distinct && !r.model ? ev.geminiVisual.seconds : undefined,
     ]);
     const old = byId.get(key);
     if (!old || old.confidence < r.confidence) byId.set(key, r);
   }
-  return [...byId.values()];
+  const unique = [...byId.values()];
+  // A generic promotional caption can refer to the same item as a later
+  // detailed view. Remove only the unmarked, unpriced text placeholder.
+  return unique.filter((p) => {
+    if (
+      p.model ||
+      !p.brand ||
+      p.price ||
+      p.merchantUrl ||
+      p.image ||
+      !p.sources.every((s) => s === 'METADATA' || s === 'TRANSCRIPT')
+    )
+      return true;
+    const generic = (s: string) =>
+      norm(s)
+        .replace(/\b(?:for|men|women|mens|womens|s)\b/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const key = generic(p.name);
+    const better = unique.filter(
+      (v) =>
+        v !== p &&
+        norm(v.brand ?? '') === norm(p.brand!) &&
+        (v.sources.includes('VISION') || v.sources.includes('OCR')) &&
+        (generic(v.name) === key || (' ' + generic(v.name) + ' ').includes(' ' + key + ' ')),
+    );
+    return better.length !== 1;
+  });
 }
 
 // Identity is checked separately. These signals decide whether text covers the request.
@@ -334,7 +589,7 @@ export function captionCoverage(
     !!value && (' ' + haystack + ' ').includes(' ' + norm(value) + ' ');
   if (!text && !speech) return 'missing';
   if (
-    /(?:^|\s)#(?:ad|spon|sponsored|paidpartnership)\b|\b(?:sponsored|paid partnership|paid promotion|promo code|use (?:my )?code|discount code|giveaway|affiliate (?:link|commission)|commission on purchases)\b/i.test(
+    /(?:^|\s)#(?:ad|spon|sponsored|paidpartnership)\b|\b(?:sponsored|paid partnership|paid promotion|promo code|use (?:my )?code|discount code|giveaway|(?:comment|dm|message)\s+['"‘’“”]?link|affiliate (?:link|commission)|commission on purchases)\b/i.test(
       post,
     )
   )

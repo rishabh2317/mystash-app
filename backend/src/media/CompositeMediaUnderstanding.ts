@@ -47,6 +47,11 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
       if (!this.cloudFrames) return frames;
       const count = Math.min(frames.length, this.cloudFrames[kind]);
       this.cloudFrames[kind] -= count;
+      if (kind==='ocr' && input.targetTimes?.length && count) {
+        const wanted = new Set(input.targetTimes);
+        const priority = frames.filter(f=>wanted.has(f.timestampMs));
+        if(priority.length)return [...priority,...frames.filter(f=>!wanted.has(f.timestampMs))].slice(0,count);
+      }
       return Array.from({length:count}, (_,i)=>frames[Math.floor((i+0.5)*frames.length/count)]!);
     };
     const ocrFrames = sample('ocr'), logoFrames = sample('logo');

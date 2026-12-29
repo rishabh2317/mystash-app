@@ -24,6 +24,10 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
       sources: Array.isArray(product.sources) ? product.sources.filter(s => typeof s === 'string') : [] };
     const ev = evidenceOf(p);
     delete ev.videoIdentityEvidence;
+    delete ev.discoverySpokenName;
+    delete ev.geminiVisual;
+    delete ev.corroboratedVideoIdentity;
+    delete ev.discoveryStyleCode;
     delete ev.imageIdentityEvidence;
     const visualOnly = p.sources.every(s => s === 'VISION' || s === 'SCENE');
     const citedFrames = (ctx.media?.frames ?? []).filter(frame => ev.frames.some(ref => ref.frameIndex === frame.index));
@@ -142,13 +146,15 @@ export function textSettlesFindProducts(products:ProductCandidate[], sourceText:
 export function retainFindHypotheses(previous: ProductCandidate[], current: ProductCandidate[], sourceText = ''): ProductCandidate[] {
   const key = (p:ProductCandidate) => {
     const observation=observationFromEvidence(p.evidence);
-    const identity=[p.name,p.brand,p.model].map(value=>plain(value ?? '') || value || '');
+    const identity=[p.name,p.brand,p.model,evidenceOf(p).discoverySpokenName].map(value=>plain(value ?? '') || value || '');
     const identifiers=observation?.identifiers.map(id=>[id.scheme,id.value]).sort() ?? [];
     const variants=observation?.attributes.filter(a=>a.scope==='identity').map(a=>[a.attribute,plain(a.value)]).sort() ?? [];
     return JSON.stringify([identity,identifiers,variants,evidenceOf(p).objectRegions??[]]);
   };
   const retained = [...previous];
   const connects=(a:ProductCandidate,b:ProductCandidate)=>{
+    const left=evidenceOf(a).discoverySpokenName, right=evidenceOf(b).discoverySpokenName;
+    if(left && right && plain(left)!==plain(right))return false;
     const relation=continuity(a,b);
     if(relation==='conflict') return false;
     if(key(a)===key(b))return true;

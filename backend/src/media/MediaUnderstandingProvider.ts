@@ -2,6 +2,7 @@ import type { FrameRef, MediaUnderstandingResult } from '../domain/types';
 
 export type MediaUnderstandingInput = {
   frames: FrameRef[];
+  targetTimes?: number[];
   ingestId: string;
   traceId: string;
 };

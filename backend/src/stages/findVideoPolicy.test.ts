@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   assignedVersion,
+  budgetedClipSeconds,
   complete,
   transcriptWindows,
   videoBudget,
@@ -456,4 +457,53 @@ it('filters combined hits by request and falls through an empty branch to its sc
   assert.ok(onlyProducts.kind === 'ok' && onlyProducts.cacheHit);
   assert.equal(onlyProducts.products.length, 1);
   assert.equal(onlyProducts.places.length, 0);
+});
+
+it('retains full sample density and limits extensions to the current allowance', () => {
+  assert.equal(budgetedClipSeconds(92, 9000, 5500), 92);
+  assert.equal(budgetedClipSeconds(92, 6000, 5500), 60);
+  assert.equal(budgetedClipSeconds(300, 30000, 5500), 180);
+});
+
+it('keeps generic clip findings partial on a named-device comparison when local recovery fails', async () => {
+  const { runtime, events } = fixture();
+  runtime.context = async () => ({
+    title: 'Best wireless headphones',
+    description: '',
+    descriptionSource: 'none',
+    creator: '',
+    thumbnailUrl: null,
+    transcript: '',
+  });
+  runtime.reasoner = {
+    name: 'fixture',
+    reason: async () => ({ products: [], places: [], meta: { provider: 'fixture', durationMs: 1 } }),
+  };
+  runtime.videoRecovery = () => async () => ({
+    visual: {
+      products: [
+        {
+          name: 'green headphones',
+          category: 'audio',
+          sources: ['VISION'],
+          confidence: 0.7,
+          brand: null,
+          model: null,
+          evidence: 'green headphones',
+        },
+      ],
+      places: [],
+    },
+  });
+  runtime.video!.download = async () => {
+    events.push('recovery');
+    throw Error('download unavailable');
+  };
+  const result = await videoVersion.run('v2', () => runProgressiveExtract(cfg, runtime));
+  assert.ok(result.kind === 'ok');
+  assert.ok(events.includes('recovery'));
+  assert.equal(result.products[0]?.name, 'green headphones');
+  assert.equal(result.coverage?.route, 'partial');
+  assert.equal(result.coverage?.satisfied?.products, false);
+  assert.ok(!events.some((e) => e.startsWith('write:')));
 });

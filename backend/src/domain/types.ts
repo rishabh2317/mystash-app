@@ -107,11 +107,18 @@ export type MultimodalContext = {
   providerVersion: string;
 };
 
+export type GeminiVisualRow = {
+  kind: 'place' | 'product'; item: string; seconds: number; visibleEvidence: string;
+  placeName?: string; locality?: string; styleCode?: string; spokenName?: string; spokenBrand?: string; spokenModel?: string;
+  landmarkFeatures: string[]; inscription: string; inscriptionLocation: string; brand: string; model: string; colour: string; material: string
+};
+
 export type ProductEvidence = {
   objectIds?: string[];
   objectRegions?: import('../product-observation/continuity').ObjectRegion[];
   discoveryStyleCode?: string;
   discoverySpokenName?: string;
+  geminiVisual?: GeminiVisualRow;
   discoveryProductType?: string;
   corroboratedVideoIdentity?: {brand:string;model:string};
   videoIdentityEvidence?: 'identifier_only' | 'gemini_visual';

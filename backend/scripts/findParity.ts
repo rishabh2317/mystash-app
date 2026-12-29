@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
 import { originalFind, pushed } from './findBaseline';
 import { runProgressiveExtract, type ProgressiveExtractRuntime } from '../src/stages/progressiveExtract';
+import { buildFindVideoRequest } from '../src/providers/video/geminiRequest';
 import { findings } from '../src/providers/video/geminiFindVideo';
 import { videoVersion } from '../src/stages/findVideoPolicy';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 async function main() {
   const original = originalFind();
+  for (const scope of [
+    { products: true, places: true },
+    { products: true, places: false },
+    { products: false, places: true },
+  ]) {
+    const args = ['abcdefghijk', scope, 'Example context'] as const;
+    assert.deepEqual(buildFindVideoRequest(...args), original.request.buildFindVideoRequest(...args));
+  }
   for (const description of ['', 'Food spots in Paris', 'restaurant #ootd', 'Food spots and outfits']) {
     for (const scope of ['both', 'products', 'places']) {
       for (const arm of ['original', 'v1', 'v2'] as const) {

@@ -88,7 +88,9 @@ it('retains v1 defaults while bounding long clips and sampling rate', () => {
     buildFindVideoRequest('abcdefghijk', both, '', s).contents[0]!.parts[0]!.videoMetadata!;
   assert.equal(meta().endOffset, '60s');
   assert.equal(meta(112).endOffset, '112s');
-  assert.equal(meta(112).fps * 112, 60);
+  assert.equal(meta(112).fps, 1);
+  const venue = buildFindVideoRequest('abcdefghijk', { products: false, places: true }, '', 112);
+  assert.equal(venue.contents[0]!.parts[0]!.videoMetadata!.fps * 112, 60);
   assert.equal(meta(240).endOffset, '180s');
 });
 

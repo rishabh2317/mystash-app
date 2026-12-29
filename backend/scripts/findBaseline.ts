@@ -18,6 +18,7 @@ export function originalFind() {
     const load = (name: string) => require(join(dir, 'backend/src', name + '.ts'));
     // Use the same revision's metering context, parsers and limits as its extractor.
     const modules = {
+      request: load('providers/video/geminiRequest') as typeof import('../src/providers/video/geminiRequest'),
       extract: load('stages/progressiveExtract') as typeof import('../src/stages/progressiveExtract'),
       meter: load('finops/meter') as typeof import('../src/finops/meter'),
       video: load(

@@ -40,7 +40,7 @@ export function parseVisualObjects(raw: string, frames: VisionDetectInput['frame
 export class OpenAiVisionProvider implements VisionProvider {
   readonly name = 'openai-vision-objects';
 
-  constructor(private readonly admin: SupabaseClient, private readonly structuredFindFacts = false, private readonly imageDetail: 'low' | 'high' = 'low') {}
+  constructor(private readonly admin: SupabaseClient, private readonly structuredFindFacts = false, private readonly imageDetail: 'low' | 'high' = 'low', private readonly denseFind = false) {}
 
   async detectObjects(input: VisionDetectInput): Promise<VisionDetectOutput> {
     const t0 = performance.now();
@@ -73,7 +73,10 @@ export class OpenAiVisionProvider implements VisionProvider {
         client.chat.completions.create({
           model: cfg.openaiVisionModel,
           response_format: { type: 'json_object' },
-          ...activeChatParameters(cfg.openaiVisionModel, 2000, 0.1),
+          // The reasoning model can exhaust a 2k completion before emitting JSON.
+          // Permit output headroom only on dense Find v2 batches, without a retry.
+          ...activeChatParameters(cfg.openaiVisionModel, this.structuredFindFacts && this.denseFind &&
+            input.frames.length>=5 && /^gpt-6-luna(?:-|$)/.test(cfg.openaiVisionModel) ? 3200 : 2000, 0.1),
           messages: [
             { role: 'system', content: this.structuredFindFacts ? FIND_VISUAL_FACTS_SYSTEM : SYSTEM },
             { role: 'user', content: parts },

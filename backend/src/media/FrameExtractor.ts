@@ -139,12 +139,29 @@ async function scanShots(video: string, directory: string, duration: number) {
   } finally { await fs.rm(raw, { force: true }); }
 }
 
+// Spend at most two existing sample slots on independently timed product labels.
+// Keep samples on the rest of the timeline and leave stage-three capacity unchanged.
+export function targetProductFrames(times:number[], targets:number[], duration:number) {
+  const result=[...times];
+  const used=new Set<number>();
+  for(const time of targets) {
+    if(used.size>=Math.min(2,Math.floor(times.length/2))) break;
+    if(!Number.isFinite(time)||time<0||time>=duration || [...used].some(i=>Math.abs(result[i]-time)<1000))continue;
+    const index=result.reduce((best,t,i)=>Math.abs(t-time)<Math.abs(result[best]-time)?i:best,0);
+    if(used.has(index)) continue;
+    used.add(index);
+    result[index]=time;
+  }
+  return result.sort((a,b)=>a-b);
+}
+
 export async function extractAdaptiveFrames(params: {
   videoPath: string;
   outDir: string;
   ingestId: string;
   maxFrames?: number;
   scanShots?: boolean;
+  targetTimes?: number[];
 }): Promise<{ frames: FrameRef[]; durationMs: number; suggestedTimes?: number[]; requestedFrames?: number; durationUnknown?: boolean }> {
   const measuredDuration = await probeDurationMs(params.videoPath, 0);
   const durationMs = measuredDuration || 10_000;
@@ -155,7 +172,8 @@ export async function extractAdaptiveFrames(params: {
   count = Math.min(count, cfg.stage3MaxFrames);
   const scan = params.scanShots ? await scanShots(params.videoPath, params.outDir, durationMs) : null;
   const shots = scan ? representativeTimes(scan.pixels, scan.intervalMs, count) : [];
-  const timestamps = shots.length === count ? shots : uniformTimestampsMs(durationMs, count);
+  const planned = shots.length === count ? shots : uniformTimestampsMs(durationMs, count);
+  const timestamps = params.targetTimes ? targetProductFrames(planned, params.targetTimes, durationMs) : planned;
   const frames = await extractFramesAtTimestamps({
     videoPath: params.videoPath,
     timestampsMs: timestamps,

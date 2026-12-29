@@ -47,6 +47,8 @@ export function imageListingOnly(product: ContentSourceProductRecord): boolean {
  */
 export function hypothesisMayResolve(product: ContentSourceProductRecord, privateImage = false): boolean {
   const identification = product.evidence?.identification as { kind?: string } | undefined;
+  const reason = (product.evidence?.identification as { reason?: string } | undefined)?.reason;
+  if (!privateImage && (reason === 'generation_conflict' || reason === 'unconfirmed_clip_identity')) return false;
   if (!privateImage && ['identifier_only','gemini_visual'].includes(String(product.evidence?.videoIdentityEvidence))) return true;
   if (privateImage && product.evidence.imageIdentityEvidence === 'package_label_lookup') return true;
   if (identification?.kind === 'possible') return false;
