@@ -4,6 +4,7 @@ export type PiEvent =
   | 'catalog.hit'
   | 'catalog.miss'
   | 'search.succeeded_empty'
+  | 'search.visual_candidate'
   | 'search.failed'
   | 'catalog.created_verified'
   | 'catalog.created_unverified'

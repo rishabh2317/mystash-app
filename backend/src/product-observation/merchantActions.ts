@@ -46,7 +46,7 @@ export function decideFindOffers(
     country, observedName: observation?.visibleName, observedLine: observation?.productLine,
     includeVerifiedPages: true, requireExactPackage: grounding === 'package_label_lookup',
   });
-  const actions = listings.filter(listing => !visual || (listing.evidence.state === 'PAGE_VERIFIED' && pageConfirmsVisualIdentity(expectation,listing.evidence))).map(listing => {
+  const actions = listings.filter(listing => !visual || expectation.visualMerchantPolicy === 2 || (listing.evidence.state === 'PAGE_VERIFIED' && pageConfirmsVisualIdentity(expectation,listing.evidence))).map(listing => {
     const exactCatalogOffer = result?.catalogProductId && merchantUrlsMatch(result.merchantUrl, listing.url)
       && listing.evidence.state === 'PAGE_VERIFIED' && !listing.evidence.variant;
     const key = JSON.stringify([FIND_OFFER_POLICY, productId, country, listing.url]);
@@ -61,11 +61,17 @@ export function decideFindOffers(
   });
 
   const decision = { policy: FIND_OFFER_POLICY, country, expectation, actions };
-  if (actions.length) return { ...decision, status: 'ready', reason: 'qualified' };
+  if (actions.length) return { ...decision, status: 'ready',
+    reason: visual && expectation.visualLookupOnly ? 'unconfirmed_visual_listing' : 'qualified' };
   if (ambiguous) return { ...decision, status: 'exhausted', reason: 'identifier_collision' };
   const transientSearch = result?.decision === 'unresolved_search_failed' && /^(network|timeout|quota):/.test(result.reason);
   const transientPage = evidence.some(e => e.pageRead === 'UNAVAILABLE' && !('state' in e && e.state === 'REJECTED'));
   if (transientSearch || transientPage) return { ...decision, status: 'pending', reason: 'provider_unavailable' };
+  if (visual && expectation.visualMerchantPolicy === 2) {
+    const failed = evidence.find(item => item.pageRead === 'READ' && 'usable' in item && !item.usable);
+    if (failed && 'reason' in failed && typeof failed.reason === 'string')
+      return { ...decision, status: 'exhausted', reason: failed.reason };
+  }
   const rejection = evidence.find(e => 'state' in e && e.state === 'REJECTED');
   const reason = rejection && 'reason' in rejection && typeof rejection.reason === 'string' ? rejection.reason : result?.decision;
   return { ...decision, status: 'exhausted', reason: reason ?? 'no_candidate' };

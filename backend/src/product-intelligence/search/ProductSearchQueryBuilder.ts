@@ -64,7 +64,10 @@ export function buildProductSearchQuery(
       observation.productType,
       ...identityAttributes(draft.evidence).map(attribute => attribute.value),
     ]) addIdentityTokens(terms, value);
-    if (draft.evidence?.videoIdentityEvidence === 'gemini_visual' && !draft.model) {
+    // Keep the same model cache key whether or not this clip has a legible
+    // mark. Colour is a listing qualifier, never evidence of a generation.
+    if (draft.evidence?.videoIdentityEvidence === 'gemini_visual' && !draft.model &&
+        !(draft.evidence.visualMerchantPolicy === 2 && draft.evidence.visualLookupOnly)) {
       for (const fact of observation.attributes) {
         if (fact.origin === 'observed' && ['colour','material'].includes(fact.attribute)) addIdentityTokens(terms,fact.value);
       }

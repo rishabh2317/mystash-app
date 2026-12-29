@@ -232,7 +232,7 @@ export async function runProgressiveExtract(
   const coverage: VideoCoverage = {version:'v2', speech:'unknown', visual:'missing', durationMs:0,
     frames:0, requested:params.branches ?? {products:true,places:true}, windows:0, processed:0, declined:0, truncated:false};
   const admit = videoBudget(admin, coverage, !!runtime.reasoner);
-  const baseScope = v2 ? USER_IMPORT_EXTRACTION_CACHE_SCOPE + '-video-v2-refined-4' : params.cacheScope;
+  const baseScope = v2 ? USER_IMPORT_EXTRACTION_CACHE_SCOPE + '-video-v2-refined-5' : params.cacheScope;
   const branch = params.branches && params.cacheScope===USER_IMPORT_EXTRACTION_CACHE_SCOPE
     ? !params.branches.products?'places':!params.branches.places?'products':null : null;
   const cacheScope=branch?`${baseScope}-${branch}`:baseScope;

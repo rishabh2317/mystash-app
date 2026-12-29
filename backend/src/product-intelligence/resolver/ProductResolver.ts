@@ -70,12 +70,14 @@ function aiFieldProvenance(provider = 'ai'): Record<string, { source: string; pr
 }
 
 function identityExpectation(norm: NormalizedProduct) {
+  const hints = getPdpSearchHints();
+  if (hints.visualMerchantPolicy === 2) return hints;
   return {
-    attributes: getPdpSearchHints().attributes,
-    offerAttributes: getPdpSearchHints().offerAttributes,
-    variantContext: getPdpSearchHints().variantContext,
-    gtin: getPdpSearchHints().gtin,
-    mpn: getPdpSearchHints().mpn,
+    attributes: hints.attributes,
+    offerAttributes: hints.offerAttributes,
+    variantContext: hints.variantContext,
+    gtin: hints.gtin,
+    mpn: hints.mpn,
     brand: norm.brand,
     name: norm.name,
     model: norm.model,
@@ -453,7 +455,14 @@ export class ProductResolver {
     const merchantEvidence = searchResult.kind === 'Succeeded'
       ? qualifyMerchantEvidenceSet(identityExpectation(norm), [...(searchResult.merchantEvidence ?? searchResult.candidates.map(candidateEvidence)), ...regionalEvidence], { requirePage: privateImage && !structuredFind })
       : [];
-    const rankedEvidence = merchantEvidence.filter(e => e.usable && (!visualFind ||
+    if (visualFind && getPdpSearchHints().visualMerchantPolicy === 2) {
+      for (const [index, item] of merchantEvidence.entries()) {
+        emitPiEvent('search.visual_candidate', {
+          draftId: draft.draftId, index, state: item.state, reason: item.reason, pageRead: item.pageRead,
+        });
+      }
+    }
+    const rankedEvidence = merchantEvidence.filter(e => e.usable && (!visualFind || getPdpSearchHints().visualMerchantPolicy === 2 ||
       (e.state === 'PAGE_VERIFIED' && pageConfirmsVisualIdentity(draft,e))))
       .sort((a, b) => offerVariantRank(a.variant) - offerVariantRank(b.variant));
     const identityAnchor = structuredFind || visualFind ? rankedEvidence.find(e => e.state === 'PAGE_VERIFIED') : undefined;
@@ -625,10 +634,13 @@ export class ProductResolver {
         searchResult.candidates,
         this.cfg.verificationMatchMin,
       );
-      emitPiEvent('search.succeeded_empty', { draftId: draft.draftId, reason: 'no_score' });
-      const lowReason = scoredBest
+      const rejection = visualFind && getPdpSearchHints().visualMerchantPolicy === 2
+        ? merchantEvidence.find(e => !e.usable && e.pageRead === 'READ') ?? merchantEvidence.find(e => !e.usable)
+        : undefined;
+      emitPiEvent('search.succeeded_empty', { draftId: draft.draftId, reason: rejection?.reason ?? 'no_score' });
+      const lowReason = rejection?.reason ?? (scoredBest
         ? 'candidate failed PDP/enrichment verification policy'
-        : 'candidates below match threshold';
+        : 'candidates below match threshold');
       return this.writeMiss(promoteOnMiss, draft, norm, 'created_unverified_low_score', lowReason, 0.35, {
         specificityScore: specificity.score,
         pdpClassifierScore: scoredBest?.candidate.pdpScore ?? null,
@@ -864,12 +876,15 @@ export class ProductResolver {
       : null;
     const selectedEvidence = acceptedEvidence.find(e => merchantUrlsMatch(e.url, identityUrl));
     const selectedMatch = identityCandidate ? this.scorer.score(norm, identityCandidate) : bestMatch;
-    const verificationStatus: VerificationStatus = selectedEvidence ? 'VERIFIED' : 'UNVERIFIED';
+    const possibleOnly = getPdpSearchHints().visualLookupOnly === true;
+    const confirmedIdentity = selectedEvidence && !possibleOnly;
+    const identityReason = possibleOnly ? 'unconfirmed_visual_listing' : selectedEvidence?.reason ?? selectedMatch.reason;
+    const verificationStatus: VerificationStatus = confirmedIdentity ? 'VERIFIED' : 'UNVERIFIED';
     // A reference supplies no offer. Display a Find price only alongside its own qualified destination.
-    const pricedOffer = promoteOnMiss || (merged.offer && merchantUrlsMatch(identityUrl, merged.offer.merchantUrl) &&
+    const pricedOffer = !possibleOnly && (promoteOnMiss || (merged.offer && merchantUrlsMatch(identityUrl, merged.offer.merchantUrl) &&
       commerceCandidates.some(c => merchantUrlsMatch(c.merchantUrl,merged.offer!.merchantUrl) && c.price === merged.offer!.price &&
-        c.currency === merged.offer!.currency)) ? merged.offer : null;
-    const resolutionDecision = selectedEvidence ? 'created_verified' : (reference && !requireMerchantPage || !structuredFind && metadataCandidates.length) ? 'created_metadata_only' : 'created_unverified_low_score';
+        c.currency === merged.offer!.currency))) ? merged.offer : null;
+    const resolutionDecision = confirmedIdentity ? 'created_verified' : (reference && !requireMerchantPage || !structuredFind && metadataCandidates.length) ? 'created_metadata_only' : 'created_unverified_low_score';
     const fieldProvenance: Record<
       string,
       {
@@ -896,7 +911,7 @@ export class ProductResolver {
       };
     }
 
-    const result = await this.writeMiss(promoteOnMiss, draft, norm, resolutionDecision, selectedEvidence?.reason ?? selectedMatch.reason, selectedMatch.score, {
+    const result = await this.writeMiss(promoteOnMiss, draft, norm, resolutionDecision, identityReason, selectedMatch.score, {
       specificityScore: specificity.score,
       pdpClassifierScore: bestPdpScore,
     }, {
@@ -994,7 +1009,7 @@ export class ProductResolver {
         },
         verification: {
           decision: resolutionDecision,
-          reason: selectedEvidence?.reason ?? selectedMatch.reason,
+          reason: identityReason,
           status: verificationStatus,
           evidenceState: selectedEvidence?.state ?? 'UNRESOLVED',
           identityPath: 'per_offer',

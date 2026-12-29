@@ -1,3 +1,4 @@
+import { merchantOfferGroupKey } from '../product-intelligence/search/merchantOfferDedupe';
 import type { MerchantEvidence, MerchantEvidenceInput } from '../product-intelligence/verification/merchantEvidence';
 import { qualifyMerchantEvidenceSet } from '../product-intelligence/verification/merchantEvidence';
 import type { ProductIdentityExpectation } from '../product-intelligence/search/productIdentityCompatibility';
@@ -33,7 +34,7 @@ export function qualifiedListings(
   const variantTokens = new Set(expected.attributes?.flatMap(attribute => tokens(attribute.value)));
   const omittedTokens = tokens(expected.name).filter(token =>
     !nameTokens.has(token) && !variantTokens.has(token) && !isIdentityFillerToken(token));
-  const family = !options?.requireExactPackage && observedName && expected.brand && meaningfulDiscoveryDescription(observedName, expected.brand)
+  const family = expected.visualMerchantPolicy !== 2 && !options?.requireExactPackage && observedName && expected.brand && meaningfulDiscoveryDescription(observedName, expected.brand)
     ? assessed.flatMap(item => {
         if (item.state !== 'UNRESOLVED') return [];
         const title = new Set(tokens(item.pageRead === 'READ' ? item.page?.title : item.discovery?.title));
@@ -50,8 +51,16 @@ export function qualifiedListings(
   const eligible = options?.requireExactPackage
     ? listings.filter(item => confirmsExactPackage(expected, item))
     : [...listings, ...family];
+  const merchants = new Set<string>();
   return eligible.filter(item=>rank(item)<3)
     .sort((a,b)=>offerVariantRank(a.variant)-offerVariantRank(b.variant) || rank(a)-rank(b))
+    .filter(item => {
+      if (expected.visualMerchantPolicy !== 2) return true;
+      const merchant = merchantOfferGroupKey(item.url);
+      if (merchants.has(merchant)) return false;
+      merchants.add(merchant);
+      return true;
+    })
     .slice(0, 3).map(item => ({
     url: item.url,
     merchant: new URL(item.url).hostname.replace(/^www\./, ''),

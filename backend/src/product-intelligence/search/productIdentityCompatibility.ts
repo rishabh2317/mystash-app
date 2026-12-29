@@ -3,6 +3,9 @@ import {compareAttributes, normalizeFlavour, type ProductAttribute, quantity} fr
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 
 export type ProductIdentityExpectation = {
+  visualMerchantPolicy?: 2;
+  visualLookupOnly?: boolean;
+  observedColour?: import("../../product-observation/contract").ProductAttribute;
   offerAttributes?: ProductAttribute[];
   attributes?: ProductAttribute[];
   brand?: string | null;

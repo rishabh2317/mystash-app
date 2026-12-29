@@ -1,3 +1,4 @@
+import { getPdpSearchHints } from '../product-intelligence/search/pdpSearchHints';
 import type {ProductAttribute} from '../product-observation/contract';
 import {countryCodeForEvidence} from '../merchant-pricing/country';
 /** Facts read from the fetched merchant page, never from extraction/search hints. */
@@ -10,6 +11,9 @@ export type MerchantPageEvidence = {
   soldOut?: boolean;
   sku?: string;
   model?: string;
+  /** Additional same-page evidence, consumed only by Find v2. */
+  findModel?: string;
+  findHeading?: string;
   brand?: string;
   name?: string;
   gtin?: string;
@@ -50,6 +54,26 @@ export function readMerchantPageEvidence(html: string, pageUrl: string, includeR
     const row=prop as Record<string,unknown>;if(typeof row.name==='string')claim(row.name,row.value);
   }
   const brand = product?.brand;
+  // Avoid unrelated carousel products, review bodies and ambiguous specification tables.
+  const findFacts = () => {
+    if (getPdpSearchHints().visualMerchantPolicy !== 2) return {};
+    const plain = (value:string) => text(value.replace(/<[^>]*>/g, ' ').replace(/\s+/g,' '));
+    const headings = [...html.matchAll(/<h1\b[^>]*>([\s\S]{1,800}?)<\/h1>/gi)];
+    const unambiguous = !nodes.length || !!product;
+    const findHeading = unambiguous && headings.length === 1 ? plain(headings[0][1]) : undefined;
+    const models = new Set<string>();
+    const addModel = (value: unknown) => { const v = text(value); if (v && v.length <= 80) models.add(v); };
+    if (product?.model && typeof product.model === 'object') addModel((product.model as Record<string,unknown>).name);
+    for (const prop of [product?.additionalProperty].flat()) {
+      const entry = prop as Record<string,unknown> | undefined;
+      if (/^model(?: name)?$/i.test(String(entry?.name))) addModel(entry?.value);
+    }
+    if (findHeading) {
+      for (const row of html.matchAll(/<t[hd]\b[^>]*>\s*Model(?: Name)?\s*<\/t[hd]>\s*<td\b[^>]*>([^<]{1,80})<\/td>/gi)) addModel(row[1]);
+    }
+    const findModel = models.size === 1 ? [...models][0] : undefined;
+    return {...(findHeading && {findHeading}), ...(findModel && {findModel})};
+  };
   const countries=new Set<string>();
   const readCountries=(value:unknown,depth=0):void=>{
     if(depth>8||!value)return;
@@ -79,6 +103,7 @@ export function readMerchantPageEvidence(html: string, pageUrl: string, includeR
       image:nodeImage(product.image),
       description:text(product.description) ?? null,
     }} : {}),
+    ...findFacts(),
     hasProductJsonLd: Boolean(product),
     attributes,
     ...(countries.size?{countryAvailability:{availableCountries:[...countries]}}:{}),

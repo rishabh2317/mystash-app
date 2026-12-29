@@ -1,7 +1,8 @@
 /**
- * Cold, paired extraction only. The operator explicitly enables vendor spend.
- * Separate background receipts, no user admission, storage writes or Stash fan-out.
+ * Paired extraction or opt-in v2 merchant verification. Live runs incur provider costs.
+ * Background receipts and merchant caches only. No user admission or Stash fan-out.
  */
+import { replayMerchants } from './findMerchantReplay';
 import { analyzeFindVideo, downloadOrRecover } from '../src/providers/video/geminiFindVideo';
 import { randomUUID } from 'node:crypto';
 import { createSupabaseAdmin } from '../src/supabase';
@@ -24,6 +25,9 @@ async function main() {
     );
   const identity = parseSupportedVideoUrl(process.argv[2] ?? '');
   if (!identity) throw Error('Supply one public YouTube or Instagram video URL.');
+  const merchants = process.argv.includes('--merchants');
+  if (merchants && !process.argv.includes('--v2-only'))
+    throw Error('Use --v2-only for current merchant replay');
   const original =
     process.argv.includes('--v2-only') || process.argv.includes('--policy-only') ? undefined : originalFind();
   const workspace = runningFindBuild();
@@ -43,13 +47,14 @@ async function main() {
     const config = baseline?.config.getPipelineConfig ?? getPipelineConfig;
     const op = randomUUID(),
       started = performance.now();
+    let merchantResults: Awaited<ReturnType<typeof replayMerchants>> | undefined;
     let firstMs: number | undefined;
     const result = await videoVersion
       .run(version, () =>
         measure(
           { id: op, kind: 'background', sourceType: identity!.platform, action: 'find_compare_' + version },
-          () =>
-            extract(
+          async () => {
+            const output = await extract(
               {
                 admin: db,
                 correlationId: op,
@@ -86,7 +91,16 @@ async function main() {
                 writeCache: async () => 'isolated',
                 upload: async (_, batch) => ({ frames: batch.frames, objectPaths: [], sha256s: [] }),
               },
-            ),
+            );
+            if (merchants && output.kind === 'ok') {
+              merchantResults = await replayMerchants(
+                db,
+                op,
+                limit(dedupe(output.products, output.places), videoLimit),
+              );
+            }
+            return output;
+          },
         ),
       )
       .catch(() => undefined);
@@ -124,6 +138,7 @@ async function main() {
       version,
       op,
       ms,
+      merchantResults,
       firstEvidenceMs: firstMs ?? null,
       revision: baseline ? pushed : workspace,
       result: result?.kind ?? 'failed',

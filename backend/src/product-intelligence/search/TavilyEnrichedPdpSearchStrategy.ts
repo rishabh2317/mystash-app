@@ -1,7 +1,9 @@
+import { merchantOfferGroupKey } from './merchantOfferDedupe';
+import { manufacturerStore, regionalStore } from './manufacturers';
 import {merchantSearchQueries} from './merchantCapabilities';
 import {countrySuitability} from '../../shopping/countrySuitability';
 import type { MerchantEvidenceInput } from '../verification/merchantEvidence';
-import { assessMerchantIdentity, candidateEvidence, qualifyMerchantEvidence, qualifyMerchantEvidenceSet } from '../verification/merchantEvidence';
+import { visualNonProduct, assessMerchantIdentity, candidateEvidence, qualifyMerchantEvidence, qualifyMerchantEvidenceSet } from '../verification/merchantEvidence';
 import { merchantSkuDiscoveryQuery } from '../verification/merchantIdentity';
 import type { SearchCandidate, SearchResult } from '../domain/types';
 import type { MerchantEnrichmentService } from '../enrichment/MerchantEnrichmentService';
@@ -363,12 +365,30 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     const readPriority = (candidate: SearchCandidate) =>
       2 * Number(assessMerchantIdentity(identity, { title: candidate.title, merchantUrl: candidate.merchantUrl }).ok)
       + Number(resemblesRequestedVariant(candidate));
+    const visual = identity.visualMerchantPolicy === 2;
+    const country = hints.commerceCountry ?? 'IN';
+    const scores = new Map<SearchCandidate, number>();
+    const priority = (hit: SearchCandidate) => {
+      if (!visual) return readPriority(hit);
+      const cached = scores.get(hit);
+      if (cached !== undefined) return cached;
+      let url: URL;
+      try { url = new URL(hit.merchantUrl); } catch { return -Infinity; }
+      const local = regionalStore(hit.merchantUrl);
+      const score = 10 * readPriority(hit) - (local === country ? 0 : countrySuitability(hit.merchantUrl, country)) +
+        (manufacturerStore(url, identity.brand) ? 4 : 0);
+      scores.set(hit,score);
+      return score;
+    };
     const shortlist = (hits: SearchCandidate[]) =>
       decoratePdpCandidates(hits, identity).filter(candidate => {
+        const market = visual && regionalStore(candidate.merchantUrl);
+        if (market && market !== country) return false;
+        if (visual && (visualNonProduct(candidate.merchantUrl) || countrySuitability(candidate.merchantUrl, country) >= 3)) return false;
         if (!candidate.capabilities.commerce || referencePublisher(candidate.merchantUrl,identity.brand)) return false;
         const { reason } = qualifyMerchantEvidence(identity, { url: candidate.merchantUrl, pageRead: 'NOT_ATTEMPTED' });
         return reason !== 'not_product_destination' && reason !== 'unsafe_destination';
-      }).sort((a, b) => readPriority(b) - readPriority(a));
+      }).sort((a, b) => priority(b) - priority(a));
     const initial = shortlist(primaryHits);
     const merchantSeed = hints.seedMerchantUrl && !referencePublisher(hints.seedMerchantUrl,identity.brand) ? hints.seedMerchantUrl : null;
     let remaining = Math.max(0, Math.min(
@@ -382,12 +402,25 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     const candidates = seed ? [seed] : [];
     const readPages = async (pool: ShortlistedCandidate[], limit: number) => {
       const selected: ShortlistedCandidate[] = [];
-      for (const candidate of pool) {
+      const seen = new Set(visual ? [...attempted].map(merchantOfferGroupKey) : []);
+      const ordered = visual ? [...pool].sort((a,b) => priority(b)-priority(a)) : pool;
+      const extra: ShortlistedCandidate[] = [];
+      for (const candidate of ordered) {
+        if (visual) {
+          const group = merchantOfferGroupKey(candidate.merchantUrl);
+          if (seen.has(group)) { extra.push(candidate); continue; }
+          seen.add(group);
+        }
         if (selected.length >= limit) break;
         const key = destinationKey(candidate.merchantUrl);
         if (attempted.has(key)) continue;
         attempted.add(key);
         selected.push(candidate);
+      }
+      for (const candidate of extra) {
+        if (selected.length >= limit) break;
+        const key = destinationKey(candidate.merchantUrl);
+        if (!attempted.has(key)) { attempted.add(key); selected.push(candidate); }
       }
       remaining -= selected.length;
       pageReadAttemptCount += selected.length;
@@ -398,23 +431,24 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     // Keep a page read available for a recovered result when the initial pages fail.
     const shareBudget = hasPendingFindProducts();
     await readPages(initial, Math.min(remaining, shareBudget ? 1 : PRODUCT_BUDGET.pages - 1));
-    const verifiedPages = qualifyMerchantEvidenceSet(identity, evidence).filter(item => item.state === 'PAGE_VERIFIED');
+    const verifiedPages = qualifyMerchantEvidenceSet(identity, evidence).filter(item => item.state === 'PAGE_VERIFIED' &&
+      (!visual || countrySuitability(item.url,country,item.countryAvailability) < 3));
     const hasVerifiedPage = verifiedPages.length > 0;
     const needsPhoto = hasVerifiedPage && !mergeEnrichedCandidates(candidates).heroImage;
     const needsRequestedVariant = attributes.length > 0 && !verifiedPages.some(item => item.variant?.status === 'matching');
     // Keep spare capacity for a later blocked page once this card has both a photo and a verified offer.
-    if (shareBudget && hasVerifiedPage && !needsPhoto && !needsRequestedVariant) remaining = 0;
+    if (visual && shareBudget && hasVerifiedPage) remaining = Math.min(remaining, 1);
+    if (!visual && shareBudget && hasVerifiedPage && !needsPhoto && !needsRequestedVariant) remaining = 0;
     const variantQuery = hints.variantQuery && hints.variantQuery.toLowerCase() !== query.toLowerCase()
       ? hints.variantQuery
       : null;
     const hasUnreadInitial = initial.some(candidate =>
       !attempted.has(destinationKey(candidate.merchantUrl)),
     );
-    const country = hints.commerceCountry ?? 'IN';
     const targeted: SearchCandidate[] = [];
     let targetedQueryCount = 0;
     let searchFailureCount = Number(primary.kind === 'Failed');
-    if (remaining > 0 && (!hasVerifiedPage || (needsRequestedVariant && variantQuery)
+    if (remaining > 0 && !(visual && hasVerifiedPage && hasUnreadInitial && !needsRequestedVariant) && (!hasVerifiedPage || (needsRequestedVariant && variantQuery)
       || ((needsPhoto || candidates.length < 2) && !hasUnreadInitial))) {
       const retailerQuery = merchantSearchQueries(query, country, identity.category)[0]
         ?? amazonPreferredSearchQuery(query, country);
@@ -447,7 +481,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     const pendingOffers = [...initial,...recovered].some(hit => !attempted.has(destinationKey(hit.merchantUrl)));
     const reserveOfferRead = pendingOffers && (!hasVerifiedPage || needsRequestedVariant) ? 1 : 0;
     const missingDetails = !existing.heroImage || !existing.description || !Object.keys(existing.specifications).length;
-    if (remaining > reserveOfferRead && referenceUrl && missingDetails && admitProductRequest('pages')) {
+    if (!(visual && pendingOffers) && remaining > reserveOfferRead && referenceUrl && missingDetails && admitProductRequest('pages')) {
       remaining--;
       pageReadAttemptCount++;
       const facts = await readProductReferencePage(referenceUrl).catch(() => undefined);
@@ -761,12 +795,18 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
   }
 
   private pageEvidence(m: import('../enrichment/types').MerchantProductMetadata, discovery?: MerchantEvidenceInput['discovery']): MerchantEvidenceInput {
-    return { url: m.merchantUrl, discovery, countryAvailability:m.pageEvidence?.countryAvailability,
+    const visual = getPdpSearchHints().visualMerchantPolicy === 2;
+    const official = visual && !visualNonProduct(m.merchantUrl) && manufacturerStore(new URL(m.merchantUrl), getPdpSearchHints().brand);
+    const model = m.pageEvidence?.model ?? (visual ? m.pageEvidence?.findModel : undefined);
+    return { url: m.merchantUrl, discovery,
+      ...(visual && {purchaseSignal: !!(m.pageEvidence?.hasAddToCart || (m.price && m.currency && m.priceSource === 'merchant'))}),
+      countryAvailability:m.pageEvidence?.countryAvailability,
       ...(m.pageEvidence?.editorialScorePage ? { editorialScorePage: true } : {}),
       pageRead: m.pageRead ?? (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd ? 'READ' : m.identitySource === 'canonical_cache' ? 'NOT_ATTEMPTED' : 'UNAVAILABLE'),
       page: (m.pageRead === undefined || m.pageRead === 'READ') && (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd) ? {
-        attributes:m.pageEvidence?.attributes, title: m.pageEvidence?.name ?? m.title, brand: m.pageEvidence?.brand ?? m.brand,
-        model: m.pageEvidence?.model, variantContext: m.description,
+        attributes:m.pageEvidence?.attributes, title: m.pageEvidence?.name ?? (visual ? m.pageEvidence?.findHeading ?? m.title : m.title),
+        brand: m.pageEvidence?.brand ?? (visual ? (official ? getPdpSearchHints().brand : null) : m.brand),
+        model, variantContext: m.description,
         gtin: m.pageEvidence?.gtin, mpn: m.pageEvidence?.mpn,
       } : undefined };
   }

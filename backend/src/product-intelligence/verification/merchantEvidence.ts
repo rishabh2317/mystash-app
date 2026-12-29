@@ -1,3 +1,4 @@
+import { manufacturerStore } from '../search/manufacturers';
 import { generationComparison } from './modelGeneration';
 import {merchantCapability} from '../search/merchantCapabilities';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
@@ -20,6 +21,7 @@ export type MerchantEvidenceInput = {
   discovery?: { title: string; snippet?: string | null; provider: string };
   page?: ProductIdentityCandidate;
   editorialScorePage?: boolean;
+  purchaseSignal?: boolean;
   pageRead: 'READ' | 'UNAVAILABLE' | 'NOT_ATTEMPTED';
 };
 /** A remote visual hypothesis needs independent, structured facts on the same merchant page. */
@@ -56,9 +58,17 @@ function substantiveNameWords(expected: ProductIdentityExpectation): string[] {
 }
 
 function offerVariant(expected: ProductIdentityExpectation, facts: ProductIdentityCandidate, independent: boolean): OfferVariant | undefined {
-  const attributes = expected.offerAttributes ?? [];
+  if (expected.visualMerchantPolicy === 2 && expected.visualLookupOnly)
+    return {status:'unconfirmed', label:'Possible match · Check model and colour'};
+  const attributes = [...(expected.offerAttributes ?? [])];
+  if (expected.visualMerchantPolicy === 2 && expected.observedColour && !attributes.some(a => a.attribute === 'colour'))
+    attributes.push(expected.observedColour);
   if (!attributes.length) return undefined;
   const actual = merchantAttributeFacts(attributes, facts);
+  if (expected.visualMerchantPolicy === 2 && expected.observedColour && !actual.some(a=>a.attribute==='colour')) {
+    const shade = facts.title?.match(/\b(graphite|midnight|starlight|charcoal|obsidian)\b/i)?.[0];
+    if (shade) actual.push({...expected.observedColour, value:shade});
+  }
   const labels: string[] = [];
   let status: OfferVariant['status'] = 'matching';
   for (const attribute of attributes) {
@@ -171,11 +181,54 @@ function safeDestination(raw: string): boolean {
   } catch { return false; }
 }
 
+export function visualNonProduct(raw: string) {
+  try {
+    const u = new URL(raw);
+    return /^(?:help|support|docs|community|blog|manuals?)\./i.test(u.hostname) ||
+      /(?:^|[\/_-])(?:support|manuals?|faq|help|reviews?|blog|news|resource-center|troubleshooting|documentation|downloads?)(?:[\/_.-]|$)/i.test(decodeURIComponent(u.pathname));
+  } catch { return true; }
+}
+
+const fact = (value?: string | null) => (value ?? '').normalize('NFKC').toLowerCase()
+  .replace(/[^\p{L}\p{N}+]+/gu, ' ').trim();
+
+// Applied after the normal PDP, identity, generation and contradiction gates.
+// A title can supply a missing marketing model, never override a different one.
+function visualRejection(expected: ProductIdentityExpectation, input: MerchantEvidenceInput) {
+  const page = input.page;
+  if (input.pageRead !== 'READ' || !page) return input.pageRead === 'UNAVAILABLE' ? 'page_unavailable' : 'independent_merchant_page_required';
+  const brand = fact(expected.brand), model = fact(expected.model);
+  const title = fact(page.title);
+  const url = new URL(input.url);
+  const store = manufacturerStore(url, brand);
+  const phrase = (v: string) => !!v && (' ' + title + ' ').includes(' ' + v + ' ');
+  if (/\b(?:compatible with|replacement|accessor(?:y|ies)|ear ?pads?|ear cushions?|carrying case|protective case|covers? for|charger for|cables? for|stands? for|skins? for|renewed|refurbished|pre owned|vs|versus)\b/.test(title)) return 'accessory_or_alternative';
+  if (page.brand && brand && fact(page.brand) !== brand) return 'brand_conflict';
+  if (page.model && model && fact(page.model) !== model && fact(page.model) !== brand+' '+model) return 'model_conflict';
+  if (expected.gtin && page.gtin && expected.gtin === page.gtin) return null;
+  if (!brand || !(fact(page.brand) === brand || phrase(brand) || store)) return 'missing_page_brand';
+  if (expected.mpn && page.mpn && fact(expected.mpn) && fact(expected.mpn) === fact(page.mpn)) return null;
+  if (!model) return 'missing_expected_model';
+  const compact = model.replaceAll(' ','');
+  const code = /[a-z]/.test(compact) && /\d/.test(compact) && compact.length >= 3;
+  const codeMatch = code && title.split(' ').includes(compact);
+  const suffix = (' ' + title + ' ').split(' ' + (codeMatch ? compact : model) + ' ')[1];
+  if (suffix && /^(?:pro|max|plus|mini|ultra|lite|gen(?:eration)?|\d{1,2}(?:st|nd|rd|th)?)\b/.test(suffix)) return 'model_conflict';
+  if (page.model) return null;
+  const distinctive = model.length >= 4 && (/\d/.test(model) || model.split(' ').length >= 2 &&
+    model.split(' ').some(t => !isIdentityFillerToken(t) && t.length >= 3));
+  if (!codeMatch && (!distinctive || !phrase(model))) return 'missing_page_model';
+  if (!input.purchaseSignal && !store && !merchantCapability(input.url) &&
+      !/\/(?:dp|gp\/product|products?)\/[^/]+/i.test(url.pathname)) return 'missing_purchase_evidence';
+  return null;
+}
+
 export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, input: MerchantEvidenceInput): MerchantEvidence {
   const result = (state: MerchantEvidenceState, reason: string, origin: MerchantEvidence['origin'] = null, variant?: OfferVariant): MerchantEvidence => ({
     ...input, ...(variant ? { variant } : {}), version: MERCHANT_EVIDENCE_VERSION, state, reason, origin,
     usable: state === 'PAGE_VERIFIED' || state === 'DISCOVERY_VERIFIED',
   });
+  if (expected.visualMerchantPolicy === 2 && visualNonProduct(input.url)) return result('REJECTED', 'not_product_destination');
   if (input.editorialScorePage) return result('REJECTED', 'not_product_destination');
   if (!safeDestination(input.url)) return result('REJECTED', 'unsafe_destination');
   const url = new URL(input.url);
@@ -245,7 +298,15 @@ export function qualifyMerchantEvidenceSet(expected: ProductIdentityExpectation,
   for (const input of inputs) {
     const key = normalizeMerchantUrl(canonicalizeProductUrl(input.url)) ?? input.url;
     const group = groups.get(key) ?? [];
-    const qualified = qualifyMerchantEvidence(expected, input);
+    let qualified = qualifyMerchantEvidence(expected, input);
+    if (expected.visualMerchantPolicy === 2 && qualified.state !== 'REJECTED') {
+      const reason = visualRejection(expected, input);
+      if (reason || qualified.state !== 'PAGE_VERIFIED') {
+        const rejected = reason && /conflict|alternative/.test(reason);
+        qualified = { ...qualified, usable: false, origin: null, state: rejected ? 'REJECTED' : 'UNRESOLVED',
+          reason: reason ?? 'page_identity_unconfirmed' };
+      }
+    }
     group.push(options?.requirePage && qualified.state === 'DISCOVERY_VERIFIED' ? { ...qualified, state: 'UNRESOLVED', usable: false, origin: null, reason: 'independent_merchant_page_required' } : qualified);
     groups.set(key, group);
   }

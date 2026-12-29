@@ -252,3 +252,32 @@ it('preserves unconfirmed device names for discovery but withholds unsupported g
   );
   assert.equal(hypothesisMayResolve(lead!), false);
 });
+it('separates an older model in a comparison from a uniquely matching later inscription', () => {
+  const common = {
+    ...base,
+    spokenName: 'Sennheiser MOMENTUM 5 Wireless',
+    spokenBrand: 'Sennheiser',
+    spokenModel: 'Momentum 5',
+    inscriptionLocation: 'packaging',
+  };
+  const products = reconcile(
+    [4, 5].map((n) => ({ ...common, seconds: n * 10, model: 'MOMENTUM ' + n, inscription: 'MOMENTUM ' + n })),
+  );
+  const [older, current] = asRows(products);
+  assert.equal(hypothesisMayResolve(older!), false);
+  assert.equal(expectation(current!).model, 'MOMENTUM 5');
+  assert.equal(expectation(current!).brand, 'Sennheiser');
+});
+it('shows an unmarked named family as possible only when the observation names the same manufacturer and model', () => {
+  const [product] = asRows(
+    guardVideoGenerations(
+      reconcile([{ ...raw[1], visibleEvidence: 'Apple AirPods Max 2 headphones in silver' }]),
+      [],
+      title,
+    ),
+  );
+  assert.equal(product!.model, null);
+  assert.equal(expectation(product!).visualLookupOnly, true);
+  assert.equal(expectation(product!).brand, 'Apple');
+  assert.equal(hypothesisMayResolve(product!), true);
+});

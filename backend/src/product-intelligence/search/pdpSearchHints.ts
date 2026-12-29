@@ -1,4 +1,9 @@
-import {identityAttributes,offerAttributes,observationFromEvidence} from '../../product-observation/contract';
+import { manufacturerHint } from './manufacturers';
+import {
+  identityAttributes,
+  offerAttributes,
+  observationFromEvidence,
+} from '../../product-observation/contract';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import type { AiDraftInput } from '../domain/types';
 import { ProductNormalizer } from '../normalizer/ProductNormalizer';
@@ -31,8 +36,13 @@ export function identityExpectationForSearch(
   const category = filled(expectation?.category);
   const populated = Boolean(brand || name || model || category);
   return {
-    ...(expectation?.commerceCountry?{commerceCountry:expectation.commerceCountry}:{}),
-    ...(expectation?.attributes?.length?{attributes:expectation.attributes}:{}),
+    ...(expectation?.visualMerchantPolicy === 2 && {
+      visualMerchantPolicy: 2 as const,
+      visualLookupOnly: expectation.visualLookupOnly,
+      observedColour: expectation.observedColour,
+    }),
+    ...(expectation?.commerceCountry ? { commerceCountry: expectation.commerceCountry } : {}),
+    ...(expectation?.attributes?.length ? { attributes: expectation.attributes } : {}),
     ...(expectation?.offerAttributes ? { offerAttributes: expectation.offerAttributes } : {}),
     ...(filled(expectation?.variantContext) ? { variantContext: filled(expectation?.variantContext) } : {}),
     ...(filled(expectation?.gtin) ? { gtin: filled(expectation?.gtin) } : {}),
@@ -53,16 +63,52 @@ const userIdentityNormalizer = new ProductNormalizer();
  */
 export function userIdentityExpectation(draft: AiDraftInput): PdpRankHints {
   const norm = userIdentityNormalizer.normalize(draft);
+  const visual =
+    draft.evidence?.videoIdentityEvidence === 'gemini_visual' && draft.evidence.visualMerchantPolicy === 2;
+  const lookup =
+    visual &&
+    draft.evidence?.visualLookupOnly === true &&
+    !draft.model &&
+    typeof draft.evidence.discoverySpokenName === 'string' &&
+    manufacturerHint(draft.evidence.discoverySpokenName)
+      ? draft.evidence.discoverySpokenName
+      : null;
+  const hint =
+    visual && draft.model && typeof draft.evidence?.visualBrandHint === 'string'
+      ? draft.evidence.visualBrandHint
+      : null;
+  const brand = draft.brand || hint || (visual ? manufacturerHint(draft.model || lookup) : null);
+  const compact = (value: string) => value.toLowerCase().replace(/[^\p{L}\d]+/gu, '');
+  const canonical =
+    visual && brand && draft.model && compact(brand + draft.model) === compact(draft.name)
+      ? brand + ' ' + draft.model
+      : norm.name;
   return {
-    commerceCountry:draft.commerceCountry,
+    ...(visual && {
+      visualMerchantPolicy: 2 as const,
+      visualLookupOnly: !!lookup,
+      observedColour: observationFromEvidence(draft.evidence)?.attributes.find(
+        (a) => a.attribute === 'colour' && a.origin === 'observed',
+      ),
+    }),
+    commerceCountry: draft.commerceCountry,
     attributes: identityAttributes(draft.evidence),
-    offerAttributes: observationFromEvidence(draft.evidence) ? offerAttributes(draft.evidence, norm.category) : undefined,
+    offerAttributes: observationFromEvidence(draft.evidence)
+      ? offerAttributes(draft.evidence, norm.category)
+      : undefined,
     variantContext: draft.videoTitle ?? null,
-    gtin: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='gtin')?.value ?? (typeof draft.evidence?.gtin === 'string' ? draft.evidence.gtin : null),
-    mpn: observationFromEvidence(draft.evidence)?.identifiers.find(i=>i.scheme==='mpn')?.value ?? (typeof draft.evidence?.mpn === 'string' ? draft.evidence.mpn : null),
-    brand: draft.evidence?.videoIdentityEvidence === 'gemini_visual' ? draft.brand : norm.brand,
-    name: norm.name,
-    model: draft.evidence?.videoIdentityEvidence === 'gemini_visual' ? draft.model : norm.model,
-    category: norm.category === 'unknown' ? observationFromEvidence(draft.evidence)?.productType??null : norm.category,
+    gtin:
+      observationFromEvidence(draft.evidence)?.identifiers.find((i) => i.scheme === 'gtin')?.value ??
+      (typeof draft.evidence?.gtin === 'string' ? draft.evidence.gtin : null),
+    mpn:
+      observationFromEvidence(draft.evidence)?.identifiers.find((i) => i.scheme === 'mpn')?.value ??
+      (typeof draft.evidence?.mpn === 'string' ? draft.evidence.mpn : null),
+    brand: draft.evidence?.videoIdentityEvidence === 'gemini_visual' ? brand : norm.brand,
+    name: canonical,
+    model: draft.evidence?.videoIdentityEvidence === 'gemini_visual' ? draft.model || lookup : norm.model,
+    category:
+      norm.category === 'unknown'
+        ? (observationFromEvidence(draft.evidence)?.productType ?? null)
+        : norm.category,
   };
 }

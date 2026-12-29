@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export function importExtractionVersion(): string {
   const config = getPipelineConfig();
   const base = [config.pipelineVersion, config.providerVersion, EXTRACTION_CONTEXT_VERSION, USER_IMPORT_PLACE_CACHE_VERSION, 'progressive-places-m2'].join('/');
-  return videoVersion.getStore()==='v2' ? base+'/video-v2-refined-4' : base;
+  return videoVersion.getStore()==='v2' ? base+'/video-v2-refined-5' : base;
 }
 
 export type ImportBranchStatus = 'running' | 'complete' | 'failed';

@@ -4,6 +4,9 @@ import { classifyPdp } from './PdpClassifier';
 import { isProductIdentityCompatible } from './productIdentityCompatibility';
 
 export type PdpRankHints = {
+  visualMerchantPolicy?: 2;
+  visualLookupOnly?: boolean;
+  observedColour?: import("../../product-observation/contract").ProductAttribute;
   commerceCountry?:string|null;
   attributes?: import("../../product-observation/contract").ProductAttribute[];
   offerAttributes?: import("../../product-observation/contract").ProductAttribute[];

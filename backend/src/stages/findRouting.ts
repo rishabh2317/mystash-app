@@ -1,3 +1,4 @@
+import { manufacturerHint } from '../product-intelligence/search/manufacturers';
 import { typesIn } from '../product-intelligence/search/productIdentityCompatibility';
 import { observationFromEvidence } from '../product-observation/contract';
 import type { ProductCandidate } from '../domain/types';
@@ -176,11 +177,63 @@ export function routeIntent(source: string, scope: BranchScope) {
 
 // Speech can supply a search name. Only matching evidence on this specific item
 // may complete an identity for the existing exact merchant-page checks.
-function reconcileClipProduct(input: ProductCandidate): ProductCandidate {
+function reconcileClipProduct(input: ProductCandidate, rows: ProductCandidate[]): ProductCandidate {
   const product = { ...input };
   const ev = product.evidence;
   if (typeof ev !== 'object' || ev.videoIdentityEvidence !== 'gemini_visual') return product;
+  product.evidence = { ...ev, visualMerchantPolicy: 2 };
   const row = ev.geminiVisual;
+  // Repeated narration may span a comparison. Only the uniquely matching
+  // timestamped inscription may recover a suppressed spoken lookup.
+  if (
+    row &&
+    !rows.some(
+      (other) =>
+        other !== input &&
+        typeof other.evidence === 'object' &&
+        other.evidence.geminiVisual &&
+        (other.evidence.geminiVisual.seconds === row.seconds ||
+          norm(other.evidence.geminiVisual.inscription) === norm(row.inscription)),
+    ) &&
+    !ev.discoverySpokenName &&
+    row.model &&
+    row.spokenModel &&
+    row.spokenBrand &&
+    norm(row.model) === norm(row.inscription) &&
+    norm(row.model) === norm(row.spokenModel) &&
+    norm(row.spokenName ?? '').replace(/ (wireless|headphones|earbuds)$/, '') ===
+      norm(row.spokenBrand + ' ' + row.model) &&
+    !/background|watermark|comparison|sponsor|unrelated/i.test(row.inscriptionLocation) &&
+    row.inscriptionLocation &&
+    /\d/.test(row.model) &&
+    !ev.discoveryStyleCode &&
+    !product.brand &&
+    norm(product.model ?? '') === norm(row.model)
+  ) {
+    product.name = row.spokenBrand + ' ' + row.model;
+    product.evidence = {
+      ...ev,
+      visualMerchantPolicy: 2,
+      discoverySpokenName: product.name,
+      corroboratedVideoIdentity: { brand: row.spokenBrand, model: row.model },
+    };
+    return product;
+  }
+  if (
+    row?.model &&
+    row.spokenModel &&
+    norm(row.model) !== norm(row.spokenModel) &&
+    /\d/.test(row.model) &&
+    /\d/.test(row.spokenModel)
+  ) {
+    product.name = row.model + ' ' + row.item;
+    product.evidence = {
+      ...ev,
+      visualMerchantPolicy: 2,
+      identification: { version: 1, kind: 'possible', reason: 'generation_conflict' },
+    };
+    return product;
+  }
   const spoken = ev.discoverySpokenName;
   if (!row || !spoken || row.spokenName !== spoken) return product;
   const { spokenBrand: brand, spokenModel: model } = row;
@@ -197,6 +250,44 @@ function reconcileClipProduct(input: ProductCandidate): ProductCandidate {
       row.inscriptionLocation,
     );
   if (conflict) return product;
+  // A fully named but unmarked family can only show possible listings.
+  // The video claim cannot bind a product, even when a retailer sells it.
+  // A short printed manufacturer and the full spoken name can differ.
+  // Use the full form only to find independently named pages for that code.
+  if (product.model && !product.brand && !brand && row.inscriptionLocation && /\d/.test(product.model)) {
+    const code = norm(product.model).replaceAll(' ', '');
+    const prefix = norm(row.inscription).split(' ')[0];
+    const parts = spoken.split(/\s+/);
+    const tail = parts.at(-1);
+    if (
+      prefix &&
+      prefix.length >= 2 &&
+      parts.length >= 3 &&
+      norm(parts[0]) === prefix &&
+      tail &&
+      norm(tail) === code &&
+      norm(row.inscription).replaceAll(' ', '') === prefix + code &&
+      norm(row.visibleEvidence).replaceAll(' ', '').includes(norm(spoken).replaceAll(' ', ''))
+    ) {
+      product.evidence = { ...ev, visualMerchantPolicy: 2, visualBrandHint: parts.slice(0, -1).join(' ') };
+    }
+  }
+  const family = manufacturerHint(spoken);
+  if (
+    !row.inscription &&
+    !product.brand &&
+    !product.model &&
+    family &&
+    /\d/.test(spoken) &&
+    (' ' + norm(row.visibleEvidence) + ' ').includes(' ' + norm(family + ' ' + spoken) + ' ')
+  ) {
+    product.evidence = {
+      ...ev,
+      visualMerchantPolicy: 2,
+      visualLookupOnly: true,
+      identification: { version: 1, kind: 'possible', reason: 'unconfirmed_visual_listing' },
+    };
+  }
   // The generic item and timestamp stay in the observation. Never infer a brand
   // from an unbranded spoken name or turn the display label into a model.
   if (spoken.split(/\s+/).length >= 2) product.name = spoken;
@@ -225,7 +316,7 @@ function reconcileClipProduct(input: ProductCandidate): ProductCandidate {
     )
   )
     return product;
-  product.evidence = { ...ev, corroboratedVideoIdentity: { brand, model } };
+  product.evidence = { ...ev, visualMerchantPolicy: 2, corroboratedVideoIdentity: { brand, model } };
   return product;
 }
 
@@ -266,6 +357,7 @@ export function guardVideoGenerations(rows: ProductCandidate[], labels: string[]
     if (
       ev.videoIdentityEvidence === 'gemini_visual' &&
       ev.discoverySpokenName &&
+      !ev.visualLookupOnly &&
       !ev.corroboratedVideoIdentity &&
       !ev.discoveryStyleCode &&
       !p.brand &&
@@ -397,7 +489,7 @@ function reconcileMentions(rows: ProductCandidate[]) {
 export function relevantProducts(rows: ProductCandidate[], source: string, scope: BranchScope) {
   if (!scope.products) return [];
   const { venueOnly, expectedProducts: expected } = routeIntent(source, scope);
-  rows = reconcileMentions(rows.map(reconcileClipProduct));
+  rows = reconcileMentions(rows.map((row) => reconcileClipProduct(row, rows)));
   const heading = source.split('\n')[0] ?? '';
   const types = typesIn(heading.replace(/\btws\b/gi, 'earbuds'));
   const listType =
