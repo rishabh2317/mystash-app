@@ -268,3 +268,33 @@ test('an exhausted product page budget skips a trusted reference without fetchin
     assert.equal(reads,0);
   });
 });
+
+test('v2 uses the selected Amazon photo for the verified X1 A listing even when X1A metadata scoring misses', async () => {
+  const { videoVersion } = await import('../stages/findVideoPolicy');
+  const title = 'SE ELECTRONICS X1 A Professional Large-Diaphragm Condenser Microphone for Recording Vocals';
+  const photo = 'https://m.media-amazon.com/images/I/fixture-x1a.jpg';
+  transport(
+    '<title>' +
+      title +
+      '</title><img src="https://m.media-amazon.com/images/I/other.jpg"><img id="landingImage" data-old-hires="' +
+      photo +
+      '">',
+  );
+  const system = resolver('https://www.amazon.in/SE-Electronics-X1-A/dp/B000000002', title);
+  const [result] = await videoVersion.run('v2', () =>
+    system.resolver.resolveForUserImport([
+      {
+        ...draft,
+        name: 'SE Electronics X1A',
+        brand: 'SE Electronics',
+        model: 'X1 A',
+        category: 'Other',
+        requireMerchantPage: true,
+        evidence: { videoIdentityEvidence: 'gemini_visual', visualMerchantPolicy: 2 },
+      },
+    ]),
+  );
+  assert.equal(result.discovered?.imageUrl, photo);
+  assert.ok(result.discovered?.metadata.find_product_facts);
+  assert.equal((result.discovered?.metadata.field_provenance as any)?.heroImage?.provider, 'www.amazon.in');
+});

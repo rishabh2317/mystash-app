@@ -1,3 +1,5 @@
+import { enrichVerifiedProduct, type ProductLookup } from '../enrichment/enrichVerifiedProduct';
+import { videoVersion } from '../../stages/findVideoPolicy';
 import { catalogMatchesFind } from '../verification/catalogIdentity';
 import {pageConfirmsVisualIdentity} from '../verification/merchantEvidence';
 import {withProductBudget} from '../budget';
@@ -177,6 +179,7 @@ export class ProductResolver {
     private readonly background: BackgroundResolveEnqueuer | null,
     private readonly ingestId: string,
     private readonly countryOffers?:CountryOfferService,
+    private readonly productLookup?:ProductLookup,
   ) {}
 
   async resolveIngest(
@@ -911,6 +914,10 @@ export class ProductResolver {
       };
     }
 
+    const supplemental = !promoteOnMiss && !privateImage && confirmedIdentity && videoVersion.getStore()==='v2'
+      ? await enrichVerifiedProduct(selectedEvidence,merged,norm.category,this.productLookup) : null;
+    if (supplemental) merged.metadataCompleteness = computeWeightedMetadataCompleteness(merged);
+
     const result = await this.writeMiss(promoteOnMiss, draft, norm, resolutionDecision, identityReason, selectedMatch.score, {
       specificityScore: specificity.score,
       pdpClassifierScore: bestPdpScore,
@@ -922,7 +929,7 @@ export class ProductResolver {
       model: merged.model ?? norm.model,
       category: resolvePersistableCategory(merged.category, norm.category),
       description: merged.description ?? (trustSeedFacts ? seedCandidate?.description ?? null : null),
-      imageUrl: imageCandidates.length || reference ? merged.heroImage ?? (legacyTrustSeed ? seedCandidate?.image ?? null : null) ?? norm.imageHint : norm.imageHint,
+      imageUrl: imageCandidates.length || reference || supplemental?.fields.heroImage ? merged.heroImage ?? (legacyTrustSeed ? seedCandidate?.image ?? null : null) ?? norm.imageHint : norm.imageHint,
       merchant:
         (trustSeed ? seedCandidate?.merchant : null) ??
         merged.offer?.merchant ??
@@ -998,7 +1005,8 @@ export class ProductResolver {
           ? { shoppingSelection: existingCatalog.metadata.shoppingSelection }
           : {}),
         shoppingSelectionSource: shoppingChoice.source,
-        field_provenance: {...fieldProvenance,...referenceFields},
+        ...(supplemental && {find_product_facts:supplemental.facts}),
+        field_provenance: {...fieldProvenance,...referenceFields,...supplemental?.fields},
         scores: {
           specificity: specificity.score,
           pdpClassifier: bestPdpScore,

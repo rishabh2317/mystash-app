@@ -1,3 +1,4 @@
+import { validGtin } from '../../product-observation/continuity';
 import {merchantCapability} from './merchantCapabilities';
 import {compareAttributes, normalizeFlavour, type ProductAttribute, quantity} from '../../product-observation/contract';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
@@ -18,6 +19,9 @@ export type ProductIdentityExpectation = {
 };
 
 export type ProductIdentityCandidate = {
+  sku?:string;
+  findImage?:string;
+  findSpecs?:Record<string,string>;
   attributes?: ProductAttribute[];
   title?: string | null;
   brand?: string | null;
@@ -443,6 +447,7 @@ export function assessProductIdentityCompatibility(
   if (setsConflict(expectedTypes, candidateTypes)) return fail('type_conflict');
 
   for (const key of ['gtin', 'mpn'] as const) {
+    if (key === 'gtin' && expected.visualMerchantPolicy === 2 && sameBarcode(expected.gtin, candidate.gtin)) continue;
     if (expected[key]?.trim() && (candidate[key] || options?.requireVariantSupport !== false) && expected[key]!.replace(/[^a-z0-9]/gi, '').toLowerCase() !== candidate[key]?.replace(/[^a-z0-9]/gi, '').toLowerCase()) return fail('identifier_mismatch');
   }
   const requestedText = [expected.name, expected.model, expected.variantContext].filter(Boolean).join(' ');
@@ -580,4 +585,8 @@ export function merchantBrandAfterHint(input: {
     leadingForeignBrand(slugTokens(input.merchantUrl, true), allowed);
   if (foreign) return null;
   return hint;
+}
+
+export function sameBarcode(a?:string|null,b?:string|null) {
+  return !!a && !!b && validGtin(a) && validGtin(b) && a.padStart(14,'0') === b.padStart(14,'0');
 }

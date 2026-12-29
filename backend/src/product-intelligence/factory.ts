@@ -1,3 +1,4 @@
+import { publicProduct } from './enrichment/publicProducts';
 import {CountryOfferService} from '../shopping/CountryOfferService';
 import {createCountryOfferCache} from '../shopping/CountryOfferCache';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -83,6 +84,7 @@ export function createProductIntelligence(
     cfg.backgroundResolve ? background : null,
     ingestId,
     countryOffers,
+    (key,category,needImage)=>publicProduct(admin,key,category,needImage),
   );
 
   return { resolver, enrichment, catalog, search, countryOffers };

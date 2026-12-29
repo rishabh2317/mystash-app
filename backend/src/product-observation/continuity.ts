@@ -21,7 +21,7 @@ function sameRegion(a:ObjectRegion,b:ObjectRegion) {
     Math.max(0,Math.min(x.y+x.h,y.y+y.h)-Math.max(x.y,y.y));
   return intersection/(x.w*x.h+y.w*y.h-intersection)>=0.85;
 }
-function validGtin(value:string) {
+export function validGtin(value:string) {
   if(!/^(?:\d{8}|\d{12,14})$/.test(value) || /^0+$/.test(value))return false;
   return [...value.padStart(14,'0')].reduce((sum,digit,i)=>sum+Number(digit)*(i%2===0?3:1),0)%10===0;
 }

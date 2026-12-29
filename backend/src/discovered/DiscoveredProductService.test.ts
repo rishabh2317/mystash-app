@@ -80,3 +80,35 @@ describe('DiscoveredProductService', () => {
     assert.equal(second.record.imageUrl, null);
   });
 });
+
+it('fills missing verified facts on reuse, preserving stronger data and rejecting different parts', async () => {
+  const service = new DiscoveredProductService(new InMemoryDiscoveredProductRepository());
+  const shared = draft({
+    merchantUrl: 'https://shop.example.org/p/1',
+    metadata: { specifications: { Memory: '16 GB' }, sentinel: true },
+  });
+  const first = await service.getOrCreate(shared);
+  const photo = 'https://cdn.example.org/image.jpg';
+  const patch = {
+    ...shared,
+    imageUrl: photo,
+    metadata: {
+      specifications: { Memory: '4 GB', Width: '20 cm' },
+      find_product_facts: { brand: 'Acme', mpn: 'GX100' },
+      field_provenance: {
+        heroImage: { source: 'merchant', value: photo },
+        'specifications.Width': { source: 'icecat', value: '20 cm' },
+      },
+    },
+  };
+  const { record } = await service.getOrCreate(patch);
+  assert.equal(record.id, first.record.id);
+  assert.equal(record.imageUrl, photo);
+  assert.equal(record.metadata.sentinel, true);
+  assert.deepEqual(record.metadata.specifications, { Memory: '16 GB', Width: '20 cm' });
+  const other = await service.getOrCreate({
+    ...patch,
+    metadata: { find_product_facts: { mpn: 'GX101', gtin: '5397184119709' } },
+  });
+  assert.deepEqual(other.record.metadata, record.metadata);
+});

@@ -119,6 +119,7 @@ export class SupabaseDiscoveredProductRepository implements DiscoveredProductRep
   async update(
     id: string,
     patch: import('./DiscoveredProductRepository').UpdateDiscoveredProductPatch,
+    expectedUpdatedAt?:string,
   ): Promise<DiscoveredProductRecord | null> {
     const row: Record<string, unknown> = { updated_at: new Date().toISOString() };
     if (patch.name !== undefined) row.name = patch.name;
@@ -135,11 +136,9 @@ export class SupabaseDiscoveredProductRepository implements DiscoveredProductRep
     if (patch.completeness !== undefined) row.completeness = patch.completeness;
     if (patch.processorVersion !== undefined) row.processor_version = patch.processorVersion;
 
-    const { data, error } = await this.admin
-      .from('discovered_products')
-      .update(row)
-      .eq('id', id)
-      .select('*')
+    const update = this.admin.from('discovered_products').update(row).eq('id', id);
+    if (expectedUpdatedAt) update.eq('updated_at',expectedUpdatedAt);
+    const { data, error } = await update.select('*')
       .maybeSingle();
     if (error) throw error;
     return data ? mapRow(data as Row) : null;

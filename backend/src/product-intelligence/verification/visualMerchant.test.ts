@@ -189,3 +189,17 @@ it('recovers a usable retailer when a generic page match fails the visual model 
       [retailer],
     );
 });
+
+it('v2 accepts spacing in an exact alphanumeric microphone code but rejects variants', () => {
+  const identity = { ...expected, name: 'SE Electronics X1A', brand: 'SE Electronics', model: 'X1A' };
+  const match = (model: string) =>
+    qualifyMerchantEvidenceSet(identity, [
+      {
+        url,
+        pageRead: 'READ',
+        page: { brand: identity.brand, model, title: identity.brand + ' ' + model + ' Microphone' },
+      },
+    ])[0].usable;
+  assert.equal(match('X1 A'), true);
+  for (const other of ['X1 B', 'X1 A Pro', 'X1', 'X11 A']) assert.equal(match(other), false);
+});

@@ -1,3 +1,8 @@
+import { privateImageContext } from '../user-import/media/privacy';
+import { cleanSpecs } from '../product-intelligence/enrichment/productFacts';
+import { publicImageUrl } from '../public-stash/publicMedia';
+import { productBudget } from '../product-intelligence/budget';
+import { videoVersion } from '../stages/findVideoPolicy';
 import { getPdpSearchHints } from '../product-intelligence/search/pdpSearchHints';
 import type {ProductAttribute} from '../product-observation/contract';
 import {countryCodeForEvidence} from '../merchant-pricing/country';
@@ -13,6 +18,8 @@ export type MerchantPageEvidence = {
   model?: string;
   /** Additional same-page evidence, consumed only by Find v2. */
   findModel?: string;
+  findImage?:string;
+  findSpecs?:Record<string,string>;
   findHeading?: string;
   brand?: string;
   name?: string;
@@ -74,6 +81,20 @@ export function readMerchantPageEvidence(html: string, pageUrl: string, includeR
     const findModel = models.size === 1 ? [...models][0] : undefined;
     return {...(findHeading && {findHeading}), ...(findModel && {findModel})};
   };
+  const productDetails = () => {
+    if (videoVersion.getStore() !== 'v2' || !productBudget.getStore()?.consumer || privateImageContext.getStore()) return {};
+    if (!product) return nodes.length ? {} : {findSpecs:{}};
+    const image = nodeImage(product.image);
+    const specs = cleanSpecs([product.additionalProperty].flat().slice(0,48).map(prop => {
+      const row=prop as Record<string,unknown>|undefined;
+      return [row?.name,row?.value];
+    }));
+    try {
+      const uri = image && publicImageUrl(new URL(image,pageUrl).href);
+      if (uri && !/[?#]/.test(uri)) return {findSpecs:specs,findImage:uri};
+    } catch { /* Keep the remaining fields. */ }
+    return {findSpecs:specs};
+  };
   const countries=new Set<string>();
   const readCountries=(value:unknown,depth=0):void=>{
     if(depth>8||!value)return;
@@ -103,7 +124,7 @@ export function readMerchantPageEvidence(html: string, pageUrl: string, includeR
       image:nodeImage(product.image),
       description:text(product.description) ?? null,
     }} : {}),
-    ...findFacts(),
+    ...findFacts(), ...productDetails(),
     hasProductJsonLd: Boolean(product),
     attributes,
     ...(countries.size?{countryAvailability:{availableCountries:[...countries]}}:{}),

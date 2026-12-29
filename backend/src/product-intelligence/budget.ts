@@ -2,7 +2,7 @@ import {AsyncLocalStorage} from 'node:async_hooks';
 
 type RequestCounts = {searches:number; pages:number; started:number};
 export const productBudget = new AsyncLocalStorage<RequestCounts & {consumer:boolean}>();
-const findBudget = new AsyncLocalStorage<RequestCounts & {pending?:Set<string>;products:Map<string,RequestCounts & {consumer:boolean}>}>();
+const findBudget = new AsyncLocalStorage<RequestCounts & {publicLookups?:number;pending?:Set<string>;products:Map<string,RequestCounts & {consumer:boolean}>}>();
 
 export const FIND_BUDGET = {searches:6,pages:6,deadlineMs:90_000} as const;
 export const PRODUCT_BUDGET = {searches:3,pages:3,deadlineMs:45_000} as const;
@@ -70,4 +70,13 @@ export function productRequestTimeout(maxMs:number):number {
   const find=findBudget.getStore();
   return Math.max(1,Math.min(maxMs,product.started+PRODUCT_BUDGET.deadlineMs-now,
     find ? find.started+FIND_BUDGET.deadlineMs-now : maxMs));
+}
+
+// Optional free lookups never consume slots reserved for merchant verification.
+export function admitPublicProductLookup() {
+  const scope = findBudget.getStore();
+  if (!scope || !productBudget.getStore()?.consumer || productRequestTimeout(1500)<300 ||
+      (scope.publicLookups ?? 0)>=2) return false;
+  scope.publicLookups=(scope.publicLookups ?? 0)+1;
+  return true;
 }

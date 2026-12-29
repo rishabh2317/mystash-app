@@ -4,7 +4,7 @@ export type DiscoveredProductRepository = {
   findById(id: string): Promise<DiscoveredProductRecord | null>;
   findByIdentityKey(identityKey: string): Promise<DiscoveredProductRecord | null>;
   insert(row: InsertDiscoveredProductRow): Promise<DiscoveredProductRecord>;
-  update(id: string, patch: UpdateDiscoveredProductPatch): Promise<DiscoveredProductRecord | null>;
+  update(id: string, patch: UpdateDiscoveredProductPatch, expectedUpdatedAt?: string): Promise<DiscoveredProductRecord | null>;
 };
 
 export type UpdateDiscoveredProductPatch = {

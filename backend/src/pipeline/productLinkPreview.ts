@@ -94,7 +94,7 @@ function absolutizeImageUrl(raw: string, pageUrl: string): string | null {
   }
 }
 
-function extractImage(html: string, pageUrl: string): string | null {
+function extractImage(html: string, pageUrl: string, evidence?: MerchantPageEvidence): string | null {
   const og =
     metaTag(html, 'og:image:secure_url') ??
     metaTag(html, 'og:image:url') ??
@@ -112,6 +112,12 @@ function extractImage(html: string, pageUrl: string): string | null {
   }
   const fromLd = tryJsonLdImage(html, pageUrl);
   if (fromLd) return fromLd;
+  const selected = amazonSelectedImage(html,pageUrl);
+  if (selected && evidence?.findSpecs !== undefined && !/[?#]/.test(selected)) evidence.findImage = selected;
+  return selected;
+}
+
+function amazonSelectedImage(html:string,pageUrl:string) {
   // Some Amazon PDPs expose the selected variant only in the main image element.
   if (/(^|\.)amazon\.(?:in|com|co\.uk|de|fr|ca|com\.au)$/.test(new URL(pageUrl).hostname)) {
     for (const [tag] of html.matchAll(/<img\b[^>]*>/gi)) {
@@ -550,7 +556,7 @@ async function manualScrapeProductPage(merchantUrl: string, referenceOnly = fals
   }
   if (name.length > 200) name = `${name.slice(0, 197)}…`;
 
-  const image = extractImage(html, merchantUrl) ?? undefined;
+  const image = extractImage(html, merchantUrl, pageEvidence) ?? undefined;
 
   return {
     fetchOk: true,

@@ -4,7 +4,7 @@ import {merchantCapability} from '../search/merchantCapabilities';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { normalizeMerchantUrl, isQualifyingMerchantSeedUrl } from '../search/directUrlIdentity';
 import type { SearchCandidate } from '../domain/types';
-import { assessProductIdentityCompatibility, isIdentityFillerToken, merchantAttributeFacts, type ProductIdentityCandidate, type ProductIdentityExpectation } from '../search/productIdentityCompatibility';
+import { sameBarcode, assessProductIdentityCompatibility, isIdentityFillerToken, merchantAttributeFacts, type ProductIdentityCandidate, type ProductIdentityExpectation } from '../search/productIdentityCompatibility';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
 import { classifyCandidatePage } from '../search/CandidatePageClassifier';
 import { classifyPdp } from '../search/PdpClassifier';
@@ -192,28 +192,39 @@ export function visualNonProduct(raw: string) {
 const fact = (value?: string | null) => (value ?? '').normalize('NFKC').toLowerCase()
   .replace(/[^\p{L}\p{N}+]+/gu, ' ').trim();
 
+function modelCodeNormalizer(model:string) {
+  // Accept spacing only within an alphanumeric model code. Never trim a suffix,
+  // collapse adjacent numbers, or infer a code from a merchant SKU.
+  const compact = model.replaceAll(' ','');
+  const parts = compact.length>=3 && /^([a-z]{1,8})(\d{1,8})([a-z]{0,3})$/.exec(compact);
+  const pattern = parts && !/^(?:pro|max|gen|se)$/.test(parts[3])
+    ? new RegExp('\\b'+parts[1]+' ?'+parts[2]+(parts[3]?' ?'+parts[3]:'')+'\\b','g') : null;
+  return (s:string) => pattern ? s.replace(pattern,compact) : s;
+}
+
 // Applied after the normal PDP, identity, generation and contradiction gates.
 // A title can supply a missing marketing model, never override a different one.
 function visualRejection(expected: ProductIdentityExpectation, input: MerchantEvidenceInput) {
   const page = input.page;
   if (input.pageRead !== 'READ' || !page) return input.pageRead === 'UNAVAILABLE' ? 'page_unavailable' : 'independent_merchant_page_required';
   const brand = fact(expected.brand), model = fact(expected.model);
-  const title = fact(page.title);
+  const compact = model.replaceAll(' ','');
+  const normalizeCode = modelCodeNormalizer(model);
+  const title = normalizeCode(fact(page.title));
   const url = new URL(input.url);
   const store = manufacturerStore(url, brand);
   const phrase = (v: string) => !!v && (' ' + title + ' ').includes(' ' + v + ' ');
   if (/\b(?:compatible with|replacement|accessor(?:y|ies)|ear ?pads?|ear cushions?|carrying case|protective case|covers? for|charger for|cables? for|stands? for|skins? for|renewed|refurbished|pre owned|vs|versus)\b/.test(title)) return 'accessory_or_alternative';
   if (page.brand && brand && fact(page.brand) !== brand) return 'brand_conflict';
-  if (page.model && model && fact(page.model) !== model && fact(page.model) !== brand+' '+model) return 'model_conflict';
-  if (expected.gtin && page.gtin && expected.gtin === page.gtin) return null;
+  const declared = normalizeCode(fact(page.model));
+  if (page.model && model && declared !== normalizeCode(model) && declared !== brand+' '+normalizeCode(model)) return 'model_conflict';
+  const codeMatch = /[a-z]/.test(compact) && /\d/.test(compact) && compact.length >= 3 && title.split(' ').includes(compact);
+  const suffix = (' ' + title + ' ').split(' ' + (codeMatch ? compact : model) + ' ')[1];
+  if (model && suffix && /^(?:pro|max|plus|mini|ultra|lite|gen(?:eration)?|\d{1,2}(?:st|nd|rd|th)?)\b/.test(suffix)) return 'model_conflict';
+  if (sameBarcode(expected.gtin,page.gtin)) return null;
   if (!brand || !(fact(page.brand) === brand || phrase(brand) || store)) return 'missing_page_brand';
   if (expected.mpn && page.mpn && fact(expected.mpn) && fact(expected.mpn) === fact(page.mpn)) return null;
   if (!model) return 'missing_expected_model';
-  const compact = model.replaceAll(' ','');
-  const code = /[a-z]/.test(compact) && /\d/.test(compact) && compact.length >= 3;
-  const codeMatch = code && title.split(' ').includes(compact);
-  const suffix = (' ' + title + ' ').split(' ' + (codeMatch ? compact : model) + ' ')[1];
-  if (suffix && /^(?:pro|max|plus|mini|ultra|lite|gen(?:eration)?|\d{1,2}(?:st|nd|rd|th)?)\b/.test(suffix)) return 'model_conflict';
   if (page.model) return null;
   const distinctive = model.length >= 4 && (/\d/.test(model) || model.split(' ').length >= 2 &&
     model.split(' ').some(t => !isIdentityFillerToken(t) && t.length >= 3));
@@ -240,9 +251,17 @@ export function qualifyMerchantEvidence(expected: ProductIdentityExpectation, in
   if (pdp.hardNegative || pdp.verdict === 'not_pdp'
     || ['SOCIAL', 'VIDEO', 'FORUM', 'REVIEW', 'NEWS', 'WIKI', 'SPECIFICATION'].includes(pageType.sourceType)) return result('REJECTED', 'not_product_destination');
   const assess = (facts: ProductIdentityCandidate) => assessMerchantIdentity(expected, { ...facts, merchantUrl: input.url });
-  const page = input.page && assessMerchantIdentity(expected, { ...input.page, merchantUrl: null });
+  let pageFacts = input.page;
+  if (expected.visualMerchantPolicy === 2 && pageFacts?.model && expected.model) {
+    const normalize = modelCodeNormalizer(fact(expected.model));
+    if (normalize(fact(pageFacts.model)) === normalize(fact(expected.model)) &&
+        fact(pageFacts.model) !== fact(expected.model)) {
+      pageFacts = {...pageFacts,model:expected.model,title:normalize(fact(pageFacts.title))};
+    }
+  }
+  const page = pageFacts && assessMerchantIdentity(expected, { ...pageFacts, merchantUrl: null });
   const discovery = input.discovery && assess({ title: input.discovery.title });
-  const pageRoute = input.page && assess(input.page);
+  const pageRoute = pageFacts && assess(pageFacts);
   // Explicit contradictions always win over another source's positive evidence.
   for (const identity of [page, pageRoute, discovery]) {
     if (identity && !identity.ok && /conflict|identifier_mismatch/.test(identity.reason ?? '')) return result('REJECTED', identity.reason!);

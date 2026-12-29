@@ -1,3 +1,4 @@
+import { videoVersion } from '../../stages/findVideoPolicy';
 import { merchantOfferGroupKey } from './merchantOfferDedupe';
 import { manufacturerStore, regionalStore } from './manufacturers';
 import {merchantSearchQueries} from './merchantCapabilities';
@@ -20,7 +21,7 @@ import { isExactProductBuyingUrl } from '../../shopping/productUrlIdentity';
 import { localEvent } from '../../finops/meter';
 import {readProductReferencePage} from '../../pipeline/productLinkPreview';
 import {matchedReference, referencePublisher} from './productReference';
-import { admitProductRequest, PRODUCT_BUDGET, hasPendingFindProducts, remainingProductRequests } from '../budget';
+import { productBudget, admitProductRequest, PRODUCT_BUDGET, hasPendingFindProducts, remainingProductRequests } from '../budget';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { compareAttributes } from '../../product-observation/contract';
 import { assessProductIdentityCompatibility, isProductIdentityCompatible, merchantAttributeFacts } from './productIdentityCompatibility';
@@ -807,6 +808,9 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
         attributes:m.pageEvidence?.attributes, title: m.pageEvidence?.name ?? (visual ? m.pageEvidence?.findHeading ?? m.title : m.title),
         brand: m.pageEvidence?.brand ?? (visual ? (official ? getPdpSearchHints().brand : null) : m.brand),
         model, variantContext: m.description,
+        ...(videoVersion.getStore()==='v2' && productBudget.getStore()?.consumer && m.pageEvidence?.findSpecs && {
+          findSpecs:m.pageEvidence.findSpecs,findImage:m.pageEvidence.findImage,sku:m.pageEvidence.sku,
+        }),
         gtin: m.pageEvidence?.gtin, mpn: m.pageEvidence?.mpn,
       } : undefined };
   }

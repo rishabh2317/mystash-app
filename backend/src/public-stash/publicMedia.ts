@@ -8,6 +8,9 @@ export function publicImageUrl(value: unknown): string | null {
     if (!isPubliclyRoutableHost(url.hostname)) return null;
     if (/find[_-]?(private|image)|ingest[_-]?frames|\/storage\/v1\/object\/(sign|authenticated)\//i.test(url.pathname)) return null;
     if ([...url.searchParams.keys()].some(key => /token|signature|credential|authorization|x-amz/i.test(key))) return null;
+    if (/^\/storage\/v1\/object\/public\/product-thumbnails\/icecat\/[0-9a-f]{64}\.jpg$/.test(url.pathname)) {
+      return !url.search && !url.hash && url.origin === new URL(process.env.SUPABASE_URL ?? '').origin ? url.href : null;
+    }
     if (url.hostname.endsWith('.supabase.co') && !url.pathname.startsWith('/storage/v1/object/public/profile-photos/')) return null;
     return url.href;
   } catch { return null; }
