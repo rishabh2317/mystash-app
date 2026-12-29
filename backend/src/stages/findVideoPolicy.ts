@@ -22,6 +22,10 @@ export type VideoCoverage = {
   satisfied?: { products: boolean; places: boolean };
   route?: 'metadata' | 'speech' | 'gemini' | 'frames' | 'partial';
   expected?: number;
+  expectedProducts?: number;
+  expectedPlaces?: number;
+  caption?: string;
+  textIdentity?: boolean;
   clipSeconds?: number;
   speech: 'unknown' | 'captions' | 'transcribed' | 'silent' | 'unavailable' | 'partial';
   visual: 'missing' | 'clip' | 'sampled' | 'partial';
@@ -34,6 +38,7 @@ export type VideoCoverage = {
   truncated: boolean;
 };
 export function complete(c: VideoCoverage) {
+  if (c.declined || c.windows !== c.processed || c.route === 'partial') return false;
   if (c.satisfied)
     return (
       (!c.requested.products || (c.satisfied.products && !c.truncated)) &&

@@ -292,3 +292,168 @@ it('avoids all video work on a complete, grounded title and caches the evidence'
   assert.equal(events.includes('download'), false);
   assert.ok(events.some((e) => e.startsWith('write:')));
 });
+
+function footage(title: string, description = '', object = 'dress') {
+  const { runtime, events } = fixture();
+  runtime.context = async () => ({
+    title,
+    description,
+    creator: '',
+    descriptionSource: 'none',
+    transcript: '',
+    thumbnailUrl: null,
+  });
+  runtime.transcribe = async () => ({ state: 'silent', cues: [] });
+  runtime.reasoner!.reason = async () => ({
+    products: [],
+    places: [],
+    meta: { provider: 'fixture', durationMs: 0 },
+  });
+  runtime.moreFrames = async ({ timestampsMs }) =>
+    timestampsMs.map((timestampMs, index) => ({ index, timestampMs, storagePath: 'fixture' }));
+  const analyze = runtime.media!.analyze;
+  runtime.media!.analyze = async (input) => {
+    const media = await analyze(input);
+    return { ...media, frames: input.frames, objects: media.objects.map((o) => ({ ...o, label: object })) };
+  };
+  return { runtime, events };
+}
+
+it('keeps a visual discovery despite a conflicting venue caption and never caches disputed emptiness', async () => {
+  for (const title of ['', 'Food spots in Paris', 'My restaurant vlog', 'Best Food Spots in Amsterdam']) {
+    const { runtime } = footage(title);
+    const result = await videoVersion.run('v2', () => runProgressiveExtract(cfg, runtime));
+    assert.ok(result.kind === 'ok');
+    assert.ok(
+      result.products.some((p) => p.name === 'sage green floral dress'),
+      title,
+    );
+  }
+  const { runtime, events } = footage('Food spots in Paris', '', 'chair');
+  const result = await videoVersion.run('v2', () => runProgressiveExtract(cfg, runtime));
+  assert.ok(result.kind === 'ok');
+  assert.equal(result.products.length, 0);
+  assert.equal(result.coverage?.route, 'partial');
+  assert.equal(
+    events.some((e) => e.startsWith('write:')),
+    false,
+  );
+});
+
+it('does not promote an ad to a verified offer or settle before looking at the footage', async () => {
+  const { runtime, events } = fixture();
+  runtime.context = async () => ({
+    title: 'Nike Mind 001 Teal Green',
+    description: '#ad use code SAVE',
+    creator: '',
+    descriptionSource: 'none',
+    transcript: '',
+    thumbnailUrl: null,
+  });
+  runtime.transcribe = async () => ({ state: 'silent', cues: [] });
+  const result = await videoVersion.run('v2', () => runProgressiveExtract(cfg, runtime));
+  assert.ok(result.kind === 'ok');
+  assert.equal(result.coverage?.caption, 'promotion');
+  assert.equal(events.includes('download'), true);
+  const row = result.products.find((p) => p.model === 'Mind 001');
+  assert.ok(row && typeof row.evidence === 'object');
+  assert.equal(row.evidence.identification?.kind, 'possible');
+  assert.ok(!row.merchantUrl);
+});
+
+it('does not cache a clip with declined or unfinished text windows', () => {
+  const report: VideoCoverage = {
+    version: 'v2',
+    requested: cfg.branches,
+    satisfied: cfg.branches,
+    speech: 'unknown',
+    visual: 'clip',
+    durationMs: 10000,
+    frames: 0,
+    windows: 2,
+    processed: 2,
+    declined: 0,
+    truncated: false,
+    route: 'gemini',
+  };
+  assert.ok(complete(report));
+  assert.ok(!complete({ ...report, processed: 1 }));
+  assert.ok(!complete({ ...report, declined: 1 }));
+});
+
+it('keeps user scopes authoritative for contradictory visual evidence', async () => {
+  for (const products of [true, false]) {
+    const { runtime } = footage('Food spots in Paris');
+    const result = await videoVersion.run('v2', () =>
+      runProgressiveExtract({ ...cfg, branches: { products, places: !products } }, runtime),
+    );
+    assert.ok(result.kind === 'ok');
+    assert.equal(result.products.length > 0, products);
+    assert.equal(result.places.length, 0);
+  }
+});
+
+it('keeps valid results on cache write failure without suppressing metering failures', async () => {
+  const { runtime } = fixture();
+  const context = runtime.context!;
+  runtime.context = async () => ({ ...(await context()), title: 'Nike Mind 001 Teal Green' });
+  const run = () => videoVersion.run('v2', () => runProgressiveExtract(cfg, runtime));
+  runtime.writeCache = async () => {
+    throw Error('unavailable');
+  };
+  const result = await run();
+  assert.ok(result.kind === 'ok' && result.products.length === 1);
+  runtime.writeCache = async () => {
+    throw Error('FinOps unavailable');
+  };
+  await assert.rejects(run, /FinOps/);
+});
+
+it('filters combined hits by request and falls through an empty branch to its scoped cache', async () => {
+  const { runtime } = fixture();
+  const context = runtime.context!;
+  runtime.context = async () => ({ ...(await context()), title: 'Nike Mind 001 Teal Green' });
+  let saved: Parameters<NonNullable<typeof runtime.writeCache>>[1] | undefined;
+  runtime.writeCache = async (_, payload) => {
+    saved = payload;
+    return 'cache';
+  };
+  await videoVersion.run('v2', () => runProgressiveExtract(cfg, runtime));
+  assert.ok(saved);
+  const payload = saved;
+  const venue = {
+    name: 'Villa',
+    category: null,
+    locality: null,
+    city: 'Paris',
+    region: null,
+    country: null,
+    mentionedAddress: null,
+    confidence: 0.9,
+    sources: ['VISION' as const],
+    evidence: {},
+  };
+  const queries: string[] = [];
+  runtime.readCache = async (_, key) => {
+    queries.push(key.scope!);
+    return {
+      cacheKey: 'cache',
+      payload: { ...payload, places: key.scope?.endsWith('-places') ? [venue] : [] },
+    };
+  };
+  const run = (products: boolean) =>
+    videoVersion.run('v2', () =>
+      runProgressiveExtract({ ...cfg, branches: { products, places: !products } }, runtime),
+    );
+  const onlyPlaces = await run(false);
+  assert.ok(onlyPlaces.kind === 'ok' && onlyPlaces.cacheHit);
+  assert.equal(queries.length, 2);
+  assert.equal(onlyPlaces.products.length, 0);
+  assert.equal(onlyPlaces.places[0]?.name, 'Villa');
+  assert.equal(onlyPlaces.coverage?.requested.products, false);
+  runtime.readCache = async () => ({ cacheKey: 'cache', payload: { ...payload, places: [venue] } });
+  const onlyProducts = await run(true);
+  assert.ok(onlyProducts.kind === 'ok' && onlyProducts.cacheHit);
+  assert.equal(onlyProducts.products.length, 1);
+  assert.equal(onlyProducts.places.length, 0);
+});

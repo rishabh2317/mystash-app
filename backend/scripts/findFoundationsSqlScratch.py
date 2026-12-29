@@ -464,6 +464,9 @@ INSERT INTO users(id) SELECT id FROM auth.users;
 
         if verify_readiness:
             assert verify_queries and verify_images and verify_delivery
+            if not verify_count_scale:
+                sql((root / 'supabase/migrations/20261210190000_find_history_counts_index.sql').read_text())
+            assert sql("SELECT to_regprocedure('public.find_query(boolean,uuid,text,integer,timestamptz,uuid,text,uuid[])') IS NOT NULL") == 't'
             integrated = subprocess.run(['node', '--import', './backend/node_modules/tsx/dist/loader.mjs',
                                          'scripts/findReadinessIntegration.cjs'], cwd=root,
                                         env={**env, 'FIND_TEST_PG_SOCKET': str(work)},

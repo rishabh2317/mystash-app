@@ -53,7 +53,7 @@ export async function setVideoExtractionCache(
 ): Promise<string> {
   const cacheKey = buildCacheKey(params);
   const cfg = getPipelineConfig();
-  await admin.from('video_extraction_cache').upsert(
+  const result = await admin.from('video_extraction_cache').upsert(
     {
       cache_key: cacheKey,
       platform: params.platform,
@@ -73,5 +73,6 @@ export async function setVideoExtractionCache(
     },
     { onConflict: 'cache_key' },
   );
+  if (params.coverage?.version === 'v2' && result?.error) throw Error('Find cache write failed');
   return cacheKey;
 }

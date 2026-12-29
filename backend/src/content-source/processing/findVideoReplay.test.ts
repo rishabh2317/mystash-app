@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { runningFindBuild, verifyFindBuild } from '../../user-import/find/release';
 import { Queue, QueueEvents, Worker } from 'bullmq';
 import { InMemoryContentSourceRepository } from '../InMemoryContentSourceRepository';
 import { InMemoryImportProgressRepository } from '../../user-import/ImportProgressRepository';
@@ -145,6 +146,7 @@ if (process.env.FIND_REPLAY_SOCKET)
     const arms = [await scenario('v1'), await scenario('v2')];
     const worker = new Worker(CONTENT_SOURCE_QUEUE, (job) => arms[job.data.arm]!.run(), {
       ...opts,
+      name: runningFindBuild(),
       concurrency: 2,
     });
     try {
@@ -152,6 +154,7 @@ if (process.env.FIND_REPLAY_SOCKET)
       const client = await queue.client;
       assert.ok('client' in client && typeof client.client === 'function');
       const clients = String(await client.client('LIST'));
+      verifyFindBuild(runningFindBuild(), runningFindBuild(), clients, CONTENT_SOURCE_QUEUE, 0);
       assert.ok(hasIngestConsumer(clients, CONTENT_SOURCE_QUEUE, 0));
       assert.ok(!hasIngestConsumer(clients, CONTENT_SOURCE_QUEUE, 1));
       assert.ok(!hasIngestConsumer(clients));

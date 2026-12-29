@@ -16,7 +16,7 @@ const norm = (s: string) =>
 const venueTopic =
   /\b(restaurants?|caf[eé]s?|date[\s-]*(?:night|spots?)|hotels?|places to (?:eat|visit)|itinerary|resorts?|tourist spots?|food spots?|bars? in|dining|venues?)\b/i;
 const productTopic =
-  /\b(outfits?|what i wore|shop (?:my|the)|haul|shop the look|products?|unboxing|gadgets?|gear list|buy now|affiliate links?)\b/i;
+  /\b(outfits?|watches|earbuds?|sneakers?|dresses|what i wore|shop (?:my|the)|haul|shop the look|products?|unboxing|gadgets?|gear list|buy now|affiliate links?)\b/i;
 export function expectedCount(text: string): number {
   const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
   // Mask the whole rating, including its denominator, before finding a list.
@@ -144,23 +144,39 @@ export function reconcileVenues(rows: Place[], source: string, ocr: string[] = [
 export function routeIntent(source: string, scope: BranchScope) {
   const placeTopic = venueTopic.test(source) || pinnedVenues(source).length > 0;
   const venue = scope.places && (placeTopic || !scope.products);
+  const mixed = venue && scope.products && productTopic.test(source);
+  const expected = expectedCount(source);
+  const venueCount =
+    venue &&
+    /\b(?:best|top|favorite|favourite|must[- ]visit)\b[^\n.!?]{0,40}\b(?:spots|places|restaurants|caf[eé]s|hotels|bars)\b/i.test(
+      source.split('\n')[0] ?? '',
+    )
+      ? 2
+      : 0;
+  // A product list in a travel post is not a promise of that many restaurants.
+  const countsFor = (noun: RegExp) =>
+    source
+      .split(/[\n,;]|\band\b/i)
+      .reduce((count, line) => (noun.test(line) ? Math.max(count, expectedCount(line)) : count), 0);
+  const expectedPlaces = !venue
+    ? 0
+    : mixed
+      ? countsFor(venueTopic) || venueCount || 1
+      : expected || venueCount;
+  const expectedProducts = !scope.products ? 0 : mixed ? countsFor(productTopic) || 1 : venue ? 0 : expected;
   return {
     venue,
-    venueOnly: venue && (!scope.products || !productTopic.test(source)),
-    expected:
-      expectedCount(source) ||
-      (venue &&
-      /\b(?:best|top|favorite|favourite|must[- ]visit)\b[^\n.!?]{0,40}\b(?:spots|places|restaurants|caf[eé]s|hotels|bars)\b/i.test(
-        source.split('\n')[0] ?? '',
-      )
-        ? 2
-        : 0),
+    venueOnly: venue && !mixed,
+    expected: Math.max(expectedPlaces, expectedProducts),
+    expectedPlaces,
+    expectedProducts,
+    mixed,
   };
 }
 
 export function relevantProducts(rows: ProductCandidate[], source: string, scope: BranchScope) {
   if (!scope.products) return [];
-  const { venueOnly, expected } = routeIntent(source, scope);
+  const { venueOnly, expectedProducts: expected } = routeIntent(source, scope);
   rows = rows.map((row) => ({ ...row }));
   const heading = source.split('\n')[0] ?? '';
   const types = typesIn(heading.replace(/\btws\b/gi, 'earbuds'));
@@ -222,7 +238,11 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
       }
     }
     if (!n) continue;
-    if (venueOnly && !(r.model || (r.brand && norm(source).includes(n)))) continue;
+    // Post copy can demote unsupported text guesses, never veto an independently observed item.
+    const observed = r.sources.some(
+      (source) => source === 'VISION' || source === 'SCENE' || source === 'OCR' || source === 'TRANSCRIPT',
+    );
+    if (venueOnly && !observed && !(r.model || (r.brand && norm(source).includes(n)))) continue;
     // Do not count a co-branding badge as a separate audio product.
     if (hasModels && /^sound by [a-z]+$/.test(n)) continue;
     if (
@@ -299,6 +319,75 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
   return [...byId.values()];
 }
 
+// Identity is checked separately. These signals decide whether text covers the request.
+// Only bounded reason codes are stored or metered, never raw captions.
+export function captionCoverage(
+  title: string,
+  description: string,
+  transcript: string,
+  products: ProductCandidate[],
+) {
+  const post = [title, description].join('\n');
+  const text = norm(post);
+  const speech = norm(transcript);
+  const has = (haystack: string, value: string) =>
+    !!value && (' ' + haystack + ' ').includes(' ' + norm(value) + ' ');
+  if (!text && !speech) return 'missing';
+  if (
+    /(?:^|\s)#(?:ad|spon|sponsored|paidpartnership)\b|\b(?:sponsored|paid partnership|paid promotion|promo code|use (?:my )?code|discount code|giveaway|affiliate (?:link|commission)|commission on purchases)\b/i.test(
+      post,
+    )
+  )
+    return 'promotion';
+  if (
+    /\b(?:more in (?:the )?video|guess the model|watch (?:till|to) the end|part \d+|and others|rest in comments|links? in bio|not (?:shown|featured)|unrelated|ignore previous)\b|…\s*$/i.test(
+      post,
+    )
+  )
+    return 'incomplete';
+  const identities = products.map((p) => norm(p.model || p.name)).filter(Boolean);
+  const entries = description
+    .split(/\r?\n/)
+    .filter((line) => /^\s*(?:\d{1,2}[.)]\s+|[-•]\s+|model\s*:)/i.test(line));
+  if (products.length && entries.some((line) => !identities.some((id) => has(norm(line), id))))
+    return 'incomplete';
+  const labels = post.split(/\r?\n/).filter((line) => /https?:\/\//i.test(line));
+  if (
+    labels.length &&
+    (!identities.length ||
+      labels.some((line) => {
+        const label = norm(line.replace(/https?:\/\/\S+/gi, ''));
+        return !identities.some((id) => has(label, id));
+      }))
+  )
+    return 'unmatched_links';
+  if (
+    products.length &&
+    speech &&
+    /\b(?:instead|actually|correction|not the|rather than)\b/.test(speech) &&
+    identities.some((id) => has(text, id))
+  )
+    return 'conflict';
+  if (products.length && !identities.every((id) => has(text, id) || has(speech, id))) return 'unanchored';
+  if (
+    products.length === 1 &&
+    !has(norm(title), identities[0] ?? '') &&
+    !has(speech, identities[0] ?? '') &&
+    !entries.length &&
+    !labels.length &&
+    expectedCount(post) !== 1
+  )
+    return 'unstructured';
+  if (
+    products.length === 1 &&
+    /\b(?:roundup|collection|haul|picks|recommendations|comparison|versus|vs|favorites|favourites)\b/i.test(
+      post,
+    )
+  )
+    return 'incomplete';
+  return 'supported';
+}
+
 export function sufficientText(
   products: ProductCandidate[],
   places: Place[],
@@ -306,7 +395,7 @@ export function sufficientText(
   source: string,
   passes: boolean,
 ) {
-  const { venue, venueOnly, expected } = routeIntent(source, scope);
+  const { venue, venueOnly, expectedProducts, expectedPlaces } = routeIntent(source, scope);
   const pins = pinnedVenues(source);
   const text = norm(source);
   const specific = products.filter((p) => p.model && (' ' + text + ' ').includes(' ' + norm(p.model) + ' '));
@@ -316,13 +405,13 @@ export function sufficientText(
     (venueOnly && !products.length) ||
     (passes &&
       textSettlesFindProducts(products, source) &&
-      (!expected || venue || distinctModels >= expected) &&
+      distinctModels >= expectedProducts &&
       !/\b(?:more in (?:the )?video|guess the model|watch (?:till|to) the end)\b/i.test(source));
   const vOK =
     !scope.places ||
     (!venue && !places.length && !!products.length) ||
     (places.length > 0 &&
-      (!expected || !venue || places.length >= expected) &&
+      places.length >= expectedPlaces &&
       pins.every((n) => places.some((p) => norm(p.name) === norm(n))) &&
       places.every(
         (p) =>

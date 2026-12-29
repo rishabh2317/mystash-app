@@ -1,3 +1,4 @@
+import { runningFindBuild } from '../../user-import/find/release';
 import {checkPoolJob} from '../../workers/poolAdmission';
 import { withFleetExtraction } from '../../workers/fleetExtraction';
 import {childIsOpen} from '../../tokens/childWork';
@@ -141,7 +142,7 @@ export function startContentSourceProcessingWorker(
       }
       logger.info({ contentSourceId, jobId: job.id }, 'content_source.job.done');
     },
-    { ...idleWorkerOptions(), connection, concurrency: 2 },
+    { ...idleWorkerOptions(), connection, name: runningFindBuild(), concurrency: 2 },
   );
 
   if(enrichment) worker.on('closed',startOfferRecovery(admin,enrichment));

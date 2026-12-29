@@ -1,3 +1,4 @@
+import { runningFindBuild } from './release';
 import {registerProductImageRoute} from '../../media-lifecycle/routes';
 import {resolveCountryCode} from '../../merchant-pricing/country';
 import {resolveShoppingRequestCountry} from '../../shopping/requestCountry';
@@ -105,6 +106,10 @@ export function registerFindHandlers(app: Pick<Express, 'get' | 'post' | 'patch'
 }
 export function registerFindRoutes(app: Express): void {
   const db = createSupabaseAdmin();
+  const build = runningFindBuild();
+  app.get('/health/find', (_req, res) => {
+    res.set('Cache-Control', 'no-store').json({ build });
+  });
   registerProductImageRoute(app,db);
   registerFindHandlers(app, { shoppingCountry:(req,user)=>resolveShoppingRequestCountry(db,req,user), authenticate: supabaseUserImportAuthenticator(), queries: new FindQueryService(db),
     imports: createUserImportService(db), intents: shareAcceptanceStore(db), suggestions: createShareReviewService(db),

@@ -3,4 +3,4 @@
 from findFoundationsSqlScratch import main
 
 if __name__ == '__main__':
-    main(verify_queries=True, verify_images=True, verify_delivery=True, verify_readiness=True)
+    main(verify_queries=True, verify_images=True, verify_delivery=True, verify_readiness=True, verify_observations=True)

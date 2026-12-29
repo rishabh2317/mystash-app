@@ -1,6 +1,13 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
-import { expectedCount, numberedSign, reconcileVenues, relevantProducts, routeIntent } from './findRouting';
+import {
+  captionCoverage,
+  expectedCount,
+  numberedSign,
+  reconcileVenues,
+  relevantProducts,
+  routeIntent,
+} from './findRouting';
 import { placeMaySearch } from '../place/placeMaySearch';
 import { matchPlaceIdentity } from '../place/placeIdentityMatch';
 import { findings } from '../providers/video/geminiFindVideo';
@@ -136,4 +143,21 @@ it('uses a focused list type as a search hint without rewriting an identity', ()
   assert.equal(lead?.name, rows[0]?.name);
   assert.equal(typeof lead?.evidence === 'object' && lead.evidence.discoveryProductType, 'earbuds');
   assert.equal(relevantProducts(rows, 'earbuds vs headphones', both)[0]?.evidence, 'title');
+});
+
+it('assesses coverage independently of a model match and keeps a grounded list fast', () => {
+  const rows = [
+    { ...item('Acme A123'), model: 'A123' },
+    { ...item('Acme B456'), model: 'B456' },
+  ];
+  const list = 'Acme A123: https://example.org/a\nAcme B456: https://example.org/b';
+  assert.equal(captionCoverage('Top 2 earbuds', list, '', rows), 'supported');
+  assert.equal(captionCoverage('Top 2 earbuds', list, '', rows.slice(0, 1)), 'unmatched_links');
+  assert.equal(captionCoverage('Acme A123', 'Watch till the end', '', rows.slice(0, 1)), 'incomplete');
+  assert.equal(captionCoverage('Acme A123', '', 'Actually this is a B456', rows.slice(0, 1)), 'conflict');
+  assert.equal(captionCoverage('', '', '', []), 'missing');
+  assert.equal(captionCoverage('Gear', 'Model: Acme A123', '', rows.slice(0, 1)), 'supported');
+  assert.equal(captionCoverage('Gear', '1. Acme A123\n2. Acme B456', '', rows.slice(0, 1)), 'incomplete');
+  const intent = routeIntent('Top 3 watches and 2 restaurants', both);
+  assert.deepEqual([intent.expectedProducts, intent.expectedPlaces], [3, 2]);
 });

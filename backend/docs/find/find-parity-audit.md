@@ -1,5 +1,7 @@
 # Find parity audit · 29 December 2026
 
+[P0 implementation and verification follow-up](video-v2.md#p0-follow-up-to-the-parity-audit) · This audit records the pre-fix state.
+
 **Release decision — hold the refined default.** Keep the existing rollout unchanged during review. A controlled comparison reproduced a lost product, and a second replay showed how an empty result can reach the shared extraction cache. The final history integration check is also red on the original revision. Staging readiness alone cannot close either gap.
 
 [Execution and dependency map](find-audit-map.md) · [Evidence and reproduction](find-audit-evidence.md) · [Changed files, interfaces and database references](find-audit-index.md) · [Earlier extraction-only benchmark](refined-p0-results.md)

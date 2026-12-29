@@ -1,4 +1,4 @@
-import { relevantProducts, reconcileVenues, routeIntent, sufficientText } from './findRouting';
+import { captionCoverage, relevantProducts, reconcileVenues, routeIntent, sufficientText } from './findRouting';
 import { guardedYoutubeDownload } from '../providers/video/youtubeCooldown';
 import { randomUUID } from 'node:crypto';
 import { addResource, localEvent, meteringEnabled } from '../finops/meter';
@@ -232,22 +232,26 @@ export async function runProgressiveExtract(
   const coverage: VideoCoverage = {version:'v2', speech:'unknown', visual:'missing', durationMs:0,
     frames:0, requested:params.branches ?? {products:true,places:true}, windows:0, processed:0, declined:0, truncated:false};
   const admit = videoBudget(admin, coverage, !!runtime.reasoner);
-  const baseScope = v2 ? USER_IMPORT_EXTRACTION_CACHE_SCOPE + '-video-v2-refined-2' : params.cacheScope;
+  const baseScope = v2 ? USER_IMPORT_EXTRACTION_CACHE_SCOPE + '-video-v2-refined-3' : params.cacheScope;
   const branch = params.branches && params.cacheScope===USER_IMPORT_EXTRACTION_CACHE_SCOPE
     ? !params.branches.products?'places':!params.branches.places?'products':null : null;
   const cacheScope=branch?`${baseScope}-${branch}`:baseScope;
   const readCache=runtime.readCache ?? getVideoExtractionCache;
-  const hit = await readCache(admin, {
-    platform,
-    externalVideoId,
-    scope: baseScope,
-  }) ?? (branch ? await readCache(admin,{platform,externalVideoId,scope:cacheScope}) : null);
-  function includeCache(report?:VideoCoverage) {
-    return !v2 || !!(report?.version==='v2' && complete(report)
-      && (!coverage.requested.products || report.requested.products)
-      && (!coverage.requested.places || report.requested.places));
-  }
-  if (includeCache(hit?.payload.coverage) && hit) {
+  const lookup = async (scope?: string) => {
+    const hit = await readCache(admin, {platform, externalVideoId, scope});
+    if (!hit || !v2) return hit;
+    const report = hit.payload.coverage;
+    const requested = coverage.requested;
+    if (report?.version !== 'v2' || !report.requested || !complete(report) ||
+        (requested.products && !report.requested.products) ||
+        (requested.places && !report.requested.places)) return null;
+    const products = requested.products ? hit.payload.products : [];
+    const places = requested.places ? hit.payload.places ?? [] : [];
+    if (!products?.length && !places.length) return null;
+    return {...hit, payload: {...hit.payload, products, places, coverage: {...report, requested}}};
+  };
+  const hit = await lookup(baseScope) ?? (branch ? await lookup(cacheScope) : null);
+  if (hit) {
     if (v2) await localEvent('find_video_v2',{cache_hit:1,products:hit.payload.products.length,places:hit.payload.places?.length??0});
     emitPipelineEvent('cache.hit', { ingestId: correlationId, cacheKey: hit.cacheKey });
     const meta = hit.payload.youtubeMetadata;
@@ -421,9 +425,15 @@ export async function runProgressiveExtract(
   let decision = decideCoverage();
   const textStatus=()=>sufficientText(products,places,coverage.requested,textEvidence,decision.productsSettled);
   const initial=textStatus();
-  const textReady=v2 && initial.products && initial.places && coverage.windows===coverage.processed && !coverage.declined;
+  const caption = v2 ? captionCoverage(title,description,transcript,products) : 'supported';
+  const textComplete = () => coverage.windows===coverage.processed && !coverage.declined;
+  const textReady=v2 && caption==='supported' && initial.products && initial.places && textComplete();
   if(v2){
+    coverage.caption=caption;
+    coverage.textIdentity=textSettlesFindProducts(products,textEvidence);
     coverage.expected=intent.expected;
+    coverage.expectedProducts=intent.expectedProducts;
+    coverage.expectedPlaces=intent.expectedPlaces;
     coverage.route=textReady?'metadata':'partial';
   }
   let gate = decision.productGate;
@@ -438,9 +448,9 @@ export async function runProgressiveExtract(
     refine();
     decision = decideCoverage();
     if(v2 && !finalEvidence && stage==='stage1' && !textReady){
-      decision.productsSettled=initial.products && products.length>0;
+      decision.productsSettled=caption==='supported' && textComplete() && initial.products && products.length>0;
       // Do not send noisy speech leads to a paid search before visual corroboration.
-      if(!initial.places)decision.earlyPlaces=[];
+      if(caption!=='supported' || !textComplete() || !initial.places)decision.earlyPlaces=[];
     }
     if(v2 && !finalEvidence && stage!=='stage1'){
       decision.earlyPlaces=[];
@@ -518,8 +528,9 @@ export async function runProgressiveExtract(
           if(v2){
             coverage.visual='clip';
             coverage.clipSeconds=seconds;
-            const enough=intent.venue?places.length:products.length;
-            if(coverage.durationMs>0 && coverage.durationMs<=seconds*1000 && enough>=Math.max(1,intent.expected))coverage.route='gemini';
+            const enough = products.length >= intent.expectedProducts && places.length >= intent.expectedPlaces &&
+              products.length + places.length > 0 && (!intent.venue || places.length > 0);
+            if(coverage.durationMs>0 && coverage.durationMs<=seconds*1000 && enough && textComplete())coverage.route='gemini';
             else if(!result.replayed) acquired=await download();
           }
         }
@@ -546,7 +557,7 @@ export async function runProgressiveExtract(
             }
             decision=decideCoverage();
             const spoken=textStatus();
-            if (!recovery && spoken.products && spoken.places && coverage.windows===coverage.processed &&
+            if (!recovery && caption==='supported' && spoken.products && spoken.places && coverage.windows===coverage.processed &&
               !coverage.declined && speech.state==='transcribed') coverage.route='speech';
             else if (!await admit('visual')) throw new Error('Find visual budget unavailable');
           }
@@ -651,7 +662,7 @@ export async function runProgressiveExtract(
           products = includePlaces ? retainFindHypotheses(products, reasoned.products, textEvidence) : reasoned.products;
           places = v2 ? [...places,...reasoned.places] : reasoned.places;
           gate = discoveryStageDecision(products, places, [title, description, transcript].join(' ')).productGate;
-          enrichmentFailed = !frames.length || Boolean(media?.providerMeta.failed?.length);
+          enrichmentFailed = (v2 && enrichmentFailed) || !frames.length || Boolean(media?.providerMeta.failed?.length);
           finalStage = 'stage3';
           publish(finalStage);
           emitPipelineEvent('stage.gate', { ingestId: correlationId, stage: 3, ...gate });
@@ -672,26 +683,39 @@ export async function runProgressiveExtract(
     }
 
     if (v2) {
-      if (media && coverage.requested.products && !intent.venueOnly) products.push(...visualSearchLeads(media,products));
+      if (media && coverage.requested.products) products.push(...visualSearchLeads(media,products,intent.venueOnly));
       refine();
+      // Keep unsupported promotional mentions searchable. Don't automatically attach
+      // a merchant or publish a direct destination just because an ad names a model.
+      if (caption==='promotion' || caption==='conflict') {
+        products=products.map(p=>{
+          if (!p.sources.includes('METADATA') || p.sources.some(s=>s!=='METADATA') ||
+              typeof p.evidence==='string') return p;
+          return {...p, merchantUrl:undefined, image:undefined, evidence:{...p.evidence,
+            identification:{version:1,kind:'possible',reason:'unconfirmed_caption'}}};
+        });
+      }
       coverage.frames = media?.frames.length ?? 0;
       if (coverage.frames) coverage.visual = incompleteSampling || enrichmentFailed || coverage.frames < frames.length ||
         media?.providerMeta.calls?.some(call => call.outcome==='disabled') ? 'partial' : 'sampled';
       coverage.truncated = products.length > videoLimit;
       if(coverage.visual==='sampled' && !coverage.declined && coverage.windows===coverage.processed &&
         ['captions','silent','transcribed'].includes(coverage.speech))coverage.route='frames';
-      const done=coverage.route!=='partial';
-      const enough=(n:number)=>!intent.expected||n>=intent.expected;
+      const done=coverage.route!=='partial' && textComplete();
+      const empty=!products.length && !places.length;
+      const reliableText=caption==='supported' && textComplete();
       coverage.satisfied={
-        products:!coverage.requested.products || initial.products || (done && (intent.venue||enough(products.length))),
-        places:!coverage.requested.places || initial.places || (done && (!intent.venue||enough(places.length))),
+        products:!coverage.requested.products || (!empty && ((reliableText && initial.products && products.length>0) ||
+          (done && products.length>=intent.expectedProducts))),
+        places:!coverage.requested.places || (!empty && ((reliableText && initial.places && places.length>0) ||
+          (done && places.length>=intent.expectedPlaces))),
       };
       if(recovery && !done)coverage.satisfied.products=false;
       if(!complete(coverage)) coverage.route='partial';
       await localEvent('find_video_v2',{cache_hit:0,duration_ms:coverage.durationMs,
         ['route_'+coverage.route]:1,sampled_frames:coverage.frames,windows:coverage.windows,processed:coverage.processed,
         declined:coverage.declined,products:products.length,places:places.length,
-        complete:Number(complete(coverage)),['speech_'+coverage.speech]:1,['visual_'+coverage.visual]:1});
+        complete:Number(complete(coverage)),text_identity:Number(coverage.textIdentity),['caption_'+caption]:1,['speech_'+coverage.speech]:1,['visual_'+coverage.visual]:1});
     }
     if(v2)retainedPlaces.clear(); // All earlier mentions are retained by refine().
     products = enrichEvidence(products, frames, includePlaces);
@@ -708,17 +732,25 @@ export async function runProgressiveExtract(
       (!v2 || (!products.length && !places.length && !coverage.declined));
     const missingModality = media?.providerMeta.calls?.some(call => call.outcome === 'disabled');
     const cacheable = !includePlaces || (!enrichmentFailed && (products.length > 0 || !missingModality));
-    if (cacheable && (!v2 || complete(coverage)) && finalStage !== 'gemini_youtube') await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
-      platform,
-      externalVideoId,
-      products,
-      places: includePlaces ? places : [],
-      finalStage,
-      status,
-      youtubeMetadata: { title, description, descriptionSource, creator, thumbnailUrl },
-      ...(v2 && {coverage}),
-      scope: cacheScope,
-    });
+    if (cacheable && (!v2 || (complete(coverage) && products.length+places.length>0)) && finalStage !== 'gemini_youtube') {
+      try {
+        await (runtime.writeCache ?? setVideoExtractionCache)(admin, {
+          platform,
+          externalVideoId,
+          products,
+          places: includePlaces ? places : [],
+          finalStage,
+          status,
+          youtubeMetadata: { title, description, descriptionSource, creator, thumbnailUrl },
+          ...(v2 && {coverage}),
+          scope: cacheScope,
+        });
+      } catch (error) {
+        assertImportWorkActive();
+        if (!v2 || (error instanceof Error && /FinOps|token_work_held/.test(error.message))) throw error;
+        addResource('find_cache_write_failed', 1);
+      }
+    }
 
     return {
       kind: 'ok',
