@@ -1,8 +1,9 @@
+import {permittedRepresentative} from '../../product-observation/representativeImage';
 import { localEvent } from '../../finops/meter';
 import { meteredFetch } from '../../finops/providers';
 import {getPdpSearchHints} from './pdpSearchHints';
 import {normalizeCountryCode} from '../../merchant-pricing/country';
-import {admitProductRequest,productRequestTimeout} from '../budget';
+import {admitProductRequest,productRequestTimeout,productBudget} from '../budget';
 import { ingestLog } from '../../pipeline/ingestLog';
 import type { SearchCandidate, SearchResult } from '../domain/types';
 import type { SearchCandidateCache } from '../interfaces/CatalogRepository';
@@ -154,7 +155,10 @@ export class SerperSearchProvider implements ProductSearchProvider {
         merchant = null;
       }
       const position = typeof item.position === 'number' ? item.position : candidates.length + 1;
+      const thumbnail=productBudget.getStore()?.consumer
+        ? permittedRepresentative(item.imageUrl) ?? permittedRepresentative(item.thumbnailUrl) : null;
       candidates.push({
+        ...(thumbnail && {displayThumbnail:thumbnail}),
         merchant,
         merchantUrl: link,
         title: (item.title ?? '').trim() || merchant || 'Product',

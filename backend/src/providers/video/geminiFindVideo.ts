@@ -24,8 +24,16 @@ const words = (s: string) => s.normalize('NFKC').toLowerCase().replace(/[^\p{L}\
 function contains(quote: string, value: string) {
   return words(value).length >= 2 && (' ' + words(quote) + ' ').includes(' ' + words(value) + ' ');
 }
-// Only a sign on the depicted venue can supply a missing venue name.
+function depictedSubject(scene:string, name:string) {
+  const subject = /^depicted venue:\s*(.+?)(?:[.,;:](?:\s|$)|\s+[–—-]\s+|\s+in\s+|$)/iu.exec(scene)?.[1];
+  return !!subject && words(subject)===words(name);
+}
+
+// A timed venue label must also explicitly identify the depicted subject.
 function signedVenue(item: string, inscription: string, location: string, scene: string, candidate?: string) {
+  if (candidate && words(candidate)===words(inscription) && placeNameIsSpecific(candidate) &&
+      depictedSubject(scene,candidate) && /^(?:venue (?:name|label) overlay|on[- ]screen (?:venue (?:name|label)|text(?: overlay)?)|text overlay|overlay)$/i.test(location) &&
+      !/\b(?:adjacent|nearby|neighbo[u]?ring|background|sponsor(?:ed)?|advertisement|comparison|caption only)\b/i.test(scene)) return true;
   if ((placeNameIsSpecific(item) && !(candidate && words(candidate) === words(inscription))) || !placeNameIsSpecific(inscription) || inscription.length > 120) return false;
   const sceneNamesVenue = ['depicted venue', 'view of', 'exterior of', 'entrance to', 'inside', 'outside', 'named', 'called']
     .some(prefix => contains(scene, prefix + ' ' + inscription));
@@ -39,7 +47,7 @@ function signedVenue(item: string, inscription: string, location: string, scene:
 function landmarkSubject(row: VisualRow): string {
   if (row.landmarkFeatures.length < 2) return '';
   if (row.placeName !== undefined) {
-    return row.placeName && row.visibleEvidence.startsWith('Depicted venue: '+row.placeName+'.') && placeNameIsSpecific(row.placeName) ? row.placeName : '';
+    return row.placeName && depictedSubject(row.visibleEvidence,row.placeName) && placeNameIsSpecific(row.placeName) ? row.placeName : '';
   }
   if (row.inscription) return '';
   const subject = /^(?:(?:panoramic|aerial|exterior|wide|interior) )?[Vv]iew of (?:the )?(.+?)(?= with | showing | from | in |[.,;!?]|$)/u.exec(row.visibleEvidence)?.[1];
@@ -86,7 +94,7 @@ export function visualRows(value: unknown, scope: BranchScope,seconds=60): Visua
     };
     const placeName = row.kind === 'place' ? clean(row.placeName,120) : '';
     const locality = clean(row.locality,80);
-    const subjectContext = placeName && visibleEvidence.startsWith('Depicted venue: '+placeName+'.');
+    const subjectContext = placeName && depictedSubject(visibleEvidence,placeName);
     const ownLocality = subjectContext && locality && visibleEvidence.includes(' in '+locality) &&
       !/nearby|background|neighboring|neighbouring|sponsor/i.test(visibleEvidence) ? locality : '';
     const styleCode = row.kind === 'product' ? clean(row.styleCode,32) : '';

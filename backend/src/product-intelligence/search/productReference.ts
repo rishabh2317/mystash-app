@@ -8,7 +8,7 @@ import { classifyCandidatePage } from './CandidatePageClassifier';
 
 // Trust explicit publisher domains. The search ranker's brand-substring signal is insufficient here.
 const manufacturers: Record<string, string> = {
-  jbl:'jbl.com', sony:'sony.com', apple:'apple.com', samsung:'samsung.com', lenovo:'lenovo.com',
+  oneplus:'oneplus.com', nothing:'nothing.tech', bose:'bose.com', jbl:'jbl.com', sony:'sony.com', apple:'apple.com', samsung:'samsung.com', lenovo:'lenovo.com',
   fitbit:'fitbit.com', google:'google.com', nike:'nike.com', adidas:'adidas.com', zara:'zara.com',
 };
 const words = (value?: string | null) => (value ?? '').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();

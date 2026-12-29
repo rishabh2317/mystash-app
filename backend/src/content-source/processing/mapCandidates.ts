@@ -13,7 +13,7 @@ export type MappedProductInput = {
   confidence?: number | null;
   evidence?: unknown;
   sources?: string[];
-  price?: string | null;
+  price?: string | number | null;
   currency?: string | null;
   merchantUrl?: string | null;
   image?: string | null;
@@ -49,15 +49,16 @@ export function mapExtractedProducts(params: {
   processorVersion: string;
   sourceMetadata?: Record<string, unknown>;
 }): InsertContentSourceProductRow[] {
+  const clean = (value: unknown) => typeof value === 'string' ? value.trim() || null : null;
   const used = new Set<string>();
   const rows: InsertContentSourceProductRow[] = [];
 
   params.products.forEach((product, index) => {
-    const name = product.name?.trim();
+    const name = clean(product.name);
     if (!name) return;
 
     const position = product.sortOrder && product.sortOrder > 0 ? product.sortOrder : index + 1;
-    const baseId = product.externalId?.trim() || `candidate:${position}`;
+    const baseId = clean(product.externalId) || `candidate:${position}`;
     const externalId = used.has(baseId) ? `${baseId}:${position}` : baseId;
     used.add(externalId);
 
@@ -66,19 +67,20 @@ export function mapExtractedProducts(params: {
       position,
       externalId,
       name,
-      brand: product.brand?.trim() || null,
-      model: product.model?.trim() || null,
+      brand: clean(product.brand) || null,
+      model: clean(product.model) || null,
       category: resolvePersistableCategory(product.category),
-      price: product.price?.trim() || null,
-      currency: product.currency?.trim() || null,
-      image: product.image?.trim() || null,
-      merchantUrl: product.merchantUrl?.trim() || null,
+      price: typeof product.price === 'number' && Number.isFinite(product.price) && product.price >= 0
+        ? String(product.price) : clean(product.price),
+      currency: clean(product.currency) || null,
+      image: clean(product.image) || null,
+      merchantUrl: clean(product.merchantUrl) || null,
       confidence: typeof product.confidence === 'number' ? product.confidence : null,
       extractionMethod: params.extractionMethod,
       sources: Array.isArray(product.sources) ? product.sources : [],
       evidence: asEvidence(product.evidence, {
         sourceMetadata: params.sourceMetadata ?? null,
-        discoveryEligible: meaningfulDiscoveryDescription(name, product.brand),
+        discoveryEligible: meaningfulDiscoveryDescription(name, clean(product.brand)),
       }),
       processorVersion: params.processorVersion,
     });

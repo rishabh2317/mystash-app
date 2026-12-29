@@ -18,7 +18,7 @@ import { isExactProductBuyingUrl } from '../../shopping/productUrlIdentity';
 import { localEvent } from '../../finops/meter';
 import {readProductReferencePage} from '../../pipeline/productLinkPreview';
 import {matchedReference, referencePublisher} from './productReference';
-import { admitProductRequest, PRODUCT_BUDGET } from '../budget';
+import { admitProductRequest, PRODUCT_BUDGET, hasPendingFindProducts, remainingProductRequests } from '../budget';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { compareAttributes } from '../../product-observation/contract';
 import { assessProductIdentityCompatibility, isProductIdentityCompatible, merchantAttributeFacts } from './productIdentityCompatibility';
@@ -346,9 +346,15 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     evidence: MerchantEvidenceInput[],
   ): Promise<SearchResult> {
     const identity = identityExpectationForSearch(getPdpSearchHints(), query);
-    const publicCandidates = (hits: SearchCandidate[]) => toDiscoveryCandidates(hits).map(hit => ({
+    // Keep search thumbnails out of ranking, verification and the canonical image pool.
+    const displayCandidates:SearchCandidate[]=[];
+    const publicCandidates = (hits: SearchCandidate[]) => {
+      for (const hit of hits) if(hit.displayThumbnail && displayCandidates.length<24)
+        displayCandidates.push({...hit,image:hit.displayThumbnail});
+      return toDiscoveryCandidates(hits).map(hit => ({
       ...hit, merchantUrl: canonicalizeProductUrl(hit.merchantUrl),
     }));
+    };
     const primaryHits = primary.kind === 'Succeeded' ? publicCandidates(primary.candidates) : [];
     const attributes = identity.offerAttributes ?? [];
     const resemblesRequestedVariant = (candidate: SearchCandidate) => attributes.length > 0
@@ -368,6 +374,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     let remaining = Math.max(0, Math.min(
       hints.maxAdditionalMerchantOffers ?? PRODUCT_BUDGET.pages,
       PRODUCT_BUDGET.pages - Number(Boolean(merchantSeed)),
+      remainingProductRequests('pages'),
     ));
     let pageReadAttemptCount = Number(Boolean(merchantSeed));
     const destinationKey = (url: string) => normalizeMerchantUrl(canonicalizeProductUrl(url)) ?? url;
@@ -389,11 +396,14 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     };
 
     // Keep a page read available for a recovered result when the initial pages fail.
-    await readPages(initial, Math.min(remaining, PRODUCT_BUDGET.pages - 1));
+    const shareBudget = hasPendingFindProducts();
+    await readPages(initial, Math.min(remaining, shareBudget ? 1 : PRODUCT_BUDGET.pages - 1));
     const verifiedPages = qualifyMerchantEvidenceSet(identity, evidence).filter(item => item.state === 'PAGE_VERIFIED');
     const hasVerifiedPage = verifiedPages.length > 0;
     const needsPhoto = hasVerifiedPage && !mergeEnrichedCandidates(candidates).heroImage;
     const needsRequestedVariant = attributes.length > 0 && !verifiedPages.some(item => item.variant?.status === 'matching');
+    // Keep spare capacity for a later blocked page once this card has both a photo and a verified offer.
+    if (shareBudget && hasVerifiedPage && !needsPhoto && !needsRequestedVariant) remaining = 0;
     const variantQuery = hints.variantQuery && hints.variantQuery.toLowerCase() !== query.toLowerCase()
       ? hints.variantQuery
       : null;
@@ -413,7 +423,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
         needsRequestedVariant && variantQuery ? variantQuery : officialPreferredSearchQuery(query, identity.brand),
         retailerQuery,
       ];
-      const uniqueQueries = [...new Set(queries)].filter(value => value !== query);
+      const uniqueQueries = [...new Set(queries)].filter(value => value !== query).slice(0,remainingProductRequests('searches'));
       targetedQueryCount = uniqueQueries.length;
       const results = await Promise.allSettled(uniqueQueries.map(value => this.discovery.search(value)));
       for (const result of results) {
@@ -464,6 +474,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
       kind: 'Succeeded',
       provider: this.discovery.name,
       candidates,
+      ...(displayCandidates.length && {displayCandidates}),
       reference,
       merchantEvidence: [
         ...evidence,

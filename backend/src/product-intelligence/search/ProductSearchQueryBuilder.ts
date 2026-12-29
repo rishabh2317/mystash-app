@@ -35,6 +35,8 @@ export function buildProductSearchQuery(
   options?: { merchantOnly?: boolean; identityFirst?: boolean },
 ): ProductSearchQuery {
   const observation = observationFromEvidence(draft.evidence);
+  const hint = draft.evidence?.discoveryProductType;
+  const listType = options?.identityFirst && typeof hint==='string' && /^[a-z]{3,18}$/.test(hint) ? hint : '';
   const code = draft.evidence?.videoIdentityEvidence === 'gemini_visual' && typeof draft.evidence.discoveryStyleCode === 'string'
     ? draft.evidence.discoveryStyleCode : '';
   // Query hints are never copied into the identity expectation or verification inputs.
@@ -67,6 +69,7 @@ export function buildProductSearchQuery(
         if (fact.origin === 'observed' && ['colour','material'].includes(fact.attribute)) addIdentityTokens(terms,fact.value);
       }
     }
+    addIdentityTokens(terms,listType);
     const bounded = terms.slice(0, 24);
     return { query: bounded.join(' '), terms: bounded, reasons: ['product_identity'] };
   }
@@ -84,6 +87,7 @@ export function buildProductSearchQuery(
     reasons.push('model');
   }
 
+  addIdentityTokens(terms,listType);
   const logos = Array.isArray(draft.evidence?.logoHits)
     ? draft.evidence.logoHits.filter((v): v is string => typeof v === 'string')
     : [];

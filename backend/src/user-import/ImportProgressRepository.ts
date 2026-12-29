@@ -7,7 +7,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export function importExtractionVersion(): string {
   const config = getPipelineConfig();
   const base = [config.pipelineVersion, config.providerVersion, EXTRACTION_CONTEXT_VERSION, USER_IMPORT_PLACE_CACHE_VERSION, 'progressive-places-m2'].join('/');
-  return videoVersion.getStore()==='v2' ? base+'/video-v2-refined-1' : base;
+  return videoVersion.getStore()==='v2' ? base+'/video-v2-refined-2' : base;
 }
 
 export type ImportBranchStatus = 'running' | 'complete' | 'failed';
@@ -53,10 +53,11 @@ export class SupabaseImportProgressRepository implements ImportProgressRepositor
     return data ? { progress: map(data.progress), previous: data.previous ? map(data.previous) : null } : null;
   }
   async setScope(sourceId:string,attemptId:string,scope:import('./share/branchScope').BranchScope) {
-    const {error}=await this.admin.from('content_source_import_progress').update({
+    const {error,data}=await this.admin.from('content_source_import_progress').update({
       product_requested:scope.products,place_requested:scope.places,
-    }).eq('content_source_id',sourceId).eq('attempt_id',attemptId);
+    }).eq('content_source_id',sourceId).eq('attempt_id',attemptId).select('attempt_id').maybeSingle();
     if(error) throw new Error('Could not persist Find coverage');
+    if(!data) throw new StaleImportWorkError();
   }
   async recordVideo(sourceId:string,attemptId:string,report:VideoCoverage) {
     const {error,data}=await this.admin.from('content_source_import_progress')
@@ -73,6 +74,14 @@ export class SupabaseImportProgressRepository implements ImportProgressRepositor
   async renew(sourceId: string, attemptId: string) {
     const { data, error } = await this.admin.rpc('import_work_renew', { p_source_id: sourceId, p_attempt_id: attemptId })
       .abortSignal(AbortSignal.timeout(10_000));
+    // A transport timeout does not prove ownership was lost. Allow one
+    // fresh fenced renewal within the 60s lease. Never retry an explicit denial.
+    if (error && (!error.code || /^(08|53|57P|PGRST00)/.test(error.code))) {
+      const retry = await this.admin.rpc('import_work_renew', { p_source_id: sourceId, p_attempt_id: attemptId })
+        .abortSignal(AbortSignal.timeout(5000));
+      if (retry.error) throw new Error(retry.error.message);
+      return retry.data === true;
+    }
     if (error) throw new Error(error.message);
     return data === true;
   }

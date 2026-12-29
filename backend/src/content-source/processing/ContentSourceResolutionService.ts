@@ -1,7 +1,7 @@
 import { productPhotoUrl } from '../../product-observation/productPhoto';
 import { withOperation } from '../../finops/meter';
 import { observationFromEvidence } from '../../product-observation/contract';
-import {withFindBudget} from '../../product-intelligence/budget';
+import {withFindBudget,planFindProducts,beginFindProduct} from '../../product-intelligence/budget';
 import {decideFindOffers} from '../../product-observation/merchantActions';
 import { qualifyMerchantEvidence, type MerchantEvidence } from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
@@ -172,8 +172,13 @@ export class ContentSourceResolutionService {
     const imports = await this.userImports.listByContentSourceId(contentSourceId);
     const countryImportId = userImportId ?? imports[0]?.id;
 
+    if(source.mediaKind==='VIDEO'){
+      planFindProducts(products.filter(p=>(!productIds || productIds.includes(p.id)) &&
+        hypothesisMayResolve(p) && (!p.image || !(p.catalogProductId||p.discoveredProductId))).map(p=>p.id));
+    }
     for (const product of products) {
       if(productIds && !productIds.includes(product.id))continue;
+      if(source.mediaKind==='VIDEO')beginFindProduct(product.id);
       const draft = await this.draftForResolve(product, countryImportId, null);
       if(product.evidence.refinedFinding===true && (product.image || (!product.catalogProductId && !product.discoveredProductId)) && product.evaluatedMarkets?.includes(draft.commerceCountry??''))continue;
       const expectation = userIdentityExpectation(draft);

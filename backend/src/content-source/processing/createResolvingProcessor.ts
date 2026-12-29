@@ -36,15 +36,16 @@ export function createResolvingContentSourceProcessor(
   const users = new SupabaseUserRepository(admin);
   const pi = createProductIntelligence(admin, 'content-source', null, 'content-source');
   const reviewEnabled = getEnv('SHARE_SUGGESTIONS_ENABLED') === 'true';
+  const collectImages = Boolean(process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS?.trim());
   const observed = new Map<string, SearchCandidate[]>();
   const resolution = pi
     ? new ContentSourceResolutionService(
         sources,
         createDiscoveredProductService(admin),
         {
-          resolveForUserImport: (drafts) => pi.resolver.resolveForUserImport(drafts, reviewEnabled ? (id, candidates) => {
+          resolveForUserImport: (drafts) => pi.resolver.resolveForUserImport(drafts, reviewEnabled || collectImages ? (id, candidates) => {
             if(observed.size>=100){const oldest=observed.keys().next().value;if(oldest)observed.delete(oldest);}
-            observed.set(id,candidates);
+            observed.set(id,reviewEnabled ? candidates : candidates.filter(hit=>hit.displayThumbnail));
           } : undefined),
           getCatalogProduct: (id) => pi.catalog.getById(id),
         },
@@ -56,7 +57,7 @@ export function createResolvingContentSourceProcessor(
             return resolveCountryCode({profile:user?.country,deviceLocale:typeof user?.extensions?.shoppingLocale==='string'?user.extensions.shoppingLocale:user?.language});
           },
         },
-        reviewEnabled || process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS?.trim() ? createReviewAssessment(admin, observed) : undefined,
+        reviewEnabled || collectImages ? createReviewAssessment(admin, observed) : undefined,
       )
     : null;
 

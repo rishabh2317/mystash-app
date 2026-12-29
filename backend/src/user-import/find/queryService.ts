@@ -1,4 +1,4 @@
-import { modelPhotos, type PhotoRequest } from '../../product-observation/modelPhoto';
+import { boundPhotos, modelPhotos, type PhotoRequest } from '../../product-observation/modelPhoto';
 import { productPhotoUrl } from '../../product-observation/productPhoto';
 import {PlaceService} from '../../place/PlaceService';
 import {SupabasePlaceRepository} from '../../place/SupabasePlaceRepository';
@@ -178,15 +178,17 @@ export class FindQueryService {
   }
   async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
   private async representativePhotos<T extends PhotoRequest>(rows:T[]) {
-    const [similar, models] = await Promise.all([this.similarPhotos(rows), modelPhotos(this.db, rows)]);
+    const [similar, models, bound] = await Promise.all([
+      this.similarPhotos(rows), modelPhotos(this.db, rows), boundPhotos(this.db, rows),
+    ]);
     return similar.map(row => {
-      const imageUrl = row.imageUrl ? productPhotoUrl(row.imageUrl) : null;
+      const imageUrl = row.imageUrl ? productPhotoUrl(row.imageUrl) : bound.get(row.identityKey ?? '') ?? null;
       const reference = models.get(row.id);
       return reference && reference !== imageUrl ? {...row, imageUrl, similarImage:reference} : {...row, imageUrl};
     });
   }
   private async similarPhotos<T extends PhotoRequest>(rows:T[]) {
-    const unresolved = rows.filter(row=>!row.imageUrl);
+    const unresolved = rows.filter(row=>!row.imageUrl && !row.identityKey && !row.exact);
     if(!unresolved.length || !process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS?.trim()) return rows;
     // IDs are from the preceding owner-authorized read. This optional projection
     // can fail without dropping the private finding or delaying provider work.

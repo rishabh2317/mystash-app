@@ -468,7 +468,8 @@ export class ProductResolver {
       nonProductDestinationCount: merchantEvidence.filter(e => e.reason === 'not_product_destination').length,
       unresolvedCandidateCount: merchantEvidence.filter(e => e.state === 'UNRESOLVED').length,
     });
-    if (!promoteOnMiss && searchResult.kind === 'Succeeded') onSearchCandidates?.(draft.draftId, searchResult.candidates);
+    if (!promoteOnMiss && searchResult.kind === 'Succeeded') onSearchCandidates?.(draft.draftId,
+      [...searchResult.candidates,...(searchResult.displayCandidates??[])]);
     if (searchResult.kind === 'Failed') {
       emitPiEvent('search.failed', {
         draftId: draft.draftId,

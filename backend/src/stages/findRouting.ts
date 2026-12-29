@@ -1,3 +1,4 @@
+import { typesIn } from '../product-intelligence/search/productIdentityCompatibility';
 import { observationFromEvidence } from '../product-observation/contract';
 import type { ProductCandidate } from '../domain/types';
 import type { ExtractedPlaceMention as Place } from '../place/parseReasonerPayload';
@@ -18,6 +19,8 @@ const productTopic =
   /\b(outfits?|what i wore|shop (?:my|the)|haul|shop the look|products?|unboxing|gadgets?|gear list|buy now|affiliate links?)\b/i;
 export function expectedCount(text: string): number {
   const words = ['', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  // Mask the whole rating, including its denominator, before finding a list.
+  text = text.replace(/\b\d+(?:[.,]\d+)?\s*(?:\/|out of)\s*\d+(?:[.,]\d+)?\b|\b\d+[.,]\d+\b/gi, ' ');
   const match =
     /\b(?:top|best|all|these|my|the)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)\b(?![,.]\d)|\b(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten)[ -]+(?:different |best )?(?:watches|watch collection|products?|earbuds|items?|models?|spots?|places?|restaurants?|cafes?|mentioned|picks?|outfits?|hotels?|cameras?)\b/i.exec(
       text,
@@ -69,11 +72,30 @@ export function reconcileVenues(rows: Place[], source: string, ocr: string[] = [
     rows.flatMap((r) => (r.city && norm(source).includes(norm(r.city)) ? [r.city] : [])),
   );
   const city = cities.size === 1 ? [...cities][0] : null;
+  // Only inherit a single explicit list location repeated in the caption.
+  const heading = source.split('\n')[0]?.trim() ?? '';
+  const location =
+    /\b(?:spots|places|restaurants|cafes|cafés|hotels|bars|dining)\s+in\s+#?([\p{L}][\p{L} .'’-]{1,45})[!?]*$/iu
+      .exec(heading)?.[1]
+      ?.trim();
+  const tags = Array.from(source.matchAll(/#([\p{L}]+)/gu), (m) => norm(m[1]!));
+  const sharedCity =
+    location &&
+    tags.includes(norm(location)) &&
+    !/\b(?:and|or|near|vs|from|to)\b/i.test(location) &&
+    !/\s(?:in|near|from|to)\s+#?[\p{Lu}]/u.test(source.replaceAll(location, '_')) &&
+    rows.every((row) => !row.city || foldLocation(row.city) === foldLocation(location))
+      ? location
+      : null;
   for (const row of rows) {
     const pinned = pins.some((n) => norm(n) === norm(row.name));
+    const grounded =
+      sharedCity && !row.city && !row.locality && !row.mentionedAddress && row.sources.includes('VISION')
+        ? { ...row, city: sharedCity, evidence: { ...row.evidence, cityProvenance: 'title_and_hashtag' } }
+        : row;
     const r = pinned
-      ? { ...row, city: row.city || city, evidence: { ...row.evidence, captionPin: true } }
-      : row;
+      ? { ...grounded, city: grounded.city || city, evidence: { ...grounded.evidence, captionPin: true } }
+      : grounded;
     const sign =
       r.sources.includes('TRANSCRIPT') && !pinned && r.locality ? numberedSign(r.name, ocr) : undefined;
     const current = sign ? { ...r, evidence: { ...r.evidence, signCandidate: sign } } : r;
@@ -125,13 +147,27 @@ export function routeIntent(source: string, scope: BranchScope) {
   return {
     venue,
     venueOnly: venue && (!scope.products || !productTopic.test(source)),
-    expected: expectedCount(source),
+    expected:
+      expectedCount(source) ||
+      (venue &&
+      /\b(?:best|top|favorite|favourite|must[- ]visit)\b[^\n.!?]{0,40}\b(?:spots|places|restaurants|caf[eé]s|hotels|bars)\b/i.test(
+        source.split('\n')[0] ?? '',
+      )
+        ? 2
+        : 0),
   };
 }
 
 export function relevantProducts(rows: ProductCandidate[], source: string, scope: BranchScope) {
   if (!scope.products) return [];
   const { venueOnly, expected } = routeIntent(source, scope);
+  rows = rows.map((row) => ({ ...row }));
+  const heading = source.split('\n')[0] ?? '';
+  const types = typesIn(heading.replace(/\btws\b/gi, 'earbuds'));
+  const listType =
+    rows.length > 1 && types.size === 1 && !/\b(?:vs|versus|accessories|cases|covers)\b/i.test(heading)
+      ? Array.from(types)[0]
+      : undefined;
   const byId = new Map<string, ProductCandidate>();
   const hasModels = rows.some((r) => r.model);
   const described = new Set(
@@ -144,9 +180,51 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
       .map((r) => norm(r.name)),
   );
   for (const r of rows) {
-    const n = norm(r.name);
+    let n = norm(r.name);
+    if (
+      listType &&
+      r.brand &&
+      r.model &&
+      r.sources.includes('METADATA') &&
+      !typesIn(n).size &&
+      !/\b(?:case|charger|cable|cover)\b/.test(n)
+    ) {
+      const evidence =
+        typeof r.evidence === 'string'
+          ? {
+              summary: r.evidence,
+              frames: [],
+              frameCount: 0,
+              logoHits: [],
+              transcriptMentions: false,
+              ocrMentions: false,
+            }
+          : r.evidence;
+      r.evidence = { ...evidence, discoveryProductType: listType };
+    }
+    if (
+      typeof r.evidence === 'object' &&
+      r.evidence.videoIdentityEvidence === 'gemini_visual' &&
+      /^(?:sneakers?|shoes?|boots?|watches|watch|earbuds?)$/.test(n)
+    ) {
+      const traits =
+        observationFromEvidence(r.evidence)
+          ?.attributes.filter(
+            (a) =>
+              a.origin === 'observed' &&
+              ['colour', 'color', 'material'].includes(a.attribute) &&
+              /^[\p{L} -]{2,28}$/u.test(a.value),
+          )
+          .map((a) => a.value) ?? [];
+      if (traits.length) {
+        r.name = [...new Set([...traits, r.name])].join(' ');
+        n = norm(r.name);
+      }
+    }
     if (!n) continue;
     if (venueOnly && !(r.model || (r.brand && norm(source).includes(n)))) continue;
+    // Do not count a co-branding badge as a separate audio product.
+    if (hasModels && /^sound by [a-z]+$/.test(n)) continue;
     if (
       hasModels &&
       !r.model &&
@@ -175,6 +253,33 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
       [...described].some((label) => label.endsWith(' ' + n))
     )
       continue;
+    // Drop a bare category only when there is a single better view of that type.
+    // Keep independent markings, colours and actual variants.
+    if (
+      !r.model &&
+      !ev?.videoIdentityEvidence &&
+      !ev?.discoveryStyleCode &&
+      !attrs.some((a) => /^(colour|color|pattern|size|style|material)$/i.test(a.attribute)) &&
+      /^(?:sneakers?|shoes?|boots?|watch(?:es)?|earbuds?|headphones?)$/.test(n) &&
+      expected <= 1
+    ) {
+      const type = n.replace(/(?:ches|s)$/, (m) => (m === 'ches' ? 'ch' : ''));
+      const views = rows.filter(
+        (other) =>
+          other !== r &&
+          typeof other.evidence === 'object' &&
+          other.evidence.videoIdentityEvidence === 'gemini_visual' &&
+          (!r.brand || norm(other.brand ?? '') === norm(r.brand)) &&
+          norm(other.name)
+            .split(' ')
+            .some((token) => [type, type + 's', type + 'es'].includes(token)),
+      );
+      if (views.length === 1) {
+        const view = views[0]!;
+        if (!view.price && r.price) view.price = r.price;
+        continue;
+      }
+    }
     const variant = attrs
       .filter((a) => /^(color|colour|size|capacity|variant|pattern)$/i.test(a.attribute))
       .map((a) => a.attribute + '=' + norm(a.value))

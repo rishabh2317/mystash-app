@@ -314,7 +314,8 @@ export class ContentSourceProcessor {
         warmPhotos = true;
       }));
       const [placeOutcome, productOutcome] = await Promise.all([placesTask, productsTask!]);
-      if (scoped && reporting) await this.deps.progress?.setScope?.(claimed.id, reporting.attemptId, completedScope);
+      if (scoped && reporting && (completedScope.products !== scope.products || completedScope.places !== scope.places))
+        await this.deps.progress?.setScope?.(claimed.id, reporting.attemptId, completedScope);
       if (extracted.youtubeRetryAt && !scope.products && completedScope.places) throw new YoutubeRateLimited(extracted.youtubeRetryAt);
       if (placeOutcome.status === 'rejected') {
         if (placeOutcome.reason instanceof YoutubeEvidenceExhausted) throw placeOutcome.reason;
@@ -328,6 +329,11 @@ export class ContentSourceProcessor {
       const attachedCount = typeof productOutcome.value === 'number' ? productOutcome.value : 0;
       if (scope.products && this.deps.resolution && (await liveInterest()).products) {
         const products = await this.deps.sources.listProducts(claimed.id);
+        if (videoReport) {
+          const present = products.filter(p => /^https?:\/\//i.test(p.image ?? '')).length;
+          await localEvent('find_video_photos', { products: products.length, photos_present: present,
+            photos_missing: products.length - present });
+        }
         if (products.some(p => (p.catalogProductId || p.discoveredProductId) && !/^https?:\/\//i.test(p.image ?? ''))) {
           if (reporting) await this.deps.progress?.finish(claimed.id, reporting.attemptId, 'products', 'failed');
           // Keep the card and allow explicit retry without replaying a paid extraction automatically.

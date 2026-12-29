@@ -248,7 +248,7 @@ function colorsIn(value: string | null | undefined): Set<string> {
   return found;
 }
 
-function typesIn(value: string | null | undefined): Set<string> {
+export function typesIn(value: string | null | undefined): Set<string> {
   const found = new Set<string>();
   for (const token of tokensOf(value)) {
     const type = PRODUCT_TYPES[token];

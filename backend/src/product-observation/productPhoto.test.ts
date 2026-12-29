@@ -1,7 +1,16 @@
+import {merchantIllustration} from './representativeImage';
+import type {SearchCandidate} from '../product-intelligence/domain/types';
+
+test('normalizes case and dashes but never borrows another model',async()=>{
+ const {db}=mock([{...row,brand:'ACME',model:'Orbit-2'}]);
+ assert.ok((await modelPhotos(db,[possible])).has('one'));
+ assert.equal((await modelPhotos(db,[{...possible,discoverySeed:{brand:'Acme',model:'Orbit 3'}}])).size,0);
+});
+
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {productPhotoUrl,originalPhotoUrl} from './productPhoto';
-import {modelPhotos, type PhotoRequest} from './modelPhoto';
+import {boundPhotos,modelPhotos, type PhotoRequest} from './modelPhoto';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 const asset = 'https://images.example.com/transform/12345678-1234-1234-1234-123456789abc/front';
@@ -42,4 +51,32 @@ test('no substitutions, private media, untrusted provenance or failures leak int
   const unused=mock([row]);
   await modelPhotos(unused.db,[{...possible,exact:true},{...possible,discoverySeed:undefined}]);
   assert.deepEqual(unused.filters,[]);
+});
+
+test('merchant thumbnails remain display-only and require approved public assets and the right model',()=>{
+ const old=process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS;
+ try {
+  process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS='images.example.com';
+  const hit={displayThumbnail:asset,merchantUrl:'https://www.example.com/product/123',title:'Acme Orbit 2 Speaker'} as SearchCandidate;
+  assert.equal(merchantIllustration(possible,[hit])?.role,'similar');
+  for(const displayThumbnail of [asset+'?token=test',asset.replace('images.','bad.'),'http://127.0.0.1/test'])
+    assert.equal(merchantIllustration(possible,[{...hit,displayThumbnail}]),null);
+  for(const title of ['Acme Orbit 22','Acme Orbit 2 Pro','Case for Acme Orbit 2','Other Orbit 2'])
+    assert.equal(merchantIllustration(possible,[{...hit,title}]),null);
+  assert.equal(merchantIllustration({...possible,exact:true},[hit]),null);
+ } finally {
+  if(old===undefined)delete process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS;
+  else process.env.FIND_REUSABLE_PRODUCT_IMAGE_HOSTS=old;
+ }
+});
+
+test('reads a newly enriched photo only for the authorized identity and rejects signed URLs',async()=>{
+ const id='12345678-1234-1234-1234-123456789abc';
+ const query={from:()=>query,select:()=>query,in:()=>query,eq:()=>query,is:()=>query,
+  abortSignal:async()=>({data:[{id,image_url:asset},{id:'foreign',image_url:asset}]})};
+ const db=query as unknown as SupabaseClient;
+ const photos=await boundPhotos(db,[{...possible,identityKey:'d:'+id},{...possible,identityKey:'c:'+id,imageUrl:asset}]);
+ assert.deepEqual([...photos],[['d:'+id,asset]]);
+ query.abortSignal=async()=>({data:[{id,image_url:asset+'?token=private'}]});
+ assert.equal((await boundPhotos(db,[{...possible,identityKey:'c:'+id}])).size,0);
 });

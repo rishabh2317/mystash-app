@@ -288,6 +288,12 @@ it('uses the depicted identity only and keeps a style code scoped to the item in
   const signed={...receipts.cafe,item:'coffee house',placeName:"Altaf's Cafe",landmarkFeatures:[],
     visibleEvidence:"Depicted venue: Altaf's Cafe. Painted lettering over the entrance."};
   assert.equal(findings(visualRows([signed],both)).places[0].name,"Altaf's Cafe");
+  const overlay={...signed,inscriptionLocation:'venue name overlay'};
+  assert.equal(findings(visualRows([overlay],both)).places[0]?.name,"Altaf's Cafe");
+  assert.throws(()=>visualRows([{...overlay,visibleEvidence:'Sponsor in the background'}],both));
+  const comma={...overlay,locality:'Amsterdam',visibleEvidence:"Depicted venue: Altaf's Cafe, shown with an awning in Amsterdam"};
+  assert.equal(findings(visualRows([comma],both)).places[0]?.locality,'Amsterdam');
+  assert.throws(()=>visualRows([{...comma,visibleEvidence:"Depicted venue: Altaf's Cafe Plus, shown in Amsterdam"}],both));
   const sponsor=findings(visualRows([{...sample,inscriptionLocation:'background sponsor banner'}],both)).products[0];
   assert.equal(sponsor.brand,null);assert.equal(sponsor.model,null);
   const product={...receipts.rows[1],styleCode:'7521/263/700',inscription:'STYLE 7521/263/700'};

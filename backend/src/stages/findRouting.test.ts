@@ -84,3 +84,56 @@ it('retains v1 defaults while bounding long clips and sampling rate', () => {
   assert.equal(meta(112).fps * 112, 60);
   assert.equal(meta(240).endOffset, '180s');
 });
+
+it('ignores scores even when the denominator precedes a venue noun', () => {
+  assert.equal(expectedCount('10/10 spot in Pune'), 0);
+  assert.equal(expectedCount('9.5 out of 10 places. Top three cafes'), 3);
+});
+it('grounds visual stops only in a consistent city list', () => {
+  const [base] = reconcileVenues([], '📍Aster - food');
+  const row = { ...base!, sources: ['VISION'] as ['VISION'], city: null };
+  const source = 'Best Food Spots in Amsterdam\nFavorite spot in #Amsterdam?';
+  assert.equal(reconcileVenues([row], source)[0]?.city, 'Amsterdam');
+  assert.ok(!reconcileVenues([row], source.split('\n')[0]!)[0]?.city);
+  assert.ok(!reconcileVenues([row, { ...row, name: 'Otra', city: 'Paris' }], source)[0]?.city);
+});
+it('folds a bare category into one visual description and retains different styles', () => {
+  const view = findings([
+    {
+      kind: 'product',
+      item: 'Red sneakers',
+      seconds: 1,
+      visibleEvidence: 'red leather',
+      landmarkFeatures: [],
+      inscription: '',
+      inscriptionLocation: '',
+      brand: '',
+      model: '',
+      colour: 'red',
+      material: '',
+    },
+  ]).products[0]!;
+  const list = relevantProducts([item('Sneaker'), view], 'Sneaker', both);
+  assert.deepEqual(
+    list.map((r) => r.name),
+    ['Red sneakers'],
+  );
+  assert.equal(
+    relevantProducts([view, { ...view, name: 'White sneakers' }], 'Top 2 sneakers', both).length,
+    2,
+  );
+});
+
+it('requires multiple distinct names before a plural best-of venue list can finish', () => {
+  assert.equal(routeIntent('Best Food Spots in Amsterdam', both).expected, 2);
+  assert.equal(routeIntent('Best 5 Food Spots in Amsterdam', both).expected, 5);
+  assert.equal(routeIntent('10/10 spot in Pune', both).expected, 0);
+});
+
+it('uses a focused list type as a search hint without rewriting an identity', () => {
+  const rows = [{ ...item('Echo Aura 2'), brand: 'Echo', model: 'Aura 2' }, item('Other item')];
+  const [lead] = relevantProducts(rows, 'Best earbuds this year', both);
+  assert.equal(lead?.name, rows[0]?.name);
+  assert.equal(typeof lead?.evidence === 'object' && lead.evidence.discoveryProductType, 'earbuds');
+  assert.equal(relevantProducts(rows, 'earbuds vs headphones', both)[0]?.evidence, 'title');
+});

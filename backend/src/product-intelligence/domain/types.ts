@@ -83,6 +83,8 @@ export type NormalizedProduct = {
 
 /** Normalized search hit — never Google/Serper-specific fields. */
 export type SearchCandidate = {
+  /** Approved Find illustration only. Never part of merchant identity or hero selection. */
+  displayThumbnail?: string;
   attributes?:import('../../product-observation/contract').ProductAttribute[];
   merchant: string | null;
   merchantUrl: string;
@@ -125,6 +127,7 @@ export type SearchCandidate = {
 };
 
 export type SearchSucceeded = {
+  displayCandidates?: SearchCandidate[];
   reference?: import('../search/productReference').ProductReference | null;
   kind: 'Succeeded';
   candidates: SearchCandidate[];

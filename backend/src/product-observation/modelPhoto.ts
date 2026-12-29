@@ -9,7 +9,22 @@ export type PhotoRequest = {
 };
 type PhotoRow = { name: string; brand: string; model: string; image_url: string; hero: {source?:string;value?:string} | null };
 
-function reference(row: PhotoRequest) {
+export const photoKey = (value: string) => value.normalize('NFKC').toLowerCase().replace(/[‐‑–—_-]+/g,' ').replace(/\s+/g,' ').trim();
+function aliases(values:string[]) {
+  const result = new Set(values);
+  let bytes = encodeURIComponent([...result].join(',')).length;
+  for(const value of values) {
+    for(const alias of [photoKey(value),value.toUpperCase(),photoKey(value).replace(/\b\p{L}/gu,c=>c.toUpperCase()),value.replace(/-/g,' ')]) {
+      if(result.has(alias))continue;
+      const size=encodeURIComponent(alias).length+3;
+      if(bytes+size>3000)continue;
+      bytes+=size;
+      result.add(alias);
+    }
+  }
+  return [...result];
+}
+export function photoReference(row: PhotoRequest) {
   const brand = (row.discoverySeed?.brand ?? row.brand)?.trim();
   if (!brand || brand.length > 80 || row.exact || row.identityKey) return null;
   // Saved private snapshots expose the branded title but may omit the model field.
@@ -25,7 +40,7 @@ function reference(row: PhotoRequest) {
 export async function modelPhotos(db: SupabaseClient, rows: PhotoRequest[]): Promise<Map<string,string>> {
   const photos = new Map<string,string>();
   const requests = rows.flatMap(row => {
-    const expected = reference(row);
+    const expected = photoReference(row);
     return expected ? [{id:row.id, expected}] : [];
   }).slice(0, 24);
   if (!requests.length) return photos;
@@ -34,13 +49,13 @@ export async function modelPhotos(db: SupabaseClient, rows: PhotoRequest[]): Pro
     const {data,error} = await db.from('catalog_products')
       .select('name,brand,model,image_url,hero:metadata->field_provenance->heroImage')
       .eq('status','ACTIVE').eq('verification_status','VERIFIED')
-      .in('brand',[...new Set(requests.map(r=>r.expected.brand))])
-      .in('model',[...new Set(requests.map(r=>r.expected.model))])
+      .in('brand',aliases(requests.map(r=>r.expected.brand)))
+      .in('model',aliases(requests.map(r=>r.expected.model)))
       .not('image_url','is',null).order('id').limit(48).abortSignal(AbortSignal.timeout(450));
     if (error || !data) return photos;
     for (const {id,expected} of requests) {
       for (const row of data as unknown as PhotoRow[]) {
-        if (row.brand !== expected.brand || row.model !== expected.model ||
+        if (!row.brand || !row.model || photoKey(row.brand) !== photoKey(expected.brand) || photoKey(row.model) !== photoKey(expected.model) ||
             row.hero?.source !== 'merchant' || row.hero.value !== row.image_url) continue;
         const uri = publicImageUrl(row.image_url);
         if (!uri || !assessMerchantIdentity(expected,{title:row.name,brand:row.brand,model:row.model}).ok) continue;
@@ -49,5 +64,29 @@ export async function modelPhotos(db: SupabaseClient, rows: PhotoRequest[]): Pro
       }
     }
   } catch { /* A photo lookup must never block the owner's results on failure. */ }
+  return photos;
+}
+
+// Only keys from the owner-authorized Find projection. Follow canonical enrichment
+// without copying an image into a stale finding or making another merchant call.
+export async function boundPhotos(db: SupabaseClient, rows: PhotoRequest[]) {
+  const photos = new Map<string,string>();
+  const missing = rows.filter(row => !row.imageUrl && /^[cd]:[a-f0-9-]{36}$/i.test(row.identityKey ?? '')).slice(0,100);
+  await Promise.all((['c','d'] as const).map(async prefix => {
+    const ids = [...new Set(missing.filter(row => row.identityKey!.startsWith(prefix+':')).map(row=>row.identityKey!.slice(2)))];
+    if (!ids.length) return;
+    try {
+      const catalog = prefix==='c';
+      const query = db.from(catalog?'catalog_products':'discovered_products').select('id,image_url').in('id',ids);
+      const active = catalog ? query.eq('status','ACTIVE').eq('verification_status','VERIFIED')
+        : query.eq('internal_status','ACTIVE').is('catalog_product_id',null);
+      const {data,error} = await active.abortSignal(AbortSignal.timeout(450));
+      if(error)return;
+      for(const record of data??[]){
+        const uri=publicImageUrl(record.image_url);
+        if(uri && ids.includes(record.id))photos.set(prefix+':'+record.id,productPhotoUrl(uri));
+      }
+    } catch { /* Optional display enrichment. Keep the original finding. */ }
+  }));
   return photos;
 }
