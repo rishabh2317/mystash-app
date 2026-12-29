@@ -1,4 +1,5 @@
-import {admitProductRequest} from '../budget';
+import {getPdpSearchHints} from '../search/pdpSearchHints';
+import {admitProductRequest,shareMerchantRead} from '../budget';
 import { ingestLog } from '../../pipeline/ingestLog';
 import { privateImageContext } from '../../user-import/media/privacy';
 import type { MerchantExtractor } from './MerchantExtractor';
@@ -21,6 +22,12 @@ export class MerchantEnrichmentService {
   constructor(private readonly extractor: MerchantExtractor) {}
 
   async enrich(input: MerchantEnrichmentInput): Promise<MerchantEnrichmentResult> {
+    if(input.creatorLink)return this.read(input);
+    const key=JSON.stringify([getPdpSearchHints().visualMerchantPolicy,input.merchantUrl,input.acceptPartialCache,input.titleHint,input.brandHint,input.categoryHint]);
+    return shareMerchantRead(this,'pages',key,()=>this.read(input),result=>result.kind==='ok');
+  }
+
+  private async read(input: MerchantEnrichmentInput): Promise<MerchantEnrichmentResult> {
     if (!admitProductRequest('pages')) return {kind:'failed',message:'product_budget_exhausted',provider:this.extractor.name};
     const t0 = performance.now();
     const provider = this.extractor.name;

@@ -189,12 +189,20 @@ export function planStage3Timestamps(
   existing: FrameRef[],
   maxTotal: number,
   suggestedTimes: number[] = [],
+  targetTimes: number[] = [],
 ): number[] {
   const remaining = Math.max(0, maxTotal - existing.length);
   const selected = existing.map(frame => frame.timestampMs);
   const suggested = new Set(suggestedTimes.filter(t => Number.isFinite(t) && t >= 0 && t < durationMs));
   const candidates = [...new Set([...suggested,...uniformTimestampsMs(durationMs,maxTotal)])];
   const added: number[] = [];
+  // Give missed label cues at most half of the remaining capacity. Leave
+  // the rest to the existing shot-change and temporal-gap policy.
+  for (const t of targetTimes) {
+    if (added.length >= Math.min(2,Math.floor(remaining/2))) break;
+    if (!Number.isFinite(t) || t < 0 || t >= durationMs || selected.some(s=>Math.abs(s-t)<750)) continue;
+    added.push(t); selected.push(t);
+  }
   while (candidates.length && added.length < remaining) {
     const distance = (time: number) => selected.reduce((min, t) => Math.min(min, Math.abs(t - time)), Infinity);
     const priority = (t: number) => distance(t) < 250 ? -1 : Number(suggested.has(t));

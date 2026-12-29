@@ -1,9 +1,10 @@
+import {assertImportWorkActive} from '../../user-import/workContext';
 import {permittedRepresentative} from '../../product-observation/representativeImage';
-import { localEvent } from '../../finops/meter';
+import { addResource,localEvent } from '../../finops/meter';
 import { meteredFetch } from '../../finops/providers';
 import {getPdpSearchHints} from './pdpSearchHints';
 import {normalizeCountryCode} from '../../merchant-pricing/country';
-import {admitProductRequest,productRequestTimeout,productBudget} from '../budget';
+import {skipUnavailableProvider,shareMerchantRead,videoConsumer,admitProductRequest,productRequestTimeout,productBudget} from '../budget';
 import { ingestLog } from '../../pipeline/ingestLog';
 import type { SearchCandidate, SearchResult } from '../domain/types';
 import type { SearchCandidateCache } from '../interfaces/CatalogRepository';
@@ -43,13 +44,23 @@ export class SerperSearchProvider implements ProductSearchProvider {
 
   async search(query: string): Promise<SearchResult> {
     const country=normalizeCountryCode(getPdpSearchHints().commerceCountry);
+    return shareMerchantRead(this,'searches',JSON.stringify([country,query.trim()]),
+      ()=>this.lookup(query,country),result=>result.kind==='Succeeded');
+  }
+
+  private async lookup(query:string,country:ReturnType<typeof normalizeCountryCode>):Promise<SearchResult>{
     const q = query.trim().toLowerCase()+(country?` [country:${country}]`:'');
     if (!query.trim()) {
       return { kind: 'Succeeded', candidates: [], provider: this.name };
     }
 
     if (this.cache) {
-      const cached = await this.cache.get(q, this.name);
+      const cached = await this.cache.get(q, this.name).catch(error=>{
+        if(!videoConsumer())throw error;
+        assertImportWorkActive();
+        addResource('find_search_cache_read_error');
+        return null;
+      });
       await localEvent('merchant_search_cache',{hit:cached ? 1 : 0});
       if (cached) {
         ingestLog('info', 'search.provider.cache_hit', {
@@ -62,6 +73,10 @@ export class SerperSearchProvider implements ProductSearchProvider {
       }
     }
 
+    if(skipUnavailableProvider(this)){
+      addResource('find_search_skipped_unavailable');
+      return {kind:'Failed',errorKind:'quota',message:'provider_unavailable_for_find',provider:this.name};
+    }
     if (!this.apiKey) {
       ingestLog('warn', 'search.provider.failed', {
         svc: 'product-intelligence',
@@ -110,6 +125,7 @@ export class SerperSearchProvider implements ProductSearchProvider {
 
     if (!res.ok) {
       const errorKind = classifyHttpError(res.status);
+      if([401,403,429].includes(res.status))skipUnavailableProvider(this,true);
       const message = `Serper HTTP ${res.status}`;
       ingestLog('warn', 'search.provider.failed', {
         svc: 'product-intelligence',
@@ -169,7 +185,11 @@ export class SerperSearchProvider implements ProductSearchProvider {
     }
 
     if (this.cache) {
-      await this.cache.set(q, this.name, candidates, this.ttlMs);
+      await this.cache.set(q, this.name, candidates, this.ttlMs).catch(error=>{
+        if(!videoConsumer())throw error;
+        assertImportWorkActive();
+        addResource('find_search_cache_write_error');
+      });
     }
 
     ingestLog('info', 'search.provider.succeeded', {

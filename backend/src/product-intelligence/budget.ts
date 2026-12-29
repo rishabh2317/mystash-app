@@ -1,8 +1,12 @@
+import {videoVersion} from '../stages/findVideoPolicy';
+import {privateImageContext} from '../user-import/media/privacy';
+import {addResource} from '../finops/meter';
+import {assertImportWorkActive} from '../user-import/workContext';
 import {AsyncLocalStorage} from 'node:async_hooks';
 
 type RequestCounts = {searches:number; pages:number; started:number};
 export const productBudget = new AsyncLocalStorage<RequestCounts & {consumer:boolean}>();
-const findBudget = new AsyncLocalStorage<RequestCounts & {publicLookups?:number;pending?:Set<string>;products:Map<string,RequestCounts & {consumer:boolean}>}>();
+const findBudget = new AsyncLocalStorage<RequestCounts & {blocked?:Set<object>;requests?:Map<object,Map<string,Promise<unknown>>>;publicLookups?:number;pending?:Set<string>;products:Map<string,RequestCounts & {consumer:boolean}>}>();
 
 export const FIND_BUDGET = {searches:6,pages:6,deadlineMs:90_000} as const;
 export const PRODUCT_BUDGET = {searches:3,pages:3,deadlineMs:45_000} as const;
@@ -79,4 +83,44 @@ export function admitPublicProductLookup() {
       (scope.publicLookups ?? 0)>=2) return false;
   scope.publicLookups=(scope.publicLookups ?? 0)+1;
   return true;
+}
+
+// Per Find and provider instance only. Never cache a decision, paid admission
+// failure or private upload. Validate each consumer against its own evidence.
+export function videoConsumer() {
+  return videoVersion.getStore()==='v2' && productBudget.getStore()?.consumer===true && !privateImageContext.getStore();
+}
+export async function shareMerchantRead<T>(provider:object,kind:'pages'|'searches',key:string,
+    load:()=>Promise<T>,reusable:(result:T)=>boolean):Promise<T>{
+  const scope=findBudget.getStore();
+  if(!scope || !videoConsumer())return load();
+  assertImportWorkActive();
+  const requests=scope.requests??=new Map();
+  let group=requests.get(provider);
+  if(!group){group=new Map();requests.set(provider,group);}
+  const existing=group.get(key);
+  if(existing){
+    addResource('find_shared_'+kind);
+    const result=await existing as T;
+    assertImportWorkActive();
+    return structuredClone(result);
+  }
+  if(group.size>=12)return load();
+  const pending=load();
+  group.set(key,pending);
+  try{
+    const value=await pending;
+    assertImportWorkActive();
+    if(!reusable(value))group.delete(key);
+    return structuredClone(value);
+  }catch(error){group.delete(key);throw error;}
+}
+
+// An auth or rate-limit response should not cost another call for each later card.
+// Read the normal cache before checking this per-operation state.
+export function skipUnavailableProvider(provider:object, mark=false){
+  const scope=findBudget.getStore();
+  if(!scope||!videoConsumer())return false;
+  if(mark)(scope.blocked??=new Set()).add(provider);
+  return !!scope.blocked?.has(provider);
 }

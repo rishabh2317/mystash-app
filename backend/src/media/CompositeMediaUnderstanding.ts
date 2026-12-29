@@ -1,3 +1,4 @@
+import { addResource } from '../finops/meter';
 import type { MediaUnderstandingProvider, MediaUnderstandingInput } from './MediaUnderstandingProvider';
 import type { MediaUnderstandingResult } from '../domain/types';
 import type { VisionProvider } from '../providers/vision/VisionProvider';
@@ -25,6 +26,7 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
   ) {}
 
   private cropsAttempted = 0;
+  private readonly sampled = {ocr: new Set<number>(), logo: new Set<number>()};
 
   async recoverIdentifiers(input:MediaUnderstandingInput, facts:MediaUnderstandingResult) {
     const crops=await readObjectCrops(input,facts.objects,this.ocr,this.maxCrops-this.cropsAttempted,true);
@@ -45,14 +47,14 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
     // Cloud Vision operations across both stages of this extraction.
     const sample = (kind: 'ocr' | 'logo') => {
       if (!this.cloudFrames) return frames;
-      const count = Math.min(frames.length, this.cloudFrames[kind]);
-      this.cloudFrames[kind] -= count;
-      if (kind==='ocr' && input.targetTimes?.length && count) {
-        const wanted = new Set(input.targetTimes);
-        const priority = frames.filter(f=>wanted.has(f.timestampMs));
-        if(priority.length)return [...priority,...frames.filter(f=>!wanted.has(f.timestampMs))].slice(0,count);
-      }
-      return Array.from({length:count}, (_,i)=>frames[Math.floor((i+0.5)*frames.length/count)]!);
+      const reserve = kind==='ocr' && input.reserveLateOcr && this.cloudFrames.ocr>1 ? 1 : 0;
+      const chosen = cloudSamples(frames,this.cloudFrames[kind]-reserve,
+        kind==='ocr'?input.targetTimes:undefined,this.sampled[kind]);
+      this.cloudFrames[kind]-=chosen.length;
+      for(const frame of chosen)this.sampled[kind].add(frame.timestampMs);
+      addResource('find_'+kind+'_frames',chosen.length);
+      if(reserve)addResource('find_ocr_reserved');
+      return chosen;
     };
     const ocrFrames = sample('ocr'), logoFrames = sample('logo');
     const [visionR, ocrR, logoR, sceneR] = await Promise.allSettled([
@@ -146,4 +148,23 @@ export class CompositeMediaUnderstanding implements MediaUnderstandingProvider {
 
     return result;
   }
+}
+
+// Selection affects auxiliary cloud calls only. Keep the main frame set intact.
+export function cloudSamples(frames:MediaUnderstandingInput['frames'],limit:number,targets:number[]=[],
+  seen=new Set<number>()) {
+  const unique=new Map(frames.map(f=>[f.timestampMs,f]));
+  const pool=[...unique.values()].filter(f=>!seen.has(f.timestampMs));
+  const picked:typeof frames=[];
+  for(const target of targets) {
+    if(picked.length>=limit)break;
+    const near=pool.filter(f=>Math.abs(f.timestampMs-target)<=500 &&
+      !picked.some(p=>p.timestampMs===f.timestampMs))
+      .sort((a,b)=>Math.abs(a.timestampMs-target)-Math.abs(b.timestampMs-target))[0];
+    if(near)picked.push(near);
+  }
+  const rest=pool.filter(f=>!picked.some(p=>p.timestampMs===f.timestampMs));
+  const count=Math.min(rest.length,limit-picked.length);
+  for(let i=0;i<count;i++)picked.push(rest[Math.floor((i+0.5)*rest.length/count)]);
+  return picked;
 }

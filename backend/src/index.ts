@@ -11,7 +11,7 @@ import {registerPublicStashRoutes} from './public-stash/routes';
 import { registerFindRoutes } from './user-import/find/routes';
 import { registerPrivateImageRoutes } from './user-import/media/routes';
 import {schemaReadiness} from './user-import/find/readiness';
-import { assertFindSchema } from './user-import/find/schema';
+import { assertSharedSchema, assertVideoSchema } from './user-import/find/schema';
 import { analyticsContextMiddleware } from './analytics/context';
 import { registerAnalyticsRoutes } from './analytics/routes';
 import { Buffer } from 'node:buffer';
@@ -95,12 +95,24 @@ if (process.env.MYSTASH_DIAGNOSTICS_WORKER_PROBE==='true') {
 }
 
 app.get('/live',(_req,res)=>res.status(200).json({ok:true}));
-const findSchemaReady = schemaReadiness(()=>assertFindSchema(createSupabaseAdmin()),error=>{
+const sharedSchemaReady = schemaReadiness(()=>assertSharedSchema(createSupabaseAdmin()),error=>{
+  logger.warn({message:error instanceof Error?error.message:'Schema unavailable'},'shared.schema.not_ready');
+});
+const findSchemaReady = schemaReadiness(()=>assertVideoSchema(createSupabaseAdmin()),error=>{
   logger.warn({message:error instanceof Error?error.message:'Schema unavailable'},'find.schema.not_ready');
 });
-registerApiHealth(app, () => findSchemaReady.available());
+registerApiHealth(app, () => sharedSchemaReady.available());
 app.use(async (_req, res, next) => {
-  if (!(await findSchemaReady.available())) { res.status(503).json({ error: 'Find schema incompatible', ready: false }); return; }
+  if (!(await sharedSchemaReady.available())) { res.status(503).json({ error: 'Find schema incompatible', ready: false }); return; }
+  next();
+});
+
+// Fail closed for video admission while keeping existing results and unrelated APIs available.
+app.all(['/health/find','/imports','/imports/accept','/imports/:importId/retry','/finds/:findId/retry'],async (req,res,next)=>{
+  if ((req.method==='POST'||req.path==='/health/find') && !(await findSchemaReady.available())) {
+    res.status(503).json({error:'Find video schema unavailable',ready:false});
+    return;
+  }
   next();
 });
 
@@ -717,7 +729,7 @@ app.post('/ingest', async (req, res) => {
 
 if (process.env.MYSTASH_POOL_ROLE !== 'api' && getEnv('INGEST_WORKER_EMBEDDED') !== 'false') {
   void (async () => {
-    await findSchemaReady.whenReady;
+    await Promise.all([sharedSchemaReady.whenReady,findSchemaReady.whenReady]);
     try {
       const worker = await startEmbeddedIngestPipelineWorker();
       if (worker) trackFreeTestWorker(worker);

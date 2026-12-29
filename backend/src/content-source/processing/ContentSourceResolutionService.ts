@@ -1,7 +1,8 @@
+import { videoVersion } from '../../stages/findVideoPolicy';
 import { productPhotoUrl } from '../../product-observation/productPhoto';
 import { withOperation } from '../../finops/meter';
 import { observationFromEvidence } from '../../product-observation/contract';
-import {withFindBudget,planFindProducts,beginFindProduct} from '../../product-intelligence/budget';
+import {withFindBudget,planFindProducts,beginFindProduct,FIND_BUDGET} from '../../product-intelligence/budget';
 import {decideFindOffers} from '../../product-observation/merchantActions';
 import { qualifyMerchantEvidence, type MerchantEvidence } from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
@@ -167,14 +168,21 @@ export class ContentSourceResolutionService {
   private async validateAndAttach(contentSourceId: string, userImportId?: string, productIds?:readonly string[], repairBoundPhotos = false): Promise<void> {
     const source = await this.sources.findById(contentSourceId);
     if (!source) return;
-    const products = await this.resolutionProducts(source.id, source.mediaKind === 'IMAGE');
+    let products = await this.resolutionProducts(source.id, source.mediaKind === 'IMAGE');
     const processorVersion = getPipelineConfig().pipelineVersion;
     const imports = await this.userImports.listByContentSourceId(contentSourceId);
     const countryImportId = userImportId ?? imports[0]?.id;
 
     if(source.mediaKind==='VIDEO'){
-      planFindProducts(products.filter(p=>(!productIds || productIds.includes(p.id)) &&
-        hypothesisMayResolve(p) && (!p.image || !(p.catalogProductId||p.discoveredProductId))).map(p=>p.id));
+      const eligible=products.filter(p=>(!productIds || productIds.includes(p.id)) &&
+        hypothesisMayResolve(p) && (!p.image || !(p.catalogProductId||p.discoveredProductId)));
+      if(videoVersion.getStore()==='v2' && eligible.length>FIND_BUDGET.pages){
+        const ids=new Set(eligible.map(p=>p.id));
+        const ranked=prioritizeMerchantReads(eligible);
+        let cursor=0;
+        products=products.map(p=>ids.has(p.id)?ranked[cursor++]:p);
+      }
+      planFindProducts(eligible.map(p=>p.id));
     }
     for (const product of products) {
       if(productIds && !productIds.includes(product.id))continue;
@@ -585,4 +593,14 @@ export function toUserProductDraft(product: ContentSourceProductRecord, privateI
     sources: product.sources,
     evidence: product.evidence,
   };
+}
+
+// Only change work order on oversubscribed batches. Persisted display order is untouched.
+export function prioritizeMerchantReads<T extends Pick<ContentSourceProductRecord,'brand'|'model'|'evidence'|'merchantUrl'>>(products:T[]) {
+  const score=(p:T)=>{
+    const identifiers=observationFromEvidence(p.evidence)?.identifiers??[];
+    return Number(identifiers.some(id=>id.scheme==='gtin'||(id.scheme==='mpn'&&p.brand)))*4+
+      Number(Boolean(p.brand&&p.model))*2+Number(Boolean(p.merchantUrl));
+  };
+  return products.map(p=>({p,rank:score(p)})).sort((a,b)=>b.rank-a.rank).map(row=>row.p);
 }

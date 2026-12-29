@@ -579,7 +579,7 @@ export async function runProgressiveExtract(
           const extracted = await (runtime.adaptiveFrames ?? extractAdaptiveFrames)({
             videoPath: videoLocal,
             outDir: path.join(workDir, 'frames_s2'),
-            scanShots: includePlaces,
+            scanShots: includePlaces || v2,
             ...(v2 && targetTimes.length && {targetTimes}),
             ingestId: correlationId,
           });
@@ -596,7 +596,9 @@ export async function runProgressiveExtract(
             frames,
           });
           frames = uploaded.frames;
-          media = await abortImportOperation(mu.analyze({ frames, ingestId: correlationId, traceId, ...(v2 && targetTimes.length && {targetTimes}) }));
+          media = await abortImportOperation(mu.analyze({ frames, ingestId: correlationId, traceId, ...(v2 && targetTimes.length && {targetTimes}),
+            ...(v2 && !recovery && frames.length < cfg.stage3MaxFrames && {reserveLateOcr:
+              targetTimes.some(t=>t>=0 && t<durationMs && !frames.some(f=>Math.abs(f.timestampMs-t)<750))}) }));
           ctx = builder.build({
             platform,
             externalVideoId,
@@ -637,7 +639,7 @@ export async function runProgressiveExtract(
     if ((!v2 || (media && !coverage.declined && !venueListCovered && !(intent.venueOnly && decision.placesSettled))) && !recovery && (includePlaces ? decision.needsSharedEnrichment : !gate.pass) && videoLocal) {
       try {
         const maxTotal = cfg.stage3MaxFrames;
-        const missingTs = planStage3Timestamps(durationMs || 15_000, frames, maxTotal, suggestedTimes);
+        const missingTs = planStage3Timestamps(durationMs || 15_000, frames, maxTotal, suggestedTimes, v2 ? targetTimes : []);
         let newFrames: FrameRef[] = [];
         if (missingTs.length > 0 && workDir && (!v2 || await admit('deep'))) {
           const more = await (runtime.moreFrames ?? extractFramesAtTimestamps)({
@@ -661,6 +663,7 @@ export async function runProgressiveExtract(
         if (newFrames.length > 0) {
           const incremental = await abortImportOperation(mu.analyze({
             frames: newFrames,
+            ...(v2 && targetTimes.length && {targetTimes}),
             ingestId: correlationId,
             traceId,
           }));
