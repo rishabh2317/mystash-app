@@ -94,7 +94,8 @@ export class ContentSourceProcessor {
       });
     }
     if (privateSource?.mediaKind==='VIDEO' && !videoVersion.getStore()) {
-      const version=assignedVersion(privateSource.id);
+      const version = process.env.FIND_VIDEO_VERSION === 'both' && privateSource.findVersion
+        ? privateSource.findVersion : assignedVersion(privateSource.id);
       return videoVersion.run(version,async()=>{
         if (version==='v2' || process.env.FIND_VIDEO_VERSION==='both') await localEvent('find_video_version',{version:version==='v2'?2:1});
         return this.processClaim(data,ctx,privateSource);

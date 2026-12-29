@@ -1,3 +1,4 @@
+import { storedVideoId } from './domain/identity';
 import { assertImportWorkActive } from '../user-import/workContext';
 import { randomUUID } from 'node:crypto';
 import type { ContentSourceRepository } from './ContentSourceRepository';
@@ -30,16 +31,16 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
   }
 
   async findByIdentity(
-    identity: Pick<ContentSourceIdentity, 'platform' | 'externalId'>,
+    identity: Pick<ContentSourceIdentity, 'platform' | 'externalId' | 'findVersion'>,
   ): Promise<ContentSourceRecord | null> {
-    const id = this.byIdentity.get(this.key(identity.platform, identity.externalId));
+    const id = this.byIdentity.get(this.key(identity.platform, storedVideoId(identity)));
     if (!id) return null;
     const record = this.sources.get(id);
     return record ? { ...record } : null;
   }
 
   async insert(row: InsertContentSourceRow): Promise<ContentSourceRecord> {
-    const key = this.key(row.platform, row.externalId);
+    const key = this.key(row.platform, storedVideoId(row));
     if (this.byIdentity.has(key)) {
       const err = new Error('duplicate content source') as Error & { code?: string };
       err.code = '23505';
@@ -50,6 +51,7 @@ export class InMemoryContentSourceRepository implements ContentSourceRepository 
       id: randomUUID(),
       platform: row.platform,
       externalId: row.externalId,
+      ...(row.findVersion && {findVersion:row.findVersion}),
       canonicalUrl: row.canonicalUrl,
       mediaKind: row.mediaKind,
       processingStatus: row.processingStatus,

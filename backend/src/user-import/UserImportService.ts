@@ -1,3 +1,4 @@
+import {parseSupportedVideoUrl} from '../pipeline/sourceIdentity';
 import { findPresentation } from './find/presentation';
 import { type FindMembershipCounts } from './find/outcome';
 import { rankForIntent } from './share/intentRanking';
@@ -116,7 +117,8 @@ export class UserImportService {
     }
 
     const { rawInput, sourceUrl, normalizedUrl, platform } = normalized.value;
-    const dedupeKey = userImportDedupeKey(normalizedUrl);
+    const version = input.videoVersion && parseSupportedVideoUrl(normalizedUrl) ? input.videoVersion : undefined;
+    const dedupeKey = userImportDedupeKey(version ? 'find-test:' + version + ':' + normalizedUrl : normalizedUrl);
 
     const existing = await this.repo.findByUserAndDedupeKey(userId, dedupeKey);
     if (existing) {
@@ -129,7 +131,7 @@ export class UserImportService {
       return this.received(refreshed, false);
     }
 
-    const source = await this.contentSource.getOrCreate(normalizedUrl);
+    const source = await this.contentSource.getOrCreate(normalizedUrl, version);
 
     try {
       const record = await this.repo.insert({

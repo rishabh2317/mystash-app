@@ -1,3 +1,4 @@
+import { findVersion } from './findVersion';
 import { hydrateImportShares, type ImportShare } from '@/src/services/importShareMap';
 import { supabase } from '@/src/services/supabase';
 import { withRequestTimeout } from './requestTimeout';
@@ -57,6 +58,7 @@ async function readError(res: Response): Promise<string> {
 
 /** `sharedInput` is the raw shared payload: a URL, or text containing one. */
 export async function submitUserImport(sharedInput: string, expectedOwner?: string): Promise<UserImportAcknowledgement> {
+  const videoVersion = await findVersion.selected();
   const { data: before } = await supabase.auth.getSession();
   const owner = before.session?.user.id;
   const token = before.session?.access_token;
@@ -69,7 +71,7 @@ export async function submitUserImport(sharedInput: string, expectedOwner?: stri
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ text: sharedInput }),
+    body: JSON.stringify({ text: sharedInput, videoVersion }),
   }));
 
   const { data: after } = await supabase.auth.getSession();

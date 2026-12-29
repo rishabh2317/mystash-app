@@ -9,7 +9,7 @@ import type {
 export type ContentSourceRepository = {
   findById(id: string): Promise<ContentSourceRecord | null>;
   findByIdentity(
-    identity: Pick<ContentSourceIdentity, 'platform' | 'externalId'>,
+    identity: Pick<ContentSourceIdentity, 'platform' | 'externalId' | 'findVersion'>,
   ): Promise<ContentSourceRecord | null>;
   /** Throws a `23505`-shaped error when `(platform, external_id)` already exists. */
   insert(row: InsertContentSourceRow): Promise<ContentSourceRecord>;

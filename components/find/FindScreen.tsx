@@ -1,3 +1,5 @@
+import { chooseFindVersion } from '@/src/services/findVersion';
+import { FindVersionMenu } from './FindVersionMenu';
 import { MEDIA } from '@/src/theme/palettes';
 import { MIN_TOUCH_TARGET } from '@/src/ui/feedA11y';
 import { FindTokenButton } from './FindTokenButton';
@@ -105,6 +107,7 @@ export function FindScreen({ historyPage = false }: { historyPage?: boolean }) {
           <Text numberOfLines={1} adjustsFontSizeToFit style={[typeStyle(tokens,'emptyTitle'),
             {color:FIND_HEADER.text, lineHeight:tokens.lineHeight.headline+tokens.space.xxs}]}>Find it.</Text>
         </Pressable>
+        {chooseFindVersion && <FindVersionMenu />}
         {user && <FindTokenButton key={user.id} owner={user.id}/>}
         <FindNotificationButton />
       </LinearGradient>}

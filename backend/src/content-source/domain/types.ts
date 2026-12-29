@@ -21,6 +21,7 @@ export type ContentProcessingStatus =
   | 'FAILED';
 
 export type ContentSourceIdentity = {
+  findVersion?: 'v1' | 'v2';
   platform: ContentSourcePlatform;
   externalId: string;
   canonicalUrl: string | null;

@@ -49,3 +49,15 @@ export function resolveContentSourceIdentity(normalizedUrl: string): ContentSour
     mediaKind: 'WEB_PAGE',
   };
 }
+
+// The staging selector partitions durable source rows and queue retries.
+// Colons cannot be part of a YouTube ID or Instagram shortcode. Always
+// decode before a provider sees the real external ID.
+export function storedVideoId(identity: Pick<ContentSourceIdentity,'externalId'|'findVersion'>) {
+  return identity.findVersion ? 'find-test:' + identity.findVersion + ':' + identity.externalId : identity.externalId;
+}
+
+export function readVideoId(id: string): Pick<ContentSourceIdentity,'externalId'|'findVersion'> {
+  const match = /^find-test:(v1|v2):(.+)$/.exec(id);
+  return match ? {findVersion:match[1] === 'v1' ? 'v1':'v2', externalId:match[2]} : {externalId:id};
+}

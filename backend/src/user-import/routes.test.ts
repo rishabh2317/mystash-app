@@ -32,7 +32,7 @@ function createContentSourcePort(options: { enqueueFails?: boolean } = {}): {
     sourceRepo,
     jobs,
     port: {
-      getOrCreate: (normalizedUrl) => contentSource.getOrCreate(normalizedUrl),
+      getOrCreate: (normalizedUrl, version) => contentSource.getOrCreate(normalizedUrl, version),
       getById: (id) => contentSource.getById(id),
       listProducts: (id) => contentSource.listProducts(id),
       requestProcessing: (params) => contentSource.requestProcessing(params),
@@ -303,4 +303,29 @@ describe('GET /imports', () => {
     assert.equal(JSON.stringify(body).includes('processingStatus'), false);
     assert.equal(JSON.stringify(body).includes('timed_out'), false);
   });
+});
+
+it('isolates explicitly selected video policies while preserving retries and ordinary links', async t => {
+  const previous = {...process.env};
+  t.after(()=>{process.env=previous;});
+  const {repo,handler,sourceRepo}=createHarness();
+  const send=(videoVersion:string,url=REEL_URL)=>post(handler,{url,videoVersion});
+  process.env.FIND_VIDEO_VERSION='both';
+  delete process.env.FIND_VERSION_SELECTOR;
+  assert.equal((await send('v1')).status,403);
+  process.env.FIND_VERSION_SELECTOR='true';
+  assert.equal((await send('v3')).status,400);
+  assert.equal((await send('v1')).status,201);
+  assert.equal((await send('v2')).status,201);
+  assert.equal((await send('v1')).status,200);
+  const records=await Promise.all([...repo.imports.values()].map(p=>sourceRepo.findById(p.contentSourceId!)));
+  assert.deepEqual(records.map(p=>p?.findVersion),['v1','v2']);
+  assert.deepEqual(records.map(p=>p?.externalId),['ABC123','ABC123']);
+  assert.equal((await send('v1','https://example.org/product/123')).status,201);
+  assert.equal((await send('v2','https://example.org/product/123')).status,200);
+  const {readVideoId,storedVideoId}=await import('../content-source/domain/identity');
+  for(const findVersion of ['v1','v2'] as const) {
+    const identity={externalId:'ABC123',findVersion};
+    assert.deepEqual(readVideoId(storedVideoId(identity)),identity);
+  }
 });

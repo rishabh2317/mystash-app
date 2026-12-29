@@ -1,3 +1,4 @@
+import { readVideoId, storedVideoId } from './domain/identity';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ContentSourceRepository } from './ContentSourceRepository';
 import { ENQUEUEABLE_STATUSES, PROCESSING_CLAIM_STATUSES, REPROCESSABLE_STATUSES } from './domain/lifecycle';
@@ -36,7 +37,7 @@ function mapRow(row: ContentSourceRow): ContentSourceRecord {
   return {
     id: row.id,
     platform: row.platform as ContentSourcePlatform,
-    externalId: row.external_id,
+    ...(row.media_kind === 'VIDEO' ? readVideoId(row.external_id) : {externalId:row.external_id}),
     canonicalUrl: row.canonical_url,
     ownerId: row.owner_id ?? null,
     privateMediaId: row.private_media_id ?? null,
@@ -70,13 +71,13 @@ export class SupabaseContentSourceRepository implements ContentSourceRepository 
   }
 
   async findByIdentity(
-    identity: Pick<ContentSourceIdentity, 'platform' | 'externalId'>,
+    identity: Pick<ContentSourceIdentity, 'platform' | 'externalId' | 'findVersion'>,
   ): Promise<ContentSourceRecord | null> {
     const { data, error } = await this.admin
       .from('content_sources')
       .select('*')
       .eq('platform', identity.platform)
-      .eq('external_id', identity.externalId)
+      .eq('external_id', storedVideoId(identity))
       .maybeSingle();
     if (error) throw error;
     return data ? mapRow(data as ContentSourceRow) : null;
@@ -87,7 +88,7 @@ export class SupabaseContentSourceRepository implements ContentSourceRepository 
       .from('content_sources')
       .insert({
         platform: row.platform,
-        external_id: row.externalId,
+        external_id: storedVideoId(row),
         canonical_url: row.canonicalUrl,
         media_kind: row.mediaKind,
         processing_status: row.processingStatus,

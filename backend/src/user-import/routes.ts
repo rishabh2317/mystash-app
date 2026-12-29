@@ -6,12 +6,12 @@ import { assertEmailVerified } from '../auth/emailVerification';
 import { createSupabaseAdmin, createSupabaseUserClient } from '../supabase';
 import { createUserImportService } from './factory';
 import { UserImportServiceError } from './UserImportService';
-import type { ShareProgressItem, SubmitUserImportResult } from './domain/types';
+import type { ShareProgressItem, SubmitUserImportInput, SubmitUserImportResult } from './domain/types';
 
 export type UserImportAuthenticator = (req: Request) => Promise<{ userId: string } | null>;
 
 export type UserImportHandlerDeps = {
-  service: { submit(userId: string, input: { rawInput: string }): Promise<SubmitUserImportResult> };
+  service: { submit(userId: string, input: SubmitUserImportInput): Promise<SubmitUserImportResult> };
   authenticate: UserImportAuthenticator;
 };
 
@@ -73,6 +73,7 @@ export function createUserImportHandler(deps: UserImportHandlerDeps) {
       const body = (req.body ?? {}) as {
         url?: unknown;
         text?: unknown;
+        videoVersion?: unknown;
         userId?: unknown;
         user_id?: unknown;
       };
@@ -91,7 +92,16 @@ export function createUserImportHandler(deps: UserImportHandlerDeps) {
         return;
       }
 
-      const result = await deps.service.submit(auth.userId, { rawInput });
+      const version = body.videoVersion;
+      if (version !== undefined && (version !== 'v1' && version !== 'v2')) {
+        res.status(400).json({ error: 'Choose Find v1 or v2.' });
+        return;
+      }
+      if (version && (process.env.FIND_VERSION_SELECTOR !== 'true' || process.env.FIND_VIDEO_VERSION !== 'both')) {
+        res.status(403).json({ error: 'Find version selection is unavailable.' });
+        return;
+      }
+      const result = await deps.service.submit(auth.userId, { rawInput, ...(version && {videoVersion: version}) });
       res.status(result.created ? 201 : 200).json({
         importId: result.record.id,
         status: result.record.status,

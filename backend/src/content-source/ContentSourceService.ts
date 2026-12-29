@@ -77,8 +77,9 @@ export class ContentSourceService {
    * The `(platform, external_id)` unique constraint is the authority: a concurrent loser
    * catches the uniqueness violation and re-reads the winner's row.
    */
-  async getOrCreate(normalizedUrl: string): Promise<ResolveContentSourceResult> {
+  async getOrCreate(normalizedUrl: string, version?: 'v1' | 'v2'): Promise<ResolveContentSourceResult> {
     const identity = resolveContentSourceIdentity(normalizedUrl);
+    if (version && identity.mediaKind === 'VIDEO') identity.findVersion = version;
 
     const existing = await this.repo.findByIdentity(identity);
     if (existing) return this.reused(existing);

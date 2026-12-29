@@ -12,7 +12,7 @@ import type {
  * user-scoped while global content identity and the queue handoff stay in Content Source.
  */
 export type UserImportContentSourcePort = {
-  getOrCreate(normalizedUrl: string): Promise<ResolveContentSourceResult>;
+  getOrCreate(normalizedUrl: string, version?: 'v1' | 'v2'): Promise<ResolveContentSourceResult>;
   getById(id: string): Promise<ContentSourceRecord | null>;
   listProducts(contentSourceId: string): Promise<ContentSourceProductRecord[]>;
   requestProcessing(params: {

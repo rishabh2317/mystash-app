@@ -13,7 +13,7 @@ export function createUserImportContentSourcePort(
 ): UserImportContentSourcePort {
   const contentSource = createContentSourceService(admin);
   return {
-    getOrCreate: (normalizedUrl) => contentSource.getOrCreate(normalizedUrl),
+    getOrCreate: (normalizedUrl, version) => contentSource.getOrCreate(normalizedUrl, version),
     getById: (id) => contentSource.getById(id),
     listProducts: (id) => contentSource.listProducts(id),
     requestProcessing: (params) => contentSource.requestProcessing(params),

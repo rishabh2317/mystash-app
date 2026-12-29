@@ -35,6 +35,7 @@ export type UserImportRecord = {
 };
 
 export type SubmitUserImportInput = {
+  videoVersion?: 'v1' | 'v2';
   /** Raw shared URL or the text the URL was shared inside. */
   rawInput: string;
 };
