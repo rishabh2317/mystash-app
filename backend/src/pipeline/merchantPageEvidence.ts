@@ -1,6 +1,6 @@
+import { merchantPhoto } from '../product-observation/verifiedPhoto';
 import { privateImageContext } from '../user-import/media/privacy';
 import { cleanSpecs } from '../product-intelligence/enrichment/productFacts';
-import { publicImageUrl } from '../public-stash/publicMedia';
 import { productBudget } from '../product-intelligence/budget';
 import { videoVersion } from '../stages/findVideoPolicy';
 import { getPdpSearchHints } from '../product-intelligence/search/pdpSearchHints';
@@ -84,15 +84,19 @@ export function readMerchantPageEvidence(html: string, pageUrl: string, includeR
   const productDetails = () => {
     if (videoVersion.getStore() !== 'v2' || !productBudget.getStore()?.consumer || privateImageContext.getStore()) return {};
     if (!product) return nodes.length ? {} : {findSpecs:{}};
-    const image = nodeImage(product.image);
+    const images = [product.image].flat().slice(0,8);
     const specs = cleanSpecs([product.additionalProperty].flat().slice(0,48).map(prop => {
       const row=prop as Record<string,unknown>|undefined;
       return [row?.name,row?.value];
     }));
-    try {
-      const uri = image && publicImageUrl(new URL(image,pageUrl).href);
-      if (uri && !/[?#]/.test(uri)) return {findSpecs:specs,findImage:uri};
-    } catch { /* Keep the remaining fields. */ }
+    for(const entry of images){
+      const image=nodeImage(entry);
+      if(!image?.trim())continue;
+      try {
+        const uri=merchantPhoto(new URL(image,pageUrl).href);
+        if(uri)return {findSpecs:specs,findImage:uri};
+      } catch { /* Try the next asset of this same Product node. */ }
+    }
     return {findSpecs:specs};
   };
   const countries=new Set<string>();

@@ -1,3 +1,4 @@
+import { verifiedOfferPhotos } from '../../product-observation/verifiedPhoto';
 import { boundPhotos, modelPhotos, type PhotoRequest } from '../../product-observation/modelPhoto';
 import { productPhotoUrl } from '../../product-observation/productPhoto';
 import {PlaceService} from '../../place/PlaceService';
@@ -140,11 +141,15 @@ export class FindQueryService {
     }
     const result = await this.rpc<{ items: FindSourceResultPage['items']; cursor: string | null }>('find_source_results', {
       p_user:userId,p_import:findId(id),p_limit:limit,p_after:after });
+    let market:string|undefined;
     if (result.items.some(row=>row.kind==='product' && 'listingActions' in row.result && row.result.listingActions?.length)) {
-      const market = await this.providerCountry(userId,country);
+      market = await this.providerCountry(userId,country);
       for (const row of result.items) if (row.kind==='product' && 'listingActions' in row.result)
         row.result.listingActions = row.result.listingActions?.filter(action=>action.country===market);
     }
+    const cards=result.items.flatMap(row=>row.kind==='product' && 'id' in row.result ? [row.result] : []);
+    const enriched=await this.representativePhotos(cards,market);
+    cards.forEach((card,i)=>Object.assign(card,enriched[i]));
     const kept=new Set((await this.visiblePlaces(result.items.filter(r=>r.kind==='place').map(r=>r.result as FindPlace))).map(p=>p.id));
     let placePreviews:FindSourceResultPage['placePreviews'];
     if(query.previews==='1' && kept.size){
@@ -177,13 +182,16 @@ export class FindQueryService {
     return { url, listings };
   }
   async removeFinding(userId:string,productId:string){await this.db.rpc('private_product_finding_remove',{p_user:userId,p_product:findId(productId)}).throwOnError();return {ok:true};}
-  private async representativePhotos<T extends PhotoRequest>(rows:T[]) {
-    const [similar, models, bound] = await Promise.all([
-      this.similarPhotos(rows), modelPhotos(this.db, rows), boundPhotos(this.db, rows),
+  private async representativePhotos<T extends PhotoRequest>(rows:T[],country?:string) {
+    const misses=new Map<string,string>();
+    const [similar, models, bound, offers] = await Promise.all([
+      this.similarPhotos(rows), modelPhotos(this.db, rows, misses), boundPhotos(this.db, rows), verifiedOfferPhotos(this.db, rows, country),
     ]);
     return similar.map(row => {
-      const imageUrl = row.imageUrl ? productPhotoUrl(row.imageUrl) : bound.get(row.identityKey ?? '') ?? null;
+      const imageUrl = row.imageUrl ? productPhotoUrl(row.imageUrl) : bound.get(row.identityKey ?? '') ?? offers.get(row.id) ?? null;
       const reference = models.get(row.id);
+      if(!imageUrl && !reference && !('similarImage' in row && row.similarImage))
+        logger.info({event:'find.photo.missing',draftId:row.id,reason:misses.get(row.id)??'no_verified_asset'},'find.photo.missing');
       return reference && reference !== imageUrl ? {...row, imageUrl, similarImage:reference} : {...row, imageUrl};
     });
   }
@@ -204,10 +212,15 @@ export class FindQueryService {
     } catch { /* Artwork and authorized frames remain available. */ }
     return rows.map(row=>images.has(row.id)?{...row,similarImage:images.get(row.id)}:row);
   }
+  private async savedPhotos(userId:string, rows:PrivateFinding[], country?:CountryReader) {
+    let market:string|undefined;
+    const projected=await this.projectProviders(userId,rows,async()=>market=await this.providerCountry(userId,country));
+    return this.representativePhotos(projected,market);
+  }
   async privateFindingPage(userId:string,ids:string[],country:CountryReader):Promise<PrivateFinding[]> {
     if (!ids.length) return [];
     const rows = await this.rpc<PrivateFinding[]>('stash_finding_page_read', {p_user:userId,p_ids:ids});
-    return this.representativePhotos(await this.projectProviders(userId,rows,country));
+    return this.savedPhotos(userId,rows,country);
   }
   async privateFindings(userId:string,country?:CountryReader):Promise<PrivateFinding[]> {
     const rows = await this.rpc<PrivateFinding[]>('private_product_findings_read', { p_user: userId });
@@ -215,8 +228,7 @@ export class FindQueryService {
     const { data } = await this.db.from('private_product_findings').select('source_product_id,saved_at')
       .eq('user_id', userId).is('removed_at', null).abortSignal(AbortSignal.timeout(5_000));
     const timestamps = new Map(data?.map(row => [row.source_product_id, row.saved_at]));
-    const projected = await this.projectProviders(userId,rows,country);
-    return this.representativePhotos(projected.map(row => ({ ...row, addedAt: timestamps.get(row.id) })));
+    return this.savedPhotos(userId,rows.map(row => ({ ...row, addedAt: timestamps.get(row.id) })),country);
   }
   async saveFinding(userId:string,importId:string,productId:string,saved:boolean) {
     return this.rpc('private_product_finding_save',{p_user:userId,p_import:findId(importId),p_product:findId(productId),p_saved:saved});
@@ -262,7 +274,8 @@ export class FindQueryService {
       const {error}=await this.db.rpc('find_request_market',{p_user:userId,p_import:id,p_country:shoppingCountry});
       if(error) logger.warn({event:'find.market_request_unavailable'}, 'Market enrichment unavailable');
     }
-    const [places,products] = await Promise.all([this.visiblePlaces(result.places),this.representativePhotos(productsWithTitles)]);
+    const [places,products] = await Promise.all([this.visiblePlaces(result.places),this.representativePhotos(productsWithTitles,shoppingCountry ?? undefined)]);
+    // Keep every owner-authorized source ID available for membership and retry.
     const target=selectFindTarget(result.products,places,result.intent?.note??null);
     return { ...result, ...item(result), noteTarget:target.closest, noteTies:target.tied,products:products.map(({discoverySeed,offerMarkets,...p})=>({...p,
       offersPending:needsMarket(offerMarkets) || offerMarkets?.[shoppingCountry ?? '']==='pending',

@@ -2,7 +2,16 @@ name: Android cloud release APK
 
 on:
   workflow_dispatch:
+    inputs:
+      backend:
+        type: choice
+        options: [render, mac]
+        default: render
   workflow_call:
+    inputs:
+      backend:
+        type: string
+        default: render
 
 permissions:
   contents: read
@@ -33,7 +42,11 @@ jobs:
       CI: "1"
       EAS_BUILD_PROFILE: universal-find-qa
       MYSTASH_QA_FIREBASE_PROJECT_ID: mystash-e0057
-      EXPO_PUBLIC_MYSTASH_INGEST_URL: https://mystash-free-test.onrender.com
+      MYSTASH_QA_BACKEND: ${{ inputs.backend }}
+      EXPO_PUBLIC_MYSTASH_INGEST_URL: ${{ inputs.backend == 'mac' && 'https://api-dev.mystash.in' || 'https://mystash-free-test.onrender.com' }}
+      EXPO_PUBLIC_COLLECTION_SHARING_ENABLED: "true"
+      EXPO_PUBLIC_COLLECTION_SHARE_ORIGIN: ${{ inputs.backend == 'mac' && 'https://api-dev.mystash.in' || 'https://mystash.in' }}
+      EXPO_PUBLIC_FIND_VERSION_SELECTOR: "false"
       EXPO_PUBLIC_SUPABASE_URL: https://womdeohfpvzmhomgqwig.supabase.co
       EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
       EXPO_PUBLIC_NATIVE_SHARE_ENABLED: "true"

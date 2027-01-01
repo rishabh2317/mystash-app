@@ -32,7 +32,11 @@ const meaningful = (value: string) => /[\p{L}]{3}/u.test(value)
 export function meaningfulDiscoveryDescription(name: unknown, brand?: unknown): boolean {
  const title=clean(name), label=clean(brand);
  const description=label && title.toLowerCase().startsWith(label.toLowerCase()+' ')?title.slice(label.length).trim():title;
- return meaningful(description) && description.toLowerCase()!==label.toLowerCase();
+ // Branded alphanumeric references can be useful even without a three-letter word.
+ const brandedCode = /^[\p{L}\p{M}][\p{L}\p{M}\d .&'-]{1,79}$/u.test(label) &&
+   meaningful(label) && /^(?=.{4,40}$)(?=.*[a-z])(?=.*\d)[a-z\d]+(?:[ .-][a-z\d]+)*$/i.test(description) &&
+   !/^(?:unknown|item|product|model|size|qty|pack|rs|inr)\b/i.test(description);
+ return (meaningful(description) || brandedCode) && description.toLowerCase()!==label.toLowerCase();
 }
 
 /** Stored merchant verification is the authority for catalog/storefront brand claims. */

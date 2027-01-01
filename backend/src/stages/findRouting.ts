@@ -1,3 +1,4 @@
+import { reconcileProducts } from './reconcileProducts';
 import { manufacturerHint } from '../product-intelligence/search/manufacturers';
 import { typesIn } from '../product-intelligence/search/productIdentityCompatibility';
 import { observationFromEvidence } from '../product-observation/contract';
@@ -347,7 +348,7 @@ export function needsProductRecovery(products: ProductCandidate[], source: strin
 
 // A shorter name from speech cannot authorize a different generation when a
 // visible label names a numbered successor. Keep the search lead in both cases.
-export function guardVideoGenerations(rows: ProductCandidate[], labels: string[], topic = '') {
+export function guardVideoGenerations(rows: ProductCandidate[], labels: string[], topic = '', ocrLabels:string[]=[] ) {
   const observed = labels.map(norm);
   return rows.map((p) => {
     const ev = typeof p.evidence === 'object' ? p.evidence : undefined;
@@ -415,7 +416,16 @@ export function guardVideoGenerations(rows: ProductCandidate[], labels: string[]
           /^\d{1,2}(?:$| (?:pro|max|plus|mini|ultra)$)/.test(line.slice(prefix.length + 1)),
       ),
     );
-    if (!clash || observed.includes(key) || observed.includes(model)) return p;
+    if (!clash || observed.includes(key) || observed.includes(model)) {
+      // The same full branded reference must be legible on a single OCR line.
+      // This enables a listing check only. A text hypothesis cannot auto-bind.
+      if (!clash && ev.identification?.reason==='exact_style_unconfirmed' && !ev.videoIdentityEvidence &&
+          !ev.rejectedHypotheses?.length && p.sources.includes('OCR') && !!brand && /[a-z]/.test(model) &&
+          /[0-9]/.test(model) && model.length>=4 && ocrLabels.some(line=>norm(line)===key) && norm(p.name)===key) {
+        return {...p,evidence:{...ev,videoIdentityEvidence:'identifier_only' as const}};
+      }
+      return p;
+    }
     return {
       ...p,
       merchantUrl: undefined,
@@ -532,18 +542,17 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
     }
     if (
       typeof r.evidence === 'object' &&
-      r.evidence.videoIdentityEvidence === 'gemini_visual' &&
-      /^(?:sneakers?|shoes?|boots?|watches|watch|earbuds?)$/.test(n)
+      (r.evidence.videoIdentityEvidence === 'gemini_visual' || (!r.model && r.sources.includes('VISION'))) &&
+      /^(?:sneakers?|shoes?|boots?|watches|wristwatch|watch|earbuds?|headphones?|bags?|backpack|shirt|jacket|dress|trousers|jeans|microphone)$/.test(n)
     ) {
-      const traits =
-        observationFromEvidence(r.evidence)
-          ?.attributes.filter(
+      const traits = [...(observationFromEvidence(r.evidence)?.attributes ?? []),
+        ...(r.evidence.attributes ?? []).filter(a=>a.frameIndex!==undefined)].filter(
             (a) =>
               a.origin === 'observed' &&
               ['colour', 'color', 'material'].includes(a.attribute) &&
               /^[\p{L} -]{2,28}$/u.test(a.value),
           )
-          .map((a) => a.value) ?? [];
+          .map((a) => a.value);
       if (traits.length) {
         r.name = [...new Set([...traits, r.name])].join(' ');
         n = norm(r.name);
@@ -636,10 +645,27 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
     const old = byId.get(key);
     if (!old || old.confidence < r.confidence) byId.set(key, r);
   }
-  const unique = [...byId.values()];
+  const unique = reconcileProducts([...byId.values()]);
   // A generic promotional caption can refer to the same item as a later
   // detailed view. Remove only the unmarked, unpriced text placeholder.
   return unique.filter((p) => {
+    // Caption boilerplate may omit the structured brand even when the
+    // complete branded title is repeated in the transcript or frame.
+    const caption=norm(p.name);
+    if(/^(?:wristwatch|watch)$/.test(caption) && !p.brand && !p.model && !p.price && !p.merchantUrl &&
+      !p.image && p.sources.length===1 && p.sources[0]==='METADATA' &&
+      unique.some(v=>v!==p && /\b(?:wristwatch|watch)\b/.test(norm(v.name)) &&
+        (v.brand||v.model||norm(v.name).split(' ').length>1) && v.sources.some(s=>s!=='METADATA'))) return false;
+    if(!p.model && !p.price && !p.image && !p.merchantUrl && p.sources.length===1 && p.sources[0]==='METADATA'){
+      const stem=caption.replace(/ for (?:men|women|kids)$/,'');
+      if(stem!==caption && stem.split(' ').length>=3){
+        const matches=unique.filter(v=>v!==p && norm(v.name)===stem &&
+          v.sources.some(s=>s==='TRANSCRIPT'||s==='VISION'||s==='OCR') &&
+          (!p.brand||!v.brand||norm(p.brand)===norm(v.brand)) &&
+          !!(p.brand||v.brand) && stem.startsWith(norm(p.brand||v.brand||'')+' '));
+        if(matches.length===1)return false;
+      }
+    }
     if (
       p.model ||
       !p.brand ||
@@ -659,6 +685,8 @@ export function relevantProducts(rows: ProductCandidate[], source: string, scope
       (v) =>
         v !== p &&
         norm(v.brand ?? '') === norm(p.brand!) &&
+        !(/\b(?:men|mens)\b/.test(caption) && /\b(?:women|womens)\b/.test(norm(v.name))) &&
+        !(/\b(?:women|womens)\b/.test(caption) && /\b(?:men|mens)\b/.test(norm(v.name))) &&
         (v.sources.includes('VISION') || v.sources.includes('OCR')) &&
         (generic(v.name) === key || (' ' + generic(v.name) + ' ').includes(' ' + key + ' ')),
     );

@@ -2,7 +2,7 @@ import { guardVideoGenerations, needsProductRecovery, captionCoverage, relevantP
 import { guardedYoutubeDownload } from '../providers/video/youtubeCooldown';
 import { randomUUID } from 'node:crypto';
 import { addResource, localEvent, meteringEnabled } from '../finops/meter';
-import { complete, frameContext, transcriptWindows, videoBudget, videoLimit, videoVersion, type VideoCoverage } from './findVideoPolicy';
+import { videoCacheVersion, complete, frameContext, transcriptWindows, videoBudget, videoLimit, videoVersion, type VideoCoverage } from './findVideoPolicy';
 import { recoverSpeech, type transcribeFindVideo } from '../media/findSpeech';
 import { groundVisualPlaces } from '../media/visualPlaceEvidence';
 import { findVideoRecovery } from '../providers/video/geminiFindVideo';
@@ -232,7 +232,7 @@ export async function runProgressiveExtract(
   const coverage: VideoCoverage = {version:'v2', speech:'unknown', visual:'missing', durationMs:0,
     frames:0, requested:params.branches ?? {products:true,places:true}, windows:0, processed:0, declined:0, truncated:false};
   const admit = videoBudget(admin, coverage, !!runtime.reasoner);
-  const baseScope = v2 ? USER_IMPORT_EXTRACTION_CACHE_SCOPE + '-video-v2-refined-5' : params.cacheScope;
+  const baseScope = v2 ? USER_IMPORT_EXTRACTION_CACHE_SCOPE + '-' + videoCacheVersion : params.cacheScope;
   const branch = params.branches && params.cacheScope===USER_IMPORT_EXTRACTION_CACHE_SCOPE
     ? !params.branches.products?'places':!params.branches.places?'products':null : null;
   const cacheScope=branch?`${baseScope}-${branch}`:baseScope;
@@ -716,7 +716,7 @@ export async function runProgressiveExtract(
       products=guardVideoGenerations(products,[
         ...(media?.ocr.flatMap(line=>line.text.split(/\r?\n/))??[]),
         ...products.flatMap(p=>typeof p.evidence==='object' && p.evidence.geminiVisual?.inscription?[p.evidence.geminiVisual.inscription]:[]),
-      ],topic);
+      ],topic,media?.ocr.flatMap(line=>line.text.split(/\r?\n/))??[]);
       coverage.frames = media?.frames.length ?? 0;
       if (coverage.frames) coverage.visual = incompleteSampling || enrichmentFailed || coverage.frames < frames.length ||
         media?.providerMeta.calls?.some(call => call.outcome==='disabled') ? 'partial' : 'sampled';

@@ -14,7 +14,7 @@ function aliases(values:string[]) {
   const result = new Set(values);
   let bytes = encodeURIComponent([...result].join(',')).length;
   for(const value of values) {
-    for(const alias of [photoKey(value),value.toUpperCase(),photoKey(value).replace(/\b\p{L}/gu,c=>c.toUpperCase()),value.replace(/-/g,' ')]) {
+    for(const alias of [photoKey(value),value.toUpperCase(),photoKey(value).replace(/\b\p{L}/gu,c=>c.toUpperCase()),value.replace(/-/g,' '),value.replace(/ /g,'-')]) {
       if(result.has(alias))continue;
       const size=encodeURIComponent(alias).length+3;
       if(bytes+size>3000)continue;
@@ -29,20 +29,23 @@ export function photoReference(row: PhotoRequest) {
   if (!brand || brand.length > 80 || row.exact || row.identityKey) return null;
   // Saved private snapshots expose the branded title but may omit the model field.
   const prefix = brand + ' ';
-  const model = (row.discoverySeed?.model ?? (!row.discoverySeed && row.title.toLowerCase().startsWith(prefix.toLowerCase())
+  const model = (row.discoverySeed?.model ?? (row.title.toLowerCase().startsWith(prefix.toLowerCase())
     ? row.title.slice(prefix.length) : '')).trim();
-  if (model.length < 3 || model.length > 100 || !/\p{L}/u.test(model) || !/\d|\s|-/u.test(model)) return null;
+  if (model.length < 3 || model.length > 100 || !/\p{L}/u.test(model) ||
+      (!/\d|\s|-/u.test(model) && (!row.discoverySeed?.model || model.length<5 ||
+        /^(?:watch(?:es)?|shirts?|shoes?|headphones|earbuds|phone|dress|classic|unknown|generic|wireless)$/i.test(model)))) return null;
   return {brand, model, name:row.title};
 }
 
 // Only exact brand/model catalogue references can illustrate an unconfirmed finding.
 // They remain explicitly labelled, and cannot bind products or create offers.
-export async function modelPhotos(db: SupabaseClient, rows: PhotoRequest[]): Promise<Map<string,string>> {
+export async function modelPhotos(db: SupabaseClient, rows: PhotoRequest[], misses=new Map<string,string>()): Promise<Map<string,string>> {
   const photos = new Map<string,string>();
-  const requests = rows.flatMap(row => {
+  const requests = [...rows].sort((a,b)=>Number(!!a.imageUrl)-Number(!!b.imageUrl)).flatMap(row => {
     const expected = photoReference(row);
+    if(!row.imageUrl)misses.set(row.id,expected?'no_verified_catalog_photo':row.identityKey?'no_bound_photo':'no_model_reference');
     return expected ? [{id:row.id, expected}] : [];
-  }).slice(0, 24);
+  }).slice(0, 32);
   if (!requests.length) return photos;
   try {
     // Existing (brand, model) index. One batched, optional read, never in the worker.
@@ -52,7 +55,7 @@ export async function modelPhotos(db: SupabaseClient, rows: PhotoRequest[]): Pro
       .in('brand',aliases(requests.map(r=>r.expected.brand)))
       .in('model',aliases(requests.map(r=>r.expected.model)))
       .not('image_url','is',null).order('id').limit(48).abortSignal(AbortSignal.timeout(450));
-    if (error || !data) return photos;
+    if (error || !data) {for(const r of requests)misses.set(r.id,'catalog_read_failed');return photos;}
     for (const {id,expected} of requests) {
       for (const row of data as unknown as PhotoRow[]) {
         if (!row.brand || !row.model || photoKey(row.brand) !== photoKey(expected.brand) || photoKey(row.model) !== photoKey(expected.model) ||
@@ -63,7 +66,7 @@ export async function modelPhotos(db: SupabaseClient, rows: PhotoRequest[]): Pro
         break;
       }
     }
-  } catch { /* A photo lookup must never block the owner's results on failure. */ }
+  } catch {for(const r of requests)misses.set(r.id,'catalog_read_failed');}
   return photos;
 }
 

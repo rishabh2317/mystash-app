@@ -44,8 +44,22 @@ export function findDetailRows(detail: FindScreenDetail, options: ReviewProduct[
   // Stable partition before deduplication so a confirmed match wins a shared identity.
   const exact = (product: FindScreenDetail['products'][number]) => Boolean(product.identityKey) && product.matchKind === 'exact';
   const ordered = [...detail.products.filter(exact), ...detail.products.filter(product => !exact(product))];
-  for (const product of ordered) {
-    if (!product.distinctInstance && product.identityKey && identities.has(product.identityKey)) continue;
+  // Choose a single source per canonical identity for display only. Listing
+  // actions stay on their owning source. Distinct instances remain independent.
+  const preferred = new Map<string, typeof ordered[number]>();
+  const rank = (p: typeof ordered[number]) =>
+    Number(exact(p)) * 8 + Number(!!p.listingActions?.length) * 4 + Number(!!p.imageUrl);
+  for (const p of ordered) {
+    if (!p.identityKey || p.distinctInstance) continue;
+    const old = preferred.get(p.identityKey);
+    if (!old || rank(p) > rank(old)) preferred.set(p.identityKey, p);
+  }
+  const shown = new Set<string>();
+  for (const source of ordered) {
+    const key = source.distinctInstance ? null : source.identityKey;
+    if (key && shown.has(key)) continue;
+    if (key) shown.add(key);
+    const product = key ? preferred.get(key)! : source;
     if (product.identityKey) identities.add(product.identityKey);
     const hasListings = Boolean(product.listingActions?.length);
     rows.push({similarImage:product.similarImage,listingActions:product.listingActions, discovery: product.identityKey || hasListings ? null : product.discovery, key: `product:${product.id}`, title: product.title, image: product.imageUrl,

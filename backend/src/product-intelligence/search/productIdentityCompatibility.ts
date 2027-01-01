@@ -21,6 +21,7 @@ export type ProductIdentityExpectation = {
 export type ProductIdentityCandidate = {
   sku?:string;
   findImage?:string;
+  verifiedPagePhoto?:string;
   findSpecs?:Record<string,string>;
   attributes?: ProductAttribute[];
   title?: string | null;

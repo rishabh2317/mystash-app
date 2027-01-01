@@ -1,3 +1,4 @@
+import { videoVersion } from './findVideoPolicy';
 import {continuity,validRegion} from '../product-observation/continuity';
 import {groundObservation, observationFromEvidence} from '../product-observation/contract';
 import type { MultimodalContext, ProductCandidate, ProductEvidence } from '../domain/types';
@@ -93,6 +94,12 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
     const observation = groundObservation(ev.observation, [associatedText,...frameText].join(' '),ctx.frames,supported);
     ev.observation = observation ?? undefined;
     const codes = new Set(localized.flatMap(line => line.decodedGtin ? [line.decodedGtin] : []));
+    // Only an explicit model label on this object's own OCR region may
+    // supply a missing reference. Never borrow a frame-level label or a price.
+    const labels = new Set(frameText.flatMap(text=>[...text.matchAll(/\b(?:model(?: no\.?)?|mpn)\s*[:#]\s*([a-z0-9][a-z0-9-]{3,31})(?![\w./-])/gi)]
+      .map(m=>m[1]!.toUpperCase()).filter(code=>/[A-Z]/.test(code)&&/\d/.test(code))));
+    const recovered = videoVersion.getStore()==='v2' && !p.model && !codes.size && labels.size===1 && !conflict;
+    if (recovered) p.model=[...labels][0]!;
     const localModel = p.model && /[0-9]/.test(p.model) && p.model.length >= 4 &&
       localized.some(line => (` ${plain(line.text)} `).includes(` ${plain(p.model!)} `)) ? p.model : null;
     if (codes.size === 1 || (codes.size === 0 && localModel)) {
@@ -100,6 +107,7 @@ export function prepareFindHypotheses(products: ProductCandidate[], ctx: Multimo
       ev.videoIdentityEvidence = 'identifier_only';
       ev.observation = {version:1, visibleName:null, productType:p.category, subcategory:null, productLine:null,
         identification:'partial', attributes:observation?.attributes ?? [], identifiers: gtin ? [{scheme:'gtin',value:gtin}] : []};
+      if(recovered && !gtin && localModel && !plain(p.name).includes(plain(localModel))) p.name=p.name+' '+localModel;
       p = {...p, brand:null, model:gtin ? null : localModel, sources:[...new Set([...p.sources, 'OCR' as const])]};
     }
     for (const key of ['brand','model'] as const) {
@@ -242,7 +250,14 @@ export function visualSearchLeads(media: NonNullable<MultimodalContext['media']>
       return typeof v==='string' && /^[\p{L} -]{2,32}$/u.test(v) ? [v.trim()] : [];
     });
     if (!traits.length && !label.includes(' ')) continue;
-    const name = [...new Set([...traits,o.label])].join(' ');
+    const words = new Set(label.split(' '));
+    const details = traits.flatMap(t=>t.split(/\s+/).filter(w=>{
+      if(plain(w).split(' ').every(part=>words.has(part)))return false;
+      for(const part of plain(w).split(' '))words.add(part);
+      return true;
+    }));
+    const name = [...details,o.label].join(' ').replace(/^(?:with|and|or) +/i,'');
+    if (known.some(p=>plain(p.name)===plain(name))) continue;
     if (leads.has(plain(name))) continue;
     leads.set(plain(name),{name,brand:null,model:null,category:'unknown',sources:['VISION'],
       confidence:Math.min(.69,o.confidence),evidence:{

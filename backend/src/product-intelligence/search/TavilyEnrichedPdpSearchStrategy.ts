@@ -1,7 +1,8 @@
+import { merchantPhoto } from '../../product-observation/verifiedPhoto';
 import { videoVersion } from '../../stages/findVideoPolicy';
 import { merchantOfferGroupKey } from './merchantOfferDedupe';
 import { manufacturerStore, regionalStore } from './manufacturers';
-import {merchantSearchQueries} from './merchantCapabilities';
+import {merchantCapability, merchantSearchQueries} from './merchantCapabilities';
 import {countrySuitability} from '../../shopping/countrySuitability';
 import type { MerchantEvidenceInput } from '../verification/merchantEvidence';
 import { visualNonProduct, assessMerchantIdentity, candidateEvidence, qualifyMerchantEvidence, qualifyMerchantEvidenceSet } from '../verification/merchantEvidence';
@@ -21,7 +22,7 @@ import { isExactProductBuyingUrl } from '../../shopping/productUrlIdentity';
 import { localEvent } from '../../finops/meter';
 import {readProductReferencePage} from '../../pipeline/productLinkPreview';
 import {matchedReference, referencePublisher} from './productReference';
-import { productBudget, admitProductRequest, PRODUCT_BUDGET, hasPendingFindProducts, remainingProductRequests } from '../budget';
+import { videoConsumer, productBudget, admitProductRequest, productPageLimit, hasPendingFindProducts, remainingProductRequests } from '../budget';
 import { canonicalizeProductUrl } from '../../pipeline/urlCanonicalization';
 import { compareAttributes } from '../../product-observation/contract';
 import { assessProductIdentityCompatibility, isProductIdentityCompatible, merchantAttributeFacts } from './productIdentityCompatibility';
@@ -368,9 +369,10 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
       + Number(resemblesRequestedVariant(candidate));
     const visual = identity.visualMerchantPolicy === 2;
     const country = hints.commerceCountry ?? 'IN';
+    const rankRegional = visual || (videoConsumer() && !!identity.brand && !!identity.model);
     const scores = new Map<SearchCandidate, number>();
     const priority = (hit: SearchCandidate) => {
-      if (!visual) return readPriority(hit);
+      if (!rankRegional) return readPriority(hit);
       const cached = scores.get(hit);
       if (cached !== undefined) return cached;
       let url: URL;
@@ -383,7 +385,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     };
     const shortlist = (hits: SearchCandidate[]) =>
       decoratePdpCandidates(hits, identity).filter(candidate => {
-        const market = visual && regionalStore(candidate.merchantUrl);
+        const market = rankRegional && regionalStore(candidate.merchantUrl);
         if (market && market !== country) return false;
         if (visual && (visualNonProduct(candidate.merchantUrl) || countrySuitability(candidate.merchantUrl, country) >= 3)) return false;
         if (!candidate.capabilities.commerce || referencePublisher(candidate.merchantUrl,identity.brand)) return false;
@@ -393,8 +395,8 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     const initial = shortlist(primaryHits);
     const merchantSeed = hints.seedMerchantUrl && !referencePublisher(hints.seedMerchantUrl,identity.brand) ? hints.seedMerchantUrl : null;
     let remaining = Math.max(0, Math.min(
-      hints.maxAdditionalMerchantOffers ?? PRODUCT_BUDGET.pages,
-      PRODUCT_BUDGET.pages - Number(Boolean(merchantSeed)),
+      hints.maxAdditionalMerchantOffers ?? productPageLimit(),
+      productPageLimit() - Number(Boolean(merchantSeed)),
       remainingProductRequests('pages'),
     ));
     let pageReadAttemptCount = Number(Boolean(merchantSeed));
@@ -431,7 +433,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
 
     // Keep a page read available for a recovered result when the initial pages fail.
     const shareBudget = hasPendingFindProducts();
-    await readPages(initial, Math.min(remaining, shareBudget ? 1 : PRODUCT_BUDGET.pages - 1));
+    await readPages(initial, Math.min(remaining, shareBudget ? 1 : productPageLimit() - 1));
     const verifiedPages = qualifyMerchantEvidenceSet(identity, evidence).filter(item => item.state === 'PAGE_VERIFIED' &&
       (!visual || countrySuitability(item.url,country,item.countryAvailability) < 3));
     const hasVerifiedPage = verifiedPages.length > 0;
@@ -677,6 +679,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
 
       const m = enriched.metadata;
       evidence.push(this.pageEvidence(m, { title: best.title, snippet: best.snippet, provider: this.discovery.name }));
+      if (lacksCommerceEvidence(m)) return null;
       const validPrice = validPriceValue(m.price, m.currency);
       if (m.price && !validPrice) {
         ingestLog('warn', 'metadata.price.rejected', {
@@ -802,12 +805,18 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     return { url: m.merchantUrl, discovery,
       ...(visual && {purchaseSignal: !!(m.pageEvidence?.hasAddToCart || (m.price && m.currency && m.priceSource === 'merchant'))}),
       countryAvailability:m.pageEvidence?.countryAvailability,
-      ...(m.pageEvidence?.editorialScorePage ? { editorialScorePage: true } : {}),
+      ...(m.pageEvidence?.editorialScorePage || lacksCommerceEvidence(m) ? { editorialScorePage: true } : {}),
       pageRead: m.pageRead ?? (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd ? 'READ' : m.identitySource === 'canonical_cache' ? 'NOT_ATTEMPTED' : 'UNAVAILABLE'),
       page: (m.pageRead === undefined || m.pageRead === 'READ') && (m.identitySource === 'merchant_html' || m.pageEvidence?.hasProductJsonLd) ? {
         attributes:m.pageEvidence?.attributes, title: m.pageEvidence?.name ?? (visual ? m.pageEvidence?.findHeading ?? m.title : m.title),
         brand: m.pageEvidence?.brand ?? (visual ? (official ? getPdpSearchHints().brand : null) : m.brand),
         model, variantContext: m.description,
+        // Only the same merchant page's primary asset. A discovery thumbnail
+        // must never be projected as an exact product photo.
+        ...(videoConsumer() && !m.stale && m.pageRead==='READ' && m.identitySource==='merchant_html'
+          && m.pageEvidence?.findSpecs && {
+            verifiedPagePhoto: merchantPhoto(m.pageEvidence.findImage) ?? merchantPhoto(m.primaryImage ?? m.image) ?? undefined,
+          }),
         ...(videoVersion.getStore()==='v2' && productBudget.getStore()?.consumer && m.pageEvidence?.findSpecs && {
           findSpecs:m.pageEvidence.findSpecs,findImage:m.pageEvidence.findImage,sku:m.pageEvidence.sku,
         }),
@@ -855,6 +864,7 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     }
     const m = enriched.metadata;
     evidence.push(this.pageEvidence(m));
+    if (lacksCommerceEvidence(m)) return null;
     const identityUrl = m.merchantUrl || seedUrl;
     const validPrice = validPriceValue(m.price, m.currency);
     const pdp = classifyPdp({
@@ -939,4 +949,13 @@ export class TavilyEnrichedPdpSearchStrategy implements SearchStrategy {
     });
     return candidate;
   }
+}
+
+// A matching article headline is not a shopping destination.
+export function lacksCommerceEvidence(m: import('../enrichment/types').MerchantProductMetadata) {
+  if (!videoConsumer() || !(m.pageRead === 'READ' || m.identitySource === 'merchant_html')) return false;
+  if (m.pageEvidence?.hasAddToCart || m.pageEvidence?.hasProductJsonLd ||
+      (m.priceSource === 'merchant' && validPriceValue(m.price,m.currency)) || merchantCapability(m.merchantUrl)) return false;
+  try { return !manufacturerStore(new URL(m.merchantUrl), getPdpSearchHints().brand); }
+  catch { return true; }
 }

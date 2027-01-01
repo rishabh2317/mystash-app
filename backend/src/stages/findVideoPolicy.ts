@@ -16,6 +16,13 @@ export function assignedVersion(source: string): VideoVersion {
   return bucket < Math.min(100, percent) ? 'v2' : 'v1';
 }
 
+// Both initial processing and late merchant retries must use the same source policy.
+export function sourceVideoVersion(source: {id: string; findVersion?: VideoVersion}): VideoVersion {
+  return process.env.FIND_VIDEO_VERSION === 'both' && source.findVersion
+    ? source.findVersion : assignedVersion(source.id);
+}
+
+export const videoCacheVersion = 'video-v2-refined-7';
 export const videoLimit = 32;
 export type VideoCoverage = {
   version: 'v2';

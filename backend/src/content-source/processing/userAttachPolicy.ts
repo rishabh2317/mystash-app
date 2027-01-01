@@ -64,3 +64,9 @@ export function hypothesisMayResolve(product: ContentSourceProductRecord, privat
   }
   return product.sources.some((source) => VIDEO_EVIDENCE_SOURCES.has(source));
 }
+
+export function unresolvedReason(p:ContentSourceProductRecord){
+  const identity=p.evidence?.identification as {reason?:string;kind?:string}|undefined;
+  if(identity?.reason && /^[a-z_]{1,60}$/.test(identity.reason))return identity.reason;
+  return identity?.kind==='possible'?'possible_identity':'source_identity_insufficient';
+}

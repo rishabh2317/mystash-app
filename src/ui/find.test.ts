@@ -36,3 +36,15 @@ test('unsafe media/source URLs fail closed and newer rows win without synthesizi
   const old = findFixture(1,'processing'), updated = { ...old,outcome: { ...old.outcome,category: 'completed' as const } };
   assert.deepEqual(findHistoryMerge([old],[updated],[],'processing'),[]);
 });
+
+test('canonical display keeps separate instances and the source that owns local merchant actions', () => {
+  const detail = findDetailFixture();
+  const base = detail.products[0];
+  const action = {country:'IN',id:'action',merchant:'shop',label:'Buy',qualification:'verified'};
+  detail.products = [{...base,id:'instance',distinctInstance:true},base,{...base,id:'offer',listingActions:[action]}];
+  const before=JSON.stringify(detail.products);
+  const rows=findDetailRows(detail).filter(r=>r.key.startsWith('product:'));
+  assert.deepEqual(rows.map(r=>r.key),['product:instance','product:offer']);
+  assert.equal(rows[1]?.listingActions?.[0]?.id,'action');
+  assert.equal(JSON.stringify(detail.products),before);
+});

@@ -97,6 +97,7 @@
       "env": {
         "MYSTASH_CRASH_REPORTING": "true",
         "MYSTASH_APP_LINKS_ENABLED": "true",
+        "EXPO_PUBLIC_FIND_VERSION_SELECTOR": "false",
         "MYSTASH_DIAGNOSTICS_ENVIRONMENT": "production"
       }
     },

@@ -1,8 +1,9 @@
-import { videoVersion } from '../../stages/findVideoPolicy';
+import {unresolvedReason} from './userAttachPolicy';
+import { sourceVideoVersion, videoVersion } from '../../stages/findVideoPolicy';
 import { productPhotoUrl } from '../../product-observation/productPhoto';
 import { withOperation } from '../../finops/meter';
 import { observationFromEvidence } from '../../product-observation/contract';
-import {withFindBudget,planFindProducts,beginFindProduct,FIND_BUDGET} from '../../product-intelligence/budget';
+import {withFindBudget,findUsage,planFindProducts,beginFindProduct,FIND_BUDGET} from '../../product-intelligence/budget';
 import {decideFindOffers} from '../../product-observation/merchantActions';
 import { qualifyMerchantEvidence, type MerchantEvidence } from '../../product-intelligence/verification/merchantEvidence';
 import type { CartService } from '../../cart/CartService';
@@ -184,15 +185,16 @@ export class ContentSourceResolutionService {
       }
       planFindProducts(eligible.map(p=>p.id));
     }
-    for (const product of products) {
-      if(productIds && !productIds.includes(product.id))continue;
-      if(source.mediaKind==='VIDEO')beginFindProduct(product.id);
+    const decisions=new Map<string,string>();
+    const resolveProduct=async(product:ContentSourceProductRecord)=>{
+      if(productIds && !productIds.includes(product.id))return;
+      if(source.mediaKind==='VIDEO' && videoVersion.getStore()!=='v2')beginFindProduct(product.id);
       const draft = await this.draftForResolve(product, countryImportId, null);
-      if(product.evidence.refinedFinding===true && (product.image || (!product.catalogProductId && !product.discoveredProductId)) && product.evaluatedMarkets?.includes(draft.commerceCountry??''))continue;
+      if(product.evidence.refinedFinding===true && (product.image || (!product.catalogProductId && !product.discoveredProductId)) && product.evaluatedMarkets?.includes(draft.commerceCountry??''))return;
       const expectation = userIdentityExpectation(draft);
       const lineTokens = lineTokensForDraft(draft);
       if (!hypothesisMayResolve(product, source.mediaKind === 'IMAGE')) {
-        logger.info({event:'find.offers.skipped',draftId:product.id,mediaKind:source.mediaKind,reason:'source_identity_insufficient'},
+        logger.info({event:'find.offers.skipped',draftId:product.id,mediaKind:source.mediaKind,reason:source.mediaKind==='VIDEO'?unresolvedReason(product):'source_identity_insufficient'},
           'find.offers.skipped');
         if (source.mediaKind === 'IMAGE') {
           logger.info({ contentSourceId, draftId: product.id, event: 'find.image.identity_evidence_insufficient' });
@@ -204,7 +206,7 @@ export class ContentSourceResolutionService {
             discoveredProductId: null,
           });
         }
-        continue;
+        return;
       }
 
       const listingOnly = product.evidence.videoIdentityEvidence === 'identifier_only' || source.mediaKind === 'IMAGE' && imageListingOnly(product);
@@ -219,7 +221,7 @@ export class ContentSourceResolutionService {
           const stored = (await this.resolver.getCatalogProduct?.(product.catalogProductId))?.imageUrl;
           if (repairBoundPhotos) await this.restoreBoundImage(product, draft, stored);
           else await this.copyBoundImage(product, stored);
-          continue;
+          return;
         }
         await this.sources.bindProductResolution(product.id, {
           catalogProductId: null,
@@ -235,7 +237,7 @@ export class ContentSourceResolutionService {
           const record = await this.discovered.getById(product.discoveredProductId);
           if (repairBoundPhotos) await this.restoreBoundImage(product, draft, record?.imageUrl);
           else await this.copyBoundImage(product, record?.imageUrl);
-          continue;
+          return;
         }
         await this.sources.bindProductResolution(product.id, {
           catalogProductId: null,
@@ -244,6 +246,7 @@ export class ContentSourceResolutionService {
       }
 
       const result = await this.resolveDraft(draft);
+      decisions.set(product.id,result?.decision??'resolver_unavailable');
       const decision=decideFindOffers(product.id,draft.commerceCountry!,expectation,result,
         observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence);
       const confirmed = !visual || (!!result && ['created_verified','updated_verified'].includes(result.decision)
@@ -257,7 +260,21 @@ export class ContentSourceResolutionService {
       logger.info({event:'find.offers.persisted',draftId:product.id,mediaKind:source.mediaKind,market:decision.country,
         outcome:decision.status,reason:decision.reason,actionCount:decision.actions.length},'find.offers.persisted');
 
-    }
+    };
+    const adaptive=source.mediaKind==='VIDEO' && videoVersion.getStore()==='v2';
+    await resolveFindBatch(products,adaptive,async product=>{
+      if(!adaptive || (productIds && !productIds.includes(product.id)))return resolveProduct(product);
+      try {await resolveProduct(product);}
+      finally {
+        beginFindProduct(product.id);
+        const usage=findUsage(product.id);
+        logger.info({event:'find.merchant.usage',draftId:product.id,...usage,
+          skip:usage.searches?undefined:usage.searchSkip??decisions.get(product.id)??(
+            !hypothesisMayResolve(product)?unresolvedReason(product):
+            product.catalogProductId||product.discoveredProductId?'bound_product':
+            product.evidence.refinedFinding?'already_evaluated':'resolution_interrupted')},'find.merchant.usage');
+      }
+    });
   }
 
   private async bindResolvedFind(product: ContentSourceProductRecord, result: ResolveDraftResult | undefined,
@@ -314,7 +331,11 @@ export class ContentSourceResolutionService {
         result,observationFromEvidence(product.evidence),product.evidence.videoIdentityEvidence ?? product.evidence.imageIdentityEvidence),lease,product.identityRevision);
     };
     await withOperation({id:lease,sourceId,kind:'background',action:'offer_recovery'},
-      () => privateImageContext.run(source.mediaKind==='IMAGE',run));
+      () => {
+        if(source.mediaKind!=='VIDEO')return privateImageContext.run(source.mediaKind==='IMAGE',run);
+        const version=sourceVideoVersion(source);
+        return videoVersion.run(version,()=>privateImageContext.run(false,run));
+      });
   }
 
   private async assessReview(product: ContentSourceProductRecord, result?: ResolveDraftResult): Promise<void> {
@@ -602,5 +623,26 @@ export function prioritizeMerchantReads<T extends Pick<ContentSourceProductRecor
     return Number(identifiers.some(id=>id.scheme==='gtin'||(id.scheme==='mpn'&&p.brand)))*4+
       Number(Boolean(p.brand&&p.model))*2+Number(Boolean(p.merchantUrl));
   };
-  return products.map(p=>({p,rank:score(p)})).sort((a,b)=>b.rank-a.rank).map(row=>row.p);
+  // Spend scarce reads on distinct, missing-photo models before repeat
+  // mentions at the same confidence. Never discard a variant or change display order.
+  const seen=new Set<string>();
+  return products.map(p=>{
+    const key=p.brand && p.model ? JSON.stringify([p.brand.trim().toLowerCase(),p.model.trim().toLowerCase()]) : '';
+    const repeat=Boolean(key && seen.has(key));
+    if(key)seen.add(key);
+    return {p,rank:score(p),repeat,hasImage:Boolean('image' in p && p.image)};
+  }).sort((a,b)=>b.rank-a.rank || Number(a.hasImage)-Number(b.hasImage) ||
+    Number(a.repeat)-Number(b.repeat)).map(row=>row.p);
+}
+
+
+// Drain all siblings before propagating an error so a failed job never
+// releases its lease while a merchant write is still outstanding.
+export async function resolveFindBatch<T>(rows:T[],parallel:boolean,resolve:(row:T)=>Promise<void>){
+  if(!parallel){for(const row of rows)await resolve(row);return;}
+  const width=videoVersion.getStore()==='v2'?3:2;
+  for(let i=0;i<rows.length;i+=width){
+    const results=await Promise.allSettled(rows.slice(i,i+width).map(async row=>resolve(row)));
+    for(const result of results)if(result.status==='rejected')throw result.reason;
+  }
 }

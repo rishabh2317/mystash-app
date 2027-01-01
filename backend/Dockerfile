@@ -8,11 +8,11 @@ COPY tsconfig.json ./
 COPY src ./src
 RUN npm run build && npm prune --omit=dev
 
-# Opt-in worker build. The API and standard worker do not fetch a model.
+# Package local speech for the MVP ingestion worker. API-only builds can opt out.
 FROM node:22-bookworm-slim AS speech
-ARG FIND_BUILD_SPEECH=false
+ARG FIND_BUILD_SPEECH=true
 RUN mkdir /opt/find-speech && if [ "$FIND_BUILD_SPEECH" = true ]; then \
-    apt-get update && apt-get install -y --no-install-recommends ca-certificates curl cmake build-essential && \
+    apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git cmake build-essential && \
     curl -fsSL --retry 2 https://codeload.github.com/ggml-org/whisper.cpp/tar.gz/refs/tags/v1.7.6 -o whisper.tgz && \
     echo '166140e9a6d8a36f787a2bd77f8f44dd64874f12dd8359ff7c1f4f9acb86202e  whisper.tgz' | sha256sum -c - && \
     tar -xzf whisper.tgz && \
@@ -25,6 +25,8 @@ RUN mkdir /opt/find-speech && if [ "$FIND_BUILD_SPEECH" = true ]; then \
 
 FROM node:22-bookworm-slim AS runtime
 ENV MYSTASH_TOKEN_PILOT_ENABLED=true FINOPS_METERING_ENABLED=true
+# Keep API and worker pinned together. Override both with v1 for rollback.
+ENV FIND_VIDEO_VERSION=v2 FIND_VERSION_SELECTOR=false
 ENV NODE_ENV=production \
     INGEST_WORKER_EMBEDDED=false \
     PATH="/opt/video-tools/bin:${PATH}"
@@ -36,6 +38,7 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=speech /opt/find-speech/ /opt/find-speech/
+ENV FIND_WHISPER_BIN=/opt/find-speech/whisper-cli FIND_WHISPER_MODEL=/opt/find-speech/ggml-tiny.bin
 COPY --from=build --chown=node:node /app/node_modules ./node_modules
 COPY --from=build --chown=node:node /app/dist ./dist
 COPY --from=build --chown=node:node /app/package.json ./package.json

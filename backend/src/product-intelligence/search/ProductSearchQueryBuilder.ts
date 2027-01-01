@@ -1,3 +1,4 @@
+import { videoConsumer } from '../budget';
 import {identityAttributes, observationFromEvidence, observationTerms, offerAttributes} from '../../product-observation/contract';
 import type { AiDraftInput, NormalizedProduct } from '../domain/types';
 import { normalizeProductIdentityTokens } from '../normalizer/ProductIdentityCanonicalizer';
@@ -42,6 +43,16 @@ export function buildProductSearchQuery(
   // Query hints are never copied into the identity expectation or verification inputs.
   const spoken = draft.evidence?.videoIdentityEvidence === 'gemini_visual' && typeof draft.evidence.discoverySpokenName === 'string'
     ? draft.evidence.discoverySpokenName : '';
+  // Keep the exact part number intact. Tokenizing EFR-526 as two words
+  // increases family matches at the expense of the target model.
+  const part = draft.model?.trim();
+  if(options?.identityFirst && videoConsumer() && part && product.brand &&
+     !code && !spoken && /^(?=.*[a-z])(?=.*\d)[a-z0-9]+(?:-[a-z0-9]+)+$/i.test(part) &&
+     part.length<=48 && !observation?.identifiers.length && !identityAttributes(draft.evidence).length){
+    const terms=[product.brand,part];
+    addIdentityTokens(terms,listType || observation?.productType);
+    return {query:terms.join(' '),terms,reasons:['merchant_model_code']};
+  }
   if (options?.identityFirst && observation) {
     const terms: string[] = code ? [code] : [];
     addIdentityTokens(terms, spoken);
