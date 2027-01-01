@@ -22,7 +22,16 @@ test('extension metadata is idempotent and preserves both application identifier
 });
 test('native resources use actual Mystash tokens and the existing Inter font assets',()=>{
  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'mystash-share-resources-'));
- try{plugin.copyResources(root,directory);const theme=JSON.parse(fs.readFileSync(path.join(directory,'share-theme.json')));
+ try{
+ for(const [platform, target] of [['android',48],['ios',44]]){
+   plugin.copyResources(root,directory,platform);
+   const resources=JSON.parse(fs.readFileSync(path.join(directory,'share-theme.json')));
+   for(const mode of ['titanium','nebula']){
+     assert.equal(resources[mode].minimumHitTarget,target);
+     assert.equal(resources[mode].space.screenGutter,16);
+   }
+ }
+ const theme=JSON.parse(fs.readFileSync(path.join(directory,'share-theme.json')));
  assert.equal(theme.titanium.fontSize.body,15);assert.ok(theme.nebula.color.canvas);assert.ok(fs.statSync(path.join(directory,'Inter-Regular.ttf')).size>1000);
  assert.equal(theme.defaultMode,'titanium');assert.equal(theme.titanium.fontSize.headline,22);
  assert.equal(theme.titanium.stroke.thin,1);assert.ok(theme.icons['cube-outline']);assert.ok(theme.icons['layers-outline']);

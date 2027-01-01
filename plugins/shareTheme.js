@@ -3,7 +3,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const babel = require('@babel/core');
 /** Build-time resource export from the actual TS tokens; no second palette. */
-module.exports = function shareTheme(root) {
+module.exports = function shareTheme(root, platform) {
   const cache = {};
   function load(relative) {
     if (cache[relative]) return cache[relative];
@@ -13,9 +13,10 @@ module.exports = function shareTheme(root) {
       presets: [require.resolve('@babel/preset-typescript')],
       plugins: [require.resolve('@babel/plugin-transform-modules-commonjs')],
     }).code;
-    vm.runInNewContext(code, { exports, require(id) {
+    vm.runInNewContext(code, { exports, process: { env: { EXPO_OS: platform } }, require(id) {
+      if (relative === 'src/theme/tokens.ts' && id === './spacing') return load('src/theme/spacing.ts');
       if (id === '@/src/theme/appFont') return load('src/theme/appFont.ts');
-      throw new Error('Unexpected native theme dependency');
+      throw new Error(`Unexpected native theme dependency ${id} in ${relative}`);
     } });
     cache[relative] = exports;
     return exports;

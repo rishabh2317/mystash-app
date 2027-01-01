@@ -7,9 +7,9 @@ const shareTheme = require('./shareTheme');
 const NAME = 'MystashShareExtension';
 const nativeEnabled = () => process.env.EXPO_PUBLIC_NATIVE_SHARE_ENABLED === 'true';
 
-function copyResources(root, destination) {
+function copyResources(root, destination, platform) {
   fs.mkdirSync(destination, { recursive: true });
-  fs.writeFileSync(path.join(destination, 'share-theme.json'), JSON.stringify(shareTheme(root)));
+  fs.writeFileSync(path.join(destination, 'share-theme.json'), JSON.stringify(shareTheme(root, platform)));
   for (const [weight, name] of [['400Regular', 'Regular'], ['600SemiBold', 'SemiBold'], ['700Bold', 'Bold']]) {
     fs.copyFileSync(require.resolve(`@expo-google-fonts/inter/${weight}/Inter_${weight}.ttf`), path.join(destination, `Inter-${name}.ttf`));
   }
@@ -86,8 +86,8 @@ function withNativeShare(config) {
   config = withDangerousMod(config, ['android', mod => {
     const root = mod.modRequest.projectRoot;
     const base = path.join(mod.modRequest.platformProjectRoot, 'app/src/main');
-    copyResources(root, path.join(base, 'assets/mystash-share'));
-    const theme = shareTheme(root).titanium;
+    copyResources(root, path.join(base, 'assets/mystash-share'), 'android');
+    const theme = shareTheme(root, 'android').titanium;
     fs.mkdirSync(path.join(base, 'res/values'), { recursive: true });
     fs.writeFileSync(path.join(base, 'res/values/mystash-share.xml'),
       `<resources><string name="mystash_share_enabled">${enabled}</string><string name="mystash_share_canvas">${theme.color.canvas}</string></resources>`);
@@ -102,7 +102,7 @@ function withNativeShare(config) {
   return withDangerousMod(config, ['ios', mod => {
     if (!enabled) return mod;
     const dir = path.join(mod.modRequest.platformProjectRoot, NAME);
-    copyResources(mod.modRequest.projectRoot, dir);
+    copyResources(mod.modRequest.projectRoot, dir, 'ios');
     fs.copyFileSync(path.join(mod.modRequest.projectRoot, 'assets/images/icon.png'), path.join(dir, 'share-icon.png'));
     for (const file of ['ShareCore.swift', 'ShareViewController.swift']) fs.copyFileSync(path.join(__dirname, '../modules/mystash-share/ios', file), path.join(dir, file));
     fs.writeFileSync(path.join(dir, `${NAME}.entitlements`), plist.build({ 'com.apple.security.application-groups': [group], 'keychain-access-groups': [keychain] }));
